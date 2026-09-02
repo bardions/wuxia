@@ -1,0 +1,115 @@
+"""Unit tests for the AI storyteller prompt and orchestration logic."""
+import uuid
+from datetime import datetime, timedelta
+
+import pytest
+
+from wuxia.application.chronicle_service import ChronicleService
+from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
+from wuxia.infrastructure.ai.storyteller import (
+    ChronicleRequest,
+    ChronicleResult,
+    ChronicleStyle,
+    build_daily_chronicle_prompt,
+)
+
+
+def _event(
+    *,
+    severity: float,
+    offset_minutes: int,
+    event_type: EventType = EventType.TRAINING,
+    context: dict | None = None,
+) -> Event:
+    occurred_at = datetime.utcnow() + timedelta(minutes=offset_minutes)
+    event = Event(
+        id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        event_type=event_type,
+        severity=severity,
+        context=context or {"summary": "quiet training session"},
+        occurred_at=occurred_at,
+    )
+    event.add_participant(uuid.uuid4(), EventParticipantRole.INITIATOR)
+    return event
+
+
+def test_build_daily_chronicle_prompt_sorts_and_trims_by_severity():
+    low = _event(severity=0.2, offset_minutes=10)
+    high = _event(severity=0.9, offset_minutes=20, event_type=EventType.CONFLICT)
+    mid = _event(severity=0.6, offset_minutes=30, event_type=EventType.BREAKTHROUGH)
+
+    prompt, trimmed = build_daily_chronicle_prompt(
+        ChronicleRequest(
+            events=[low, mid, high],
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+            max_events=2,
+        )
+    )
+
+    assert [event.id for event in trimmed] == [high.id, mid.id]
+    assert str(low.id) not in prompt
+    assert "conflict" in prompt
+    assert "breakthrough" in prompt
+
+
+def test_build_daily_chronicle_prompt_falls_back_to_default_locale():
+    event = _event(severity=0.4, offset_minutes=0)
+
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(
+            events=[event],
+            style=ChronicleStyle.CONCISE,
+            locale="  ",
+        )
+    )
+
+    assert "Locale: en-US" in prompt
+    assert "Style: concise" in prompt
+
+
+def test_build_daily_chronicle_prompt_uses_named_participants():
+    event = _event(severity=0.7, offset_minutes=0, context={"duel": "training yard"})
+
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(
+            events=[event],
+            participant_names_by_event={str(event.id): ["Wei Xiu", "Han Zhen"]},
+            style=ChronicleStyle.DRAMATIC,
+            locale="en-US",
+        )
+    )
+
+    assert "participants=Wei Xiu, Han Zhen" in prompt
+
+
+@pytest.mark.asyncio
+async def test_chronicle_service_uses_default_style_and_locale(monkeypatch: pytest.MonkeyPatch):
+    captured: dict[str, object] = {}
+
+    async def fake_generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult:
+        captured["style"] = request.style
+        captured["locale"] = request.locale
+        return ChronicleResult(
+            narrative="A restrained sect chronicle.",
+            prompt_tokens=10,
+            completion_tokens=20,
+            model_deployment="dummy",
+            style=request.style,
+            locale=request.locale,
+            event_ids=[event.id for event in request.events],
+        )
+
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_service.generate_daily_chronicle",
+        fake_generate_daily_chronicle,
+    )
+
+    service = ChronicleService(default_style=ChronicleStyle.COURT, default_locale="zh-CN")
+    event = _event(severity=0.5, offset_minutes=0)
+
+    result = await service.generate(events=[event])
+
+    assert captured == {"style": ChronicleStyle.COURT, "locale": "zh-CN"}
+    assert result.locale == "zh-CN"

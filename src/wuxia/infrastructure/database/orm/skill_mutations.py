@@ -1,0 +1,30 @@
+"""SkillMutation ORM model."""
+import uuid
+
+from sqlalchemy import Enum as PgEnum, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from wuxia.domain.agents.models import MutationTrigger
+from wuxia.infrastructure.database.base import Base
+
+
+class SkillMutationORM(Base):
+    __tablename__ = "skill_mutations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    skill_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("skills.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    unlock_level: Mapped[int] = mapped_column(Integer, nullable=False)
+    trigger: Mapped[MutationTrigger] = mapped_column(
+        PgEnum(MutationTrigger, name="mutation_trigger", create_type=False), nullable=False
+    )
+    modifiers: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="mutations")  # noqa: F821
+    agent_skill_states: Mapped[list["AgentSkillMutationORM"]] = relationship(  # noqa: F821
+        "AgentSkillMutationORM", back_populates="mutation", cascade="all, delete-orphan"
+    )

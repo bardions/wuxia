@@ -1,0 +1,74 @@
+name: Migrations
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  migration-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wuxia_steps_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d wuxia_steps_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DB_USER: postgres
+      DB_PASS: postgres
+      DB_HOST: localhost
+      DB_NAME: wuxia_steps_ci
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[dev]
+
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..20}; do
+            pg_isready -h localhost -U postgres -d wuxia_steps_ci && break
+            sleep 2
+          done
+
+      - name: Enforce forward-only migration policy
+        run: python scripts/check_forward_only.py
+
+      - name: Validate single head
+        run: |
+          heads_count=$(alembic heads | grep -c '(head)')
+          if [ "$heads_count" -ne 1 ]; then
+            echo "Expected exactly one alembic head, got $heads_count"
+            alembic heads
+            exit 1
+          fi
+
+      - name: Upgrade database to head
+        run: alembic upgrade head
+
+      - name: Validate no model drift
+        run: alembic check
+
+      - name: Smoke migrate from clean state
+        run: |
+          psql "postgresql://postgres:postgres@localhost/wuxia_steps_ci" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          alembic upgrade head

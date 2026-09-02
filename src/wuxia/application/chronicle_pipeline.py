@@ -1,0 +1,442 @@
+"""Budget-aware chronicle pipeline with deterministic prioritization and fallback output."""
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Sequence
+
+from wuxia.domain.events.models import Event, EventType
+from wuxia.infrastructure.ai.storyteller import (
+    ChronicleRequest,
+    ChronicleResult,
+    ChronicleStyle,
+    StorytellerError,
+    generate_daily_chronicle,
+)
+
+
+_EVENT_TYPE_WEIGHT: dict[EventType, int] = {
+    EventType.BREAKTHROUGH: 18,
+    EventType.BETRAYAL: 17,
+    EventType.DEATH: 16,
+    EventType.CONFLICT: 14,
+    EventType.ESPIONAGE: 13,
+    EventType.COMPETITION: 10,
+    EventType.DIPLOMACY: 8,
+    EventType.ALLIANCE: 8,
+    EventType.DISCOVERY: 7,
+    EventType.TRADE: 6,
+    EventType.RITUAL: 5,
+    EventType.TRAINING: 4,
+}
+
+
+@dataclass(frozen=True)
+class ChronicleBudget:
+    max_events: int = 10
+    max_fact_chars: int = 1800
+    max_daily_words: int = 400
+    max_journal_entries: int = 6
+    max_journal_words: int = 70
+    llm_max_paragraphs: int = 4
+
+
+@dataclass(frozen=True)
+class PrioritizedEvent:
+    event: Event
+    score: float
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AgentJournalEntry:
+    agent_id: uuid.UUID
+    agent_name: str
+    text: str
+    linked_event_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class ChroniclePipelineResult:
+    daily_chronicle: str
+    journal_entries: tuple[AgentJournalEntry, ...]
+    selected_event_ids: tuple[uuid.UUID, ...]
+    used_fallback: bool
+    prompt_tokens: int
+    completion_tokens: int
+    model_deployment: str | None
+    style: ChronicleStyle
+    locale: str
+    scoring_trace: tuple[PrioritizedEvent, ...]
+
+
+@dataclass(frozen=True)
+class MemorySignal:
+    agent_id: uuid.UUID
+    event_id: uuid.UUID | None
+    summary: str
+    importance: float
+    emotional_weight: float
+    memory_type: str
+
+
+@dataclass(frozen=True)
+class RelationshipSignal:
+    agent_id: uuid.UUID
+    target_agent_id: uuid.UUID
+    score: int
+    relationship_type: str
+    previous_type: str | None
+    last_event_id: uuid.UUID | None
+
+
+@dataclass
+class ChroniclePipeline:
+    """Narrative pipeline balancing deterministic selection quality and cost safety."""
+
+    budget: ChronicleBudget = field(default_factory=ChronicleBudget)
+    default_style: ChronicleStyle = ChronicleStyle.CLASSICAL
+    default_locale: str = "en-US"
+
+    async def generate(
+        self,
+        *,
+        events: Sequence[Event],
+        memories: Sequence[MemorySignal | object],
+        relationships: Sequence[RelationshipSignal | object],
+        agent_names: dict[uuid.UUID, str],
+        participant_names_by_event: dict[str, list[str]] | None = None,
+        style: ChronicleStyle | None = None,
+        locale: str | None = None,
+        allow_llm: bool = True,
+    ) -> ChroniclePipelineResult:
+        prioritized = self._prioritize_events(
+            events=events,
+            memories=memories,
+            relationships=relationships,
+        )
+        selected = self._fit_budget(prioritized)
+
+        used_fallback = False
+        prompt_tokens = 0
+        completion_tokens = 0
+        model_deployment: str | None = None
+        if allow_llm and selected:
+            try:
+                llm_result = await self._generate_with_llm(
+                    events=[item.event for item in selected],
+                    participant_names_by_event=participant_names_by_event or {},
+                    style=style or self.default_style,
+                    locale=locale or self.default_locale,
+                )
+                daily = self._truncate_words(llm_result.narrative, self.budget.max_daily_words)
+                prompt_tokens = llm_result.prompt_tokens
+                completion_tokens = llm_result.completion_tokens
+                model_deployment = llm_result.model_deployment
+            except StorytellerError:
+                used_fallback = True
+                daily = self._render_fallback_daily([item.event for item in selected], agent_names)
+        else:
+            used_fallback = True
+            daily = self._render_fallback_daily([item.event for item in selected], agent_names)
+
+        journals = self._build_agent_journals(
+            events=[item.event for item in selected],
+            memories=memories,
+            relationships=relationships,
+            agent_names=agent_names,
+        )
+        return ChroniclePipelineResult(
+            daily_chronicle=daily,
+            journal_entries=tuple(journals),
+            selected_event_ids=tuple(item.event.id for item in selected),
+            used_fallback=used_fallback,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            model_deployment=model_deployment,
+            style=style or self.default_style,
+            locale=locale or self.default_locale,
+            scoring_trace=tuple(prioritized),
+        )
+
+    def _prioritize_events(
+        self,
+        *,
+        events: Sequence[Event],
+        memories: Sequence[MemorySignal | object],
+        relationships: Sequence[RelationshipSignal | object],
+    ) -> list[PrioritizedEvent]:
+        normalized_memories = self._normalize_memories(memories)
+        normalized_relationships = self._normalize_relationships(relationships)
+
+        memories_by_event: dict[uuid.UUID, list[MemorySignal]] = {}
+        for memory in normalized_memories:
+            if memory.event_id is None:
+                continue
+            memories_by_event.setdefault(memory.event_id, []).append(memory)
+
+        relationships_by_event: dict[uuid.UUID, list[RelationshipSignal]] = {}
+        for relationship in normalized_relationships:
+            if relationship.last_event_id is None:
+                continue
+            relationships_by_event.setdefault(relationship.last_event_id, []).append(relationship)
+
+        prioritized: list[PrioritizedEvent] = []
+        for event in events:
+            reasons: list[str] = []
+            score = round(max(0.0, min(1.0, event.severity)) * 100.0, 3)
+            reasons.append(f"severity={event.severity:.2f}")
+
+            weight = _EVENT_TYPE_WEIGHT.get(event.event_type, 0)
+            score += weight
+            reasons.append(f"event_type_weight={weight}")
+
+            memory_bonus = self._memory_bonus(memories_by_event.get(event.id, []))
+            score += memory_bonus
+            reasons.append(f"memory_bonus={memory_bonus:.2f}")
+
+            relationship_bonus = self._relationship_bonus(relationships_by_event.get(event.id, []))
+            score += relationship_bonus
+            reasons.append(f"relationship_bonus={relationship_bonus:.2f}")
+
+            participant_bonus = min(len(event.participants), 5) * 1.5
+            score += participant_bonus
+            reasons.append(f"participant_bonus={participant_bonus:.2f}")
+
+            prioritized.append(PrioritizedEvent(event=event, score=round(score, 3), reasons=tuple(reasons)))
+
+        prioritized.sort(
+            key=lambda item: (
+                -item.score,
+                item.event.occurred_at,
+                str(item.event.id),
+            )
+        )
+        return prioritized
+
+    def _fit_budget(self, prioritized: Sequence[PrioritizedEvent]) -> list[PrioritizedEvent]:
+        selected: list[PrioritizedEvent] = []
+        used_chars = 0
+        for item in prioritized:
+            if len(selected) >= self.budget.max_events:
+                break
+            fact_line = self._fact_line(item.event)
+            projected = used_chars + len(fact_line)
+            if projected > self.budget.max_fact_chars and selected:
+                break
+            selected.append(item)
+            used_chars = projected
+        return selected
+
+    async def _generate_with_llm(
+        self,
+        *,
+        events: list[Event],
+        participant_names_by_event: dict[str, list[str]],
+        style: ChronicleStyle,
+        locale: str,
+    ) -> ChronicleResult:
+        return await generate_daily_chronicle(
+            ChronicleRequest(
+                events=events,
+                participant_names_by_event=participant_names_by_event,
+                style=style,
+                locale=locale,
+                max_events=min(self.budget.max_events, len(events) or 1),
+                max_paragraphs=self.budget.llm_max_paragraphs,
+            )
+        )
+
+    def _render_fallback_daily(self, events: Sequence[Event], agent_names: dict[uuid.UUID, str]) -> str:
+        if not events:
+            return "At dawn, the sect grounds stayed silent. No notable incidents entered the annals today."
+
+        lines = [
+            "Dawn mist gathered over the sect roofs as the day unfolded in disciplined waves.",
+        ]
+        for event in events[: self.budget.max_events]:
+            actor_names = [
+                agent_names.get(participant.agent_id, str(participant.agent_id)[:8])
+                for participant in event.participants
+            ]
+            actor_text = ", ".join(actor_names) if actor_names else "unknown disciples"
+            lines.append(
+                f"At {event.occurred_at.strftime('%H:%M')}, {event.event_type} stirred among {actor_text}; "
+                f"its weight was recorded at {event.severity:.2f}."
+            )
+
+        lines.append("By nightfall, these threads settled into the sect record, awaiting tomorrow's reckonings.")
+        return self._truncate_words(" ".join(lines), self.budget.max_daily_words)
+
+    def _build_agent_journals(
+        self,
+        *,
+        events: Sequence[Event],
+        memories: Sequence[MemorySignal | object],
+        relationships: Sequence[RelationshipSignal | object],
+        agent_names: dict[uuid.UUID, str],
+    ) -> list[AgentJournalEntry]:
+        normalized_memories = self._normalize_memories(memories)
+        normalized_relationships = self._normalize_relationships(relationships)
+
+        memory_by_agent: dict[uuid.UUID, list[MemorySignal]] = {}
+        for memory in normalized_memories:
+            memory_by_agent.setdefault(memory.agent_id, []).append(memory)
+
+        relationship_by_agent: dict[uuid.UUID, list[RelationshipSignal]] = {}
+        for relationship in normalized_relationships:
+            relationship_by_agent.setdefault(relationship.agent_id, []).append(relationship)
+
+        event_involvement: dict[uuid.UUID, Event] = {}
+        for event in events:
+            for participant in event.participants:
+                event_involvement.setdefault(participant.agent_id, event)
+
+        scored_agents: list[tuple[uuid.UUID, float]] = []
+        candidate_agents = set(event_involvement.keys()) | set(memory_by_agent.keys())
+        for agent_id in candidate_agents:
+            score = 0.0
+            if agent_id in event_involvement:
+                score += max(0.0, min(1.0, event_involvement[agent_id].severity)) * 50.0
+            score += sum(max(0.0, min(1.0, memory.importance)) * 20.0 for memory in memory_by_agent.get(agent_id, [])[:3])
+            score += sum(abs(rel.score) * 0.15 for rel in relationship_by_agent.get(agent_id, [])[:3])
+            scored_agents.append((agent_id, round(score, 3)))
+
+        scored_agents.sort(key=lambda item: (-item[1], str(item[0])))
+
+        journals: list[AgentJournalEntry] = []
+        for agent_id, _ in scored_agents[: self.budget.max_journal_entries]:
+            event = event_involvement.get(agent_id)
+            strongest_memory = self._strongest_memory(memory_by_agent.get(agent_id, []))
+            strongest_relationship = self._strongest_relationship(relationship_by_agent.get(agent_id, []))
+            agent_name = agent_names.get(agent_id, f"Agent-{str(agent_id)[:8]}")
+
+            clauses = [f"{agent_name} sealed today's thoughts in a narrow bamboo slip."]
+            if event is not None:
+                clauses.append(
+                    f"They marked the {event.event_type} at {event.occurred_at.strftime('%H:%M')} as a turning moment."
+                )
+            if strongest_memory is not None:
+                clauses.append(
+                    f"A {strongest_memory.memory_type} memory returned: {strongest_memory.summary[:90]}."
+                )
+            if strongest_relationship is not None:
+                clauses.append(
+                    f"Their bond with {str(strongest_relationship.target_agent_id)[:8]} now stands at {strongest_relationship.score}."
+                )
+            entry = self._truncate_words(" ".join(clauses), self.budget.max_journal_words)
+            journals.append(
+                AgentJournalEntry(
+                    agent_id=agent_id,
+                    agent_name=agent_name,
+                    text=entry,
+                    linked_event_id=event.id if event is not None else None,
+                )
+            )
+        return journals
+
+    def _memory_bonus(self, memories: Sequence[MemorySignal]) -> float:
+        # Important and emotionally charged memories increase narrative value.
+        bonus = 0.0
+        for memory in memories[:4]:
+            importance = max(0.0, min(1.0, memory.importance))
+            emotion = abs(max(-1.0, min(1.0, memory.emotional_weight)))
+            bonus += (importance * 7.0) + (emotion * 3.0)
+        return round(min(bonus, 20.0), 3)
+
+    def _relationship_bonus(self, relationships: Sequence[RelationshipSignal]) -> float:
+        bonus = 0.0
+        for rel in relationships[:4]:
+            intensity = min(abs(rel.score), 100) / 100.0
+            bonus += intensity * 6.0
+            if rel.previous_type is not None and rel.previous_type != rel.relationship_type:
+                bonus += 2.5
+        return round(min(bonus, 18.0), 3)
+
+    def _strongest_memory(self, memories: Sequence[MemorySignal]) -> MemorySignal | None:
+        if not memories:
+            return None
+        return max(
+            memories,
+            key=lambda memory: (
+                memory.importance,
+                abs(memory.emotional_weight),
+                str(memory.event_id or ""),
+                memory.summary,
+            ),
+        )
+
+    def _strongest_relationship(self, relationships: Sequence[RelationshipSignal]) -> RelationshipSignal | None:
+        if not relationships:
+            return None
+        return max(
+            relationships,
+            key=lambda rel: (
+                abs(rel.score),
+                str(rel.target_agent_id),
+                str(rel.last_event_id or ""),
+            ),
+        )
+
+    def _fact_line(self, event: Event) -> str:
+        return (
+            f"{event.occurred_at.isoformat()}|{event.event_type}|{event.severity:.2f}|"
+            f"participants={len(event.participants)}|context={sorted(event.context.keys())}"
+        )
+
+    def _truncate_words(self, text: str, max_words: int) -> str:
+        words = text.split()
+        if len(words) <= max_words:
+            return text.strip()
+        return " ".join(words[:max_words]).strip() + "..."
+
+    def _normalize_memories(self, memories: Sequence[MemorySignal | object]) -> list[MemorySignal]:
+        normalized: list[MemorySignal] = []
+        for memory in memories:
+            if isinstance(memory, MemorySignal):
+                normalized.append(memory)
+                continue
+            agent_id = getattr(memory, "agent_id", None)
+            if not isinstance(agent_id, uuid.UUID):
+                continue
+            normalized.append(
+                MemorySignal(
+                    agent_id=agent_id,
+                    event_id=getattr(memory, "event_id", None),
+                    summary=str(getattr(memory, "summary", "")),
+                    importance=float(getattr(memory, "importance", 0.0)),
+                    emotional_weight=float(getattr(memory, "emotional_weight", 0.0)),
+                    memory_type=str(getattr(memory, "memory_type", "memory")),
+                )
+            )
+        return normalized
+
+    def _normalize_relationships(
+        self,
+        relationships: Sequence[RelationshipSignal | object],
+    ) -> list[RelationshipSignal]:
+        normalized: list[RelationshipSignal] = []
+        for relationship in relationships:
+            if isinstance(relationship, RelationshipSignal):
+                normalized.append(relationship)
+                continue
+            agent_id = getattr(relationship, "source_agent_id", None) or getattr(relationship, "target_agent_id", None)
+            target_agent_id = getattr(relationship, "target_agent_id", None)
+            if not isinstance(agent_id, uuid.UUID) or not isinstance(target_agent_id, uuid.UUID):
+                continue
+            normalized.append(
+                RelationshipSignal(
+                    agent_id=agent_id,
+                    target_agent_id=target_agent_id,
+                    score=int(getattr(relationship, "score", 0)),
+                    relationship_type=str(getattr(relationship, "relationship_type", "neutral")),
+                    previous_type=(
+                        str(getattr(relationship, "previous_type"))
+                        if getattr(relationship, "previous_type", None) is not None
+                        else None
+                    ),
+                    last_event_id=getattr(relationship, "last_event_id", None),
+                )
+            )
+        return normalized

@@ -1,0 +1,207 @@
+"""Public backend endpoints with injected services and repository-backed use cases."""
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Query, status
+
+from wuxia.api.dependencies import (
+    AgentQuery,
+    AuthSvc,
+    ChronicleQuery,
+    CurrentPrincipal,
+    EventQuery,
+    PlayerQuery,
+    QiAllocator,
+    RelationshipSvc,
+    StepsRecorder,
+    enforce_agent_ownership,
+    enforce_sect_ownership,
+)
+from wuxia.api.schemas import (
+    AgentRead,
+    ChronicleRead,
+    EventRead,
+    PlayerRead,
+    QiAllocationRead,
+    QiAllocationRequest,
+    RelationshipInteractionRequest,
+    RelationshipInteractionResponse,
+    RelationshipOpportunityRead,
+    StepSubmissionRequest,
+    StepSubmissionResponse,
+)
+
+router = APIRouter()
+
+
+@router.get("/player", response_model=PlayerRead)
+async def get_player(
+    service: PlayerQuery,
+    principal: CurrentPrincipal,
+    player_id: UUID | None = None,
+    username: str | None = None,
+) -> PlayerRead:
+    # Public player endpoint is always scoped to caller ownership.
+    player_id = principal.player_id
+    username = None
+    player = await service.get_player(player_id=player_id, username=username)
+    return PlayerRead.model_validate(player)
+
+
+@router.get("/agents", response_model=list[AgentRead])
+async def list_agents(
+    service: AgentQuery,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[AgentRead]:
+    if sect_id is not None:
+        await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    agents = await service.list_agents(
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [AgentRead.model_validate(agent) for agent in agents]
+
+
+@router.get("/events", response_model=list[EventRead])
+async def list_events(
+    service: EventQuery,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[EventRead]:
+    if sect_id is not None:
+        await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    events = await service.list_events(
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [EventRead.model_validate(event) for event in events]
+
+
+@router.get("/chronicle", response_model=list[ChronicleRead])
+async def list_chronicle(
+    service: ChronicleQuery,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[ChronicleRead]:
+    if sect_id is not None:
+        await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    stories = await service.list_chronicle(
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [ChronicleRead.model_validate(story) for story in stories]
+
+
+@router.post("/steps", response_model=StepSubmissionResponse, status_code=status.HTTP_201_CREATED)
+async def post_steps(
+    payload: StepSubmissionRequest,
+    service: StepsRecorder,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> StepSubmissionResponse:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
+    recorded_at = payload.recorded_at or datetime.now(tz=UTC)
+    activity, raw_qi, sect_qi_current = await service.record_steps(
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        steps=payload.steps,
+        recorded_at=recorded_at,
+    )
+    return StepSubmissionResponse(
+        activity_id=activity.id,
+        player_id=activity.player_id,
+        sect_id=activity.sect_id,
+        steps=int(activity.magnitude),
+        raw_qi=raw_qi,
+        sect_qi_current=sect_qi_current,
+        recorded_at=activity.recorded_at,
+    )
+
+
+@router.post("/allocate-qi", response_model=QiAllocationRead, status_code=status.HTTP_201_CREATED)
+async def allocate_qi(
+    payload: QiAllocationRequest,
+    service: QiAllocator,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> QiAllocationRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
+    allocation = await service.allocate(
+        sect_id=payload.sect_id,
+        reserve_qi=payload.reserve_qi,
+        operations_qi=payload.operations_qi,
+        development_qi=payload.development_qi,
+        agent_pool_qi=payload.agent_pool_qi,
+        emergency_qi=payload.emergency_qi,
+        note=payload.note,
+        allocated_at=payload.allocated_at or datetime.now(tz=UTC),
+    )
+    return QiAllocationRead.model_validate(allocation)
+
+
+@router.post(
+    "/relationships/interactions",
+    response_model=RelationshipInteractionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def apply_relationship_interaction(
+    payload: RelationshipInteractionRequest,
+    service: RelationshipSvc,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> RelationshipInteractionResponse:
+    await enforce_sect_ownership(
+        service=auth_service,
+        principal=principal,
+        sect_id=payload.sect_id,
+    )
+    await enforce_agent_ownership(
+        service=auth_service,
+        principal=principal,
+        agent_id=payload.source_agent_id,
+    )
+    await enforce_agent_ownership(
+        service=auth_service,
+        principal=principal,
+        agent_id=payload.target_agent_id,
+    )
+
+    result = await service.apply_interaction(
+        sect_id=payload.sect_id,
+        source_agent_id=payload.source_agent_id,
+        target_agent_id=payload.target_agent_id,
+        interaction_kind=payload.interaction_kind,
+        occurred_at=payload.occurred_at or datetime.now(tz=UTC),
+    )
+    return RelationshipInteractionResponse(
+        event_id=result.event_id,
+        opportunities=[
+            RelationshipOpportunityRead(
+                source_agent_id=item.source_agent_id,
+                target_agent_id=item.target_agent_id,
+                old_type=item.old_type,
+                new_type=item.new_type,
+                score_before=item.score_before,
+                score_after=item.score_after,
+                delta=item.delta,
+                hook=item.hook,
+            )
+            for item in result.opportunities
+        ],
+    )

@@ -1,0 +1,314 @@
+"""
+Unit tests for the agent simulation loop.
+
+All tests are pure domain — no database, no I/O, no mocks beyond
+the two infrastructure ports (IPerceptionSource, IActionSink).
+"""
+import random
+import uuid
+from datetime import datetime, timedelta
+from unittest.mock import AsyncMock
+
+import pytest
+
+from wuxia.domain.agents.actions import Action, ActionResult, ActionType, rest
+from wuxia.domain.agents.decision import decide
+from wuxia.domain.agents.evaluation import evaluate
+from wuxia.domain.agents.interfaces import IActionSink, IPerceptionSource
+from wuxia.domain.agents.models import (
+    Agent,
+    AgentSkill,
+    CultivationStage,
+    Goal,
+    GoalType,
+    Memory,
+    MemoryType,
+    Relationship,
+    RelationshipType,
+    SkillCategory,
+    Trait,
+)
+from wuxia.domain.agents.perception import (
+    AgentSnapshot,
+    EventSummary,
+    Perception,
+    SectSnapshot,
+    Stimulus,
+    StimulusType,
+)
+from wuxia.domain.agents.simulation import AgentSimulator
+from wuxia.domain.events.models import EventType
+from wuxia.domain.sect.models import SectTier
+
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+def _agent(
+    traits: list[Trait] | None = None,
+    goals: list[Goal] | None = None,
+    relationships: list[Relationship] | None = None,
+    skills: list[AgentSkill] | None = None,
+    memories: list[Memory] | None = None,
+) -> Agent:
+    return Agent(
+        id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        name="Wei Xiu",
+        cultivation_stage=CultivationStage.QI_CONDENSATION,
+        traits=traits or [],
+        goals=goals or [],
+        relationships=relationships or [],
+        skills=skills or [],
+        memories=memories or [],
+    )
+
+
+def _perception(agent: Agent, stimuli: list[Stimulus]) -> Perception:
+    return Perception(
+        agent_id=agent.id,
+        sect=SectSnapshot(
+            sect_id=agent.sect_id,
+            name="Iron Fist Sect",
+            tier=SectTier.MORTAL,
+            qi_current=500.0,
+            qi_lifetime_total=5000.0,
+            active_buildings=frozenset(["training_hall"]),
+        ),
+        visible_agents=(),
+        recent_events=(),
+        stimuli=tuple(stimuli),
+        tick_at=datetime.utcnow(),
+    )
+
+
+def _skill(name: str = "Iron Fist") -> AgentSkill:
+    return AgentSkill(
+        id=uuid.uuid4(),
+        skill_id=uuid.uuid4(),
+        skill_name=name,
+        category=SkillCategory.COMBAT,
+        level=1,
+        xp=0,
+        acquired_at=datetime.utcnow(),
+    )
+
+
+# ---------------------------------------------------------------------------
+# evaluate() — phase 2
+# ---------------------------------------------------------------------------
+
+class TestEvaluate:
+    def test_empty_stimuli_produces_zero_levels(self):
+        agent = _agent()
+        perception = _perception(agent, [])
+        ev = evaluate(agent, perception)
+        assert ev.threat_level == 0.0
+        assert ev.opportunity_level == 0.0
+        assert ev.top_stimulus is None
+
+    def test_rival_present_raises_threat(self):
+        agent = _agent(traits=[Trait("aggression", 0.8)])
+        stimuli = [Stimulus(StimulusType.RIVAL_PRESENT, uuid.uuid4(), 0.9)]
+        ev = evaluate(agent, _perception(agent, stimuli))
+        assert ev.threat_level > 0.0
+
+    def test_aggressive_trait_amplifies_rival_stimulus(self):
+        base_agent = _agent()
+        aggressive_agent = _agent(traits=[Trait("aggression", 1.0)])
+        stimuli = [Stimulus(StimulusType.RIVAL_PRESENT, uuid.uuid4(), 0.5)]
+
+        base_ev = evaluate(base_agent, _perception(base_agent, stimuli))
+        aggr_ev = evaluate(aggressive_agent, _perception(aggressive_agent, stimuli))
+
+        assert aggr_ev.salience_of(StimulusType.RIVAL_PRESENT) > \
+               base_ev.salience_of(StimulusType.RIVAL_PRESENT)
+
+    def test_ambition_goal_amplifies_breakthrough_stimulus(self):
+        goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ADVANCE_CULTIVATION, priority=1.0)
+        agent = _agent(goals=[goal])
+        stimuli = [Stimulus(StimulusType.BREAKTHROUGH_READY, None, 0.7)]
+
+        ev = evaluate(agent, _perception(agent, stimuli))
+        assert ev.salience_of(StimulusType.BREAKTHROUGH_READY) > 0.7  # goal amplified it
+
+    def test_grudge_memory_amplifies_rival_stimulus(self):
+        grudge = Memory(
+            id=uuid.uuid4(),
+            memory_type=MemoryType.GRUDGE,
+            summary="He betrayed my master.",
+            importance=0.8,
+            emotional_weight=-0.9,
+            created_at=datetime.utcnow(),
+        )
+        agent = _agent(memories=[grudge])
+        stimuli = [Stimulus(StimulusType.RIVAL_PRESENT, uuid.uuid4(), 0.5)]
+
+        ev = evaluate(agent, _perception(agent, stimuli))
+        # grudge with negative weight on RIVAL_PRESENT should increase salience
+        assert ev.threat_level > 0.0
+
+
+# ---------------------------------------------------------------------------
+# decide() — phase 3
+# ---------------------------------------------------------------------------
+
+class TestDecide:
+    def test_breakthrough_stimulus_drives_breakthrough_action(self):
+        goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ADVANCE_CULTIVATION, priority=1.0)
+        agent = _agent(
+            traits=[Trait("ambition", 1.0)],
+            goals=[goal],
+        )
+        stimuli = [Stimulus(StimulusType.BREAKTHROUGH_READY, None, 1.0)]
+        ev = evaluate(agent, _perception(agent, stimuli))
+        decision = decide(agent, ev, noise=0.0)
+        assert decision.action.action_type == ActionType.SEEK_BREAKTHROUGH
+
+    def test_rival_present_drives_challenge_action(self):
+        rival_id = uuid.uuid4()
+        rel = Relationship(
+            id=uuid.uuid4(),
+            target_agent_id=rival_id,
+            relationship_type=RelationshipType.ENEMY,
+            score=-80,
+            previous_type=RelationshipType.RIVAL,
+            last_event_id=None,
+            updated_at=datetime.utcnow(),
+        )
+        goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ELIMINATE_RIVAL, priority=1.0)
+        agent = _agent(
+            traits=[Trait("aggression", 1.0)],
+            goals=[goal],
+            relationships=[rel],
+        )
+        stimuli = [Stimulus(StimulusType.RIVAL_PRESENT, rival_id, 1.0)]
+        ev = evaluate(agent, _perception(agent, stimuli))
+        decision = decide(agent, ev, noise=0.0)
+        assert decision.action.action_type == ActionType.CHALLENGE
+        assert decision.action.target_id == rival_id
+
+    def test_train_action_targets_best_skill(self):
+        skill = _skill("Iron Fist")
+        goal = Goal(id=uuid.uuid4(), goal_type=GoalType.MASTER_SKILL, priority=1.0)
+        agent = _agent(
+            traits=[Trait("diligence", 1.0)],
+            goals=[goal],
+            skills=[skill],
+        )
+        stimuli = [Stimulus(StimulusType.SKILL_MASTERY_CLOSE, skill.skill_id, 0.9)]
+        ev = evaluate(agent, _perception(agent, stimuli))
+        decision = decide(agent, ev, noise=0.0)
+        assert decision.action.action_type == ActionType.TRAIN
+        assert decision.action.target_id == skill.skill_id
+
+    def test_no_stimuli_no_goals_returns_safe_action(self):
+        agent = _agent()
+        ev = evaluate(agent, _perception(agent, []))
+        decision = decide(agent, ev, noise=0.0)
+        # With no stimuli and no goals, any non-harmful action is acceptable
+        assert decision.action.action_type in (ActionType.MEDITATE, ActionType.REST)
+
+    def test_all_scores_present_in_decision(self):
+        agent = _agent()
+        ev = evaluate(agent, _perception(agent, []))
+        decision = decide(agent, ev, noise=0.0)
+        assert set(decision.all_scores.keys()) == set(ActionType)
+
+    def test_noise_produces_varied_results(self):
+        """With high noise, the same agent produces different decisions over runs."""
+        goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ACCUMULATE_QI, priority=0.5)
+        agent = _agent(goals=[goal])
+        stimuli = [
+            Stimulus(StimulusType.SECT_QI_LOW, None, 0.5),
+            Stimulus(StimulusType.SKILL_MASTERY_CLOSE, None, 0.5),
+        ]
+        ev = evaluate(agent, _perception(agent, stimuli))
+
+        actions = set()
+        rng = random.Random(42)
+        for _ in range(20):
+            d = decide(agent, ev, noise=2.0, rng=rng)
+            actions.add(d.action.action_type)
+
+        assert len(actions) > 1   # noise should produce variety
+
+
+# ---------------------------------------------------------------------------
+# AgentSimulator — full loop
+# ---------------------------------------------------------------------------
+
+class TestAgentSimulator:
+    def _make_perception(self, agent: Agent) -> Perception:
+        return _perception(agent, [Stimulus(StimulusType.SECT_QI_LOW, None, 0.8)])
+
+    @pytest.mark.asyncio
+    async def test_tick_returns_result(self):
+        agent = _agent(traits=[Trait("diligence", 0.5)])
+
+        mock_source = AsyncMock(spec=IPerceptionSource)
+        mock_source.build_perception.return_value = self._make_perception(agent)
+
+        mock_sink = AsyncMock(spec=IActionSink)
+        mock_sink.emit.return_value = ActionResult(
+            action_id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            success=True,
+            qi_delta=10.0,
+        )
+
+        simulator = AgentSimulator(mock_source, mock_sink, noise=0.0)
+        result = await simulator.tick(agent)
+
+        assert result.agent_id == agent.id
+        assert result.result.success is True
+        assert result.decision.action.action_type is not None
+
+    @pytest.mark.asyncio
+    async def test_tick_falls_back_to_rest_on_sink_failure(self):
+        agent = _agent()
+
+        mock_source = AsyncMock(spec=IPerceptionSource)
+        mock_source.build_perception.return_value = self._make_perception(agent)
+
+        call_count = 0
+        async def emit_side_effect(action: Action) -> ActionResult:
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise RuntimeError("DB unavailable")
+            return ActionResult(
+                action_id=action.id,
+                event_id=uuid.uuid4(),
+                success=True,
+                qi_delta=0.0,
+            )
+
+        mock_sink = AsyncMock(spec=IActionSink)
+        mock_sink.emit.side_effect = emit_side_effect
+
+        simulator = AgentSimulator(mock_source, mock_sink, noise=0.0)
+        result = await simulator.tick(agent)
+
+        assert result.result.success is True
+        assert call_count == 2   # first call failed; second was REST fallback
+
+    @pytest.mark.asyncio
+    async def test_perception_source_called_with_correct_ids(self):
+        agent = _agent()
+
+        mock_source = AsyncMock(spec=IPerceptionSource)
+        mock_source.build_perception.return_value = self._make_perception(agent)
+
+        mock_sink = AsyncMock(spec=IActionSink)
+        mock_sink.emit.return_value = ActionResult(
+            action_id=uuid.uuid4(), event_id=uuid.uuid4(), success=True
+        )
+
+        simulator = AgentSimulator(mock_source, mock_sink, noise=0.0)
+        await simulator.tick(agent)
+
+        mock_source.build_perception.assert_awaited_once_with(
+            str(agent.id), str(agent.sect_id)
+        )

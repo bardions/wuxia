@@ -1,0 +1,51 @@
+"""Sect ORM model — Qi embedded directly (no separate pool table)."""
+import uuid
+from datetime import datetime
+from sqlalchemy import String, Float, ForeignKey, Enum as PgEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.dialects.postgresql import UUID
+
+from wuxia.infrastructure.database.base import Base
+from wuxia.domain.sect.models import SectTier
+
+
+class SectORM(Base):
+    __tablename__ = "sects"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    player_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    tier: Mapped[SectTier] = mapped_column(
+        PgEnum(SectTier, name="sect_tier", create_type=False), nullable=False
+    )
+    qi_current: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    qi_lifetime_total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    qi_last_updated: Mapped[datetime] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(nullable=False)
+
+    player: Mapped["PlayerORM"] = relationship(  # noqa: F821
+        "PlayerORM", back_populates="sects"
+    )
+    agents: Mapped[list["AgentORM"]] = relationship(  # noqa: F821
+        "AgentORM", back_populates="sect", cascade="all, delete-orphan"
+    )
+    buildings: Mapped[list["BuildingORM"]] = relationship(  # noqa: F821
+        "BuildingORM", back_populates="sect", cascade="all, delete-orphan"
+    )
+    events: Mapped[list["EventORM"]] = relationship(  # noqa: F821
+        "EventORM", back_populates="sect", cascade="all, delete-orphan"
+    )
+    stories: Mapped[list["StoryORM"]] = relationship(  # noqa: F821
+        "StoryORM", back_populates="sect"
+    )
+    activities: Mapped[list["ActivityORM"]] = relationship(  # noqa: F821
+        "ActivityORM", back_populates="sect", cascade="all, delete-orphan"
+    )
+    qi_allocations: Mapped[list["QiAllocationORM"]] = relationship(  # noqa: F821
+        "QiAllocationORM", cascade="all, delete-orphan"
+    )

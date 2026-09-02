@@ -1,0 +1,108 @@
+"""Daily simulation endpoints (idempotent enqueue + worker hooks)."""
+from __future__ import annotations
+
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Query, status
+from pydantic import BaseModel
+
+from wuxia.api.dependencies import (
+    AdminGuard,
+    AuthSvc,
+    CurrentPrincipal,
+    SimulationSchedulerSvc,
+    SimulationWorkerSvc,
+    enforce_sect_ownership,
+)
+from wuxia.infrastructure.ai.storyteller import ChronicleStyle
+from wuxia.core.api_errors import ApiError
+
+
+class EnqueueSimulationRequest(BaseModel):
+    sect_id: uuid.UUID
+    simulation_date: date
+
+
+class EnqueueSimulationResponse(BaseModel):
+    run_id: uuid.UUID
+    sect_id: uuid.UUID
+    simulation_date: date
+    status: str
+
+
+class FinalizeRunResponse(BaseModel):
+    run_id: uuid.UUID
+    status: str
+    chronicle_id: uuid.UUID
+    journal_count: int
+    used_fallback: bool
+
+
+class ProcessCompletionsResponse(BaseModel):
+    processed: int
+
+
+router = APIRouter(prefix="/simulation", tags=["simulation"])
+
+
+@router.post("/daily/enqueue", response_model=EnqueueSimulationResponse, status_code=status.HTTP_202_ACCEPTED)
+async def enqueue_daily_simulation(
+    payload: EnqueueSimulationRequest,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    scheduler: SimulationSchedulerSvc,
+) -> EnqueueSimulationResponse:
+    await enforce_sect_ownership(
+        service=auth_service,
+        principal=principal,
+        sect_id=payload.sect_id,
+    )
+    run = await scheduler.enqueue(sect_id=payload.sect_id, simulation_date=payload.simulation_date)
+    return EnqueueSimulationResponse(
+        run_id=run.run_id,
+        sect_id=run.sect_id,
+        simulation_date=run.simulation_date,
+        status=run.status,
+    )
+
+
+@router.post("/daily/runs/{run_id}/finalize", response_model=FinalizeRunResponse)
+async def finalize_run_outputs(
+    run_id: uuid.UUID,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    worker: SimulationWorkerSvc,
+    style: ChronicleStyle = ChronicleStyle.CLASSICAL,
+    locale: str = "en-US",
+) -> FinalizeRunResponse:
+    run = await worker.get_run(run_id=run_id)
+    if run is None:
+        raise ApiError(code="SIM_RUN_NOT_FOUND", message="Simulation run not found.", status=404)
+
+    await enforce_sect_ownership(
+        service=auth_service,
+        principal=principal,
+        sect_id=run.sect_id,
+    )
+
+    chronicle = await worker.complete_run_outputs(run_id=run.id, style=style, locale=locale)
+    journal_count = await worker.get_journal_count(chronicle_id=chronicle.id)
+    return FinalizeRunResponse(
+        run_id=run.id,
+        status="completed",
+        chronicle_id=chronicle.id,
+        journal_count=journal_count,
+        used_fallback=chronicle.used_fallback,
+    )
+
+
+@router.post("/daily/completions/process", response_model=ProcessCompletionsResponse)
+async def process_pending_completions(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    worker: SimulationWorkerSvc,
+    limit: int = Query(default=10, ge=1, le=100),
+) -> ProcessCompletionsResponse:
+    processed = await worker.process_pending_chronicle_completions(limit=limit)
+    return ProcessCompletionsResponse(processed=processed)

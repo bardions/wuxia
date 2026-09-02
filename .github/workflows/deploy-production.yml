@@ -1,0 +1,150 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  LOCATION: eastus
+  IMAGE_REPO: wuxia-api
+  RESOURCE_GROUP: wuxia-prod-rg
+  ACR_NAME: wuxiaplatformacr
+  CONTAINER_APP_NAME: wuxia-api-prod
+  MIGRATION_JOB_NAME: wuxia-migrate-prod
+  KEY_VAULT_NAME: wuxia-prod-kv
+  AOAI_ENDPOINT: https://wuxia-aoai.openai.azure.com/
+  AOAI_DEPLOYMENT: gpt-storyteller
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build image in ACR
+        run: |
+          az acr build \
+            --registry "$ACR_NAME" \
+            --image "$IMAGE_REPO:${{ github.sha }}" \
+            --file infra/docker/Dockerfile \
+            .
+
+      - name: Resolve image URI
+        id: image
+        run: |
+          set -euo pipefail
+          ACR_LOGIN_SERVER=$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)
+          echo "uri=$ACR_LOGIN_SERVER/$IMAGE_REPO:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Refresh migration job secrets
+        run: |
+          set -euo pipefail
+          az containerapp job secret set \
+            --name "$MIGRATION_JOB_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --secrets \
+              secret-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name SECRET-KEY --query value -o tsv)" \
+              database-url="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name DB-URL --query value -o tsv)" \
+              aoai-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AOAI-API-KEY --query value -o tsv)"
+
+      - name: Update migration job image and env
+        run: |
+          az containerapp job update \
+            --name "$MIGRATION_JOB_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "${{ steps.image.outputs.uri }}" \
+            --set-env-vars \
+              DATABASE_URL=secretref:database-url \
+              SECRET_KEY=secretref:secret-key \
+              AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
+              AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
+              AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT"
+
+      - name: Run migrations and wait
+        run: |
+          set -euo pipefail
+          EXEC_NAME=$(az containerapp job start \
+            --name "$MIGRATION_JOB_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query name -o tsv)
+
+          echo "Started migration execution: $EXEC_NAME"
+
+          for i in {1..60}; do
+            STATUS=$(az containerapp job execution show \
+              --name "$EXEC_NAME" \
+              --job-name "$MIGRATION_JOB_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --query properties.status -o tsv)
+
+            echo "Migration status: $STATUS"
+
+            if [ "$STATUS" = "Succeeded" ]; then
+              exit 0
+            fi
+
+            if [ "$STATUS" = "Failed" ] || [ "$STATUS" = "Canceled" ]; then
+              echo "Migration job failed with status $STATUS"
+              exit 1
+            fi
+
+            sleep 10
+          done
+
+          echo "Timed out waiting for migration job"
+          exit 1
+
+      - name: Update app secrets
+        run: |
+          set -euo pipefail
+          az containerapp secret set \
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --secrets \
+              secret-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name SECRET-KEY --query value -o tsv)" \
+              database-url="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name DB-URL --query value -o tsv)" \
+              aoai-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AOAI-API-KEY --query value -o tsv)" \
+              admin-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name ADMIN-API-KEY --query value -o tsv)"
+
+      - name: Deploy Container App revision
+        run: |
+          az containerapp update \
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "${{ steps.image.outputs.uri }}" \
+            --revision-suffix "sha-${{ github.sha }}" \
+            --set-env-vars \
+              APP_ENV=production \
+              DEBUG=false \
+              SECRET_KEY=secretref:secret-key \
+              DATABASE_URL=secretref:database-url \
+              ADMIN_API_KEY=secretref:admin-api-key \
+              AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
+              AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
+              AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \
+              AZURE_OPENAI_API_VERSION=2024-02-01 \
+              JWT_ACCESS_TTL_MINUTES=15 \
+              JWT_REFRESH_TTL_DAYS=14
+
+      - name: Smoke test /docs
+        run: |
+          set -euo pipefail
+          FQDN=$(az containerapp show \
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          curl -fsS "https://$FQDN/docs" >/dev/null
+          curl -fsS "https://$FQDN/openapi.json" >/dev/null

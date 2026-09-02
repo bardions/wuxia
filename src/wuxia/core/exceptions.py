@@ -1,0 +1,49 @@
+"""
+Domain exceptions for Wuxia Steps.
+
+Hierarchy:
+    WuxiaError
+    ├── DomainError          — invalid state / business rule violations
+    │   ├── InsufficientQiError
+    │   ├── AgentNotFoundError
+    │   ├── SectNotFoundError
+    │   └── EventNotFoundError
+    └── InfrastructureError  — external system failures
+        └── StorytelllerError
+"""
+
+
+class WuxiaError(Exception):
+    """Base exception for the Wuxia Steps application."""
+
+
+class DomainError(WuxiaError):
+    """A domain invariant was violated."""
+
+
+class PlayerNotFoundError(DomainError):
+    """Player does not exist."""
+
+
+class InsufficientQiError(DomainError):
+    """Sect does not have enough Qi for the requested operation."""
+
+
+class AgentNotFoundError(DomainError):
+    """Agent does not exist within the sect."""
+
+
+class SectNotFoundError(DomainError):
+    """Sect does not exist."""
+
+
+class EventNotFoundError(DomainError):
+    """Event does not exist."""
+
+
+class InfrastructureError(WuxiaError):
+    """An external system call failed."""
+
+
+class StorytellerError(InfrastructureError):
+    """Azure OpenAI storytelling call failed."""

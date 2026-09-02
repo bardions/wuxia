@@ -1,0 +1,93 @@
+"""Admin endpoints for event replay and outbox operations."""
+from __future__ import annotations
+
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Query, status
+from pydantic import BaseModel
+
+from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, EventAdminSvc, MetricsSvc
+from wuxia.core.api_errors import ApiError
+
+
+class ReplayResponse(BaseModel):
+    replayed_events: int
+
+
+class OutboxHealthResponse(BaseModel):
+    pending: int
+    processing: int
+    failed: int
+    dead_letter: int
+    published: int
+
+
+class RequeueResponse(BaseModel):
+    outbox_id: uuid.UUID
+    requeued: bool
+
+
+class DailyMetricsResponse(BaseModel):
+    metric_date: date
+    daily_active_sects: int
+    chronicle_success_rate: float
+    qi_generated: float
+    qi_spent: float
+    events_generated: int
+    agent_actions: int
+    simulation_failures: int
+    ai_cost_per_chronicle_usd: float
+
+
+router = APIRouter(prefix="/admin/events", tags=["admin-events"])
+
+
+@router.post("/replay", response_model=ReplayResponse, status_code=status.HTTP_202_ACCEPTED)
+async def replay_from_global(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: EventAdminSvc,
+    after_position: int = Query(default=0, ge=0),
+) -> ReplayResponse:
+    replayed = await service.replay_from_global_position(after_position=after_position)
+    return ReplayResponse(replayed_events=replayed)
+
+
+@router.get("/outbox/health", response_model=OutboxHealthResponse)
+async def outbox_health(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: EventAdminSvc,
+) -> OutboxHealthResponse:
+    snapshot = await service.outbox_health()
+    return OutboxHealthResponse(**snapshot)
+
+
+@router.post("/outbox/dead-letter/{outbox_id}/requeue", response_model=RequeueResponse)
+async def requeue_dead_letter(
+    outbox_id: uuid.UUID,
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: EventAdminSvc,
+) -> RequeueResponse:
+    requeued = await service.requeue_dead_letter(outbox_id=outbox_id)
+    if not requeued:
+        raise ApiError(
+            code="OUTBOX_NOT_DEAD_LETTER",
+            message="Outbox message is not in dead-letter status.",
+            status=404,
+            details={"outbox_id": str(outbox_id)},
+        )
+    return RequeueResponse(outbox_id=outbox_id, requeued=True)
+
+
+@router.get("/metrics/daily", response_model=DailyMetricsResponse)
+async def daily_metrics(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    metric_date: date,
+) -> DailyMetricsResponse:
+    metrics = await service.daily_metrics(metric_date=metric_date)
+    return DailyMetricsResponse(**metrics.__dict__)

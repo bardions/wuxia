@@ -1,0 +1,114 @@
+# Product Backlog
+
+## Purpose
+
+This backlog contains 100 user stories organized by epic, priority, effort, and value.
+
+## Scale
+
+- Priority: P0, P1, P2, P3
+- Effort: S, M, L, XL
+- Value: 1 to 5
+
+| ID | Epic | User Story | Priority | Effort | Value |
+|---|---|---|---|---|---|
+| 1 | Player Foundation | As a player, I want to create a sect identity so I can begin progression. | P0 | S | 5 |
+| 2 | Player Foundation | As a player, I want my account to persist across sessions so my sect history is durable. | P0 | M | 5 |
+| 3 | Player Foundation | As a player, I want to see my current Qi balance so I understand my options. | P0 | S | 5 |
+| 4 | Player Foundation | As a player, I want a daily summary on login so I know what happened while away. | P0 | M | 5 |
+| 5 | Player Foundation | As a player, I want to rename my sect so it reflects my fantasy. | P2 | S | 3 |
+| 6 | Player Foundation | As a player, I want a starter tutorial so I can understand Qi and sect growth. | P1 | M | 4 |
+| 7 | Player Foundation | As a player, I want a profile page so I can review my progression and milestones. | P2 | M | 3 |
+| 8 | Player Foundation | As a player, I want a notification when my sect reaches a major milestone so I return promptly. | P1 | M | 4 |
+| 9 | Player Foundation | As a player, I want account recovery support so I do not lose long-term progress. | P1 | M | 4 |
+| 10 | Player Foundation | As a player, I want my timezone respected in daily reports so the world feels consistent. | P2 | M | 3 |
+| 11 | Activity Ingestion | As a player, I want walking to generate Qi so daily movement advances my sect. | P0 | S | 5 |
+| 12 | Activity Ingestion | As a player, I want running to generate more Qi than walking so exertion matters. | P1 | S | 4 |
+| 13 | Activity Ingestion | As a player, I want cycling to count toward progression so different exercise styles are supported. | P1 | M | 4 |
+| 14 | Activity Ingestion | As a player, I want gym workouts to convert into Qi so strength training has value. | P1 | M | 4 |
+| 15 | Activity Ingestion | As a player, I want quest completions to grant Qi so in-game effort complements real-world activity. | P1 | M | 4 |
+| 16 | Activity Ingestion | As a player, I want challenge completions to generate bonus Qi so special play sessions feel meaningful. | P2 | M | 3 |
+| 17 | Activity Ingestion | As a player, I want duplicate activity submissions rejected so progress remains fair. | P0 | M | 5 |
+| 18 | Activity Ingestion | As a player, I want my submitted activity history visible so I can trust the system. | P2 | M | 3 |
+| 19 | Activity Ingestion | As a player, I want delayed sync handling so offline device activity still counts later. | P2 | L | 4 |
+| 20 | Activity Ingestion | As a product owner, I want normalization rules configurable so live tuning is possible. | P1 | M | 4 |
+| 21 | Qi Economy | As a player, I want Qi allocation choices so I can shape sect priorities. | P0 | M | 5 |
+| 22 | Qi Economy | As a player, I want to invest Qi into my cultivation so personal growth competes with sect needs. | P1 | M | 4 |
+| 23 | Qi Economy | As a player, I want to invest Qi into disciples so promising agents can advance faster. | P1 | M | 4 |
+| 24 | Qi Economy | As a player, I want to invest Qi into buildings so my sect gains long-term leverage. | P0 | M | 5 |
+| 25 | Qi Economy | As a player, I want to fund expeditions so my sect can pursue discovery while I am away. | P2 | L | 4 |
+| 26 | Qi Economy | As a player, I want to fund research so new doctrines and systems unlock over time. | P2 | L | 4 |
+| 27 | Qi Economy | As a player, I want clear insufficient-Qi messaging so failed actions are understandable. | P0 | S | 5 |
+| 28 | Qi Economy | As a designer, I want a reserve bucket so sect collapse from overspending is less abrupt. | P1 | M | 4 |
+| 29 | Qi Economy | As a product manager, I want Qi sink telemetry so economy tuning is measurable. | P1 | M | 4 |
+| 30 | Qi Economy | As an engineer, I want Qi updates evented so economy changes are auditable. | P0 | M | 5 |
+| 31 | Sect Growth | As a player, I want sect tiers so progress feels organizational as well as personal. | P1 | M | 4 |
+| 32 | Sect Growth | As a player, I want building upgrades so I can specialize my sect strategy. | P0 | M | 5 |
+| 33 | Sect Growth | As a player, I want the training hall to improve martial growth so infrastructure changes behavior. | P1 | S | 4 |
+| 34 | Sect Growth | As a player, I want the library to unlock knowledge advantages so scholars matter. | P2 | M | 3 |
+| 35 | Sect Growth | As a player, I want the treasury to support larger Qi reserves so risk management matters. | P2 | M | 3 |
+| 36 | Sect Growth | As a player, I want sect policies so I can express aggressive or cautious leadership. | P2 | L | 4 |
+| 37 | Sect Growth | As a player, I want to review sect-wide strengths and weaknesses so planning is easier. | P1 | M | 4 |
+| 38 | Sect Growth | As a player, I want territories to unlock external expansion so the world feels larger. | P3 | XL | 3 |
+| 39 | Sect Growth | As an engineer, I want sect snapshots for simulation so agent decisions stay bounded. | P1 | M | 4 |
+| 40 | Sect Growth | As a designer, I want sect prestige to affect rival attention so growth has consequences. | P2 | M | 4 |
+| 41 | Agent Simulation | As a player, I want disciples to act autonomously so my sect feels alive while I am away. | P0 | L | 5 |
+| 42 | Agent Simulation | As a player, I want elders to mentor disciples so hierarchy matters. | P1 | M | 4 |
+| 43 | Agent Simulation | As a player, I want guards to investigate threats so defense feels active. | P1 | M | 4 |
+| 44 | Agent Simulation | As a player, I want wandering cultivators to appear so the world feels porous and surprising. | P2 | L | 4 |
+| 45 | Agent Simulation | As a player, I want agents to train based on goals so growth feels coherent. | P0 | M | 5 |
+| 46 | Agent Simulation | As a player, I want agents to explore when opportunities arise so discoveries emerge naturally. | P1 | M | 4 |
+| 47 | Agent Simulation | As a player, I want agents to challenge rivals so conflicts are not manually scripted. | P1 | M | 4 |
+| 48 | Agent Simulation | As a player, I want agents to betray when conditions justify it so the world has tension. | P2 | L | 4 |
+| 49 | Agent Simulation | As an engineer, I want deterministic tie-breaking so simulation remains replayable. | P0 | M | 5 |
+| 50 | Agent Simulation | As a designer, I want agent roles to influence legal actions so populations feel differentiated. | P1 | M | 4 |
+| 51 | Relationship System | As a player, I want friendships to form through shared action so social bonds feel earned. | P0 | M | 5 |
+| 52 | Relationship System | As a player, I want rivalries to deepen over repeated conflict so grudges matter. | P0 | M | 5 |
+| 53 | Relationship System | As a player, I want mentorship to accelerate growth so social structure has strategic value. | P1 | M | 4 |
+| 54 | Relationship System | As a player, I want loyalty to influence betrayal risk so politics matter. | P1 | M | 4 |
+| 55 | Relationship System | As a player, I want trust to shape cooperation so allies feel distinct from mere neutrals. | P1 | M | 4 |
+| 56 | Relationship System | As a player, I want relationship transitions called out in reports so drama is visible. | P1 | S | 4 |
+| 57 | Relationship System | As a designer, I want explicit mentor and disciple roles so social asymmetry is supported. | P1 | M | 4 |
+| 58 | Relationship System | As an engineer, I want directional relationship rows so asymmetric opinions are represented. | P0 | M | 5 |
+| 59 | Relationship System | As a narrative designer, I want relationship changes to feed chronicle selection so stories stay personal. | P2 | M | 4 |
+| 60 | Relationship System | As a product owner, I want relationship telemetry so churn in social drama can be tuned. | P2 | M | 3 |
+| 61 | Memory System | As a player, I want agents to remember betrayals so the world feels historically grounded. | P0 | M | 5 |
+| 62 | Memory System | As a player, I want agents to remember triumphs so success affects future confidence. | P1 | M | 4 |
+| 63 | Memory System | As a player, I want memories to decay naturally so agents can change over time. | P1 | M | 4 |
+| 64 | Memory System | As a player, I want important memories to last longer so dramatic events feel durable. | P1 | M | 4 |
+| 65 | Memory System | As a designer, I want memory replay counts so repeated recall changes future behavior. | P1 | M | 4 |
+| 66 | Memory System | As an engineer, I want source events linked to memories so decisions can be explained. | P0 | M | 5 |
+| 67 | Memory System | As a narrative designer, I want memory summaries for journals so personal stories are coherent. | P2 | M | 4 |
+| 68 | Memory System | As a player, I want traumatic memories to affect caution so survival has emotional residue. | P2 | M | 4 |
+| 69 | Memory System | As a player, I want bond memories to strengthen rescue behavior so friendships feel meaningful. | P2 | M | 4 |
+| 70 | Memory System | As a product owner, I want memory volume capped intelligently so storage and story costs stay controlled. | P1 | M | 4 |
+| 71 | Skill System | As a player, I want disciples to gain skill XP so progress is visible and specialized. | P0 | M | 5 |
+| 72 | Skill System | As a player, I want Iron Palm available at launch so martial growth has a clear baseline. | P0 | S | 5 |
+| 73 | Skill System | As a player, I want Wind Step available at launch so mobility specialization exists early. | P0 | S | 5 |
+| 74 | Skill System | As a player, I want Stone Body available at launch so defensive specialization exists early. | P0 | S | 5 |
+| 75 | Skill System | As a player, I want skill mutations so advanced disciples feel unique. | P1 | L | 4 |
+| 76 | Skill System | As a player, I want mentor relationships to influence skill growth so teaching matters. | P2 | M | 4 |
+| 77 | Skill System | As a designer, I want category-based skills so future content expansion stays organized. | P1 | M | 4 |
+| 78 | Skill System | As an engineer, I want deterministic XP thresholds so testing and tuning are simple. | P0 | S | 5 |
+| 79 | Skill System | As a player, I want skill-based events in reports so disciple identity is legible. | P2 | M | 3 |
+| 80 | Skill System | As a product owner, I want top-skill telemetry so balance outliers are discoverable. | P2 | M | 3 |
+| 81 | Event Engine | As an engineer, I want append-only world events so simulation history is auditable. | P0 | L | 5 |
+| 82 | Event Engine | As an engineer, I want causation and correlation IDs so event chains can be traced. | P1 | M | 4 |
+| 83 | Event Engine | As a player, I want training events surfaced in reports so growth feels active. | P1 | S | 4 |
+| 84 | Event Engine | As a player, I want breakthrough events celebrated so major progress feels significant. | P1 | S | 4 |
+| 85 | Event Engine | As a player, I want exploration events to surface discoveries so expeditions matter. | P2 | M | 4 |
+| 86 | Event Engine | As an engineer, I want replayable projections so read models can be rebuilt safely. | P1 | L | 4 |
+| 87 | Event Engine | As a product owner, I want event analytics so retention and drama density can be measured. | P2 | M | 3 |
+| 88 | Event Engine | As an operator, I want outbox dispatch reliability so no important events disappear downstream. | P0 | L | 5 |
+| 89 | Event Engine | As a designer, I want visible event taxonomies so new content can be added consistently. | P2 | S | 3 |
+| 90 | Event Engine | As a narrative designer, I want event severity scoring so story selection stays cost-efficient. | P1 | M | 4 |
+| 91 | Narrative AI | As a player, I want a daily sect chronicle so I understand what happened while away. | P0 | M | 5 |
+| 92 | Narrative AI | As a player, I want multiple writing styles so chronicles can match my preferred tone. | P2 | M | 3 |
+| 93 | Narrative AI | As a player, I want localized chronicles so the story is readable in my language. | P2 | L | 4 |
+| 94 | Narrative AI | As a player, I want agent journals so important disciples feel personal. | P2 | M | 4 |
+| 95 | Narrative AI | As a player, I want short dialogue snippets so inspecting agents feels alive. | P3 | M | 3 |
+| 96 | Narrative AI | As an engineer, I want AI prompts isolated from gameplay rules so determinism is protected. | P0 | S | 5 |
+| 97 | Narrative AI | As a product owner, I want token budgets by narrative type so costs remain predictable. | P1 | M | 4 |
+| 98 | Rival Sects | As a player, I want rival sect diplomacy so external politics affect my planning. | P1 | L | 4 |
+| 99 | Rival Sects | As a player, I want rival sect espionage so guards and investigations matter. | P2 | L | 4 |
+| 100 | Rival Sects | As a player, I want public competition with rival sects so prestige conflicts create memorable events. | P2 | L | 4 |
