@@ -5,6 +5,8 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 ## Start Here
 
 - AI context handoff: `docs/AI_CONTEXT.md`
+- AI customization guidance: `.github/copilot-instructions.md`
+- Project agent: `.github/agents/wuxia-ops.agent.md`
 - Developer setup and testing: `docs/package/16_DEVELOPER_ONBOARDING.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
 - Deployment runbook: `docs/deployment/azure-container-apps-runbook.md`

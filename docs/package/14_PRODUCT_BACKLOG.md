@@ -112,3 +112,6 @@ This backlog contains 100 user stories organized by epic, priority, effort, and 
 | 98 | Rival Sects | As a player, I want rival sect diplomacy so external politics affect my planning. | P1 | L | 4 |
 | 99 | Rival Sects | As a player, I want rival sect espionage so guards and investigations matter. | P2 | L | 4 |
 | 100 | Rival Sects | As a player, I want public competition with rival sects so prestige conflicts create memorable events. | P2 | L | 4 |
+| 101 | World Interaction | As a player, I want my sect to interact with other players' simulations and sects so the world feels shared and contested. | P1 | L | 5 |
+| 102 | World Interaction | As a player, I want diplomatic and trade exchanges with other sects so my strategy includes diplomacy as well as combat. | P1 | L | 4 |
+| 103 | World Interaction | As a player, I want espionage and prestige contests against other sects so rivalry has strategic depth beyond isolated progression. | P2 | L | 4 |

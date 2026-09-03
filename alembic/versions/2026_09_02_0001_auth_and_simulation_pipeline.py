@@ -18,6 +18,63 @@ FORWARD_ONLY: bool = True
 
 
 def upgrade() -> None:
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'sect_tier') THEN
+                CREATE TYPE sect_tier AS ENUM ('mortal', 'earth', 'sky', 'immortal');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'cultivation_stage') THEN
+                CREATE TYPE cultivation_stage AS ENUM (
+                    'qi_condensation', 'foundation', 'core_formation', 'nascent_soul',
+                    'void_refinement', 'body_integration', 'mahayana'
+                );
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'activity_type') THEN
+                CREATE TYPE activity_type AS ENUM ('steps', 'meditation', 'training');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'event_type') THEN
+                CREATE TYPE event_type AS ENUM (
+                    'conflict', 'alliance', 'breakthrough', 'betrayal', 'discovery',
+                    'ritual', 'training', 'death', 'diplomacy', 'trade', 'espionage',
+                    'competition'
+                );
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'rival_sect_disposition') THEN
+                CREATE TYPE rival_sect_disposition AS ENUM ('allied', 'neutral', 'competitive', 'hostile');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'rival_sect_event_type') THEN
+                CREATE TYPE rival_sect_event_type AS ENUM ('diplomacy', 'trade', 'espionage', 'competition');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'skill_category') THEN
+                CREATE TYPE skill_category AS ENUM ('combat', 'crafting', 'spiritual', 'social', 'knowledge');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'building_type') THEN
+                CREATE TYPE building_type AS ENUM (
+                    'training_hall', 'meditation_chamber', 'library', 'forge', 'garden', 'treasury'
+                );
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'relationship_type') THEN
+                CREATE TYPE relationship_type AS ENUM (
+                    'neutral', 'friend', 'rival', 'mentor', 'disciple', 'trusted_companion', 'enemy'
+                );
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'event_participant_role') THEN
+                CREATE TYPE event_participant_role AS ENUM ('initiator', 'target', 'witness');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'memory_type') THEN
+                CREATE TYPE memory_type AS ENUM (
+                    'triumph', 'trauma', 'bond', 'grudge', 'revelation', 'oath',
+                    'training', 'defeat', 'friendship', 'promotion', 'betrayal'
+                );
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'mutation_trigger') THEN
+                CREATE TYPE mutation_trigger AS ENUM ('level_reached', 'event_chain', 'relationship_state');
+            END IF;
+        END $$;
+        """
+    )
     op.create_table(
         "users",
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -31,6 +88,20 @@ def upgrade() -> None:
         sa.UniqueConstraint("email", name=op.f("uq_users_email")),
     )
     op.create_index(op.f("ix_users_email"), "users", ["email"], unique=False)
+
+    op.create_table(
+        "players",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("username", sa.String(length=80), nullable=False),
+        sa.Column("email", sa.String(length=255), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("last_active_at", sa.DateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_players")),
+        sa.UniqueConstraint("email", name=op.f("uq_players_email")),
+        sa.UniqueConstraint("username", name=op.f("uq_players_username")),
+    )
+    op.create_index(op.f("ix_players_email"), "players", ["email"], unique=False)
+    op.create_index(op.f("ix_players_username"), "players", ["username"], unique=False)
 
     op.create_table(
         "player_accounts",
@@ -99,6 +170,77 @@ def upgrade() -> None:
     op.create_index(op.f("ix_auth_audit_events_event_type"), "auth_audit_events", ["event_type"], unique=False)
     op.create_index(op.f("ix_auth_audit_events_occurred_at"), "auth_audit_events", ["occurred_at"], unique=False)
     op.create_index(op.f("ix_auth_audit_events_user_id"), "auth_audit_events", ["user_id"], unique=False)
+
+    op.create_table(
+        "sects",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("player_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("tier", sa.String(length=32), nullable=False, server_default="mortal"),
+        sa.Column("qi_current", sa.Float(), nullable=False, server_default="0.0"),
+        sa.Column("qi_lifetime_total", sa.Float(), nullable=False, server_default="0.0"),
+        sa.Column("qi_last_updated", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["player_id"], ["players.id"], name=op.f("fk_sects_player_id_players"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_sects")),
+        sa.UniqueConstraint("name", name=op.f("uq_sects_name")),
+    )
+    op.create_index(op.f("ix_sects_player_id"), "sects", ["player_id"], unique=False)
+
+    op.create_table(
+        "agents",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("sect_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("name", sa.String(length=120), nullable=False),
+        sa.Column("cultivation_stage", sa.String(length=32), nullable=False, server_default="qi_condensation"),
+        sa.Column("qi_affinity", sa.Float(), nullable=False, server_default="1.0"),
+        sa.Column("loyalty", sa.Float(), nullable=False, server_default="0.5"),
+        sa.Column("traits", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column("goals", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["sect_id"], ["sects.id"], name=op.f("fk_agents_sect_id_sects"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_agents")),
+        sa.UniqueConstraint("sect_id", "name", name=op.f("uq_agents_sect_id_name")),
+    )
+    op.create_index(op.f("ix_agents_sect_id"), "agents", ["sect_id"], unique=False)
+
+    op.create_table(
+        "events",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("sect_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("event_type", sa.String(length=32), nullable=False),
+        sa.Column("severity", sa.Float(), nullable=False, server_default="0.0"),
+        sa.Column("context", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default=sa.text("'{}'::jsonb")),
+        sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("story_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.ForeignKeyConstraint(["sect_id"], ["sects.id"], name=op.f("fk_events_sect_id_sects"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_events")),
+    )
+    op.create_index(op.f("ix_events_occurred_at"), "events", ["occurred_at"], unique=False)
+    op.create_index(op.f("ix_events_sect_id"), "events", ["sect_id"], unique=False)
+
+    op.create_table(
+        "stories",
+        sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("event_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("sect_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("narrative", sa.Text(), nullable=False),
+        sa.Column("prompt_tokens", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("completion_tokens", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("model_deployment", sa.String(length=120), nullable=False),
+        sa.Column("generated_at", sa.DateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["event_id"], ["events.id"], name=op.f("fk_stories_event_id_events"), ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["sect_id"], ["sects.id"], name=op.f("fk_stories_sect_id_sects"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_stories")),
+        sa.UniqueConstraint("event_id", name=op.f("uq_stories_event_id")),
+    )
+    op.create_index(op.f("ix_stories_event_id"), "stories", ["event_id"], unique=False)
+    op.create_index(op.f("ix_stories_sect_id"), "stories", ["sect_id"], unique=False)
+    op.create_index(op.f("ix_stories_generated_at"), "stories", ["generated_at"], unique=False)
+
+    op.execute(
+        "ALTER TABLE events ADD CONSTRAINT fk_events_story_id FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE SET NULL;"
+    )
 
     op.create_table(
         "daily_simulation_runs",

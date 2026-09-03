@@ -37,6 +37,64 @@ class RelationshipService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def get_bond(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        source_agent_id: uuid.UUID,
+        target_agent_id: uuid.UUID,
+    ) -> RelationshipORM:
+        if source_agent_id == target_agent_id:
+            raise DomainError("Relationship lookup requires two different agents.")
+
+        await self._require_agent_in_sect(sect_id=sect_id, agent_id=source_agent_id)
+        await self._require_agent_in_sect(sect_id=sect_id, agent_id=target_agent_id)
+
+        row = await self._session.scalar(
+            select(RelationshipORM).where(
+                RelationshipORM.sect_id == sect_id,
+                RelationshipORM.source_agent_id == source_agent_id,
+                RelationshipORM.target_agent_id == target_agent_id,
+            )
+        )
+        if row is not None:
+            return row
+
+        return RelationshipORM(
+            sect_id=sect_id,
+            source_agent_id=source_agent_id,
+            target_agent_id=target_agent_id,
+            relationship_type=RelationshipType.NEUTRAL,
+            score=0,
+            previous_type=None,
+            last_event_id=None,
+            updated_at=datetime.now(tz=UTC),
+        )
+
+    async def list_history(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        source_agent_id: uuid.UUID | None = None,
+        target_agent_id: uuid.UUID | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[RelationshipChangeORM]:
+        if limit <= 0:
+            return []
+
+        stmt = select(RelationshipChangeORM).where(RelationshipChangeORM.sect_id == sect_id)
+        if source_agent_id is not None:
+            stmt = stmt.where(RelationshipChangeORM.source_agent_id == source_agent_id)
+        if target_agent_id is not None:
+            stmt = stmt.where(RelationshipChangeORM.target_agent_id == target_agent_id)
+
+        stmt = stmt.order_by(RelationshipChangeORM.occurred_at.desc(), RelationshipChangeORM.id.desc())
+        stmt = stmt.offset(offset).limit(limit)
+
+        result = await self._session.execute(stmt)
+        return list(result.scalars().all())
+
     async def apply_interaction(
         self,
         *,

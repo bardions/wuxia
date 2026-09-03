@@ -33,7 +33,9 @@ class EventORM(Base):
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="events")  # noqa: F821
     story: Mapped["StoryORM | None"] = relationship(  # noqa: F821
-        "StoryORM", back_populates="event", foreign_keys=[story_id], uselist=False
+        "StoryORM",
+        foreign_keys=[story_id],
+        uselist=False,
     )
     participants: Mapped[list["EventParticipantORM"]] = relationship(
         "EventParticipantORM", back_populates="event", cascade="all, delete-orphan"

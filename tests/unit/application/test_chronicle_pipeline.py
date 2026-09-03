@@ -109,3 +109,22 @@ async def test_pipeline_deterministic_priority_order() -> None:
     assert result_a.selected_event_ids == result_b.selected_event_ids
     # Conflict should outrank training due to deterministic type weighting.
     assert result_a.selected_event_ids[0] in (e2.id, e3.id)
+
+
+@pytest.mark.asyncio
+async def test_pipeline_uses_selected_culture_for_fallback_narrative() -> None:
+    event = _event(event_type=EventType.TRAINING, severity=0.4, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=80))
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lady Elowen"},
+        allow_llm=False,
+        culture_slug="western_kingdom",
+        locale="en-GB",
+    )
+
+    assert "bannered tower" in result.daily_chronicle.lower() or "court" in result.daily_chronicle.lower()
+    assert "mountain temple" not in result.daily_chronicle.lower()

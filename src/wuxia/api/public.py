@@ -24,6 +24,8 @@ from wuxia.api.schemas import (
     PlayerRead,
     QiAllocationRead,
     QiAllocationRequest,
+    RelationshipBondRead,
+    RelationshipHistoryEntryRead,
     RelationshipInteractionRequest,
     RelationshipInteractionResponse,
     RelationshipOpportunityRead,
@@ -153,6 +155,54 @@ async def allocate_qi(
         allocated_at=payload.allocated_at or datetime.now(tz=UTC),
     )
     return QiAllocationRead.model_validate(allocation)
+
+
+@router.get("/relationships", response_model=RelationshipBondRead)
+async def get_relationship_bond(
+    service: RelationshipSvc,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID,
+    source_agent_id: UUID,
+    target_agent_id: UUID,
+) -> RelationshipBondRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=source_agent_id)
+    await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=target_agent_id)
+
+    bond = await service.get_bond(
+        sect_id=sect_id,
+        source_agent_id=source_agent_id,
+        target_agent_id=target_agent_id,
+    )
+    return RelationshipBondRead.model_validate(bond)
+
+
+@router.get("/relationships/history", response_model=list[RelationshipHistoryEntryRead])
+async def list_relationship_history(
+    service: RelationshipSvc,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID,
+    source_agent_id: UUID | None = None,
+    target_agent_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> list[RelationshipHistoryEntryRead]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    if source_agent_id is not None:
+        await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=source_agent_id)
+    if target_agent_id is not None:
+        await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=target_agent_id)
+
+    history = await service.list_history(
+        sect_id=sect_id,
+        source_agent_id=source_agent_id,
+        target_agent_id=target_agent_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [RelationshipHistoryEntryRead.model_validate(row) for row in history]
 
 
 @router.post(

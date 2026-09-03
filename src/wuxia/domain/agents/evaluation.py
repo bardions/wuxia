@@ -5,6 +5,7 @@ Takes raw stimuli + agent state → ranked, scored signals.
 Pure functions; no I/O; no randomness.
 """
 import math
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 

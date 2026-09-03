@@ -1,0 +1,41 @@
+# Wuxia Copilot Instructions
+
+## Project intent
+- This repository is a deterministic cultivation/simulation game backend.
+- Keep AI features scoped to storytelling and narrative generation only.
+- Do not let AI systems decide gameplay outcomes, combat outcomes, sect ownership, or simulation state transitions.
+
+## Architecture guardrails
+- Prefer the existing FastAPI + SQLAlchemy async architecture.
+- Preserve tenant/sect ownership checks in API handlers and dependency layers.
+- Keep migrations forward-only and idempotent-friendly when necessary.
+- Prefer minimal, system-safe refactors over broad rewrites.
+- Treat story-chain generation as a deterministic causal pipeline: root event -> relationship pressure -> memory and goal influence -> scheduled follow-ups -> materialized events -> chronicle summarization. The AI storyteller must consume facts, not invent missing causes or outcomes.
+- Keep culture packs flavor-only: names, titles, lore, localized prose, and chronicle templates must never alter simulation rules, balance, or event validity.
+- Support player-to-player and sect-to-sect simulation interaction as a future product layer: external diplomacy, prestige contests, espionage, or trade should be modeled as canonical events and rendered through culture and locale layers, not as ad hoc gameplay exceptions.
+
+## Verification standard
+- Before claiming a fix is complete, run the smallest relevant verification command.
+- For API and scheduler changes, prefer the targeted unit/integration test that exercises the affected behavior.
+- Use the repo-local virtual environment via `.venv` when running Python checks.
+
+## Local validation workflow
+- Validate Postgres and migration flow using the guidance in `docs/deployment/postgres-integration-testing.md`.
+- For scheduling changes, verify both the legacy path and the job-backed path when applicable.
+- For deployment-sensitive changes, cross-check the runbook in `docs/deployment/azure-container-apps-runbook.md`.
+- Before any cloud promotion, validate local Postgres-backed replay of outbox and story-chain materialization to confirm retry/dead-letter behavior and idempotent writes.
+- Treat replay safety as a release gate: a repeated due step or outbox payload must not create duplicate world events or duplicate chain rows.
+- Story-chain and outbox retries must never be silent: persist `last_error`, `retry_count`, and `dead_lettered_at` and escalate only after `max_retries` is reached.
+
+## Change hygiene
+- Prefer surgical edits that match the current project style.
+- Keep configuration backwards-compatible when introducing new runtime flags.
+- Add or update targeted tests with behavior-focused assertions.
+- If a bug is caused by environment drift, document the exact verification steps instead of guessing at a fix.
+- For every task, review whether relevant docs, operational runbooks, or AI agent/skill guidance must be updated to match the code change; if behavior or workflow changes, update the matching files in `.github/agents/` and `.github/skills/` as part of the task.
+
+## Good default patterns
+- Use focused searches before broad reads.
+- Keep one root-cause hypothesis at a time.
+- Preserve domain boundaries: API -> application -> persistence -> infrastructure.
+- For security-sensitive comparisons, prefer constant-time comparison patterns and explicit secret rotation support.

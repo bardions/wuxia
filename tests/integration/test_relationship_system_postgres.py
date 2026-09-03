@@ -5,9 +5,10 @@ Set POSTGRES_INTEGRATION_URL to run these tests.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -22,15 +23,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture(scope="function")
 async def integration_engine():
     assert POSTGRES_INTEGRATION_URL is not None
     engine = create_async_engine(POSTGRES_INTEGRATION_URL, echo=False)
-    yield engine
-    await engine.dispose()
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
 
 
-@pytest_asyncio.fixture
+@pytest_asyncio.fixture(scope="function")
 async def session_factory(integration_engine):
     return async_sessionmaker(bind=integration_engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -200,7 +203,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
             text(
                 """
                 INSERT INTO events (id, sect_id, event_type, severity, context, occurred_at)
-                VALUES (:id, :sect_id, :event_type, :severity, :context::jsonb, :occurred_at)
+                VALUES (:id, :sect_id, :event_type, :severity, :context, :occurred_at)
                 ON CONFLICT (id) DO NOTHING
                 """
             ),
@@ -209,7 +212,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "sect_id": sect_id,
                 "event_type": "training",
                 "severity": 0.5,
-                "context": "{}",
+                "context": json.dumps({}),
                 "occurred_at": now,
             },
         )
@@ -324,7 +327,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                     :id, :chain_id, :root_event_id, :sect_id,
                     :initiator_agent_id, :target_agent_id,
                     :step_kind, :event_type, :scheduled_for,
-                    :status, :produced_event_id, :payload::jsonb,
+                    :status, :produced_event_id, :payload,
                     :retry_count, :max_retries, :created_at,
                     :processed_at, :last_error
                 )
@@ -342,7 +345,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "scheduled_for": now,
                 "status": "pending",
                 "produced_event_id": None,
-                "payload": '{"days_after": 1, "interaction_kind": "humiliation"}',
+                "payload": json.dumps({"days_after": 1, "interaction_kind": "humiliation"}),
                 "retry_count": 0,
                 "max_retries": 5,
                 "created_at": now,
@@ -401,3 +404,229 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
         assert chain_kind == "resentment"
 
         await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_story_chain_persistence_survives_replay(session_factory) -> None:
+    root_event_id = uuid.uuid4()
+    chain_id = uuid.uuid4()
+    chain_step_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    initiator_agent_id = uuid.uuid4()
+    target_agent_id = uuid.uuid4()
+    now = datetime.now(tz=UTC)
+
+    async with session_factory() as session:
+        await session.execute(
+            text(
+                """
+                INSERT INTO players (id, username, email, created_at, last_active_at)
+                VALUES (:id, :username, :email, :created_at, :last_active_at)
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": player_id,
+                "username": f"story_chain_{player_id.hex[:8]}",
+                "email": f"story_chain_{player_id.hex[:8]}@test.local",
+                "created_at": now,
+                "last_active_at": now,
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO sects (
+                    id, player_id, name, tier,
+                    qi_current, qi_lifetime_total, qi_last_updated, created_at
+                )
+                VALUES (
+                    :id, :player_id, :name, :tier,
+                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at
+                )
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": sect_id,
+                "player_id": player_id,
+                "name": f"Story Chain Sect {sect_id.hex[:8]}",
+                "tier": "mortal",
+                "qi_current": 0.0,
+                "qi_lifetime_total": 0.0,
+                "qi_last_updated": now,
+                "created_at": now,
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO agents (
+                    id, sect_id, name, cultivation_stage,
+                    qi_affinity, loyalty, traits, goals, created_at
+                )
+                VALUES
+                    (
+                        :initiator_agent_id,
+                        :sect_id,
+                        :initiator_name,
+                        :stage,
+                        1.0,
+                        0.5,
+                        '[]'::jsonb,
+                        '[]'::jsonb,
+                        :created_at
+                    ),
+                    (
+                        :target_agent_id,
+                        :sect_id,
+                        :target_name,
+                        :stage,
+                        1.0,
+                        0.5,
+                        '[]'::jsonb,
+                        '[]'::jsonb,
+                        :created_at
+                    )
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "initiator_agent_id": initiator_agent_id,
+                "target_agent_id": target_agent_id,
+                "sect_id": sect_id,
+                "initiator_name": f"Initiator {initiator_agent_id.hex[:6]}",
+                "target_name": f"Target {target_agent_id.hex[:6]}",
+                "stage": "qi_condensation",
+                "created_at": now,
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO events (id, sect_id, event_type, severity, context, occurred_at)
+                VALUES (:id, :sect_id, :event_type, :severity, :context, :occurred_at)
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": root_event_id,
+                "sect_id": sect_id,
+                "event_type": "training",
+                "severity": 0.8,
+                "context": json.dumps({"root": "humiliation"}),
+                "occurred_at": now,
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO story_event_chains (
+                    id, chain_id, root_event_id, sect_id,
+                    initiator_agent_id, target_agent_id,
+                    step_kind, event_type, scheduled_for,
+                    status, produced_event_id, payload,
+                    retry_count, max_retries, created_at,
+                    processed_at, last_error
+                )
+                VALUES (
+                    :id, :chain_id, :root_event_id, :sect_id,
+                    :initiator_agent_id, :target_agent_id,
+                    :step_kind, :event_type, :scheduled_for,
+                    :status, :produced_event_id, :payload,
+                    :retry_count, :max_retries, :created_at,
+                    :processed_at, :last_error
+                )
+                """
+            ),
+            {
+                "id": chain_step_id,
+                "chain_id": chain_id,
+                "root_event_id": root_event_id,
+                "sect_id": sect_id,
+                "initiator_agent_id": initiator_agent_id,
+                "target_agent_id": target_agent_id,
+                "step_kind": "challenge",
+                "event_type": "conflict",
+                "scheduled_for": now + timedelta(days=5),
+                "status": "pending",
+                "produced_event_id": None,
+                "payload": json.dumps({"days_after": 5, "interaction_kind": "humiliation"}),
+                "retry_count": 0,
+                "max_retries": 5,
+                "created_at": now,
+                "processed_at": None,
+                "last_error": None,
+            },
+        )
+        await session.commit()
+
+        persisted = await session.scalar(
+            text(
+                """
+                SELECT status
+                FROM story_event_chains
+                WHERE root_event_id = :root_event_id
+                  AND step_kind = :step_kind
+                """
+            ),
+            {"root_event_id": root_event_id, "step_kind": "challenge"},
+        )
+        assert persisted == "pending"
+
+        produced_event_id = uuid.uuid4()
+        await session.execute(
+            text(
+                """
+                INSERT INTO events (id, sect_id, event_type, severity, context, occurred_at)
+                VALUES (:id, :sect_id, :event_type, :severity, :context, :occurred_at)
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": produced_event_id,
+                "sect_id": sect_id,
+                "event_type": "conflict",
+                "severity": 0.6,
+                "context": json.dumps({"source": "story_chain"}),
+                "occurred_at": now + timedelta(days=5),
+            },
+        )
+        await session.execute(
+            text(
+                """
+                UPDATE story_event_chains
+                SET status = :status,
+                    produced_event_id = :produced_event_id,
+                    processed_at = :processed_at
+                WHERE root_event_id = :root_event_id
+                  AND step_kind = :step_kind
+                """
+            ),
+            {
+                "status": "published",
+                "produced_event_id": produced_event_id,
+                "processed_at": now,
+                "root_event_id": root_event_id,
+                "step_kind": "challenge",
+            },
+        )
+        await session.commit()
+
+        replayed = await session.scalar(
+            text(
+                """
+                SELECT produced_event_id
+                FROM story_event_chains
+                WHERE root_event_id = :root_event_id
+                  AND step_kind = :step_kind
+                """
+            ),
+            {"root_event_id": root_event_id, "step_kind": "challenge"},
+        )
+        assert replayed == produced_event_id

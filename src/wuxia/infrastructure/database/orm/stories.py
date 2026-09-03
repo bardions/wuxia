@@ -29,9 +29,3 @@ class StoryORM(Base):
     generated_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="stories")  # noqa: F821
-    event: Mapped["EventORM"] = relationship(  # noqa: F821
-        "EventORM",
-        back_populates="story",
-        foreign_keys=[event_id],
-        uselist=False,
-    )

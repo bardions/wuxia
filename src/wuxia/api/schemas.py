@@ -139,6 +139,38 @@ class RelationshipInteractionRequest(BaseModel):
     occurred_at: datetime | None = None
 
 
+class RelationshipBondRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    sect_id: uuid.UUID
+    source_agent_id: uuid.UUID
+    target_agent_id: uuid.UUID
+    relationship_type: RelationshipType
+    score: int
+    previous_type: RelationshipType | None = None
+    last_event_id: uuid.UUID | None = None
+    updated_at: datetime
+
+
+class RelationshipHistoryEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    sect_id: uuid.UUID
+    source_agent_id: uuid.UUID
+    target_agent_id: uuid.UUID
+    relationship_event_id: uuid.UUID
+    interaction_kind: str
+    score_before: int
+    score_after: int
+    delta: int
+    old_type: str
+    new_type: str
+    story_hook: str
+    occurred_at: datetime
+
+
 class RelationshipOpportunityRead(BaseModel):
     source_agent_id: uuid.UUID
     target_agent_id: uuid.UUID

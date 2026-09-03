@@ -68,13 +68,14 @@ Autonomous agents, relationships, and memory.
 
 ### Theme
 
-Storytelling, reports, and rival sect pressure.
+Storytelling, reports, rival sect pressure, and cross-player interaction.
 
 ### Deliverables
 
 - daily chronicle generation
 - journal and dialogue prompt strategy
 - rival sect domain model and daily event generation
+- cross-player sect interaction layer for diplomacy, trade, espionage, and prestige contests
 - daily report view model
 - background scheduling for sect-day runs
 
@@ -82,6 +83,7 @@ Storytelling, reports, and rival sect pressure.
 
 - a completed sect-day produces a readable chronicle
 - rival sect events appear in daily output
+- a player sect can participate in structured interaction with other players' simulations or sects without breaking deterministic state rules
 - story generation is non-blocking relative to deterministic state changes
 - batch jobs can run daily simulation from a scheduler entrypoint
 

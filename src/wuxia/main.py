@@ -1,9 +1,13 @@
-from fastapi import FastAPI
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 import uuid
-from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
+
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import func, select, text
 
 from wuxia.api import public
 from wuxia.api.v1.router import router as v1_router
@@ -16,7 +20,73 @@ from wuxia.core.exceptions import (
     SectNotFoundError,
 )
 from wuxia.core.logging import configure_logging
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.session import AsyncSessionLocal
+
+
+def _alembic_config() -> Config:
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", settings.database_url)
+    return config
+
+
+async def _check_database_ready() -> tuple[bool, str]:
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+        return True, "database_available"
+    except Exception as exc:  # pragma: no cover - defensive runtime guard
+        return False, f"database_unavailable: {exc}"
+
+
+async def _check_migrations_current() -> tuple[bool, str]:
+    try:
+        config = _alembic_config()
+        script = ScriptDirectory.from_config(config)
+        head_revision = script.get_current_head()
+        if head_revision is None:
+            return True, "no_migrations_defined"
+
+        async with AsyncSessionLocal() as session:
+            current_revision = await session.scalar(
+                text("SELECT version_num FROM alembic_version ORDER BY version_num DESC LIMIT 1")
+            )
+
+        if current_revision is None:
+            return False, "alembic_version_missing"
+        if current_revision != head_revision:
+            return False, f"migration_out_of_date: head={head_revision} current={current_revision}"
+        return True, "migrations_current"
+    except Exception as exc:  # pragma: no cover - defensive runtime guard
+        return False, f"migration_check_failed: {exc}"
+
+
+async def _check_simulation_queue_healthy() -> tuple[bool, str]:
+    try:
+        now = datetime.now(tz=UTC)
+        stale_deadline = now - timedelta(minutes=10)
+
+        async with AsyncSessionLocal() as session:
+            stale_running = await session.scalar(
+                select(func.count())
+                .select_from(DailySimulationRunORM)
+                .where(
+                    DailySimulationRunORM.status == "running",
+                    DailySimulationRunORM.lease_expires_at.is_not(None),
+                    DailySimulationRunORM.lease_expires_at < stale_deadline,
+                )
+            )
+            queued_or_retrying = await session.scalar(
+                select(func.count())
+                .select_from(DailySimulationRunORM)
+                .where(DailySimulationRunORM.status.in_(["queued", "failed"]))
+            )
+
+        if stale_running and stale_running > 0:
+            return False, f"stale_running_jobs={stale_running}"
+        return True, f"queue_ok: queued_or_retrying={queued_or_retrying or 0}"
+    except Exception as exc:  # pragma: no cover - defensive runtime guard
+        return False, f"queue_check_failed: {exc}"
 
 
 @asynccontextmanager
@@ -47,14 +117,49 @@ def create_app() -> FastAPI:
 
     @app.get("/readyz")
     async def readyz() -> JSONResponse:
-        try:
-            async with AsyncSessionLocal() as session:
-                await session.execute(text("SELECT 1"))
-            return JSONResponse(status_code=200, content={"status": "ready"})
-        except Exception:
-            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        checks = {
+            "database": {"ok": False, "detail": "not_checked"},
+            "migrations": {"ok": False, "detail": "not_checked"},
+            "simulation_queue": {"ok": False, "detail": "not_checked"},
+        }
 
-    app.include_router(public.router)
+        database_ok, database_detail = await _check_database_ready()
+        checks["database"] = {"ok": database_ok, "detail": database_detail}
+
+        migrations_ok, migrations_detail = await _check_migrations_current()
+        checks["migrations"] = {"ok": migrations_ok, "detail": migrations_detail}
+
+        queue_ok, queue_detail = await _check_simulation_queue_healthy()
+        checks["simulation_queue"] = {"ok": queue_ok, "detail": queue_detail}
+
+        ready = all(check["ok"] for check in checks.values())
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={
+                "status": "ready" if ready else "not_ready",
+                "checks": checks,
+            },
+        )
+
+    def _legacy_redirects() -> Iterable[tuple[str, str]]:
+        return (
+            ("/player", "/api/v1/player"),
+            ("/agents", "/api/v1/agents"),
+            ("/events", "/api/v1/events"),
+            ("/chronicle", "/api/v1/chronicle"),
+            ("/steps", "/api/v1/steps"),
+            ("/allocate-qi", "/api/v1/allocate-qi"),
+            ("/relationships", "/api/v1/relationships"),
+            ("/relationships/history", "/api/v1/relationships/history"),
+            ("/relationships/interactions", "/api/v1/relationships/interactions"),
+        )
+
+    for legacy_path, canonical_path in _legacy_redirects():
+        @app.get(legacy_path, include_in_schema=False, response_class=RedirectResponse)
+        async def _redirect_legacy_route(*, canonical_path: str = canonical_path) -> RedirectResponse:
+            return RedirectResponse(url=canonical_path, status_code=307)
+
+    app.include_router(public.router, prefix="/api/v1")
     app.include_router(v1_router, prefix="/api/v1")
 
     def _error_payload(request: Request, *, code: str, message: str, status: int, details: dict | None = None) -> dict:

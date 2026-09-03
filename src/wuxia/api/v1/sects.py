@@ -1,3 +1,134 @@
-# placeholder — sect endpoints
-from fastapi import APIRouter
+"""Sect-level culture selection and persistence endpoints."""
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Query, status
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+
+from wuxia.api.dependencies import AuthSvc, CurrentPrincipal, DB, enforce_sect_ownership
+from wuxia.core.api_errors import ApiError
+from wuxia.domain.culture.seed_data import CULTURE_PACKS
+from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
+from wuxia.infrastructure.database.orm.sects import SectORM
+
 router = APIRouter()
+
+
+class SectCultureRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    sect_id: uuid.UUID
+    culture_slug: str
+    locale: str
+    display_name: str
+    theme: str
+
+
+class SectCultureSelectionRequest(BaseModel):
+    sect_id: uuid.UUID
+    culture_slug: str
+    locale: str | None = None
+
+
+@router.get("/culture", response_model=SectCultureRead | None)
+async def get_sect_culture(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectCultureRead | None:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    row = await session.scalar(select(SectCultureORM).where(SectCultureORM.sect_id == sect_id))
+    if row is None:
+        return None
+    pack = await session.get(CulturePackORM, row.culture_pack_id)
+    if pack is None:
+        return None
+    return SectCultureRead(
+        sect_id=row.sect_id,
+        culture_slug=pack.slug,
+        locale=row.locale_code,
+        display_name=pack.display_name,
+        theme=pack.theme,
+    )
+
+
+@router.get("/culture/options", response_model=list[SectCultureRead])
+async def list_culture_options(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> list[SectCultureRead]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    rows = await session.execute(select(CulturePackORM).where(CulturePackORM.is_active.is_(True)))
+    return [
+        SectCultureRead(
+            sect_id=sect_id,
+            culture_slug=pack.slug,
+            locale=pack.default_locale,
+            display_name=pack.display_name,
+            theme=pack.theme,
+        )
+        for pack in rows.scalars().all()
+    ]
+
+
+@router.post("/culture", response_model=SectCultureRead, status_code=status.HTTP_201_CREATED)
+async def set_sect_culture(
+    payload: SectCultureSelectionRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectCultureRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
+    if payload.culture_slug not in CULTURE_PACKS:
+        raise ApiError(
+            code="CULTURE_PACK_NOT_FOUND",
+            message=f"Unknown culture pack '{payload.culture_slug}'",
+            status=404,
+        )
+
+    sect = await session.get(SectORM, payload.sect_id)
+    if sect is None:
+        raise ApiError(
+            code="SECT_NOT_FOUND",
+            message=f"Sect '{payload.sect_id}' was not found",
+            status=404,
+        )
+
+    pack = await session.scalar(select(CulturePackORM).where(CulturePackORM.slug == payload.culture_slug))
+    if pack is None:
+        raise ApiError(
+            code="CULTURE_PACK_NOT_CONFIGURED",
+            message=f"Culture pack '{payload.culture_slug}' is not configured",
+            status=404,
+        )
+
+    locale = payload.locale or pack.default_locale
+    existing = await session.scalar(select(SectCultureORM).where(SectCultureORM.sect_id == payload.sect_id))
+    if existing is not None:
+        existing.culture_pack_id = pack.id
+        existing.locale_code = locale
+        existing.variant_seed = existing.variant_seed or payload.culture_slug
+        await session.flush()
+        row = existing
+    else:
+        row = SectCultureORM(
+            sect_id=payload.sect_id,
+            culture_pack_id=pack.id,
+            locale_code=locale,
+            variant_seed=payload.culture_slug,
+        )
+        session.add(row)
+        await session.flush()
+
+    return SectCultureRead(
+        sect_id=row.sect_id,
+        culture_slug=pack.slug,
+        locale=row.locale_code,
+        display_name=pack.display_name,
+        theme=pack.theme,
+    )

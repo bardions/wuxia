@@ -144,13 +144,29 @@ import sys
 import asyncpg
 
 
+def normalize_asyncpg_dsn(db_url: str) -> str:
+    for prefix in (
+        "postgresql+asyncpg://",
+        "postgres+asyncpg://",
+        "postgresql+psycopg://",
+        "postgresql+psycopg2://",
+        "postgres+psycopg://",
+        "postgres+psycopg2://",
+    ):
+        if db_url.startswith(prefix):
+            return db_url.replace(prefix, "postgresql://", 1)
+    return db_url
+
+
 async def main() -> int:
     db_url = os.environ.get("DATABASE_URL", "")
     if not db_url:
         print("DATABASE_URL is empty", file=sys.stderr)
         return 2
+
+    asyncpg_dsn = normalize_asyncpg_dsn(db_url)
     try:
-        conn = await asyncpg.connect(db_url, timeout=4)
+        conn = await asyncpg.connect(asyncpg_dsn, timeout=4)
     except Exception as exc:  # pragma: no cover
         print(f"DB_CONNECT_FAIL: {exc}", file=sys.stderr)
         return 1
@@ -166,6 +182,7 @@ raise SystemExit(asyncio.run(main()))
 PY
 then
   echo "ERROR: Could not connect to DATABASE_URL."
+  echo "This script intentionally uses an asyncpg-compatible DSN for validation, while keeping DATABASE_URL in SQLAlchemy form (postgresql+asyncpg://...)."
   echo "See docs/deployment/postgres-integration-testing.md for URL and troubleshooting steps."
   exit 1
 fi

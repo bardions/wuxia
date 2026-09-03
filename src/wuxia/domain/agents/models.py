@@ -62,16 +62,35 @@ class MemoryType(StrEnum):
     GRUDGE     = "grudge"
     REVELATION = "revelation"
     OATH       = "oath"
+    TRAINING   = "training"
+    DEFEAT     = "defeat"
+    FRIENDSHIP = "friendship"
+    PROMOTION  = "promotion"
+    BETRAYAL   = "betrayal"
+
+
+class GoalCategory(StrEnum):
+    PERSONAL_GROWTH = "personal_growth"
+    STATUS = "status"
+    POWER = "power"
+    WEALTH = "wealth"
+    KNOWLEDGE = "knowledge"
+    RECOGNITION = "recognition"
 
 
 class GoalType(StrEnum):
-    ADVANCE_CULTIVATION = "advance_cultivation"   # reach next stage
-    MASTER_SKILL        = "master_skill"           # max out a skill
-    BUILD_ALLIANCE      = "build_alliance"         # raise affinity with target
-    ELIMINATE_RIVAL     = "eliminate_rival"        # conflict until rival leaves/dies
-    ACCUMULATE_QI       = "accumulate_qi"          # reach a Qi threshold
-    PROTECT_DISCIPLE    = "protect_disciple"       # keep a target agent safe
-    SEIZE_POWER         = "seize_power"            # challenge sect leadership
+    LEARN_SKILL              = "learn_skill"
+    REACH_REALM              = "reach_realm"
+    BECOME_ELDER             = "become_elder"
+    LEAD_SECT                = "lead_sect"
+    BECOME_STRONGEST_DISCIPLE = "become_strongest_disciple"
+    ADVANCE_CULTIVATION      = "advance_cultivation"   # compatibility alias
+    MASTER_SKILL             = "master_skill"           # compatibility alias
+    BUILD_ALLIANCE           = "build_alliance"         # compatibility alias
+    ELIMINATE_RIVAL          = "eliminate_rival"        # compatibility alias
+    ACCUMULATE_QI            = "accumulate_qi"          # compatibility alias
+    PROTECT_DISCIPLE         = "protect_disciple"        # compatibility alias
+    SEIZE_POWER              = "seize_power"            # compatibility alias
 
 
 # ---------------------------------------------------------------------------
@@ -143,11 +162,18 @@ class Goal:
     target_id:   uuid.UUID | None = None   # agent/skill this goal concerns
     progress:    float = 0.0        # 0.0 → 1.0
     completed:   bool  = False
+    goal_category: GoalCategory | None = None
+    created_at:  datetime | None = None
 
     def advance(self, amount: float) -> None:
         self.progress = min(round(self.progress + amount, 4), 1.0)
         if self.progress >= 1.0:
             self.completed = True
+
+    def evolve(self, *, urgency: float, now: datetime | None = None) -> None:
+        if now is not None:
+            self.created_at = self.created_at or now
+        self.priority = max(0.0, min(1.0, round(self.priority + urgency, 4)))
 
 @dataclass
 class AgentSkill:

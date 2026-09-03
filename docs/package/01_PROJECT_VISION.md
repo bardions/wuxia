@@ -37,6 +37,7 @@ This fantasy depends on four pillars:
 - Build a durable progression game that rewards long-term retention rather than short session intensity.
 - Differentiate from standard idle RPGs by making agent behavior and sect politics the main progression surface.
 - Support multiple parallel content loops: cultivation, infrastructure, diplomacy, expeditions, and rival sect conflict.
+- Enable player simulations and sects to interact with other players' simulations and sects through diplomacy, trade, espionage, prestige contests, and rivalrous faction pressure.
 - Establish a narrative system that can scale content variety without requiring hand-authored text for every event permutation.
 
 ### Technical Goals

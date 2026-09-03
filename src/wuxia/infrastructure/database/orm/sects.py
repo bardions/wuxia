@@ -49,3 +49,9 @@ class SectORM(Base):
     qi_allocations: Mapped[list["QiAllocationORM"]] = relationship(  # noqa: F821
         "QiAllocationORM", cascade="all, delete-orphan"
     )
+    culture: Mapped["SectCultureORM | None"] = relationship(  # noqa: F821
+        "SectCultureORM",
+        back_populates="sect",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )

@@ -120,6 +120,20 @@ Known local constraints in this workspace history:
 Local Postgres URL/test setup runbook:
 - `docs/deployment/postgres-integration-testing.md`
 
+## AI Agent and Skill Guidance
+
+Use the repo-local assistant instructions and agent definitions to keep AI work aligned with the project’s architecture and safety boundaries.
+
+Primary guidance files:
+- `.github/copilot-instructions.md`
+- `.github/agents/wuxia-ops.agent.md`
+
+These files are intended to:
+- keep changes scoped to deterministic game logic and durable persistence
+- prefer verification via repository tests and migration checks before completion claims
+- avoid broad, speculative changes during local debugging
+- keep Azure deployment work and local Postgres verification in separate but linked runbooks
+
 ## Test Entry Points
 
 Focused regression:
@@ -164,6 +178,12 @@ Staging dry-run helper:
 ```bash
 ./scripts/staging_dry_run.sh
 ```
+
+Local simulation scheduler mode:
+- `SIMULATION_SCHEDULER_MODE=legacy` keeps the in-process scheduler behavior
+- `SIMULATION_SCHEDULER_MODE=job` switches to the durable job-backed path
+
+Use the scheduler mode for local verification and deployment parity checks, and keep the legacy path as a rollback fallback while the job-based execution is being validated.
 
 Checks performed by the script:
 - Azure login

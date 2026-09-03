@@ -167,6 +167,7 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             "",
             "Requirements:",
             "- Keep all facts consistent with the input.",
+            "- Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input.",
             "- Mention the most severe event early in the chronicle.",
             "- Preserve names as given unless transliteration is explicitly required by the locale.",
             "- Output only the chronicle text.",
@@ -212,7 +213,7 @@ def build_rival_sect_chronicle_prompt(
             "Requirements:",
             "- Preserve the rivalry dynamics exactly as provided.",
             "- Mention diplomacy, trade, espionage, or competition only when present in the facts.",
-            "- Do not invent winners, losses, or strategy beyond the input.",
+            "- Do not invent mechanics, numbers, causes, motivations, winners, losses, or strategy beyond the input.",
             "- Output only the chronicle text.",
         ]
     )

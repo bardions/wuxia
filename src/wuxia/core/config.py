@@ -1,5 +1,12 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from enum import Enum
 from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class SimulationSchedulerMode(str, Enum):
+    LEGACY = "legacy"
+    JOB = "job"
 
 
 class Settings(BaseSettings):
@@ -14,6 +21,7 @@ class Settings(BaseSettings):
     jwt_refresh_ttl_days: int = 14
     ai_prompt_cost_per_1k_tokens_usd: float = 0.0015
     ai_completion_cost_per_1k_tokens_usd: float = 0.0020
+    simulation_scheduler_mode: SimulationSchedulerMode = SimulationSchedulerMode.LEGACY
 
     # Database
     database_url: str  # postgresql+asyncpg://...

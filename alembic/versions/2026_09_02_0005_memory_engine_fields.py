@@ -18,6 +18,26 @@ FORWARD_ONLY: bool = True
 def upgrade() -> None:
     op.execute(
         """
+        CREATE TABLE IF NOT EXISTS memories (
+            id UUID PRIMARY KEY,
+            agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            event_id UUID REFERENCES events(id) ON DELETE SET NULL,
+            source_event_id UUID,
+            memory_type VARCHAR(32) NOT NULL,
+            summary TEXT NOT NULL,
+            importance DOUBLE PRECISION NOT NULL DEFAULT 0.5,
+            emotional_weight DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+            replay_count INTEGER NOT NULL DEFAULT 0,
+            timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ,
+            last_recalled_at TIMESTAMPTZ
+        );
+        """
+    )
+
+    op.execute(
+        """
         ALTER TABLE memories
             ADD COLUMN IF NOT EXISTS source_event_id UUID;
         """

@@ -5,13 +5,17 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from enum import Enum
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from wuxia.core.config import SimulationSchedulerMode, settings
+
 from wuxia.application.chronicle_pipeline import MemorySignal, RelationshipSignal
 from wuxia.application.chronicle_service import ChronicleService
+from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.agents.memory_hooks import MemoryHook, build_relationship_memory_hooks
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole
@@ -19,6 +23,7 @@ from wuxia.domain.events.story_chain_rules import build_story_chain_steps
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
+from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
@@ -78,10 +83,52 @@ class DailySimulationScheduler:
         )
 
 
+class LegacySimulationScheduler(DailySimulationScheduler):
+    mode = SimulationSchedulerMode.LEGACY
+
+
+class JobSimulationScheduler(DailySimulationScheduler):
+    mode = SimulationSchedulerMode.JOB
+
+    def __init__(self, session: AsyncSession) -> None:
+        super().__init__(session)
+        self._worker = DailySimulationWorker(session)
+
+    async def claim_next(self, *, lease_owner: str, lease_seconds: int = 60) -> DailySimulationRunORM | None:
+        return await self._worker.claim_next(lease_owner=lease_owner, lease_seconds=lease_seconds)
+
+
+def build_simulation_scheduler(session: AsyncSession) -> DailySimulationScheduler:
+    mode = getattr(settings, "simulation_scheduler_mode", SimulationSchedulerMode.LEGACY)
+    if mode == SimulationSchedulerMode.JOB:
+        return JobSimulationScheduler(session)
+    return LegacySimulationScheduler(session)
+
+
 class DailySimulationWorker:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
         self._chronicle_service = ChronicleService()
+        self._memory_service = MemoryMaterializationService(session)
+
+    @staticmethod
+    def _advisory_lock_id(namespace: str, key: str) -> int:
+        digest = hashlib.sha256(f"{namespace}:{key}".encode("utf-8")).digest()
+        return int.from_bytes(digest[:8], byteorder="big", signed=False) % ((1 << 63) - 1)
+
+    async def _acquire_advisory_lock(self, *, namespace: str, key: str) -> int:
+        lock_id = self._advisory_lock_id(namespace, key)
+        await self._session.execute(
+            text("SELECT pg_advisory_lock(:lock_id)"),
+            {"lock_id": lock_id},
+        )
+        return lock_id
+
+    async def _release_advisory_lock(self, *, lock_id: int) -> None:
+        await self._session.execute(
+            text("SELECT pg_advisory_unlock(:lock_id)"),
+            {"lock_id": lock_id},
+        )
 
     async def claim_next(
         self,
@@ -90,34 +137,63 @@ class DailySimulationWorker:
         lease_seconds: int = 60,
     ) -> DailySimulationRunORM | None:
         now = datetime.now(tz=UTC)
-        stmt: Select[tuple[DailySimulationRunORM]] = (
-            select(DailySimulationRunORM)
-            .where(
-                or_(
-                    DailySimulationRunORM.status == "queued",
-                    and_(
-                        DailySimulationRunORM.status == "failed",
-                        DailySimulationRunORM.next_retry_at.is_not(None),
-                        DailySimulationRunORM.next_retry_at <= now,
-                    ),
-                )
-            )
-            .order_by(DailySimulationRunORM.created_at.asc())
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        )
-        run = (await self._session.execute(stmt)).scalar_one_or_none()
-        if run is None:
-            return None
+        candidate = None
+        lock_id = None
 
-        run.status = "running"
-        run.attempts += 1
-        run.lease_owner = lease_owner
-        run.lease_expires_at = now + timedelta(seconds=lease_seconds)
-        run.started_at = now
-        run.updated_at = now
-        await self._session.flush()
-        return run
+        try:
+            stmt: Select[tuple[DailySimulationRunORM]] = (
+                select(DailySimulationRunORM)
+                .where(
+                    or_(
+                        DailySimulationRunORM.status == "queued",
+                        and_(
+                            DailySimulationRunORM.status == "failed",
+                            DailySimulationRunORM.next_retry_at.is_not(None),
+                            DailySimulationRunORM.next_retry_at <= now,
+                        ),
+                        and_(
+                            DailySimulationRunORM.status == "running",
+                            DailySimulationRunORM.lease_expires_at.is_not(None),
+                            DailySimulationRunORM.lease_expires_at <= now,
+                        ),
+                    )
+                )
+                .order_by(DailySimulationRunORM.created_at.asc())
+                .with_for_update(skip_locked=True)
+                .limit(1)
+            )
+            candidate = (await self._session.execute(stmt)).scalar_one_or_none()
+            if candidate is None:
+                return None
+
+            lock_id = await self._acquire_advisory_lock(
+                namespace="daily_simulation_runs",
+                key=str(candidate.id),
+            )
+
+            current = await self._session.get(DailySimulationRunORM, candidate.id)
+            if current is None:
+                return None
+
+            was_failed = current.status == "failed"
+            if current.status == "running" and current.lease_expires_at and current.lease_expires_at <= now:
+                current.lease_owner = lease_owner
+            elif current.status in {"queued", "failed"}:
+                current.lease_owner = lease_owner
+
+            current.status = "running"
+            current.attempts += 1
+            current.lease_owner = lease_owner
+            current.lease_expires_at = now + timedelta(seconds=lease_seconds)
+            current.started_at = now
+            current.updated_at = now
+            if was_failed:
+                current.next_retry_at = None
+            await self._session.flush()
+            return current
+        finally:
+            if lock_id is not None:
+                await self._release_advisory_lock(lock_id=lock_id)
 
     async def get_run(self, *, run_id: uuid.UUID) -> DailySimulationRunORM | None:
         return await self._session.get(DailySimulationRunORM, run_id)
@@ -336,6 +412,16 @@ class DailySimulationWorker:
             ]
             for event in events
         }
+        sect_culture = await self._session.scalar(
+            select(SectCultureORM).where(SectCultureORM.sect_id == run.sect_id)
+        )
+        selected_culture_slug = None
+        selected_locale = locale
+        if sect_culture is not None:
+            culture_pack = await self._session.get(CulturePackORM, sect_culture.culture_pack_id)
+            if culture_pack is not None:
+                selected_culture_slug = culture_pack.slug
+            selected_locale = sect_culture.locale_code or locale
 
         pipeline_result = await self._chronicle_service.generate_with_context(
             events=events,
@@ -344,8 +430,9 @@ class DailySimulationWorker:
             agent_names=agent_names,
             participant_names_by_event=participant_names_by_event,
             style=style,
-            locale=locale,
+            locale=selected_locale,
             allow_llm=True,
+            culture_slug=selected_culture_slug,
         )
 
         now = datetime.now(tz=UTC)
@@ -644,32 +731,8 @@ class DailySimulationWorker:
         return [item for item in opportunities if isinstance(item, dict)]
 
     async def _upsert_memories_from_hooks(self, hooks: list[MemoryHook]) -> None:
-        for hook in hooks:
-            memory_id = _memory_row_id(
-                source_event_id=hook.source_event_id,
-                agent_id=hook.agent_id,
-                summary=hook.summary,
-            )
-            existing = await self._session.get(MemoryORM, memory_id)
-            if existing is not None:
-                continue
-            self._session.add(
-                MemoryORM(
-                    id=memory_id,
-                    agent_id=hook.agent_id,
-                    event_id=hook.source_event_id,
-                    source_event_id=hook.source_event_id,
-                    memory_type=hook.memory_type,
-                    summary=hook.summary,
-                    importance=hook.importance,
-                    emotional_weight=hook.emotional_weight,
-                    replay_count=0,
-                    timestamp=hook.timestamp,
-                    created_at=hook.timestamp,
-                    expires_at=None,
-                    last_recalled_at=None,
-                )
-            )
+        await self._memory_service.upsert_hooks(hooks)
+
 
     async def _upsert_story_chain_steps(
         self,

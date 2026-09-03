@@ -46,6 +46,38 @@ The app reads these environment variables:
 - JWT_ACCESS_TTL_MINUTES
 - JWT_REFRESH_TTL_DAYS
 
+## Container App Liveness and Readiness Probes
+
+The API must expose production-grade health endpoints for Azure Container Apps revision health management:
+
+- `/healthz` — lightweight process/liveness check.
+- `/readyz` — verifies database connectivity, migration freshness, and simulation queue health.
+
+Example probe configuration for the Container App:
+
+```yaml
+containers:
+  - image: <acr-image>
+    name: wuxia-api
+    probes:
+      - type: Liveness
+        httpGet:
+          path: /healthz
+          port: 8000
+        initialDelaySeconds: 10
+        periodSeconds: 30
+        failureThreshold: 3
+      - type: Readiness
+        httpGet:
+          path: /readyz
+          port: 8000
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        failureThreshold: 3
+```
+
+In practice, keep `/healthz` fast and side-effect free. `/readyz` should fail a container revision when the app cannot reach Postgres, the schema is behind the current Alembic head, or the simulation run queue is stale.
+
 ## Local Integration Verification Pointer
 
 Before troubleshooting migration or connectivity issues in Azure, verify the local integration flow first:
@@ -57,6 +89,28 @@ Use that runbook to:
 - construct a valid `postgresql+asyncpg://...` URL
 - validate Postgres reachability from your shell
 - run migration and integration-test checks end-to-end
+- prove idempotent story-chain and outbox processing under Postgres before deployment
+
+## Story-Chain Deployment Gate
+
+Before promoting any Azure revision, verify the following locally in the durable Postgres-backed path:
+
+- no silent retry loop: `last_error`, `retry_count`, and `dead_lettered_at` are stored for failed rows
+- `max_retries` is the gate for dead-letter transitions; dead-letter rows are not auto-reprocessed
+- the same root event or due step does not create duplicate chain rows when replayed
+- `root_event_id`, `chain_id`, and `produced_event_id` remain stable across the materialization path
+- the chronicle summary is constructed from factual committed events only
+
+This is required because Azure deployment does not eliminate event-store, retry, or idempotency defects; it only introduces environment-specific latency and connectivity risk.
+
+## Memory Engine Persistence Check
+
+The production memory path is considered valid only when relationship outbox events are materialized into durable `memories` rows in Postgres. The worker path is `process_pending_relationship_story_opportunities()` in the simulation pipeline, and the persistence regression is covered by:
+
+- [tests/unit/application/test_simulation_memory_capture_consumer.py](tests/unit/application/test_simulation_memory_capture_consumer.py)
+- [tests/unit/domain/test_memory_hooks.py](tests/unit/domain/test_memory_hooks.py)
+
+When Azure deployment drift is suspected, validate the local Postgres-backed flow first so the cloud environment does not mask a data-model or event-outbox issue.
 
 ## One-Time Azure Prerequisites
 

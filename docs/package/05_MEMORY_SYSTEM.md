@@ -16,34 +16,46 @@ This document defines how Memories are created, retained, decayed, and used by A
 Each Memory contains:
 
 - summary
+- memory_type
 - importance
-- emotional weight
-- source event
-- created timestamp
+- emotional_weight
+- source_event_id / timestamp
+- created_at compatibility fields
 - optional expiry
-- replay count
-- last recalled timestamp
+- replay_count
+- last_recalled_at
+
+The first production memory categories are:
+
+- training
+- defeat
+- friendship
+- betrayal
+- promotion
+- plus legacy support for triumph, trauma, bond, grudge, revelation, oath
 
 ## Memory Creation
 
-Memories are created when an Event crosses significance thresholds.
+Memories are created when a relationship or event crosses significance thresholds.
 
 Common triggers:
 
-- victory
-- trauma
-- betrayal
-- alliance
+- shared_training
+- public_praise
+- humiliation / defeat
+- broken_promise / secret_betrayal
+- alliance / victory
 - breakthrough
 - revelation
 - oath
 
-Creation rules should consider:
+Creation rules consider:
 
 - event severity
-- relationship significance
-- role relevance
-- repeated exposure
+- relationship delta magnitude
+- emotional weight
+- replay history
+- whether the recollection is tied to a future narrative opportunity
 
 ## Memory Importance
 

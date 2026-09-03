@@ -82,6 +82,25 @@ def test_build_daily_chronicle_prompt_uses_named_participants():
     )
 
     assert "participants=Wei Xiu, Han Zhen" in prompt
+    assert "Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input." in prompt
+
+
+def test_build_daily_chronicle_prompt_only_references_supplied_events():
+    included = _event(severity=0.8, offset_minutes=0, context={"summary": "Li Shen defeats Chen Yu in the training yard"})
+    excluded = _event(severity=0.6, offset_minutes=15, context={"summary": "A hidden court scandal is whispered in private"})
+
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(
+            events=[included],
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+        )
+    )
+
+    assert "Li Shen" in prompt
+    assert "Chen Yu" in prompt
+    assert "hidden court scandal" not in prompt
+    assert str(excluded.id) not in prompt
 
 
 @pytest.mark.asyncio

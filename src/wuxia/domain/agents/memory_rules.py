@@ -44,9 +44,21 @@ _BASE_IMPORTANCE: dict[MemoryType, float] = {
     MemoryType.TRAUMA:     0.90,
     MemoryType.OATH:       0.85,
     MemoryType.GRUDGE:     0.78,
+    MemoryType.BETRAYAL:   0.82,
+    MemoryType.DEFEAT:     0.74,
     MemoryType.BOND:       0.72,
+    MemoryType.FRIENDSHIP: 0.70,
     MemoryType.TRIUMPH:    0.65,
+    MemoryType.PROMOTION:  0.67,
     MemoryType.REVELATION: 0.60,
+    MemoryType.TRAINING:   0.58,
+}
+
+_RETENTION_OVERRIDES: dict[MemoryType, float] = {
+    MemoryType.TRAUMA:     1.35,
+    MemoryType.BETRAYAL:  1.25,
+    MemoryType.BOND:       1.20,
+    MemoryType.FRIENDSHIP: 1.15,
 }
 
 
@@ -80,8 +92,9 @@ def compute_strength(memory: Memory, now: datetime) -> float:
     anchor = memory.last_recalled_at or memory.created_at
     elapsed_seconds = (now - anchor).total_seconds()
     elapsed_days    = max(elapsed_seconds / 86_400.0, 0.0)
-    stability       = compute_stability(memory)
-    retention       = math.exp(-elapsed_days / stability)
+    stability = compute_stability(memory)
+    stability *= _RETENTION_OVERRIDES.get(memory.memory_type, 1.0)
+    retention = math.exp(-elapsed_days / stability)
     return round(memory.importance * retention, 6)
 
 

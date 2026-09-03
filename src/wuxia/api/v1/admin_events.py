@@ -37,6 +37,9 @@ class DailyMetricsResponse(BaseModel):
     events_generated: int
     agent_actions: int
     simulation_failures: int
+    story_chain_throughput: int
+    story_chain_retries: int
+    story_chain_dead_letters: int
     ai_cost_per_chronicle_usd: float
 
 

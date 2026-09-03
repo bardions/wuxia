@@ -8,6 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from wuxia.api import dependencies
+from wuxia.api import public
 from wuxia.application.auth_service import Principal
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import SectTier
@@ -109,6 +110,54 @@ async def test_agents_omitted_sect_id_are_scoped_to_authenticated_player() -> No
         assert body[0]["name"] == "Lin Mei"
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_public_routes_are_single_mounted_under_v1() -> None:
+    owner_player_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _agent_query_override() -> _AgentQueryStub:
+        return _AgentQueryStub(expected_player_id=owner_player_id)
+
+    def _auth_service_override() -> _AuthServiceNoop:
+        return _AuthServiceNoop()
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_agent_query_service] = _agent_query_override
+    app.dependency_overrides[dependencies.get_auth_service] = _auth_service_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/agents")
+            assert response.status_code == 200
+            assert response.json()[0]["name"] == "Lin Mei"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_legacy_public_paths_redirect_to_v1() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for legacy_path, canonical_path in {
+            "/player": "/api/v1/player",
+            "/agents": "/api/v1/agents",
+            "/events": "/api/v1/events",
+            "/chronicle": "/api/v1/chronicle",
+            "/steps": "/api/v1/steps",
+            "/allocate-qi": "/api/v1/allocate-qi",
+            "/relationships/interactions": "/api/v1/relationships/interactions",
+        }.items():
+            response = await client.get(legacy_path, follow_redirects=False)
+            assert response.status_code == 307
+            assert response.headers["location"] == canonical_path
 
 
 @pytest.mark.asyncio

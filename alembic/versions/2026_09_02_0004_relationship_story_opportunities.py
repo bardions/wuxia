@@ -18,6 +18,25 @@ FORWARD_ONLY: bool = True
 def upgrade() -> None:
     op.execute(
         """
+        CREATE TABLE IF NOT EXISTS relationships (
+            id UUID PRIMARY KEY,
+            sect_id UUID NOT NULL REFERENCES sects(id) ON DELETE CASCADE,
+            source_agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            target_agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            relationship_type VARCHAR(40) NOT NULL DEFAULT 'neutral',
+            score INTEGER NOT NULL DEFAULT 0,
+            previous_type VARCHAR(40),
+            last_event_id UUID REFERENCES events(id) ON DELETE SET NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            CONSTRAINT uq_relationships_direction UNIQUE (source_agent_id, target_agent_id),
+            CONSTRAINT ck_relationships_no_self CHECK (source_agent_id <> target_agent_id),
+            CONSTRAINT ck_relationships_score_bounds CHECK (score BETWEEN -100 AND 100)
+        );
+        """
+    )
+
+    op.execute(
+        """
         CREATE TABLE IF NOT EXISTS relationship_changes (
             id UUID PRIMARY KEY,
             sect_id UUID NOT NULL REFERENCES sects(id) ON DELETE CASCADE,

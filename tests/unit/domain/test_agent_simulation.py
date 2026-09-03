@@ -20,6 +20,7 @@ from wuxia.domain.agents.models import (
     AgentSkill,
     CultivationStage,
     Goal,
+    GoalCategory,
     GoalType,
     Memory,
     MemoryType,
@@ -202,6 +203,72 @@ class TestDecide:
         decision = decide(agent, ev, noise=0.0)
         assert decision.action.action_type == ActionType.TRAIN
         assert decision.action.target_id == skill.skill_id
+
+    def test_high_severity_goal_conflict_changes_action_choice(self):
+        skill = _skill("Iron Fist")
+
+        base_agent = _agent(
+            traits=[Trait("ambition", 1.0)],
+            goals=[
+                Goal(
+                    id=uuid.uuid4(),
+                    goal_type=GoalType.SEIZE_POWER,
+                    goal_category=GoalCategory.POWER,
+                    priority=1.0,
+                    progress=0.2,
+                    completed=False,
+                )
+            ],
+            skills=[skill],
+        )
+        conflicted_agent = _agent(
+            traits=[Trait("ambition", 1.0), Trait("diligence", 1.0)],
+            goals=[
+                Goal(
+                    id=uuid.uuid4(),
+                    goal_type=GoalType.SEIZE_POWER,
+                    goal_category=GoalCategory.POWER,
+                    priority=1.0,
+                    progress=0.2,
+                    completed=False,
+                ),
+                Goal(
+                    id=uuid.uuid4(),
+                    goal_type=GoalType.BECOME_ELDER,
+                    goal_category=GoalCategory.RECOGNITION,
+                    priority=0.95,
+                    progress=0.3,
+                    completed=False,
+                ),
+                Goal(
+                    id=uuid.uuid4(),
+                    goal_type=GoalType.MASTER_SKILL,
+                    goal_category=GoalCategory.KNOWLEDGE,
+                    priority=1.0,
+                    progress=0.4,
+                    completed=False,
+                ),
+            ],
+            skills=[skill],
+        )
+
+        base_stimuli = [
+            Stimulus(StimulusType.BREAKTHROUGH_READY, None, 1.0),
+        ]
+        conflicted_stimuli = [
+            Stimulus(StimulusType.BREAKTHROUGH_READY, None, 1.0),
+            Stimulus(StimulusType.SKILL_MASTERY_CLOSE, skill.skill_id, 1.0),
+        ]
+
+        base_ev = evaluate(base_agent, _perception(base_agent, base_stimuli))
+        conflicted_ev = evaluate(conflicted_agent, _perception(conflicted_agent, conflicted_stimuli))
+
+        base_decision = decide(base_agent, base_ev, noise=0.0)
+        conflicted_decision = decide(conflicted_agent, conflicted_ev, noise=0.0)
+
+        assert base_decision.action.action_type == ActionType.SEEK_BREAKTHROUGH
+        assert conflicted_decision.action.action_type != ActionType.SEEK_BREAKTHROUGH
+        assert conflicted_decision.action.action_type == ActionType.TRAIN
 
     def test_no_stimuli_no_goals_returns_safe_action(self):
         agent = _agent()

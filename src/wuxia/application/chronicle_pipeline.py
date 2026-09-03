@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Sequence
 
+from wuxia.domain.culture.rendering import render_event_text
 from wuxia.domain.events.models import Event, EventType
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
@@ -110,6 +111,7 @@ class ChroniclePipeline:
         style: ChronicleStyle | None = None,
         locale: str | None = None,
         allow_llm: bool = True,
+        culture_slug: str | None = None,
     ) -> ChroniclePipelineResult:
         prioritized = self._prioritize_events(
             events=events,
@@ -122,13 +124,15 @@ class ChroniclePipeline:
         prompt_tokens = 0
         completion_tokens = 0
         model_deployment: str | None = None
+        effective_locale = locale or self.default_locale
+        effective_culture = culture_slug or "eastern_realm"
         if allow_llm and selected:
             try:
                 llm_result = await self._generate_with_llm(
                     events=[item.event for item in selected],
                     participant_names_by_event=participant_names_by_event or {},
                     style=style or self.default_style,
-                    locale=locale or self.default_locale,
+                    locale=effective_locale,
                 )
                 daily = self._truncate_words(llm_result.narrative, self.budget.max_daily_words)
                 prompt_tokens = llm_result.prompt_tokens
@@ -136,10 +140,10 @@ class ChroniclePipeline:
                 model_deployment = llm_result.model_deployment
             except StorytellerError:
                 used_fallback = True
-                daily = self._render_fallback_daily([item.event for item in selected], agent_names)
+                daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
         else:
             used_fallback = True
-            daily = self._render_fallback_daily([item.event for item in selected], agent_names)
+            daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
 
         journals = self._build_agent_journals(
             events=[item.event for item in selected],
@@ -248,12 +252,34 @@ class ChroniclePipeline:
             )
         )
 
-    def _render_fallback_daily(self, events: Sequence[Event], agent_names: dict[uuid.UUID, str]) -> str:
+    def _render_fallback_daily(
+        self,
+        events: Sequence[Event],
+        agent_names: dict[uuid.UUID, str],
+        *,
+        culture_slug: str = "eastern_realm",
+        locale: str = "en-US",
+    ) -> str:
         if not events:
-            return "At dawn, the sect grounds stayed silent. No notable incidents entered the annals today."
+            opening = render_event_text(
+                event_type="discovery",
+                subject="The sect",
+                target=None,
+                detail="quiet vigilance",
+                culture_slug=culture_slug,
+                locale=locale,
+            )
+            return f"{opening}. No notable incidents entered the annals today."
 
         lines = [
-            "Dawn mist gathered over the sect roofs as the day unfolded in disciplined waves.",
+            render_event_text(
+                event_type="discovery",
+                subject="Dawn",
+                target="the sect roofs",
+                detail="the day unfolding in measured rhythm",
+                culture_slug=culture_slug,
+                locale=locale,
+            ),
         ]
         for event in events[: self.budget.max_events]:
             actor_names = [
@@ -262,11 +288,26 @@ class ChroniclePipeline:
             ]
             actor_text = ", ".join(actor_names) if actor_names else "unknown disciples"
             lines.append(
-                f"At {event.occurred_at.strftime('%H:%M')}, {event.event_type} stirred among {actor_text}; "
-                f"its weight was recorded at {event.severity:.2f}."
+                render_event_text(
+                    event_type=event.event_type,
+                    subject=actor_text,
+                    target="the assembled sect",
+                    detail=f"a {event.severity:.2f} weight of circumstance",
+                    culture_slug=culture_slug,
+                    locale=locale,
+                )
             )
 
-        lines.append("By nightfall, these threads settled into the sect record, awaiting tomorrow's reckonings.")
+        lines.append(
+            render_event_text(
+                event_type="discovery",
+                subject="Nightfall",
+                target="the record of the sect",
+                detail="the quiet settling of tomorrow's reckonings",
+                culture_slug=culture_slug,
+                locale=locale,
+            )
+        )
         return self._truncate_words(" ".join(lines), self.budget.max_daily_words)
 
     def _build_agent_journals(

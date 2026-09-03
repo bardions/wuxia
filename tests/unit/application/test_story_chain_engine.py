@@ -183,3 +183,61 @@ async def test_due_story_chain_steps_materialize_events(monkeypatch) -> None:
     participants = [x for x in session.added if isinstance(x, _FakeParticipant)]
     assert len(events) == 1
     assert len(participants) == 2
+
+
+@pytest.mark.asyncio
+async def test_due_story_chain_steps_mark_dead_letter_after_retry_budget(monkeypatch) -> None:
+    now = datetime.now(tz=UTC)
+    sect_id = uuid.uuid4()
+    initiator = uuid.uuid4()
+    target = uuid.uuid4()
+    root_event_id = uuid.uuid4()
+
+    chain_rows = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            chain_id=uuid.uuid4(),
+            root_event_id=root_event_id,
+            sect_id=sect_id,
+            initiator_agent_id=initiator,
+            target_agent_id=target,
+            step_kind="challenge",
+            event_type=EventType.CONFLICT,
+            scheduled_for=now,
+            status="pending",
+            produced_event_id=None,
+            payload={
+                "summary": "Challenge erupts",
+                "severity": 0.75,
+                "interaction_kind": "humiliation",
+                "days_after": 5,
+            },
+            retry_count=4,
+            max_retries=5,
+            created_at=now,
+            processed_at=None,
+            last_error=None,
+        )
+    ]
+
+    session = _SessionStub(chain_rows=chain_rows)
+    worker = DailySimulationWorker(session)  # type: ignore[arg-type]
+
+    class _BrokenEvent:
+        def __init__(self, **kwargs):
+            raise RuntimeError("event materialization failed")
+
+    monkeypatch.setattr(simulation_module, "EventORM", _BrokenEvent)
+    monkeypatch.setattr(simulation_module, "EventParticipantORM", _FakeParticipant)
+
+    processed = await worker.process_due_story_chain_events(
+        limit=10,
+        sect_id=sect_id,
+        start_dt=now - timedelta(minutes=1),
+        end_dt=now + timedelta(minutes=1),
+    )
+
+    assert processed == 0
+    assert chain_rows[0].status == "dead_letter"
+    assert chain_rows[0].retry_count == 5
+    assert chain_rows[0].last_error is not None

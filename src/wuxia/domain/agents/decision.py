@@ -34,6 +34,7 @@ from wuxia.domain.agents.actions import (
     train,
 )
 from wuxia.domain.agents.evaluation import Evaluation
+from wuxia.domain.agents.goal_engine import GoalEngine
 from wuxia.domain.agents.models import Agent, GoalType, MemoryType, RelationshipType
 from wuxia.domain.agents.perception import StimulusType
 
@@ -96,12 +97,27 @@ _MEMORY_ACTION: dict[tuple[MemoryType, ActionType], float] = {
     (MemoryType.TRAUMA, ActionType.REST): 0.8,
     (MemoryType.GRUDGE, ActionType.CHALLENGE): 2.0,
     (MemoryType.GRUDGE, ActionType.FORGE_ALLIANCE): -1.5,
+    (MemoryType.BETRAYAL, ActionType.CHALLENGE): 2.2,
+    (MemoryType.BETRAYAL, ActionType.FORGE_ALLIANCE): -2.0,
     (MemoryType.TRIUMPH, ActionType.SEEK_BREAKTHROUGH): 1.0,
     (MemoryType.TRIUMPH, ActionType.CHALLENGE): 0.5,
+    (MemoryType.PROMOTION, ActionType.SEEK_BREAKTHROUGH): 1.2,
     (MemoryType.BOND, ActionType.FORGE_ALLIANCE): 1.5,
+    (MemoryType.FRIENDSHIP, ActionType.FORGE_ALLIANCE): 1.7,
     (MemoryType.BOND, ActionType.MENTOR): 1.0,
     (MemoryType.OATH, ActionType.SEEK_BREAKTHROUGH): 1.5,   # oaths drive ambition
     (MemoryType.REVELATION, ActionType.TRAIN): 1.0,
+    (MemoryType.TRAINING, ActionType.TRAIN): 1.1,
+    (MemoryType.DEFEAT, ActionType.REST): 0.9,
+}
+
+_RECALL_PRESSURE: dict[MemoryType, float] = {
+    MemoryType.TRAUMA: 0.35,
+    MemoryType.BETRAYAL: 0.45,
+    MemoryType.BOND: 0.25,
+    MemoryType.FRIENDSHIP: 0.20,
+    MemoryType.PROMOTION: 0.30,
+    MemoryType.TRAINING: 0.15,
 }
 
 
@@ -135,6 +151,37 @@ def _best_skill_to_train(agent: Agent) -> uuid.UUID | None:
 # Core scoring
 # ---------------------------------------------------------------------------
 
+def _goal_conflict_penalty(agent: Agent, action_type: ActionType) -> float:
+    """Reduce action scores when a high-severity conflict makes the current action internally inconsistent."""
+    conflicts = GoalEngine().detect_conflicts(agent)
+    if not conflicts:
+        return 0.0
+
+    total_severity = sum(conflict.severity for conflict in conflicts)
+    if total_severity <= 0.0:
+        return 0.0
+
+    if action_type == ActionType.CHALLENGE:
+        return round(total_severity * 8.0, 4)
+    if action_type == ActionType.SEEK_BREAKTHROUGH:
+        return round(total_severity * 9.0, 4)
+
+    goal_by_id = {goal.id: goal for goal in agent.active_goals()}
+    penalty = 0.0
+    for conflict in conflicts:
+        left = goal_by_id.get(conflict.goal_id)
+        right = goal_by_id.get(conflict.conflicting_goal_id)
+        if left is None or right is None:
+            continue
+
+        for goal in (left, right):
+            if (goal.goal_type, action_type) not in _GOAL_ACTION:
+                continue
+            penalty += conflict.severity * (2.0 + goal.priority) * 2.0
+
+    return round(penalty, 4)
+
+
 def _score_action(
     action_type: ActionType,
     agent: Agent,
@@ -155,17 +202,25 @@ def _score_action(
         if key in _GOAL_ACTION:
             score += _GOAL_ACTION[key] * goal.priority
 
-    # 3. Trait drive
+    # 3. Category-aware conflict penalty
+    score -= _goal_conflict_penalty(agent, action_type)
+
+    # 4. Trait drive
     for trait in agent.traits:
         key = (trait.name, action_type)
         if key in _TRAIT_ACTION:
             score += _TRAIT_ACTION[key] * trait.value
 
-    # 4. Memory pressure
+    # 5. Memory pressure
     for mem, strength in agent.active_memories(now, limit=5):
         key = (mem.memory_type, action_type)
         if key in _MEMORY_ACTION:
             score += _MEMORY_ACTION[key] * mem.emotional_weight * strength
+
+        recall_boost = _RECALL_PRESSURE.get(mem.memory_type, 0.0)
+        if recall_boost > 0:
+            replay_factor = 1.0 + min(mem.replay_count, 5) * 0.15
+            score += recall_boost * strength * replay_factor
 
     return round(score, 4)
 

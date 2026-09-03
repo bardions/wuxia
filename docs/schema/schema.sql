@@ -100,7 +100,12 @@ CREATE TYPE memory_type AS ENUM (
     'bond',
     'grudge',
     'revelation',
-    'oath'
+    'oath',
+    'training',
+    'defeat',
+    'friendship',
+    'promotion',
+    'betrayal'
 );
 
 CREATE TYPE mutation_trigger AS ENUM (

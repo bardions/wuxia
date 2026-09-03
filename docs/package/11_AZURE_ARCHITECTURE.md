@@ -98,6 +98,21 @@ Use Jobs for:
 - maintenance jobs
 - asynchronous cleanup and archival
 
+### Story-chain and narrative guardrails
+
+The simulation must keep causal continuity across days using the durable `story_event_chains` ledger. Each scheduled step must be replayable and linked back to its root event so day-to-day narrative arcs remain consistent.
+
+Operational expectations:
+
+- `pending` steps are processed in chronological order
+- successful materialization stores `produced_event_id` and flips the row to `published`
+- retryable failures remain `failed` until the retry budget is exhausted
+- exhausted failures become `dead_letter` for admin review or replay
+- Azure OpenAI only summarizes these committed facts; it never invents missing causes, mechanics, or outcomes
+- the dead-letter transition requires a persisted `last_error`, incremented `retry_count`, and `dead_lettered_at` timestamp; silent retry loops are not allowed
+- replay must be idempotent: repeated processing of the same story-chain step or outbox payload must not create duplicate world events or duplicate chain rows
+- local Postgres validation is a deployment prerequisite before Azure rollout, because cloud drift can mask event-store or scheduling defects that only appear when the durable path is exercised
+
 ## Environment Model
 
 - `dev`

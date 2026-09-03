@@ -207,6 +207,38 @@ class TestPublishingAndHandlers:
         assert state.training_count == 1
         assert state.investigation_count == 1
 
+    @pytest.mark.asyncio
+    async def test_event_metadata_keeps_causation_chain_and_replay_is_idempotent(self):
+        store = InMemoryEventStore()
+        stream = uuid.uuid4()
+        actor = uuid.uuid4()
+        sect = uuid.uuid4()
+        root_event_id = uuid.uuid4()
+        causation_id = uuid.uuid4()
+
+        event = ConflictEvent(
+            meta=EventMetadata(
+                event_id=uuid.uuid4(),
+                stream_id=stream,
+                actor_id=actor,
+                sect_id=sect,
+                occurred_at=datetime.utcnow(),
+                correlation_id=root_event_id,
+                causation_id=causation_id,
+                version=1,
+            ),
+            payload={"result": "challenge", "chain_step": "resentment"},
+        )
+
+        await store.append(event)
+        await store.append(event)
+
+        replayed = await store.read_stream(str(stream))
+        assert len(replayed) == 1
+        assert replayed[0].meta.correlation_id == root_event_id
+        assert replayed[0].meta.causation_id == causation_id
+        assert replayed[0].payload["chain_step"] == "resentment"
+
 
 class TestExamples:
     @pytest.mark.asyncio

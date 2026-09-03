@@ -9,7 +9,7 @@ from wuxia.domain.agents.memory_hooks import (
 )
 
 
-def test_build_relationship_memory_hooks_creates_friendship_and_betrayal_memories() -> None:
+def test_build_relationship_memory_hooks_creates_friendship_memories_for_positive_delta() -> None:
     now = datetime.now(tz=UTC)
     event_id = uuid.uuid4()
     source_a = uuid.uuid4()
@@ -17,7 +17,7 @@ def test_build_relationship_memory_hooks_creates_friendship_and_betrayal_memorie
 
     hooks = build_relationship_memory_hooks(
         event_id=event_id,
-        interaction_kind="shared_training",
+        interaction_kind="shared_victory",
         opportunities=[
             {
                 "source_agent_id": str(source_a),

@@ -39,6 +39,9 @@ async def test_daily_metrics_computes_kpis() -> None:
             14,   # events_generated
             31,   # agent_actions
             1,    # simulation_failures
+            12,   # story_chain_throughput
+            9,    # story_chain_retries
+            2,    # story_chain_dead_letters
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -52,4 +55,7 @@ async def test_daily_metrics_computes_kpis() -> None:
     assert metrics.events_generated == 14
     assert metrics.agent_actions == 31
     assert metrics.simulation_failures == 1
+    assert metrics.story_chain_throughput == 12
+    assert metrics.story_chain_retries == 9
+    assert metrics.story_chain_dead_letters == 2
     assert metrics.ai_cost_per_chronicle_usd > 0.0

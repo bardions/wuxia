@@ -99,6 +99,38 @@ Decision score inputs:
 
 The winning action is the highest scoring legal action after tie-breaking.
 
+## Goal Engine
+
+Agents maintain goals that evolve over time and influence both perception and action selection. Every goal belongs to a category so the simulation can model internal tension and prioritization.
+
+Goal categories:
+
+- `personal_growth`
+- `status`
+- `power`
+- `wealth`
+- `knowledge`
+- `recognition`
+
+Core rules:
+
+- goals are not static; they gain urgency as circumstances intensify
+- goal category drives conflict detection between competing objectives
+- a power-first agent may conflict with a recognition-first agenda even when both are legitimate
+- completion creates a durable memory record but does not bypass the deterministic decision pipeline
+
+Example conflict:
+
+- `SEIZE_POWER` and `BECOME_ELDER` often push in opposite directions when status and power compete for the same attention budget
+- `MASTER_SKILL` and `SEIZE_POWER` create a long-game vs immediate-gratification tension
+- `LEARN_SKILL` and `LEAD_SECT` can conflict when personal cultivation is overshadowed by leadership obligations
+
+The goal engine therefore does three things:
+
+1. advances progress toward a goal
+2. increases or decreases urgency based on context
+3. surfaces explicit goal conflicts for decision scoring and story escalation
+
 ## Action Generation
 
 Agents can autonomously:

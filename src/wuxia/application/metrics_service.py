@@ -13,6 +13,7 @@ from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 
@@ -26,6 +27,9 @@ class DailyMetrics:
     events_generated: int
     agent_actions: int
     simulation_failures: int
+    story_chain_throughput: int
+    story_chain_retries: int
+    story_chain_dead_letters: int
     ai_cost_per_chronicle_usd: float
 
 
@@ -124,6 +128,33 @@ class MetricsService:
             )
         )
 
+        story_chain_throughput = await self._session.scalar(
+            select(func.count())
+            .select_from(StoryEventChainORM)
+            .where(
+                StoryEventChainORM.created_at >= start_dt,
+                StoryEventChainORM.created_at < end_dt,
+                StoryEventChainORM.status == "published",
+            )
+        )
+        story_chain_retries = await self._session.scalar(
+            select(func.coalesce(func.sum(StoryEventChainORM.retry_count), 0))
+            .select_from(StoryEventChainORM)
+            .where(
+                StoryEventChainORM.created_at >= start_dt,
+                StoryEventChainORM.created_at < end_dt,
+            )
+        )
+        story_chain_dead_letters = await self._session.scalar(
+            select(func.count())
+            .select_from(StoryEventChainORM)
+            .where(
+                StoryEventChainORM.created_at >= start_dt,
+                StoryEventChainORM.created_at < end_dt,
+                StoryEventChainORM.status == "dead_letter",
+            )
+        )
+
         chronicles_today = (
             await self._session.execute(
                 select(DailyChronicleORM.prompt_tokens, DailyChronicleORM.completion_tokens).where(
@@ -149,6 +180,9 @@ class MetricsService:
             events_generated=int(events_generated or 0),
             agent_actions=int(agent_actions or 0),
             simulation_failures=int(simulation_failures or 0),
+            story_chain_throughput=int(story_chain_throughput or 0),
+            story_chain_retries=int(story_chain_retries or 0),
+            story_chain_dead_letters=int(story_chain_dead_letters or 0),
             ai_cost_per_chronicle_usd=ai_cost_per_chronicle,
         )
 

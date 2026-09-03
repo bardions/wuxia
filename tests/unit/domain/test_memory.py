@@ -14,6 +14,7 @@ Covers:
 import uuid
 from datetime import datetime, timedelta
 
+from wuxia.domain.agents.memory_hooks import build_relationship_memory_hooks
 from wuxia.domain.agents.memory_rules import (
     REPLAY_BONUS_DAYS,
     compute_stability,
@@ -338,6 +339,56 @@ class TestAgentActiveMemories:
 
     def test_limit_respected(self):
         now = datetime.utcnow()
+
+
+class TestMemoryHookClassification:
+    def test_relationship_training_hook_uses_training_memory_type(self):
+        now = datetime.utcnow()
+        hooks = build_relationship_memory_hooks(
+            event_id=uuid.uuid4(),
+            interaction_kind="shared_training",
+            opportunities=[{
+                "source_agent_id": uuid.uuid4(),
+                "delta": 8,
+                "story_hook": "bond shifted from neutral to friend",
+            }],
+            occurred_at=now,
+        )
+        assert len(hooks) == 1
+        assert hooks[0].memory_type == MemoryType.TRAINING
+        assert hooks[0].category.value == "training"
+
+    def test_relationship_negative_hook_is_treated_as_defeat(self):
+        now = datetime.utcnow()
+        hooks = build_relationship_memory_hooks(
+            event_id=uuid.uuid4(),
+            interaction_kind="resource_dispute",
+            opportunities=[{
+                "source_agent_id": uuid.uuid4(),
+                "delta": -12,
+                "story_hook": "scarcity pressure and competing priorities",
+            }],
+            occurred_at=now,
+        )
+        assert len(hooks) == 1
+        assert hooks[0].memory_type == MemoryType.DEFEAT
+        assert hooks[0].category.value == "defeat"
+
+    def test_relationship_positive_praise_hook_is_promotion(self):
+        now = datetime.utcnow()
+        hooks = build_relationship_memory_hooks(
+            event_id=uuid.uuid4(),
+            interaction_kind="public_praise",
+            opportunities=[{
+                "source_agent_id": uuid.uuid4(),
+                "delta": 10,
+                "story_hook": "status shift through public recognition",
+            }],
+            occurred_at=now,
+        )
+        assert len(hooks) == 1
+        assert hooks[0].memory_type == MemoryType.PROMOTION
+        assert hooks[0].category.value == "promotion"
         agent = _agent_with(*[_mem(importance=0.8, created_at=now) for _ in range(10)])
         results = agent.active_memories(now, limit=3)
         assert len(results) == 3

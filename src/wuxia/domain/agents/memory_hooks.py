@@ -12,6 +12,7 @@ from wuxia.domain.agents.relationship_interactions import RelationshipInteractio
 
 
 class MemoryCategory(StrEnum):
+    TRAINING = "training"
     DEFEAT = "defeat"
     FRIENDSHIP = "friendship"
     PROMOTION = "promotion"
@@ -33,13 +34,15 @@ class MemoryHook:
 _LOW_IMPORTANCE_STORE_FLOOR = 0.20
 
 _CATEGORY_MEMORY_TYPE: dict[MemoryCategory, MemoryType] = {
-    MemoryCategory.DEFEAT: MemoryType.TRAUMA,
-    MemoryCategory.FRIENDSHIP: MemoryType.BOND,
-    MemoryCategory.PROMOTION: MemoryType.TRIUMPH,
-    MemoryCategory.BETRAYAL: MemoryType.GRUDGE,
+    MemoryCategory.TRAINING: MemoryType.TRAINING,
+    MemoryCategory.DEFEAT: MemoryType.DEFEAT,
+    MemoryCategory.FRIENDSHIP: MemoryType.FRIENDSHIP,
+    MemoryCategory.PROMOTION: MemoryType.PROMOTION,
+    MemoryCategory.BETRAYAL: MemoryType.BETRAYAL,
 }
 
 _BASE_EMOTIONAL_WEIGHT: dict[MemoryCategory, float] = {
+    MemoryCategory.TRAINING: 0.55,
     MemoryCategory.DEFEAT: -0.70,
     MemoryCategory.FRIENDSHIP: 0.65,
     MemoryCategory.PROMOTION: 0.85,
@@ -135,6 +138,8 @@ def _classify_category(
         return MemoryCategory.BETRAYAL
     if kind == RelationshipInteractionKind.PUBLIC_PRAISE:
         return MemoryCategory.PROMOTION
+    if kind == RelationshipInteractionKind.SHARED_TRAINING:
+        return MemoryCategory.TRAINING
     if delta >= 8:
         return MemoryCategory.FRIENDSHIP
     if delta <= -8:
