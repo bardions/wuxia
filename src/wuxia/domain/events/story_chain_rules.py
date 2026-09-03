@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from wuxia.domain.events.models import EventType
+from wuxia.domain.sect.models import SectSpecialization
 
 
 class StoryChainStepKind(StrEnum):
@@ -41,6 +42,7 @@ def build_story_chain_steps(
     interaction_kind: str,
     opportunities: list[dict],
     occurred_at: datetime,
+    specialization: SectSpecialization | str | None = None,
 ) -> list[StoryChainStep]:
     """Build follow-up beats from negative relationship outcomes.
 
@@ -51,6 +53,7 @@ def build_story_chain_steps(
     """
     base_time = _utc(occurred_at)
     steps: list[StoryChainStep] = []
+    specialization_key = _normalize_specialization(specialization)
 
     for item in opportunities:
         if not isinstance(item, dict):
@@ -70,6 +73,7 @@ def build_story_chain_steps(
             target_agent_id=winner,
         )
 
+        summary_note = _specialization_summary_note(specialization_key)
         steps.extend(
             [
                 _step(
@@ -80,7 +84,10 @@ def build_story_chain_steps(
                     target_agent_id=winner,
                     step_kind=StoryChainStepKind.RESENTMENT,
                     event_type=EventType.DISCOVERY,
-                    summary=f"Resentment builds after {interaction_kind.replace('_', ' ')}",
+                    summary=(
+                        f"Resentment builds after {interaction_kind.replace('_', ' ')}"
+                        f"{summary_note}"
+                    ),
                     severity=0.35,
                     scheduled_for=base_time + timedelta(days=1),
                     payload={"days_after": 1, "interaction_kind": interaction_kind, "delta": delta},
@@ -95,7 +102,7 @@ def build_story_chain_steps(
                     event_type=EventType.CONFLICT,
                     summary=(
                         "Challenge issued to settle the grudge from "
-                        f"{interaction_kind.replace('_', ' ')}"
+                        f"{interaction_kind.replace('_', ' ')}{summary_note}"
                     ),
                     severity=min(1.0, 0.55 + (abs(delta) / 100.0)),
                     scheduled_for=base_time + timedelta(days=5),
@@ -111,7 +118,7 @@ def build_story_chain_steps(
                     event_type=EventType.ESPIONAGE,
                     summary=(
                         "Sabotage attempt traces back to unresolved defeat in "
-                        f"{interaction_kind.replace('_', ' ')}"
+                        f"{interaction_kind.replace('_', ' ')}{summary_note}"
                     ),
                     severity=min(1.0, 0.7 + (abs(delta) / 120.0)),
                     scheduled_for=base_time + timedelta(days=15),
@@ -153,6 +160,29 @@ def _as_int(value: object) -> int:
         return int(value)
     except (TypeError, ValueError):
         return 0
+
+
+def _normalize_specialization(specialization: SectSpecialization | str | None) -> SectSpecialization | None:
+    if specialization is None:
+        return None
+    if isinstance(specialization, SectSpecialization):
+        return specialization
+    try:
+        return SectSpecialization(specialization)
+    except ValueError:
+        return None
+
+
+def _specialization_summary_note(specialization: SectSpecialization | None) -> str:
+    if specialization == SectSpecialization.SHADOW:
+        return " in a shadow pressure cycle"
+    if specialization == SectSpecialization.MARTIAL:
+        return " under martial pressure"
+    if specialization == SectSpecialization.DIPLOMATIC:
+        return " in a diplomatic posture"
+    if specialization == SectSpecialization.SCHOLAR:
+        return " through scholarly reasoning"
+    return ""
 
 
 def _utc(value: datetime) -> datetime:

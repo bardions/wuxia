@@ -75,3 +75,54 @@ def test_interaction_contract_rejects_invalid_intensity() -> None:
         raise AssertionError("Expected ValueError for invalid interaction intensity")
     except ValueError:
         pass
+
+
+def test_culture_rendering_preserves_canonical_event_semantics() -> None:
+    eastern = render_event_text(
+        event_type="diplomacy",
+        subject="Ashen Sect",
+        target="Cloud Harbor",
+        culture_slug="eastern_realm",
+        locale="zh-Hans",
+    )
+    western = render_event_text(
+        event_type="diplomacy",
+        subject="Ashen Sect",
+        target="Cloud Harbor",
+        culture_slug="western_kingdom",
+        locale="en-GB",
+    )
+
+    assert "Ashen Sect" in eastern
+    assert "Cloud Harbor" in eastern
+    assert "Ashen Sect" in western
+    assert "Cloud Harbor" in western
+    assert "diplomacy" not in eastern.lower()
+    assert "diplomacy" not in western.lower()
+    assert "envoy" in eastern.lower() or "emissary" in western.lower()
+
+
+def test_locale_output_remains_presentation_only() -> None:
+    eastern = render_event_text(
+        event_type="trade",
+        subject="Verdant Hall",
+        target="Stone Market",
+        culture_slug="eastern_realm",
+        locale="zh-Hans",
+    )
+    western = render_event_text(
+        event_type="trade",
+        subject="Verdant Hall",
+        target="Stone Market",
+        culture_slug="western_kingdom",
+        locale="en-GB",
+    )
+
+    assert eastern != western
+    assert "Verdant Hall" in eastern
+    assert "Stone Market" in eastern
+    assert "Verdant Hall" in western
+    assert "Stone Market" in western
+    for forbidden in ("gain", "lose", "resource", "xp", "power", "gold", "reputation"):
+        assert forbidden not in eastern.lower()
+        assert forbidden not in western.lower()

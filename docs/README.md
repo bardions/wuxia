@@ -15,6 +15,14 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Database design: `docs/package/08_DATABASE_DESIGN.md`
 - Canonical SQL schema: `docs/schema/schema.sql`
 
+## Resource and specialization policy
+
+- Momentum is the primary runtime resource in the live game loop.
+- Qi remains as a legacy compatibility layer for historical state and older integrations.
+- New docs, code comments, and feature planning should describe Qi as deprecated unless compatibility context is required.
+- Sect specialization is a non-mechanical identity layer: it biases event emphasis, relationship memory, story-chain cadence, and chronicle tone without creating new loops, currencies, or balance systems.
+- AI and narrative systems must work from canonical events and state, never from invented causes or hidden rule changes.
+
 ## Deep Architecture
 
 - daily simulation pipeline: `docs/architecture/daily-simulation-pipeline.md`
@@ -23,6 +31,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - relationship system: `docs/architecture/relationship-system.md`
 - memory engine: `docs/architecture/memory-engine.md`
 - story chain engine: `docs/architecture/story-chain-engine.md`
+- sect specialization system: `docs/architecture/sect-specialization-system.md`
 - Azure infrastructure: `docs/architecture/azure-infrastructure.md`
 - migration strategy: `docs/architecture/migration-strategy.md`
 

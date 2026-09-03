@@ -13,6 +13,7 @@ from wuxia.api.dependencies import (
     PlayerQuery,
     QiAllocator,
     RelationshipSvc,
+    SectActionSvc,
     StepsRecorder,
     enforce_agent_ownership,
     enforce_sect_ownership,
@@ -29,6 +30,8 @@ from wuxia.api.schemas import (
     RelationshipInteractionRequest,
     RelationshipInteractionResponse,
     RelationshipOpportunityRead,
+    SectActionRead,
+    SectActionRequest,
     StepSubmissionRequest,
     StepSubmissionResponse,
 )
@@ -110,7 +113,13 @@ async def list_chronicle(
     return [ChronicleRead.model_validate(story) for story in stories]
 
 
-@router.post("/steps", response_model=StepSubmissionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/steps",
+    response_model=StepSubmissionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record steps",
+    description="Legacy Qi is still emitted for compatibility, but Momentum is the primary sect budget used for runtime action costs.",
+)
 async def post_steps(
     payload: StepSubmissionRequest,
     service: StepsRecorder,
@@ -119,7 +128,7 @@ async def post_steps(
 ) -> StepSubmissionResponse:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
     recorded_at = payload.recorded_at or datetime.now(tz=UTC)
-    activity, raw_qi, sect_qi_current = await service.record_steps(
+    activity, raw_qi, sect_qi_current, momentum_current, momentum_cap = await service.record_steps(
         player_id=principal.player_id,
         sect_id=payload.sect_id,
         steps=payload.steps,
@@ -132,11 +141,19 @@ async def post_steps(
         steps=int(activity.magnitude),
         raw_qi=raw_qi,
         sect_qi_current=sect_qi_current,
+        momentum_current=momentum_current,
+        momentum_cap=momentum_cap,
         recorded_at=activity.recorded_at,
     )
 
 
-@router.post("/allocate-qi", response_model=QiAllocationRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/allocate-qi",
+    response_model=QiAllocationRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Legacy Qi allocation",
+    description="This endpoint remains for compatibility only. Momentum is the active player-facing sect budget used for action costs.",
+)
 async def allocate_qi(
     payload: QiAllocationRequest,
     service: QiAllocator,
@@ -155,6 +172,31 @@ async def allocate_qi(
         allocated_at=payload.allocated_at or datetime.now(tz=UTC),
     )
     return QiAllocationRead.model_validate(allocation)
+
+
+@router.post(
+    "/sect-actions",
+    response_model=SectActionRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Execute a sect action using Momentum",
+    description="Momentum is the primary runtime sect budget. Qi values remain only as legacy compatibility state.",
+)
+async def execute_sect_action(
+    payload: SectActionRequest,
+    service: SectActionSvc,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectActionRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
+    result = await service.execute_action(
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        action=payload.action,
+        sect_size=payload.sect_size,
+        efficiency_bonus=payload.efficiency_bonus,
+        occurred_at=payload.occurred_at or datetime.now(tz=UTC),
+    )
+    return SectActionRead(**result)
 
 
 @router.get("/relationships", response_model=RelationshipBondRead)

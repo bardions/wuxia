@@ -29,6 +29,10 @@ class InsufficientQiError(DomainError):
     """Sect does not have enough Qi for the requested operation."""
 
 
+class InsufficientMomentumError(DomainError):
+    """Sect does not have enough Momentum for the requested action."""
+
+
 class AgentNotFoundError(DomainError):
     """Agent does not exist within the sect."""
 

@@ -18,6 +18,7 @@ Use this skill when the task is to review whether narrative or system behavior i
 2. Distinguish supported causality from poetic or speculative language.
 3. Prefer uncertainty and reduction over invention.
 4. Compare generated outputs to the canonical event stream before approving them.
+5. Check that resource language matches the Momentum-first contract, with `Qi` only appearing as deprecated compatibility context when explicitly required.
 
 ## Guardrails
 - No unsupported cause creation.

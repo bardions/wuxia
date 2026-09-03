@@ -7,14 +7,19 @@ This document is the fastest context handoff for AI tools operating on this repo
 Wuxia Steps is a deterministic cultivation sect simulator.
 
 Core loop:
-- activity ingestion generates Qi
-- Qi is allocated to sect budgets
+- activity ingestion generates Momentum
+- Momentum is the primary daily percentage-based sect resource
 - agents run deterministic decisions
 - events are persisted to canonical event history
 - AI generates narrative surfaces from committed facts
 
 Hard rule:
 - AI is for storytelling only and must never decide gameplay outcomes.
+
+Legacy note:
+- Qi is retained only as a deprecated compatibility layer for older state and historical interfaces.
+- the active runtime, API contract, and documentation should treat Momentum as the canonical resource
+- culture packs remain presentation-only and do not alter rules or resource semantics
 
 ## Current Runtime Architecture
 
@@ -24,6 +29,7 @@ Hard rule:
 - Event sourcing: append-only `world_events`
 - Outbox: retry/dead-letter workflow in `event_outbox`
 - Storytelling: Azure OpenAI behind infrastructure boundary
+- Specialization layer: sect identity biases event generation, relationship pressure, memory emphasis, story-chain cadence, and chronicle tone without adding new mechanics
 - Hosting target: Azure Container Apps only
 
 ## Security Model
@@ -127,12 +133,20 @@ Use the repo-local assistant instructions and agent definitions to keep AI work 
 Primary guidance files:
 - `.github/copilot-instructions.md`
 - `.github/agents/wuxia-ops.agent.md`
+- `.github/agents/sect-specialization.agent.md`
+- `.github/skills/sect-specialization/SKILL.md`
+- `.github/agents/causal-audit.agent.md`
+- `.github/agents/simulation-reviewer.agent.md`
+- `.github/skills/simulation-reviewer/SKILL.md`
 
 These files are intended to:
 - keep changes scoped to deterministic game logic and durable persistence
 - prefer verification via repository tests and migration checks before completion claims
 - avoid broad, speculative changes during local debugging
 - keep Azure deployment work and local Postgres verification in separate but linked runbooks
+- keep sect specialization as an identity and narrative filter rather than a new game loop
+- enforce Momentum-first wording while treating Qi as deprecated compatibility-only language unless historical continuity requires it
+- require causal audits and review gates before finalizing chronicle output or narrative summaries
 
 ## Test Entry Points
 

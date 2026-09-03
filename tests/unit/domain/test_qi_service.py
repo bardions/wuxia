@@ -3,7 +3,12 @@ import pytest
 import uuid
 from datetime import datetime
 
-from wuxia.domain.sect.models import Sect, SectTier
+from wuxia.domain.sect.models import (
+    Sect,
+    SectSpecialization,
+    SectSpecializationTier,
+    SectTier,
+)
 from wuxia.core.exceptions import InsufficientQiError, DomainError
 
 
@@ -71,4 +76,42 @@ def test_advance_tier_raises_at_max():
         sect.advance_tier()
     with pytest.raises(DomainError):
         sect.advance_tier()
+
+
+def test_momentum_budget_is_capped_and_spendable():
+    sect = _sect(100.0)
+    sect.add_momentum(25.0)
+    assert sect.momentum_current == 25.0
+
+    sect.add_momentum(90.0)
+    assert sect.momentum_current == 100.0
+
+    sect.spend_momentum(35.0)
+    assert sect.momentum_current == 65.0
+
+
+def test_default_specialization_is_balanced():
+    sect = _sect()
+    assert sect.specialization == SectSpecialization.BALANCED
+    assert sect.specialization_tier == SectSpecializationTier.FOUNDER
+
+
+def test_can_assign_specialization_and_upgrade_tier():
+    sect = _sect()
+    sect.set_specialization(SectSpecialization.MARTIAL)
+    assert sect.specialization == SectSpecialization.MARTIAL
+    assert sect.specialization_tier == SectSpecializationTier.FOUNDER
+
+    sect.upgrade_specialization()
+    assert sect.specialization_tier == SectSpecializationTier.ESTABLISHED
+
+
+def test_specialization_change_requires_history_or_clear_evidence():
+    sect = _sect()
+    with pytest.raises(DomainError, match="specialization"):
+        sect.change_specialization(SectSpecialization.SHADOW, reason="new idea")
+
+    sect.set_specialization(SectSpecialization.DIPLOMATIC)
+    sect.change_specialization(SectSpecialization.SHADOW, reason="covert pressure and hidden rivalry")
+    assert sect.specialization == SectSpecialization.SHADOW
 

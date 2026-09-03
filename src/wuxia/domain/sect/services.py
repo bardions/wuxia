@@ -9,7 +9,14 @@ Rules:
 import uuid
 from datetime import datetime
 
-from wuxia.domain.sect.models import Building, BuildingType, Sect, SectTier
+from wuxia.domain.sect.models import (
+    Building,
+    BuildingType,
+    Sect,
+    SectSpecialization,
+    SectSpecializationTier,
+    SectTier,
+)
 
 
 def create_sect(
@@ -29,6 +36,12 @@ def create_sect(
         qi_last_updated=now,
         created_at=now,
         buildings=[],
+        momentum_current=0.0,
+        momentum_cap=100.0,
+        momentum_last_updated=now,
+        specialization=SectSpecialization.BALANCED,
+        specialization_tier=SectSpecializationTier.FOUNDER,
+        specialization_history=[],
     )
 
 

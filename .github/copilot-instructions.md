@@ -13,11 +13,19 @@
 - Treat story-chain generation as a deterministic causal pipeline: root event -> relationship pressure -> memory and goal influence -> scheduled follow-ups -> materialized events -> chronicle summarization. The AI storyteller must consume facts, not invent missing causes or outcomes.
 - Keep culture packs flavor-only: names, titles, lore, localized prose, and chronicle templates must never alter simulation rules, balance, or event validity.
 - Support player-to-player and sect-to-sect simulation interaction as a future product layer: external diplomacy, prestige contests, espionage, or trade should be modeled as canonical events and rendered through culture and locale layers, not as ad hoc gameplay exceptions.
+- Treat sect specialization as an identity and narrative bias layer that changes event emphasis, relationship tendencies, memory weight, story-chain cadence, and chronicle style without introducing a new core mechanic or resource loop.
+- Treat `Momentum` as the canonical runtime sect resource and keep `Qi` as a deprecated compatibility layer only where required for older schemas, historical state, or migration continuity.
 
 ## Verification standard
 - Before claiming a fix is complete, run the smallest relevant verification command.
 - For API and scheduler changes, prefer the targeted unit/integration test that exercises the affected behavior.
 - Use the repo-local virtual environment via `.venv` when running Python checks.
+
+## AI narrative review gate
+- Generate chronicle text only from canonical events and structured context; the storyteller must not invent missing causality.
+- Before finalizing any chronicle output, run a causal audit check to confirm the text is supported by the event stream, memory state, and relationship facts.
+- Keep deployment-sensitive validation separate from narrative generation: migration, scheduler, Postgres replay, and deployment checks stay in the ops path and must not be mixed into the storytelling workflow.
+- Culture and locale rendering are presentation-only; they must not alter event validity, outcome logic, or game rules.
 
 ## Local validation workflow
 - Validate Postgres and migration flow using the guidance in `docs/deployment/postgres-integration-testing.md`.
@@ -26,6 +34,13 @@
 - Before any cloud promotion, validate local Postgres-backed replay of outbox and story-chain materialization to confirm retry/dead-letter behavior and idempotent writes.
 - Treat replay safety as a release gate: a repeated due step or outbox payload must not create duplicate world events or duplicate chain rows.
 - Story-chain and outbox retries must never be silent: persist `last_error`, `retry_count`, and `dead_lettered_at` and escalate only after `max_retries` is reached.
+
+## Agent invocation checklist
+- Narrative work: use the storyteller agent to render canonical events into chronicle prose.
+- Sect identity and specialization work: use the sect-specialization agent to review identity, story bias, and non-loop design.
+- Final review: use the causal-audit agent before finalizing any generated chronicle or summary.
+- Validation gate: use the simulation-reviewer agent when checking for narrative drift or presentation-only rule violations.
+- Deployment or replay work: keep it in the ops path; do not mix it into story generation.
 
 ## Change hygiene
 - Prefer surgical edits that match the current project style.

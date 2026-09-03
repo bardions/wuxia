@@ -18,7 +18,8 @@ Use this skill when the task is to generate or review daily chronicle prose from
 2. Preserve all names, timestamps, severity, and participants.
 3. Keep prose elegant and locale-aware, but never create unsupported details.
 4. If the event evidence is sparse, keep the output short and factual.
-5. Never decide or imply simulation outcomes.
+5. Treat `Momentum` as the canonical runtime resource in narrative summaries and mention `Qi` only in legacy-compatibility contexts when needed.
+6. Never decide or imply simulation outcomes.
 
 ## Guardrails
 - No combat outcomes, sect ownership changes, trade results, or economic resolution.

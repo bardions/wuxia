@@ -10,6 +10,7 @@ from wuxia.application.chronicle_pipeline import (
     RelationshipSignal,
 )
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
+from wuxia.domain.sect.models import SectSpecialization
 
 
 def _event(*, event_type: EventType, severity: float, minutes: int) -> Event:
@@ -128,3 +129,46 @@ async def test_pipeline_uses_selected_culture_for_fallback_narrative() -> None:
 
     assert "bannered tower" in result.daily_chronicle.lower() or "court" in result.daily_chronicle.lower()
     assert "mountain temple" not in result.daily_chronicle.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_prioritizes_martial_events_for_martial_specialization() -> None:
+    training = _event(event_type=EventType.TRAINING, severity=0.5, minutes=0)
+    conflict = _event(event_type=EventType.CONFLICT, severity=0.5, minutes=1)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_fact_chars=9999))
+
+    result = await pipeline.generate(
+        events=[training, conflict],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
+        sect_specialization=SectSpecialization.MARTIAL,
+    )
+
+    assert result.selected_event_ids[0] == conflict.id
+    assert result.scoring_trace[0].event.event_type is EventType.CONFLICT
+
+
+@pytest.mark.asyncio
+async def test_story_chain_generation_accepts_specialization_bias() -> None:
+    from wuxia.domain.events.story_chain_rules import build_story_chain_steps
+
+    now = __import__("datetime").datetime.now(tz=__import__("datetime").timezone.utc)
+    steps = build_story_chain_steps(
+        root_event_id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        interaction_kind="public humiliation",
+        opportunities=[
+            {
+                "source_agent_id": str(uuid.uuid4()),
+                "target_agent_id": str(uuid.uuid4()),
+                "delta": -12,
+            }
+        ],
+        occurred_at=now,
+        specialization=SectSpecialization.SHADOW,
+    )
+
+    assert steps
+    assert any("shadow" in step.summary.lower() for step in steps)

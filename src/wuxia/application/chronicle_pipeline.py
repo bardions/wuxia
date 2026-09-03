@@ -8,6 +8,7 @@ from typing import Sequence
 
 from wuxia.domain.culture.rendering import render_event_text
 from wuxia.domain.events.models import Event, EventType
+from wuxia.domain.sect.models import SectSpecialization
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
@@ -30,6 +31,43 @@ _EVENT_TYPE_WEIGHT: dict[EventType, int] = {
     EventType.TRADE: 6,
     EventType.RITUAL: 5,
     EventType.TRAINING: 4,
+}
+
+_SPECIALIZATION_EVENT_BONUS: dict[SectSpecialization, dict[EventType, float]] = {
+    SectSpecialization.BALANCED: {
+        EventType.TRAINING: 1.5,
+        EventType.ALLIANCE: 1.5,
+        EventType.DISCOVERY: 1.0,
+        EventType.DIPLOMACY: 1.0,
+    },
+    SectSpecialization.MARTIAL: {
+        EventType.CONFLICT: 12.0,
+        EventType.COMPETITION: 8.0,
+        EventType.BREAKTHROUGH: 6.0,
+        EventType.TRAINING: 5.0,
+        EventType.DEATH: 3.0,
+    },
+    SectSpecialization.SCHOLAR: {
+        EventType.DISCOVERY: 12.0,
+        EventType.RITUAL: 7.0,
+        EventType.TRAINING: 9.0,
+        EventType.DIPLOMACY: 2.0,
+        EventType.COMPETITION: 3.0,
+    },
+    SectSpecialization.DIPLOMATIC: {
+        EventType.DIPLOMACY: 12.0,
+        EventType.ALLIANCE: 9.0,
+        EventType.TRADE: 6.0,
+        EventType.RITUAL: 4.0,
+        EventType.DISCOVERY: 2.0,
+    },
+    SectSpecialization.SHADOW: {
+        EventType.ESPIONAGE: 12.0,
+        EventType.BETRAYAL: 10.0,
+        EventType.CONFLICT: 6.0,
+        EventType.DISCOVERY: 3.0,
+        EventType.DIPLOMACY: -2.0,
+    },
 }
 
 
@@ -112,11 +150,13 @@ class ChroniclePipeline:
         locale: str | None = None,
         allow_llm: bool = True,
         culture_slug: str | None = None,
+        sect_specialization: SectSpecialization | str | None = None,
     ) -> ChroniclePipelineResult:
         prioritized = self._prioritize_events(
             events=events,
             memories=memories,
             relationships=relationships,
+            sect_specialization=sect_specialization,
         )
         selected = self._fit_budget(prioritized)
 
@@ -170,6 +210,7 @@ class ChroniclePipeline:
         events: Sequence[Event],
         memories: Sequence[MemorySignal | object],
         relationships: Sequence[RelationshipSignal | object],
+        sect_specialization: SectSpecialization | str | None = None,
     ) -> list[PrioritizedEvent]:
         normalized_memories = self._normalize_memories(memories)
         normalized_relationships = self._normalize_relationships(relationships)
@@ -203,6 +244,10 @@ class ChroniclePipeline:
             relationship_bonus = self._relationship_bonus(relationships_by_event.get(event.id, []))
             score += relationship_bonus
             reasons.append(f"relationship_bonus={relationship_bonus:.2f}")
+
+            specialization_bonus = self._specialization_bonus(event.event_type, sect_specialization)
+            score += specialization_bonus
+            reasons.append(f"specialization_bonus={specialization_bonus:.2f}")
 
             participant_bonus = min(len(event.participants), 5) * 1.5
             score += participant_bonus
@@ -394,6 +439,20 @@ class ChroniclePipeline:
             if rel.previous_type is not None and rel.previous_type != rel.relationship_type:
                 bonus += 2.5
         return round(min(bonus, 18.0), 3)
+
+    @staticmethod
+    def _specialization_bonus(
+        event_type: EventType,
+        specialization: SectSpecialization | str | None,
+    ) -> float:
+        if specialization is None:
+            return 0.0
+        if isinstance(specialization, str):
+            try:
+                specialization = SectSpecialization(specialization)
+            except ValueError:
+                return 0.0
+        return float(_SPECIALIZATION_EVENT_BONUS.get(specialization, {}).get(event_type, 0.0))
 
     def _strongest_memory(self, memories: Sequence[MemorySignal]) -> MemorySignal | None:
         if not memories:

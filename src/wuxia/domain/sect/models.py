@@ -31,6 +31,20 @@ class SectTier(StrEnum):
     IMMORTAL = "immortal"
 
 
+class SectSpecialization(StrEnum):
+    BALANCED = "balanced"
+    MARTIAL = "martial"
+    SCHOLAR = "scholar"
+    DIPLOMATIC = "diplomatic"
+    SHADOW = "shadow"
+
+
+class SectSpecializationTier(StrEnum):
+    FOUNDER = "founder"
+    ESTABLISHED = "established"
+    RENOWNED = "renowned"
+
+
 class BuildingType(StrEnum):
     TRAINING_HALL      = "training_hall"
     MEDITATION_CHAMBER = "meditation_chamber"
@@ -82,6 +96,12 @@ class Sect:
     qi_last_updated:   datetime
     created_at:        datetime
     buildings:         list[Building] = field(default_factory=list)
+    momentum_current:  float = 0.0
+    momentum_cap:      float = 100.0
+    momentum_last_updated: datetime | None = None
+    specialization: SectSpecialization = SectSpecialization.BALANCED
+    specialization_tier: SectSpecializationTier = SectSpecializationTier.FOUNDER
+    specialization_history: list[tuple[SectSpecialization, datetime, str | None]] = field(default_factory=list)
 
     # --- Qi state --------------------------------------------------------
 
@@ -112,6 +132,27 @@ class Sect:
         self.qi_current      = round(max(decayed, 0.0), 4)
         self.qi_last_updated = datetime.utcnow()
 
+    # --- Momentum state ---------------------------------------------------
+
+    def add_momentum(self, amount: float) -> None:
+        """Increase the sect's daily momentum within the hard cap."""
+        if amount < 0:
+            raise DomainError("Momentum amount must be non-negative.")
+        self.momentum_current = round(min(self.momentum_cap, self.momentum_current + amount), 4)
+        self.momentum_last_updated = datetime.utcnow()
+
+    def spend_momentum(self, amount: float) -> None:
+        """Spend a portion of the sect's current day's momentum."""
+        if amount < 0:
+            raise DomainError("Momentum spend must be non-negative.")
+        if self.momentum_current < amount:
+            raise DomainError(
+                f"Sect '{self.name}' has {self.momentum_current:.2f}% momentum "
+                f"but {amount:.2f}% was requested."
+            )
+        self.momentum_current = round(self.momentum_current - amount, 4)
+        self.momentum_last_updated = datetime.utcnow()
+
     # --- Tier progression ------------------------------------------------
 
     def advance_tier(self) -> SectTier:
@@ -123,6 +164,47 @@ class Sect:
             )
         self.tier = _TIERS[idx + 1]
         return self.tier
+
+    # --- Specialization ----------------------------------------------------
+
+    def set_specialization(self, specialization: SectSpecialization) -> SectSpecialization:
+        """Set the sect's current specialization without requiring a transition check."""
+        self.specialization = specialization
+        self.specialization_history.append((specialization, datetime.utcnow(), None))
+        return self.specialization
+
+    def change_specialization(
+        self,
+        specialization: SectSpecialization,
+        *,
+        reason: str | None = None,
+    ) -> SectSpecialization:
+        """Apply a specialization change only when the sect has enough historical evidence."""
+        if self.current_specialization_evidence() <= 0 and self.specialization == SectSpecialization.BALANCED:
+            raise DomainError(
+                "Sect specialization change requires prior specialization history or clear evidence. "
+                "Choose a specialization first and build identity through events and relationships."
+            )
+        self.specialization = specialization
+        self.specialization_history.append((specialization, datetime.utcnow(), reason))
+        return self.specialization
+
+    def current_specialization_evidence(self) -> int:
+        """Return a minimal heuristic for whether a specialization has already been established."""
+        if not self.specialization_history:
+            return 0
+        return len(self.specialization_history)
+
+    def upgrade_specialization(self) -> SectSpecializationTier:
+        """Advance the specialization tier using the existing progression ladder."""
+        tiers = list(SectSpecializationTier)
+        idx = tiers.index(self.specialization_tier)
+        if idx >= len(tiers) - 1:
+            raise DomainError(
+                f"Sect '{self.name}' has already reached the highest specialization tier: {self.specialization_tier}."
+            )
+        self.specialization_tier = tiers[idx + 1]
+        return self.specialization_tier
 
     # --- Buildings -------------------------------------------------------
 

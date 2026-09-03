@@ -11,13 +11,31 @@ from wuxia.domain.sect.models import SectTier
 
 
 class SectSummary(BaseModel):
+    """Legacy Qi values are retained for compatibility only. Momentum is the primary budget."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     name: str
     tier: SectTier
-    qi_current: float
-    qi_lifetime_total: float
+    qi_current: float = Field(
+        ...,
+        description="Legacy compatibility value; Momentum is the primary sect budget.",
+        deprecated=True,
+    )
+    qi_lifetime_total: float = Field(
+        ...,
+        description="Legacy cumulative Qi total kept for compatibility only.",
+        deprecated=True,
+    )
+    momentum_current: float = Field(
+        default=0.0,
+        description="Primary runtime sect budget used for action costs and spending.",
+    )
+    momentum_cap: float = Field(
+        default=100.0,
+        description="Hard cap for the current Momentum budget.",
+    )
 
 
 class PlayerRead(BaseModel):
@@ -95,38 +113,130 @@ class StepSubmissionRequest(BaseModel):
 
 
 class StepSubmissionResponse(BaseModel):
+    """Legacy Qi values remain for compatibility; Momentum is the active player-facing resource."""
+
     activity_id: uuid.UUID
     player_id: uuid.UUID
     sect_id: uuid.UUID
     steps: int
-    raw_qi: float
-    sect_qi_current: float
+    raw_qi: float = Field(
+        ...,
+        description="Legacy Qi earned from step activity; retained for compatibility only.",
+        deprecated=True,
+    )
+    sect_qi_current: float = Field(
+        ...,
+        description="Legacy sect Qi value retained for compatibility only.",
+        deprecated=True,
+    )
+    momentum_current: float = Field(
+        default=0.0,
+        description="Primary runtime momentum value used for sect action budgets.",
+    )
+    momentum_cap: float = Field(
+        default=100.0,
+        description="Hard cap for the current Momentum budget.",
+    )
     recorded_at: datetime
 
 
 class QiAllocationRequest(BaseModel):
+    """Legacy Qi allocation schema, kept only for backward compatibility. Momentum is the active sect budget."""
+
     sect_id: uuid.UUID
-    reserve_qi: float = Field(ge=0)
-    operations_qi: float = Field(ge=0)
-    development_qi: float = Field(ge=0)
-    agent_pool_qi: float = Field(ge=0)
-    emergency_qi: float = Field(ge=0)
+    reserve_qi: float = Field(
+        ge=0,
+        description="Legacy Qi allocation bucket retained for compatibility only.",
+        deprecated=True,
+    )
+    operations_qi: float = Field(
+        ge=0,
+        description="Legacy Qi allocation bucket retained for compatibility only.",
+        deprecated=True,
+    )
+    development_qi: float = Field(
+        ge=0,
+        description="Legacy Qi allocation bucket retained for compatibility only.",
+        deprecated=True,
+    )
+    agent_pool_qi: float = Field(
+        ge=0,
+        description="Legacy Qi allocation bucket retained for compatibility only.",
+        deprecated=True,
+    )
+    emergency_qi: float = Field(
+        ge=0,
+        description="Legacy Qi allocation bucket retained for compatibility only.",
+        deprecated=True,
+    )
     note: str | None = Field(default=None, max_length=255)
     allocated_at: datetime | None = None
 
 
+class SectActionRequest(BaseModel):
+    sect_id: uuid.UUID
+    action: str = Field(min_length=1)
+    sect_size: int = Field(default=1, ge=1)
+    efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
+    occurred_at: datetime | None = None
+
+
+class SectActionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    sect_id: uuid.UUID
+    player_id: uuid.UUID
+    action: str
+    cost: float
+    momentum_before: float
+    momentum_after: float
+    qi_current: float
+    momentum_current: float
+    occurred_at: datetime
+
+
 class QiAllocationRead(BaseModel):
+    """Legacy Qi allocation read model. Momentum is the primary sect budget for current gameplay."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     sect_id: uuid.UUID
-    qi_before: float
-    qi_after: float
-    reserve_qi: float
-    operations_qi: float
-    development_qi: float
-    agent_pool_qi: float
-    emergency_qi: float
+    qi_before: float = Field(
+        ...,
+        description="Legacy compatibility value. Momentum is the active sect budget.",
+        deprecated=True,
+    )
+    qi_after: float = Field(
+        ...,
+        description="Legacy compatibility value. Momentum is the active sect budget.",
+        deprecated=True,
+    )
+    reserve_qi: float = Field(
+        ...,
+        description="Legacy compatibility allocation. Momentum is the current action budget.",
+        deprecated=True,
+    )
+    operations_qi: float = Field(
+        ...,
+        description="Legacy compatibility allocation. Momentum is the current action budget.",
+        deprecated=True,
+    )
+    development_qi: float = Field(
+        ...,
+        description="Legacy compatibility allocation. Momentum is the current action budget.",
+        deprecated=True,
+    )
+    agent_pool_qi: float = Field(
+        ...,
+        description="Legacy compatibility allocation. Momentum is the current action budget.",
+        deprecated=True,
+    )
+    emergency_qi: float = Field(
+        ...,
+        description="Legacy compatibility allocation. Momentum is the current action budget.",
+        deprecated=True,
+    )
     note: str | None = None
     allocated_at: datetime
 

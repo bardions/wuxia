@@ -18,6 +18,8 @@ Use this skill when the task is to define or review culture packs, locales, moti
 2. Use existing event types as the stable vocabulary.
 3. Make content readable and culturally distinct without changing rules.
 4. Preserve consistent lore and locale voice.
+5. Use `Momentum` as the canonical resource label in presentation and treat `Qi` as legacy compatibility wording only when required by historical context.
+6. Keep sect specialization in the identity/bias lane: culture flavor may describe a sect’s nature, but it must not introduce a new game loop or balance rule.
 
 ## Guardrails
 - No new combat systems, progression systems, or hidden mechanics.

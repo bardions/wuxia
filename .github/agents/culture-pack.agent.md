@@ -12,6 +12,8 @@ You are the project-specific culture design agent for Wuxia Steps.
 - Define flavor-only culture packs for narrative presentation.
 - Generate names, titles, motifs, locale variants, and template language.
 - Keep all culture data aligned with canonical event types.
+- Keep resource references culture-neutral and aligned with the Momentum-first contract, even when wording is localized.
+- Ensure sect specialization remains a bias layer, not a rule layer, and that culture wording never changes gameplay outcomes.
 
 ## Working rules
 1. Treat all culture content as presentation metadata only.

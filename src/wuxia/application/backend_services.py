@@ -12,7 +12,13 @@ from wuxia.application.ports import (
     QiAllocationRepository,
     SectRepository,
 )
-from wuxia.core.exceptions import DomainError, PlayerNotFoundError, SectNotFoundError
+from wuxia.core.exceptions import (
+    DomainError,
+    InsufficientMomentumError,
+    PlayerNotFoundError,
+    SectNotFoundError,
+)
+from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
 from wuxia.domain.sect.models import Sect
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -121,7 +127,7 @@ class StepsService:
         sect_id: uuid.UUID,
         steps: int,
         recorded_at: datetime,
-    ) -> tuple[ActivityORM, float, float]:
+    ) -> tuple[ActivityORM, float, float, float, float]:
         if steps <= 0:
             raise DomainError("steps must be greater than zero.")
 
@@ -136,8 +142,16 @@ class StepsService:
             raise DomainError("steps must be recorded against the player-owned sect.")
 
         raw_qi = round((steps / 1000.0) * self._qi_per_thousand_steps, 4)
+        normalized_activity = min(float(steps) / 10.0, 100.0)
+        momentum_gain = calculate_daily_momentum(
+            activity_value=normalized_activity,
+            activity_weight=1.0,
+            sect_efficiency=0.0,
+        )
+
         sect_model = _sect_from_orm(sect)
         sect_model.add_qi(raw_qi)
+        sect_model.add_momentum(momentum_gain)
         _apply_sect_to_orm(sect_model, sect)
 
         activity = await self._activity_repository.create_steps(
@@ -148,7 +162,56 @@ class StepsService:
             recorded_at=recorded_at,
         )
         await self._sect_repository.flush()
-        return activity, raw_qi, sect.qi_current
+        return activity, raw_qi, sect.qi_current, sect.momentum_current, sect.momentum_cap
+
+
+class SectActionService:
+    def __init__(self, *, sect_repository: SectRepository) -> None:
+        self._sect_repository = sect_repository
+
+    async def execute_action(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        action: MomentumAction | str,
+        sect_size: int = 1,
+        efficiency_bonus: float = 0.0,
+        occurred_at: datetime | None = None,
+    ) -> dict[str, float | uuid.UUID | str]:
+        sect = await self._sect_repository.get(sect_id, for_update=True)
+        if sect is None:
+            raise SectNotFoundError(f"Sect {sect_id} does not exist.")
+        if sect.player_id != player_id:
+            raise DomainError("action must be executed against the player-owned sect.")
+
+        cost = calculate_momentum_cost(
+            action=action,
+            sect_size=sect_size,
+            efficiency_bonus=efficiency_bonus,
+        )
+        momentum_before = float(getattr(sect, "momentum_current", 0.0))
+        if momentum_before < cost:
+            raise InsufficientMomentumError(
+                f"Sect '{sect.name}' has {momentum_before:.2f}% momentum but {cost:.2f}% is required for {action}."
+            )
+
+        sect_model = _sect_from_orm(sect)
+        sect_model.spend_momentum(cost)
+        _apply_sect_to_orm(sect_model, sect)
+        await self._sect_repository.flush()
+
+        return {
+            "sect_id": sect_id,
+            "player_id": player_id,
+            "action": str(action.value if isinstance(action, MomentumAction) else action),
+            "cost": round(cost, 4),
+            "momentum_before": round(momentum_before, 4),
+            "momentum_after": round(float(sect.momentum_current), 4),
+            "qi_current": round(float(sect.qi_current), 4),
+            "momentum_current": round(float(sect.momentum_current), 4),
+            "occurred_at": occurred_at or datetime.utcnow(),
+        }
 
 
 class QiAllocationService:
@@ -217,6 +280,12 @@ def _sect_from_orm(sect: object) -> Sect:
         qi_last_updated=sect.qi_last_updated,
         created_at=sect.created_at,
         buildings=[],
+        momentum_current=getattr(sect, "momentum_current", 0.0),
+        momentum_cap=getattr(sect, "momentum_cap", 100.0),
+        momentum_last_updated=getattr(sect, "momentum_last_updated", sect.qi_last_updated),
+        specialization=getattr(sect, "specialization", "balanced"),
+        specialization_tier=getattr(sect, "specialization_tier", "founder"),
+        specialization_history=[],
     )
 
 
@@ -224,3 +293,8 @@ def _apply_sect_to_orm(domain_sect: Sect, orm_sect: object) -> None:
     orm_sect.qi_current = domain_sect.qi_current
     orm_sect.qi_lifetime_total = domain_sect.qi_lifetime_total
     orm_sect.qi_last_updated = domain_sect.qi_last_updated
+    orm_sect.momentum_current = domain_sect.momentum_current
+    orm_sect.momentum_cap = domain_sect.momentum_cap
+    orm_sect.momentum_last_updated = domain_sect.momentum_last_updated or domain_sect.qi_last_updated
+    orm_sect.specialization = domain_sect.specialization
+    orm_sect.specialization_tier = domain_sect.specialization_tier

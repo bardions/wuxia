@@ -6,7 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
 from wuxia.infrastructure.database.base import Base
-from wuxia.domain.sect.models import SectTier
+from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
 
 
 class SectORM(Base):
@@ -27,6 +27,19 @@ class SectORM(Base):
     qi_lifetime_total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     qi_last_updated: Mapped[datetime] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(nullable=False)
+    momentum_current: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    momentum_cap: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
+    momentum_last_updated: Mapped[datetime | None] = mapped_column(nullable=True, default=None)
+    specialization: Mapped[SectSpecialization] = mapped_column(
+        PgEnum(SectSpecialization, name="sect_specialization", create_type=False),
+        nullable=False,
+        default=SectSpecialization.BALANCED,
+    )
+    specialization_tier: Mapped[SectSpecializationTier] = mapped_column(
+        PgEnum(SectSpecializationTier, name="sect_specialization_tier", create_type=False),
+        nullable=False,
+        default=SectSpecializationTier.FOUNDER,
+    )
 
     player: Mapped["PlayerORM"] = relationship(  # noqa: F821
         "PlayerORM", back_populates="sects"

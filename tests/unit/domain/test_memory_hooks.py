@@ -82,3 +82,71 @@ def test_build_relationship_memory_hooks_maps_public_praise_to_promotion() -> No
     assert len(hooks) == 1
     assert hooks[0].category == MemoryCategory.PROMOTION
     assert hooks[0].summary.startswith("Promotion memory")
+
+
+def test_build_relationship_memory_hooks_responds_to_specialization_bias() -> None:
+    now = datetime.now(tz=UTC)
+    event_id = uuid.uuid4()
+
+    martial = build_relationship_memory_hooks(
+        event_id=event_id,
+        interaction_kind="shared_victory",
+        opportunities=[
+            {
+                "source_agent_id": str(uuid.uuid4()),
+                "delta": 10,
+                "story_hook": "a hard-won alliance stands fast",
+            }
+        ],
+        occurred_at=now,
+        specialization="martial",
+    )
+    balanced = build_relationship_memory_hooks(
+        event_id=event_id,
+        interaction_kind="shared_victory",
+        opportunities=[
+            {
+                "source_agent_id": str(uuid.uuid4()),
+                "delta": 10,
+                "story_hook": "a hard-won alliance stands fast",
+            }
+        ],
+        occurred_at=now,
+    )
+
+    assert martial[0].importance > balanced[0].importance
+    assert martial[0].emotional_weight >= balanced[0].emotional_weight
+
+
+def test_build_relationship_memory_hooks_amps_shadow_memory_for_humiliation() -> None:
+    now = datetime.now(tz=UTC)
+    event_id = uuid.uuid4()
+
+    shadow = build_relationship_memory_hooks(
+        event_id=event_id,
+        interaction_kind="humiliation",
+        opportunities=[
+            {
+                "source_agent_id": str(uuid.uuid4()),
+                "delta": -10,
+                "story_hook": "the public disgrace was a blade in the dark",
+            }
+        ],
+        occurred_at=now,
+        specialization="shadow",
+    )
+    balanced = build_relationship_memory_hooks(
+        event_id=event_id,
+        interaction_kind="humiliation",
+        opportunities=[
+            {
+                "source_agent_id": str(uuid.uuid4()),
+                "delta": -10,
+                "story_hook": "the public disgrace was a blade in the dark",
+            }
+        ],
+        occurred_at=now,
+    )
+
+    assert shadow[0].importance > balanced[0].importance
+    assert shadow[0].emotional_weight < balanced[0].emotional_weight

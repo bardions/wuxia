@@ -9,6 +9,7 @@ from enum import StrEnum
 from wuxia.domain.agents.memory_rules import score_importance
 from wuxia.domain.agents.models import MemoryType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
+from wuxia.domain.sect.models import SectSpecialization
 
 
 class MemoryCategory(StrEnum):
@@ -56,10 +57,12 @@ def build_relationship_memory_hooks(
     interaction_kind: str,
     opportunities: list[dict],
     occurred_at: datetime,
+    specialization: SectSpecialization | str | None = None,
 ) -> list[MemoryHook]:
     """Convert relationship opportunities into memory capture hooks."""
     hooks: list[MemoryHook] = []
     kind = _parse_kind(interaction_kind)
+    specialization_key = _normalize_specialization(specialization)
 
     for item in opportunities:
         if not isinstance(item, dict):
@@ -81,11 +84,29 @@ def build_relationship_memory_hooks(
         category = _classify_category(kind=kind, delta=delta)
         emotional_weight = _emotional_weight(category=category, delta=delta)
         severity = min(1.0, max(0.0, abs(delta) / 30.0))
+        emotional_weight = _apply_specialization_emotion_bias(
+            kind=kind,
+            category=category,
+            emotional_weight=emotional_weight,
+            specialization=specialization_key,
+        )
+        severity = _apply_specialization_severity_bias(
+            kind=kind,
+            severity=severity,
+            category=category,
+            specialization=specialization_key,
+        )
         memory_type = _CATEGORY_MEMORY_TYPE[category]
         importance = score_importance(
             memory_type,
             event_severity=severity,
             emotional_weight=emotional_weight,
+        )
+        importance = _apply_specialization_importance_bias(
+            kind=kind,
+            importance=importance,
+            category=category,
+            specialization=specialization_key,
         )
         if importance < _LOW_IMPORTANCE_STORE_FLOOR:
             continue
@@ -153,6 +174,104 @@ def _emotional_weight(*, category: MemoryCategory, delta: int) -> float:
     if base >= 0:
         return min(1.0, round(base + magnitude_bonus, 3))
     return max(-1.0, round(base - magnitude_bonus, 3))
+
+
+def _normalize_specialization(specialization: SectSpecialization | str | None) -> SectSpecialization | None:
+    if specialization is None:
+        return None
+    if isinstance(specialization, SectSpecialization):
+        return specialization
+    try:
+        return SectSpecialization(specialization)
+    except ValueError:
+        return None
+
+
+def _apply_specialization_importance_bias(
+    *,
+    kind: RelationshipInteractionKind | None,
+    importance: float,
+    category: MemoryCategory,
+    specialization: SectSpecialization | None,
+) -> float:
+    if specialization is None:
+        return importance
+    if specialization == SectSpecialization.MARTIAL and kind in {
+        RelationshipInteractionKind.SHARED_TRAINING,
+        RelationshipInteractionKind.SPARRING_DUEL,
+        RelationshipInteractionKind.SHARED_VICTORY,
+        RelationshipInteractionKind.PUBLIC_PRAISE,
+    }:
+        return min(1.0, importance + 0.08)
+    if specialization == SectSpecialization.SHADOW and kind in {
+        RelationshipInteractionKind.BROKEN_PROMISE,
+        RelationshipInteractionKind.SECRET_BETRAYAL,
+        RelationshipInteractionKind.HUMILIATION,
+    }:
+        return min(1.0, importance + 0.08)
+    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+        return min(1.0, importance + 0.06)
+    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+        return min(1.0, importance + 0.06)
+    return importance
+
+
+def _apply_specialization_severity_bias(
+    *,
+    kind: RelationshipInteractionKind | None,
+    severity: float,
+    category: MemoryCategory,
+    specialization: SectSpecialization | None,
+) -> float:
+    if specialization is None:
+        return severity
+    if specialization == SectSpecialization.MARTIAL and kind in {
+        RelationshipInteractionKind.SHARED_TRAINING,
+        RelationshipInteractionKind.SPARRING_DUEL,
+        RelationshipInteractionKind.SHARED_VICTORY,
+        RelationshipInteractionKind.PUBLIC_PRAISE,
+    }:
+        return min(1.0, severity + 0.10)
+    if specialization == SectSpecialization.SHADOW and kind in {
+        RelationshipInteractionKind.BROKEN_PROMISE,
+        RelationshipInteractionKind.SECRET_BETRAYAL,
+        RelationshipInteractionKind.HUMILIATION,
+    }:
+        return min(1.0, severity + 0.12)
+    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+        return min(1.0, severity + 0.08)
+    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+        return min(1.0, severity + 0.08)
+    return severity
+
+
+def _apply_specialization_emotion_bias(
+    *,
+    kind: RelationshipInteractionKind | None,
+    category: MemoryCategory,
+    emotional_weight: float,
+    specialization: SectSpecialization | None,
+) -> float:
+    if specialization is None:
+        return emotional_weight
+    if specialization == SectSpecialization.MARTIAL and kind in {
+        RelationshipInteractionKind.SHARED_TRAINING,
+        RelationshipInteractionKind.SPARRING_DUEL,
+        RelationshipInteractionKind.SHARED_VICTORY,
+        RelationshipInteractionKind.PUBLIC_PRAISE,
+    }:
+        return min(1.0, emotional_weight + 0.08)
+    if specialization == SectSpecialization.SHADOW and kind in {
+        RelationshipInteractionKind.BROKEN_PROMISE,
+        RelationshipInteractionKind.SECRET_BETRAYAL,
+        RelationshipInteractionKind.HUMILIATION,
+    }:
+        return max(-1.0, emotional_weight - 0.08)
+    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+        return min(1.0, emotional_weight + 0.06)
+    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+        return min(1.0, emotional_weight + 0.06)
+    return emotional_weight
 
 
 def _build_summary(*, category: MemoryCategory, interaction_kind: str, story_hook: str) -> str:
