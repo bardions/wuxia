@@ -5,6 +5,7 @@ Compact contributor protocol for humans and AI agents.
 ## Source of truth
 
 Start here before any implementation:
+- QUICKSTART_AI.md
 - docs/AI_CONTEXT.md
 - docs/README.md
 - .github/copilot-instructions.md
@@ -12,6 +13,10 @@ Start here before any implementation:
 For go/no-go release checks and fast-start bootstrap details, use:
 - docs/AI_CONTEXT.md (Release Readiness Checklist)
 - docs/AI_CONTEXT.md (Contributor Fast-Start Pack)
+
+For worker-plane and deployment continuation, use:
+- docs/architecture/worker-execution-plane-closed-alpha.md
+- docs/deployment/azure-container-apps-runbook.md
 
 ## Fast-start workflow
 
@@ -54,3 +59,11 @@ Next Contributor Step
 - Do not restate full project context in PR text; link to docs/AI_CONTEXT.md instead.
 - Keep handoff to concrete deltas only (what changed, why, verification, risk).
 - Reuse the required handoff format verbatim to avoid re-deriving context structure.
+
+## AI Tool Interoperability Rules
+
+- Keep prompts tool-agnostic: describe expected behavior, constraints, and verification command, not editor-specific actions.
+- Include absolute objective first, then constraints (`PostgreSQL source of truth`, `Azure Container Apps only`, `no extra broker infra`).
+- Always include one explicit stop-building boundary from `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`.
+- For worker tasks, specify whether mode is `shadow` or `active` and include expected telemetry signals.
+- Require output to cite changed files, tests run, and residual risks.

@@ -15,6 +15,9 @@ Completed and verified in the current branch:
 - migration chain advanced to `2026_09_04_0009_player_notification_state.py`
 - dedicated worker runtime implementation for closed alpha (`src/wuxia/application/worker_plane.py`, `src/wuxia/worker.py`)
 - worker runtime settings and script entrypoint (`wuxia-worker`) for dedicated Container App execution
+- staging/production deploy workflows now include dedicated worker app update/deploy steps
+- staging worker deploy defaults to shadow mode (`WORKER_SHADOW_MODE=true`) for burn-in safety
+- staging burn-in helper script added: `scripts/staging_worker_shadow_burn_in.sh`
 
 Closed alpha execution plan (minimum scope):
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
@@ -187,7 +190,7 @@ Local Postgres URL/test setup runbook:
 Use the repo-local assistant instructions and agent definitions to keep AI work aligned with the project’s architecture and safety boundaries.
 
 Cross-session continuity protocol:
-1. Start from this file, then read `docs/README.md` and the relevant architecture doc.
+1. Start from `QUICKSTART_AI.md`, then read this file, `docs/README.md`, and the relevant architecture doc.
 2. Verify migration head with `.venv/bin/alembic heads` before claiming schema state.
 3. Run only focused tests for touched areas before broad suites.
 4. If producing chronicle text, run causal validation using the causal-audit path before final narrative output.
@@ -216,6 +219,12 @@ Recommended agent routing:
 - deterministic rule validation and drift checks: `simulation-reviewer`
 - chronicle prose generation from canonical events: `storyteller`
 - final narrative causality verification: `causal-audit`
+
+Cross-tool routing matrix (for non-Copilot and external AI assistants too):
+- architecture and tradeoff review: read `docs/package/10_BACKEND_ARCHITECTURE.md`, `docs/architecture/worker-execution-plane-closed-alpha.md`, then run focused code reads only
+- deployment and rollout tasks: follow `docs/deployment/azure-container-apps-runbook.md` and `.github/workflows/deploy-staging.yml` first
+- operational debugging: start from `src/wuxia/application/worker_plane.py`, `src/wuxia/application/simulation_service.py`, and `src/wuxia/infrastructure/event_sourcing/outbox.py`
+- release gating: use `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md` and this file's Go/No-Go checklist before feature work
 
 These files are intended to:
 - keep changes scoped to deterministic game logic and durable persistence
@@ -289,6 +298,15 @@ Staging dry-run helper:
 ./scripts/staging_dry_run.sh
 ```
 
+Staging worker shadow burn-in helper:
+```bash
+RESOURCE_GROUP=wuxia-staging-rg \
+WORKER_CONTAINER_APP_NAME=wuxia-worker-staging \
+BURN_IN_MINUTES=10 \
+POLL_SECONDS=30 \
+./scripts/staging_worker_shadow_burn_in.sh
+```
+
 Local simulation scheduler mode:
 - `SIMULATION_SCHEDULER_MODE=legacy` keeps the in-process scheduler behavior
 - `SIMULATION_SCHEDULER_MODE=job` switches to the durable job-backed path
@@ -327,6 +345,14 @@ For alpha launch work specifically:
 - always consult `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md` first
 - consult `docs/architecture/worker-execution-plane-closed-alpha.md` before modifying worker loops, lease logic, retries, or dead-letter workflows
 - if a task is not in the alpha minimum-scope matrix, defer it unless it fixes a critical reliability or security issue
+
+Minimal AI handoff payload (copy into PR/session summaries):
+- Goal and scope
+- Files changed
+- Migration delta and head
+- Verification commands and results
+- Risks and no-go triggers
+- Single next action
 
 Recommended handoff template for contributors:
 - task goal and scope

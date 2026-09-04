@@ -54,6 +54,12 @@
 - If a bug is caused by environment drift, document the exact verification steps instead of guessing at a fix.
 - For every task, review whether relevant docs, operational runbooks, or AI agent/skill guidance must be updated to match the code change; if behavior or workflow changes, update the matching files in `.github/agents/` and `.github/skills/` as part of the task.
 
+## Cross-Tool Context Handoff
+- Keep handoff output usable by any AI tool (not only Copilot): include goal, constraints, changed files, verification commands, risks, and next action.
+- For worker-plane changes, declare explicit run mode (`WORKER_SHADOW_MODE=true|false`) and expected telemetry outputs.
+- When deployment workflows are touched, update both staging and production workflow docs and commands to avoid environment drift.
+- If local environment lacks Azure CLI or cloud access, report that as an execution blocker and provide exact runnable commands for the staging runner.
+
 ## Good default patterns
 - Use focused searches before broad reads.
 - Keep one root-cause hypothesis at a time.

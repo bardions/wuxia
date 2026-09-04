@@ -1,0 +1,88 @@
+# QUICKSTART_AI
+
+Single-file bootstrap for any AI tool or new contributor session.
+
+## Use This First
+
+Read this file before touching code. Then follow the exact sequence below.
+
+## 1) Session Bootstrap Order
+
+1. Read `docs/AI_CONTEXT.md`.
+2. Read `docs/README.md`.
+3. Read `.github/copilot-instructions.md`.
+4. If task is worker/deploy related, read:
+   - `docs/architecture/worker-execution-plane-closed-alpha.md`
+   - `docs/deployment/azure-container-apps-runbook.md`
+5. If task is release-scope related, read:
+   - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+
+## 2) Hard Constraints (Do Not Violate)
+
+- Keep gameplay deterministic.
+- AI is storytelling-only, never gameplay authority.
+- PostgreSQL is source of truth.
+- Azure Container Apps only.
+- No Kubernetes, Service Bus, RabbitMQ, or unnecessary infrastructure.
+- Keep migrations forward-only.
+- Preserve auth ownership checks on write paths.
+
+## 3) Current Worker Plane State
+
+- Dedicated worker runtime exists:
+  - `src/wuxia/application/worker_plane.py`
+  - `src/wuxia/worker.py`
+- Worker entrypoint command: `wuxia-worker`
+- Staging workflow deploys worker in shadow mode by default:
+  - `WORKER_SHADOW_MODE=true`
+- Production workflow deploys worker in active mode:
+  - `WORKER_SHADOW_MODE=false`
+- Staging burn-in script:
+  - `scripts/staging_worker_shadow_burn_in.sh`
+
+## 4) Mandatory First Commands
+
+```bash
+git status --short
+.venv/bin/alembic heads
+```
+
+Then run one focused test suite for the area you changed.
+
+## 5) Worker-Plane Safety Rules
+
+- Use transactional row claims with `FOR UPDATE SKIP LOCKED`.
+- Use advisory locks only for singleton sweep guards.
+- Persist retry diagnostics: `last_error`, `retry_count`, `dead_lettered_at`.
+- Ensure idempotent replay: no duplicate canonical events for same deterministic identity.
+
+## 6) Staging Shadow Burn-In
+
+Run on a machine with Azure CLI and access:
+
+```bash
+RESOURCE_GROUP=wuxia-staging-rg \
+WORKER_CONTAINER_APP_NAME=wuxia-worker-staging \
+BURN_IN_MINUTES=10 \
+POLL_SECONDS=30 \
+./scripts/staging_worker_shadow_burn_in.sh
+```
+
+## 7) Handoff Format (Required)
+
+Every completion note or PR handoff must include:
+
+- Goal and scope
+- Files changed
+- Migration delta and head
+- Verification commands and results
+- Risks and no-go triggers
+- Single next action
+
+Reference: `CONTRIBUTING_AI.md`.
+
+## 8) Prompt Template For Any AI Tool
+
+Use this starter prompt:
+
+"Read QUICKSTART_AI.md first, then follow its bootstrap order and constraints. Before coding, report scope, touched files, and focused verification plan. After coding, report migration head, test results, risks, and one next action."

@@ -4,6 +4,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 
 ## Start Here
 
+- AI quickstart (single-file bootstrap): `QUICKSTART_AI.md`
 - AI context handoff: `docs/AI_CONTEXT.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
@@ -19,6 +20,17 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - Closed alpha worker execution architecture: `docs/architecture/worker-execution-plane-closed-alpha.md`
 - Canonical SQL schema: `docs/schema/schema.sql`
+
+## AI Continuation Pack
+
+Use this exact set for any new AI session/tool to avoid context rebuild:
+
+- `QUICKSTART_AI.md`
+- `docs/AI_CONTEXT.md`
+- `CONTRIBUTING_AI.md`
+- `.github/copilot-instructions.md`
+- `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- `docs/architecture/worker-execution-plane-closed-alpha.md`
 
 ## Resource and specialization policy
 
