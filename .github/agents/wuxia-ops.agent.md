@@ -38,6 +38,9 @@ You are the project-specific operations agent for Wuxia Steps.
 - culture-pack validation for flavor-only config changes: names, titles, lore, chronicle voice, and localization must not modify simulation rules, balance, permissions, or event semantics
 - inter-player and sect-to-sect simulation interaction review: diplomacy, prestige contests, espionage, and trade should remain canonical event-driven surfaces rendered through culture-aware presentation layers
 - design review of story-driven feature changes against the canonical event-first rule set
+- worker execution plane rollout for closed alpha: simulation claim/finalization, outbox drain, chronicle completion, retry/dead-letter, stale lease recovery
+- PostgreSQL leasing verification using `FOR UPDATE SKIP LOCKED` plus advisory-lock singleton guards for global loops
+- idempotency validation across replay and crash recovery using deterministic identities and duplicate suppression
 
 ## Output expectations
 - State the root cause briefly.
@@ -45,3 +48,4 @@ You are the project-specific operations agent for Wuxia Steps.
 - Quote the actual verification command and result.
 - Note any warnings that remain and whether they are blocking or informational.
 - For any task that changes runtime behavior, configuration, deployment assumptions, or operational workflow, update the relevant docs and the repo agent/skill metadata in `.github/agents/` and `.github/skills/` so future work inherits the same guardrails.
+- For worker-plane tasks, cite `docs/architecture/worker-execution-plane-closed-alpha.md` and report queue lag, retry, and dead-letter telemetry evidence.

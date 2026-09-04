@@ -1,0 +1,248 @@
+# Closed Alpha Execution Plan
+
+## Purpose
+
+This plan defines the minimum work required to launch a successful closed alpha for 20-50 players and validate the core daily simulation and chronicle retention loop.
+
+Worker execution design source:
+- `docs/architecture/worker-execution-plane-closed-alpha.md`
+
+Scope policy:
+- prioritize risk reduction over feature expansion
+- ship only what improves chronicle reliability, trust, and daily return behavior
+- postpone non-critical content breadth until after alpha signal quality is proven
+
+## 1. Priority Matrix
+
+| Item | Impact | Effort | Risk Reduction | Priority |
+|---|---|---|---|---|
+| ALPHA-01 Dedicated worker loop for simulation and chronicle completions | Very High | M | Very High | P0 |
+| ALPHA-02 Outbox drain worker with lag and dead-letter alerts | Very High | M | Very High | P0 |
+| ALPHA-03 Auth abuse controls for register/login/refresh | High | M | High | P0 |
+| ALPHA-04 Production deploy readiness gate parity with staging | High | S | High | P0 |
+| ALPHA-05 Replay idempotency verification for story-chain and sect-evolution events | High | M | Very High | P0 |
+| ALPHA-06 Retention telemetry: chronicle open rate, notification interaction, daily return | High | M | Medium | P1 |
+| ALPHA-07 Ops dashboards: queue lag, chronicle latency, failure rates | Medium | S | High | P1 |
+| ALPHA-08 Notification UX guidance and paging defaults adoption | Medium | S | Medium | P1 |
+| ALPHA-09 UTC datetime deprecation cleanup | Low | S | Low | P2 |
+| ALPHA-10 Public alpha scale/load rehearsal beyond closed-alpha targets | Medium | L | Medium | P2 |
+
+## 2. Next Sprint (Sprint Alpha-1)
+
+Goal: guarantee daily chronicle delivery reliability and secure basic player/account flows.
+
+Committed items:
+- ALPHA-01 Dedicated worker loop for simulation and chronicle completions
+- ALPHA-02 Outbox drain worker with lag and dead-letter alerts
+- ALPHA-03 Auth abuse controls for register/login/refresh
+- ALPHA-04 Production deploy readiness gate parity with staging
+- ALPHA-05 Replay idempotency verification for story-chain and sect-evolution events
+
+Exit criteria:
+- every queued run reaches completed or explicit dead-letter state with observable reason
+- outbox backlog and retry growth are visible and alertable
+- auth endpoints have practical brute-force friction
+- production deployment cannot pass when ready checks fail
+
+## 3. Next 3 Sprints
+
+### Sprint Alpha-1
+
+- reliability and security launch gate (ALPHA-01..ALPHA-05)
+
+### Sprint Alpha-2
+
+- alpha telemetry and player loop instrumentation (ALPHA-06, ALPHA-07, ALPHA-08)
+- tuning pass for chronicle relevance and notification fatigue
+
+### Sprint Alpha-3
+
+- stabilize from live alpha feedback
+- fix top churn and failure causes from telemetry
+- complete low-risk cleanup (ALPHA-09)
+
+## 4. Exact Backlog Items
+
+The following are the exact backlog items for minimum closed-alpha launch.
+
+### Existing Product Backlog IDs
+
+- Story 4: daily summary on login
+- Story 8: milestone notification for major changes
+- Story 17: duplicate activity rejection
+- Story 49: deterministic tie-breaking
+- Story 58: directional relationship rows
+- Story 61: memory continuity
+- Story 66: memory source-event linkage
+- Story 81: append-only world events
+- Story 88: outbox reliability
+- Story 91: daily sect chronicle
+- Story 96: AI prompt and gameplay isolation
+- Story 104: emergent mastery by repeated priorities
+- Story 107: hidden affinity thresholds
+- Story 109: deterministic mastery derivation
+- Story 110: compatible mastery combinations
+- Story 112: sustained composite identity emergence
+- Story 114: deterministic composite derivation
+
+### Execution Backlog IDs (Operational)
+
+- ALPHA-01 Worker loop deployment and scheduling
+- ALPHA-02 Outbox operationalization and alerting
+- ALPHA-03 Auth abuse controls
+- ALPHA-04 Deployment readiness gate hardening
+- ALPHA-05 Replay and idempotency verification gate
+- ALPHA-06 Retention telemetry instrumentation
+- ALPHA-07 Operations dashboard and alerts
+- ALPHA-08 Notification UX and paging rollout
+- ALPHA-09 Datetime warning cleanup
+- ALPHA-10 Scale rehearsal for post-alpha
+
+## 5. Definition of Done for Each Item
+
+### Story 4
+- player sees chronicle summary for previous simulation day
+- summary source is canonical events only
+- fallback narrative exists when LLM fails
+
+### Story 8
+- notification list, summary, acknowledge, dismiss, and batch actions function for owned sect events
+- unread behavior is deterministic and persisted per player
+
+### Story 17
+- duplicate activity submission is rejected with stable error contract
+- no duplicate Momentum accrual from replayed client requests
+
+### Story 49
+- deterministic ordering verified in tests for same-day equivalent candidates
+- tie-breaking key is stable across replay
+
+### Story 58
+- relationship directionality preserved in storage and retrieval
+- interaction updates both directional edges as designed
+
+### Story 61
+- memory hooks materialize into durable memory rows for relevant relationship outcomes
+
+### Story 66
+- memory rows include source_event_id/event linkage for auditability
+
+### Story 81
+- world event append path enforces stream version correctness and idempotency behavior
+
+### Story 88
+- outbox supports pending, processing, failed, dead_letter, published with retries and backoff
+- health snapshot endpoint reports current queue state
+
+### Story 91
+- one completed simulation day produces one daily chronicle artifact
+- generated chronicle stores token usage and fallback state
+
+### Story 96
+- LLM imports and calls remain isolated to storyteller infrastructure module
+- CI boundary check passes
+
+### Story 104
+- sect mastery state updates from repeated deterministic signals
+
+### Story 107
+- threshold stages exist and are applied deterministically
+
+### Story 109
+- same signal history yields same mastery outcomes
+
+### Story 110
+- compatible mastery combinations can emerge from sustained reinforcement
+
+### Story 112
+- composite identities require sustained cross-mastery reinforcement, not one-off spikes
+
+### Story 114
+- composite discovery derivation is deterministic and replay-safe
+
+### ALPHA-01
+- automated worker process regularly claims queued/failed runs and finalizes chronicle outputs
+- stale leases are recoverable without duplicate completion
+- run status transitions are observable
+
+### ALPHA-02
+- automated outbox drain process with bounded retries and dead-letter handling
+- alert triggers for backlog lag, failure rate, and dead-letter growth
+
+### ALPHA-03
+- rate limiting and brute-force mitigation on auth endpoints
+- audit trails contain enough context for incident triage
+
+### ALPHA-04
+- production deployment includes health and readiness gates equivalent to staging
+- deploy fails on migration drift or queue readiness failure
+
+### ALPHA-05
+- replay tests confirm idempotent behavior for story-chain and sect-evolution discoveries/drifts
+- no duplicate canonical events under retry/replay scenarios
+
+### ALPHA-06
+- telemetry exists for chronicle open rate, notification interaction, and day-over-day return
+
+### ALPHA-07
+- dashboard surfaces operational and retention metrics with alert thresholds
+
+### ALPHA-08
+- paging defaults and batch notification semantics are documented and consumed consistently
+
+### ALPHA-09
+- timezone-aware datetime usage replaces deprecated UTC naive paths in touched modules
+
+### ALPHA-10
+- reproducible load rehearsal script and target metrics for >50 players
+
+## 6. Alpha Launch Checklist
+
+- migration head is single and current
+- readiness checks pass for database, migration state, and simulation queue health
+- worker and outbox processors are running continuously in target environment
+- replay/idempotency checks pass for story-chain and sect-evolution event paths
+- auth abuse controls enabled and validated
+- key player loop endpoints pass focused regression tests
+- chronicle fallback path validated under forced LLM failure
+- notification read-state and batch endpoints validated end-to-end
+- incident triage owner and on-call handoff are documented
+
+## 7. Production Readiness Checklist
+
+- separate migration job is used before API revision cutover
+- secrets are delivered via Key Vault and secret references only
+- no plaintext secret logging in workflows or app logs
+- deployment smoke checks include health and readiness gates
+- dead-letter requeue procedure is documented and tested
+- dashboard and alert thresholds are configured for queue lag, retry growth, and chronicle failure
+- backup and restore/PITR plan validated for PostgreSQL
+- rollback procedure for bad revision is documented
+
+## 8. Features That Should Be Postponed
+
+- world interaction expansion stories 101-103
+- broader rival sect depth expansion stories 98-100 beyond existing baseline
+- additional narrative style/localization breadth stories 92-95
+- large content expansion around territories and external strategy map
+
+## 9. Technical Debt That Should Be Postponed
+
+- broad refactor of legacy Qi compatibility paths that are not blocking alpha
+- major architecture consolidation beyond required event consistency guardrails
+- deep platform cost optimization for scale beyond 50 players
+- non-critical framework upgrades unrelated to security or reliability
+
+## 10. Recommended Stop-Building Point
+
+Stop adding new gameplay features once ALPHA-01 through ALPHA-05 are complete and validated, plus Stories 4, 8, 81, 88, and 91 are green in focused regression.
+
+At that point, switch to:
+- two-week stability and telemetry cycle
+- bug fixing, balance tuning, and chronicle quality calibration only
+- no new mechanics unless they directly improve daily return for the core loop
+
+Closed alpha go threshold:
+- stable chronicle delivery for at least 7 consecutive simulated days
+- no unresolved critical reliability or auth abuse issues
+- operational dashboards and alerts active with owners assigned

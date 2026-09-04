@@ -13,6 +13,16 @@ Completed and verified in the current branch:
 - player notification inbox with persisted per-player read-state (`acknowledged_at`, `dismissed_at`)
 - notification ergonomics layer with batch acknowledge/dismiss endpoints and page/page_size defaults
 - migration chain advanced to `2026_09_04_0009_player_notification_state.py`
+- dedicated worker runtime implementation for closed alpha (`src/wuxia/application/worker_plane.py`, `src/wuxia/worker.py`)
+- worker runtime settings and script entrypoint (`wuxia-worker`) for dedicated Container App execution
+
+Closed alpha execution plan (minimum scope):
+- `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- this document is the source for priority matrix, sprint sequencing, exact launch backlog IDs, DoD, launch checklists, postponed scope, and stop-building point
+
+Closed alpha worker execution architecture:
+- `docs/architecture/worker-execution-plane-closed-alpha.md`
+- this document is the source for worker topology, leasing, advisory lock usage, lifecycle state machine, failure recovery, idempotency boundaries, telemetry, and rollout strategy
 
 Resolved in this branch:
 - SQLAlchemy overlap warning for `SectORM.qi_allocations` and `QiAllocationORM.sect` was closed by explicit bidirectional `back_populates` mapping
@@ -192,6 +202,7 @@ Primary guidance files:
 - `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
 - `.github/skills/sect-evolution/SKILL.md`
+- `.github/skills/worker-plane-alpha/SKILL.md`
 - `.github/agents/causal-audit.agent.md`
 - `.github/agents/simulation-reviewer.agent.md`
 - `.github/skills/simulation-reviewer/SKILL.md`
@@ -199,6 +210,7 @@ Primary guidance files:
 Recommended agent routing:
 - current-state and risk review: `project-health-review`
 - deployment, migrations, Postgres replay, scheduler checks: `wuxia-ops`
+- worker execution-plane implementation and rollout: `wuxia-ops` + `.github/skills/worker-plane-alpha/SKILL.md`
 - sect evolution tuning and threshold design: `sect-evolution`
 - specialization identity and narrative bias tuning: `sect-specialization`
 - deterministic rule validation and drift checks: `simulation-reviewer`
@@ -310,6 +322,11 @@ For new developers, AI agents, and fresh sessions, use this exact bootstrap orde
 3. Run one schema check command: `.venv/bin/alembic heads`.
 4. Run one focused test command for the touched area before any broad test run.
 5. Record changes and decisions in docs immediately if behavior or workflow changed.
+
+For alpha launch work specifically:
+- always consult `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md` first
+- consult `docs/architecture/worker-execution-plane-closed-alpha.md` before modifying worker loops, lease logic, retries, or dead-letter workflows
+- if a task is not in the alpha minimum-scope matrix, defer it unless it fixes a critical reliability or security issue
 
 Recommended handoff template for contributors:
 - task goal and scope

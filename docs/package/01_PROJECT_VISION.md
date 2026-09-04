@@ -33,6 +33,13 @@ The current implementation now includes:
 
 This means the project has moved from concept-only sect identity design into an implemented, test-covered, event-backed evolution system with observable player and operator surfaces.
 
+Immediate closed-alpha gate:
+
+- the highest remaining product risk is operational, not feature breadth
+- simulation execution, run finalization, outbox processing, and chronicle completion must run through a dedicated worker execution plane before opening closed alpha
+- reference design: `docs/architecture/worker-execution-plane-closed-alpha.md`
+- execution scope and stop-building boundary: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+
 ## Core Fantasy
 
 "A living cultivation world that evolves while the player is away."

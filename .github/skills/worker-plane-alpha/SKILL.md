@@ -1,0 +1,46 @@
+---
+name: worker-plane-alpha
+description: "Use for minimal production-safe worker execution design and implementation in Wuxia using FastAPI, PostgreSQL, outbox, and Azure Container Apps only."
+---
+
+# Worker Plane Alpha Skill
+
+Use this skill when the task is to operationalize simulation execution, run finalization, outbox processing, and chronicle completion for closed alpha.
+
+## Use this skill when
+- worker execution is missing or partially wired
+- duplicate processing risks exist under retries or crashes
+- leasing, advisory locks, and stale lease recovery need review
+- rollout must stay inside Azure Container Apps without extra brokers
+- idempotency and replay safety must be proven before launch
+
+## Hard constraints
+- Reuse existing application services and pipelines.
+- PostgreSQL is the source of truth.
+- Azure Container Apps only.
+- No Kubernetes, Service Bus, RabbitMQ, or new distributed queue infrastructure.
+- Keep AI in chronicle rendering only.
+
+## Required architecture pattern
+1. Single worker image, one process with modular loops.
+2. `SELECT ... FOR UPDATE SKIP LOCKED` leasing for row claims.
+3. Advisory locks only for singleton sweeps and global loops.
+4. Explicit retry and dead-letter states with persisted diagnostics.
+5. Idempotent success semantics for deterministic duplicate attempts.
+
+## Required verification evidence
+- focused tests for run finalization, outbox processing, and chronicle completion
+- Postgres-backed replay run proving no duplicate canonical world events
+- lease expiry recovery verification
+- dead-letter requeue verification
+- telemetry snapshot with queue depth, lag, retries, and dead-letter counts
+
+## Deliverable checklist
+- architecture diagram
+- topology and scaling notes
+- leasing and lock strategy
+- lifecycle and failure recovery rules
+- idempotency matrix
+- telemetry and alerts
+- phased rollout with rollback
+- docs updates in package, architecture, and AI context references

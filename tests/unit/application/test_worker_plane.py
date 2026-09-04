@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
+
+
+class _ScalarResult:
+    def __init__(self, value: bool):
+        self._value = value
+
+    def scalar_one(self) -> bool:
+        return self._value
+
+
+class _SessionStub:
+    def __init__(self, *, acquired: bool):
+        self.acquired = acquired
+        self.executed: list[str] = []
+        self.rollback_calls = 0
+        self.commit_calls = 0
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def execute(self, statement, _params=None):
+        sql = str(statement)
+        self.executed.append(sql)
+        if "pg_try_advisory_lock" in sql:
+            return _ScalarResult(self.acquired)
+        return SimpleNamespace()
+
+    async def rollback(self):
+        self.rollback_calls += 1
+
+    async def commit(self):
+        self.commit_calls += 1
+
+
+@pytest.mark.asyncio
+async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.MonkeyPatch) -> None:
+    plane = WorkerPlane(
+        session_factory=lambda: _SessionStub(acquired=True),  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-test"),
+    )
+
+    async def _recover() -> int:
+        return 2
+
+    async def _finalize() -> bool:
+        return True
+
+    async def _outbox(*, limit: int | None = None) -> int:
+        assert limit is None
+        return 3
+
+    monkeypatch.setattr(plane, "run_stale_recovery_once", _recover)
+    monkeypatch.setattr(plane, "run_finalize_once", _finalize)
+    monkeypatch.setattr(plane, "run_outbox_once", _outbox)
+
+    result = await plane.run_once()
+
+    assert result.stale_outbox_requeued == 2
+    assert result.claimed_runs == 1
+    assert result.finalized_runs == 1
+    assert result.completion_items_processed == 3
+    assert result.failures == 0
+    assert result.did_work is True
+
+
+@pytest.mark.asyncio
+async def test_run_once_shadow_mode_skips_finalize_and_outbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plane = WorkerPlane(
+        session_factory=lambda: _SessionStub(acquired=True),  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-test", shadow_mode=True),
+    )
+
+    calls = {"finalize": 0, "outbox": 0}
+
+    async def _recover() -> int:
+        return 1
+
+    async def _finalize() -> bool:
+        calls["finalize"] += 1
+        return True
+
+    async def _outbox(*, limit: int | None = None) -> int:
+        del limit
+        calls["outbox"] += 1
+        return 1
+
+    monkeypatch.setattr(plane, "run_stale_recovery_once", _recover)
+    monkeypatch.setattr(plane, "run_finalize_once", _finalize)
+    monkeypatch.setattr(plane, "run_outbox_once", _outbox)
+
+    result = await plane.run_once()
+
+    assert result.stale_outbox_requeued == 1
+    assert result.claimed_runs == 0
+    assert result.finalized_runs == 0
+    assert result.completion_items_processed == 0
+    assert calls["finalize"] == 0
+    assert calls["outbox"] == 0
+
+
+@pytest.mark.asyncio
+async def test_with_advisory_lock_skips_when_not_acquired() -> None:
+    session = _SessionStub(acquired=False)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-test"),
+    )
+
+    called = False
+
+    async def _operation(_session):
+        nonlocal called
+        called = True
+        return 1
+
+    result = await plane._with_advisory_lock("worker:test-lock", _operation)
+
+    assert result is None
+    assert called is False
+    assert session.rollback_calls == 1
+    assert any("pg_try_advisory_lock" in sql for sql in session.executed)
+
+
+@pytest.mark.asyncio
+async def test_with_advisory_lock_executes_and_unlocks() -> None:
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-test"),
+    )
+
+    async def _operation(_session) -> int:
+        return 7
+
+    result = await plane._with_advisory_lock("worker:test-lock", _operation)
+
+    assert result == 7
+    assert any("pg_try_advisory_lock" in sql for sql in session.executed)
+    assert any("pg_advisory_unlock" in sql for sql in session.executed)
+    assert session.commit_calls >= 1

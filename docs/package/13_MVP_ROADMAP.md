@@ -6,6 +6,12 @@ This roadmap defines a four-sprint path to an MVP that proves the core fantasy, 
 
 ## Current Delivery State (2026-09-04)
 
+Minimum closed-alpha execution scope is now captured in:
+
+- `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+
+Use that document as the implementation source of truth for alpha launch sequencing, DoD, and go/no-go checks.
+
 Execution status against this roadmap:
 
 - Sprint 1 foundations: complete
@@ -25,9 +31,11 @@ Recently completed milestones:
 
 Next roadmap milestones:
 
+- operationalize dedicated worker execution plane for run finalization, outbox drain, chronicle completion, and lease recovery (`docs/architecture/worker-execution-plane-closed-alpha.md`)
 - run full Postgres replay verification for identity discovery/drift idempotency as a release gate
 - publish UI consumption guidance for notification batch semantics and default paging
 - finalize deployment hardening checklist for Azure promotion
+- enforce a feature-freeze stop-building point once alpha gate items are complete
 
 ## Assumptions
 

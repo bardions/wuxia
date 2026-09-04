@@ -125,6 +125,22 @@ Background jobs own:
 
 The recommended design keeps them outside the request-serving FastAPI process.
 
+Closed-alpha execution reference:
+
+- `docs/architecture/worker-execution-plane-closed-alpha.md`
+
+For closed alpha, use one dedicated worker process (separate Container App) that reuses existing services for:
+- simulation run claim and finalization
+- outbox processing
+- chronicle completion
+- retry/dead-letter and stale lease recovery
+
+Implementation rules:
+- row claiming uses `FOR UPDATE SKIP LOCKED`
+- PostgreSQL is the only source of truth for work state
+- advisory locks are used only for singleton loop guards, not as a queue
+- all work paths must remain idempotent under retries and crashes
+
 ## Folder Structure
 
 Recommended target structure:

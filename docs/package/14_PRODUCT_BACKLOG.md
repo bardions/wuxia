@@ -20,6 +20,23 @@ Implemented backlog slices in current branch:
 
 Remaining backlog around these slices focuses on UI polish, extended player controls, and broader cross-system balancing rather than first-pass core mechanics.
 
+Top remaining closed-alpha execution gap:
+
+- dedicated worker execution plane for simulation claim/finalization, outbox drain, chronicle completion, retry, and dead-letter safety
+- detailed design: `docs/architecture/worker-execution-plane-closed-alpha.md`
+
+Closed-alpha minimum-scope execution and exact prioritized item set are tracked in:
+
+- `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+
+That plan defines:
+- priority matrix by impact/effort/risk reduction
+- next sprint and next three sprint sequencing
+- exact launch backlog IDs and definition of done
+- alpha and production readiness checklists
+- postponed features and debt boundaries
+- stop-building point for feature freeze
+
 | ID | Epic | User Story | Priority | Effort | Value |
 |---|---|---|---|---|---|
 | 1 | Player Foundation | As a player, I want to create a sect identity so I can begin progression. | P0 | S | 5 |

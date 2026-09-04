@@ -32,6 +32,7 @@
 ## Local validation workflow
 - Validate Postgres and migration flow using the guidance in `docs/deployment/postgres-integration-testing.md`.
 - For scheduling changes, verify both the legacy path and the job-backed path when applicable.
+- For worker-plane operationalization, follow `docs/architecture/worker-execution-plane-closed-alpha.md` and preserve the lease+idempotency model (`FOR UPDATE SKIP LOCKED` row claims, advisory locks for singleton loops only).
 - For deployment-sensitive changes, cross-check the runbook in `docs/deployment/azure-container-apps-runbook.md`.
 - Before any cloud promotion, validate local Postgres-backed replay of outbox and story-chain materialization to confirm retry/dead-letter behavior and idempotent writes.
 - Treat replay safety as a release gate: a repeated due step or outbox payload must not create duplicate world events or duplicate chain rows.

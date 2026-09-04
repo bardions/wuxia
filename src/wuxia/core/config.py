@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     ai_prompt_cost_per_1k_tokens_usd: float = 0.0015
     ai_completion_cost_per_1k_tokens_usd: float = 0.0020
     simulation_scheduler_mode: SimulationSchedulerMode = SimulationSchedulerMode.LEGACY
+    worker_poll_seconds: float = 2.0
+    worker_lease_seconds: int = 60
+    worker_completion_limit: int = 25
+    worker_outbox_stale_seconds: int = 300
+    worker_instance_id: str = "wuxia-worker"
+    worker_shadow_mode: bool = False
 
     # Database
     database_url: str  # postgresql+asyncpg://...

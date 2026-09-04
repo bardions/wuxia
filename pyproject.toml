@@ -18,6 +18,9 @@ dependencies = [
     "openai>=1.35",                 # Azure OpenAI SDK
 ]
 
+[project.scripts]
+wuxia-worker = "wuxia.worker:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=8",

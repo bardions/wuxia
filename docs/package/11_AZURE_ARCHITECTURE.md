@@ -43,6 +43,10 @@ flowchart TD
 
 ## Deployment Model
 
+Closed-alpha worker topology reference:
+
+- `docs/architecture/worker-execution-plane-closed-alpha.md`
+
 ### Container Apps
 
 Use Azure Container Apps for the FastAPI application.
@@ -53,6 +57,12 @@ Responsibilities:
 - auth boundary
 - lightweight orchestration and query APIs
 - administrative operations
+
+Closed alpha split:
+
+- `wuxia-api` serves request/response traffic only
+- `wuxia-worker` (separate Container App) runs simulation finalization, outbox processing, chronicle completion, and retry/dead-letter loops
+- `wuxia-migrate` (Container Apps Job) runs Alembic before rollout
 
 Why Container Apps:
 
@@ -97,6 +107,10 @@ Use Jobs for:
 - outbox and chronicle retry workflows
 - maintenance jobs
 - asynchronous cleanup and archival
+
+Closed alpha recommendation:
+- keep recurring worker execution in the always-on `wuxia-worker` app
+- keep one-shot lifecycle tasks in Jobs (migrations and explicit maintenance runs)
 
 ### Story-chain and narrative guardrails
 

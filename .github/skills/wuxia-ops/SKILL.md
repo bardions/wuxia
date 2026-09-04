@@ -18,6 +18,7 @@ This skill is for operational work on the Wuxia codebase.
 - a design change introduces relationship, memory, or goal pressure into future narrative generation and needs deterministic proof
 - a design change adds a new culture pack or locale data and must verify that the config changes remain presentation-only and do not alter game rules or outcomes
 - a design change introduces player-vs-player or sect-vs-sect interaction and must preserve the canonical event model while making the interaction legible through culture-aware rendering and diplomacy/trade/escalation events
+- simulation execution, run finalization, outbox processing, and chronicle completion need dedicated worker-plane operationalization
 
 ## Required workflow
 1. Gather a minimal, root-cause-oriented read of the affected area.
@@ -27,6 +28,7 @@ This skill is for operational work on the Wuxia codebase.
 5. Update the relevant docs when behavior or setup assumptions change.
 6. If the task changes workflow, contracts, deployment expectations, or operational behavior, also update the matching guidance in `.github/agents/` and `.github/skills/` so the repo keeps a single source of truth.
 7. For story chains, validate that generated steps are deterministic, idempotent, and causally linked back to the root event before claiming completion.
+8. For worker-plane work, follow `docs/architecture/worker-execution-plane-closed-alpha.md` and prove lease, retry, dead-letter, and crash recovery behavior.
 
 ## Safety rules
 - Keep AI in storytelling layers, not gameplay state transitions.
@@ -37,6 +39,7 @@ This skill is for operational work on the Wuxia codebase.
 - Outbox and story-chain materialization must be idempotent; repeated processing of the same identity must not create duplicate chain rows or duplicate world events.
 - Dead-letter rows require explicit admin replay or repair; they are not reprocessed automatically.
 - AI may narrate only committed facts from the canonical event stream; it must not invent missing causes, mechanics, or outcomes.
+- Advisory locks are for singleton loop guards only; row claims must use transactional leasing with `FOR UPDATE SKIP LOCKED`.
 
 ## Verification commands
 - Unit/scheduler checks: `.venv/bin/python -m pytest tests/unit/application -q`

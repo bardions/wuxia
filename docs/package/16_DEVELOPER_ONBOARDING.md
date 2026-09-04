@@ -124,6 +124,9 @@ alembic upgrade head
 
 # run API
 uvicorn wuxia.main:app --host 0.0.0.0 --port 8000 --reload
+
+# run dedicated worker plane (separate terminal)
+wuxia-worker
 ```
 
 Current migration chain:
@@ -134,6 +137,8 @@ Current migration chain:
 - `2026_09_02_0004_relationship_story_opportunities`
 - `2026_09_02_0005_memory_engine_fields`
 - `2026_09_02_0006_story_chain_engine`
+- `2026_09_04_0008_sect_evolution_state`
+- `2026_09_04_0009_player_notification_state`
 
 ## Development Test Matrix
 

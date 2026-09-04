@@ -16,6 +16,8 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - API contract: `docs/package/09_API_SPECIFICATION.md`
 - Backend architecture: `docs/package/10_BACKEND_ARCHITECTURE.md`
 - Database design: `docs/package/08_DATABASE_DESIGN.md`
+- Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- Closed alpha worker execution architecture: `docs/architecture/worker-execution-plane-closed-alpha.md`
 - Canonical SQL schema: `docs/schema/schema.sql`
 
 ## Resource and specialization policy
@@ -34,6 +36,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - relationship system: `docs/architecture/relationship-system.md`
 - memory engine: `docs/architecture/memory-engine.md`
 - story chain engine: `docs/architecture/story-chain-engine.md`
+- worker execution plane (closed alpha): `docs/architecture/worker-execution-plane-closed-alpha.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`
 - sect evolution system: `docs/architecture/sect-evolution-system.md`
 - sect evolution rollout plan: `docs/architecture/sect-evolution-rollout-plan.md`
@@ -45,9 +48,11 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 
 - ADR index: `docs/package/15_ARCHITECTURAL_DECISION_RECORDS.md`
 - detailed ADRs: `docs/adr/`
+- worker-plane AI skill: `.github/skills/worker-plane-alpha/SKILL.md`
 
 ## Operational Verification
 
 - staging dry-run script: `scripts/staging_dry_run.sh`
+- staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
 - Postgres integration URL and test runbook: `docs/deployment/postgres-integration-testing.md`
 - CI workflows: `.github/workflows/`

@@ -13,6 +13,7 @@ env:
   RESOURCE_GROUP: wuxia-prod-rg
   ACR_NAME: wuxiaplatformacr
   CONTAINER_APP_NAME: wuxia-api-prod
+  WORKER_CONTAINER_APP_NAME: wuxia-worker-prod
   MIGRATION_JOB_NAME: wuxia-migrate-prod
   KEY_VAULT_NAME: wuxia-prod-kv
   AOAI_ENDPOINT: https://wuxia-aoai.openai.azure.com/
@@ -119,6 +120,17 @@ jobs:
               aoai-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AOAI-API-KEY --query value -o tsv)" \
               admin-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name ADMIN-API-KEY --query value -o tsv)"
 
+      - name: Update worker app secrets
+        run: |
+          set -euo pipefail
+          az containerapp secret set \
+            --name "$WORKER_CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --secrets \
+              secret-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name SECRET-KEY --query value -o tsv)" \
+              database-url="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name DB-URL --query value -o tsv)" \
+              aoai-api-key="$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name AOAI-API-KEY --query value -o tsv)"
+
       - name: Deploy Container App revision
         run: |
           az containerapp update \
@@ -138,6 +150,30 @@ jobs:
               AZURE_OPENAI_API_VERSION=2024-02-01 \
               JWT_ACCESS_TTL_MINUTES=15 \
               JWT_REFRESH_TTL_DAYS=14
+
+      - name: Deploy worker Container App revision
+        run: |
+          az containerapp update \
+            --name "$WORKER_CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "${{ steps.image.outputs.uri }}" \
+            --revision-suffix "worker-sha-${{ github.sha }}" \
+            --command "wuxia-worker" \
+            --set-env-vars \
+              APP_ENV=production \
+              DEBUG=false \
+              SECRET_KEY=secretref:secret-key \
+              DATABASE_URL=secretref:database-url \
+              AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
+              AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
+              AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \
+              AZURE_OPENAI_API_VERSION=2024-02-01 \
+              WORKER_POLL_SECONDS=2 \
+              WORKER_LEASE_SECONDS=60 \
+              WORKER_COMPLETION_LIMIT=25 \
+              WORKER_OUTBOX_STALE_SECONDS=300 \
+              WORKER_INSTANCE_ID="$WORKER_CONTAINER_APP_NAME" \
+              WORKER_SHADOW_MODE=false
 
       - name: Smoke test /docs
         run: |
