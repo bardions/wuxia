@@ -108,6 +108,7 @@ Implemented high-value routes:
   - `/api/v1/admin/events/outbox/health`
   - `/api/v1/admin/events/outbox/dead-letter/{outbox_id}/requeue`
   - `/api/v1/admin/events/metrics/daily`
+  - `/api/v1/admin/events/metrics/auth-abuse`
   - `/api/v1/admin/events/metrics/sect-evolution-trend`
   - `/api/v1/admin/events/metrics/sect-evolution-by-sect`
   - `/api/v1/admin/events/metrics/sect-evolution-dashboard`

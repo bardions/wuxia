@@ -29,6 +29,21 @@ class Settings(BaseSettings):
     worker_instance_id: str = "wuxia-worker"
     worker_shadow_mode: bool = False
 
+    # Authentication abuse protection (closed alpha defaults)
+    auth_rate_limit_window_seconds: int = 60
+    auth_rate_limit_register_per_ip: int = 12
+    auth_rate_limit_login_per_ip: int = 20
+    auth_rate_limit_login_per_account: int = 8
+    auth_rate_limit_refresh_per_ip: int = 30
+    auth_rate_limit_refresh_per_token: int = 12
+    auth_rate_limit_logout_per_ip: int = 40
+    auth_rate_limit_block_base_seconds: int = 15
+    auth_rate_limit_block_max_seconds: int = 300
+    auth_login_lockout_threshold: int = 5
+    auth_login_lockout_base_seconds: int = 60
+    auth_login_lockout_max_seconds: int = 900
+    auth_login_failure_window_seconds: int = 900
+
     # Database
     database_url: str  # postgresql+asyncpg://...
 

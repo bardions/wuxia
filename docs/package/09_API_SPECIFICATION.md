@@ -194,6 +194,24 @@ Canonical client target:
 }
 ```
 
+### AuthAbuseCountersResponse
+
+```json
+{
+  "metric_date": "2026-09-04",
+  "login_failed": 7,
+  "login_locked": 2,
+  "refresh_reuse_detected": 1,
+  "register_rate_limited": 3,
+  "login_rate_limited": 5,
+  "refresh_rate_limited": 4,
+  "logout_rate_limited": 1,
+  "total_rate_limited": 13,
+  "total_abuse_events": 23,
+  "unique_ip_hashes": 6
+}
+```
+
 ## Endpoints
 
 ### GET /player
@@ -962,6 +980,18 @@ Query:
 
 Response `200`: `DailyMetricsResponse`
 
+### GET /admin/events/metrics/auth-abuse
+
+Purpose:
+
+- report daily auth abuse counters from `auth_audit_events` for closed-alpha tuning
+
+Query:
+
+- `metric_date: yyyy-mm-dd`
+
+Response `200`: `AuthAbuseCountersResponse`
+
 ### GET /admin/events/metrics/sect-evolution-trend
 
 Purpose:
@@ -1065,6 +1095,19 @@ Response `200`:
   "total_discoveries": 3,
   "total_drifts": 1,
   "total_composite_reveals": 2,
+  "auth_abuse_counters": {
+    "metric_date": "2026-09-04",
+    "login_failed": 7,
+    "login_locked": 2,
+    "refresh_reuse_detected": 1,
+    "register_rate_limited": 3,
+    "login_rate_limited": 5,
+    "refresh_rate_limited": 4,
+    "logout_rate_limited": 1,
+    "total_rate_limited": 13,
+    "total_abuse_events": 23,
+    "unique_ip_hashes": 6
+  },
   "top_rising_sects": [
     {
       "sect_id": "11111111-1111-1111-1111-111111111111",

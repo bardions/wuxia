@@ -135,6 +135,9 @@ CREATE TABLE users (
     email                VARCHAR(255) NOT NULL UNIQUE,
     password_hash        TEXT         NOT NULL,
     is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
+    failed_login_attempts INT         NOT NULL DEFAULT 0,
+    lockout_until        TIMESTAMPTZ,
+    last_failed_login_at TIMESTAMPTZ,
     password_changed_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
@@ -179,6 +182,19 @@ CREATE TABLE auth_audit_events (
     ip_hash          VARCHAR(120),
     user_agent_hash  VARCHAR(120),
     metadata         JSONB        NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE auth_rate_limit_buckets (
+    id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    scope             VARCHAR(32)  NOT NULL,
+    bucket_key        VARCHAR(160) NOT NULL,
+    window_started_at TIMESTAMPTZ  NOT NULL,
+    request_count     INT          NOT NULL DEFAULT 0,
+    blocked_until     TIMESTAMPTZ,
+    last_request_at   TIMESTAMPTZ  NOT NULL,
+    created_at        TIMESTAMPTZ  NOT NULL,
+    updated_at        TIMESTAMPTZ  NOT NULL,
+    UNIQUE (scope, bucket_key)
 );
 
 -- ---------------------------------------------------------------------------

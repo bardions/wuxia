@@ -52,6 +52,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - memory engine: `docs/architecture/memory-engine.md`
 - story chain engine: `docs/architecture/story-chain-engine.md`
 - worker execution plane (closed alpha): `docs/architecture/worker-execution-plane-closed-alpha.md`
+- auth abuse protection (closed alpha): `docs/architecture/auth-abuse-protection-closed-alpha.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`
 - sect evolution system: `docs/architecture/sect-evolution-system.md`
 - sect evolution rollout plan: `docs/architecture/sect-evolution-rollout-plan.md`

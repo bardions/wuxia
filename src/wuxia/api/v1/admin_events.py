@@ -46,6 +46,22 @@ class DailyMetricsResponse(BaseModel):
     ai_cost_per_chronicle_usd: float
 
 
+class AuthAbuseCountersResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    metric_date: date
+    login_failed: int
+    login_locked: int
+    refresh_reuse_detected: int
+    register_rate_limited: int
+    login_rate_limited: int
+    refresh_rate_limited: int
+    logout_rate_limited: int
+    total_rate_limited: int
+    total_abuse_events: int
+    unique_ip_hashes: int
+
+
 class SectEvolutionTrendPointResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -74,6 +90,7 @@ class SectEvolutionDashboardSummaryResponse(BaseModel):
     total_discoveries: int
     total_drifts: int
     total_composite_reveals: int
+    auth_abuse_counters: AuthAbuseCountersResponse
     top_rising_sects: list[SectEvolutionSectSummaryResponse]
     drifting_sects: list[SectEvolutionSectSummaryResponse]
 
@@ -129,6 +146,17 @@ async def daily_metrics(
 ) -> DailyMetricsResponse:
     metrics = await service.daily_metrics(metric_date=metric_date)
     return DailyMetricsResponse(**metrics.__dict__)
+
+
+@router.get("/metrics/auth-abuse", response_model=AuthAbuseCountersResponse)
+async def auth_abuse_metrics(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    metric_date: date,
+) -> AuthAbuseCountersResponse:
+    counters = await service.auth_abuse_counters(metric_date=metric_date)
+    return AuthAbuseCountersResponse.model_validate(counters)
 
 
 @router.get("/metrics/sect-evolution-trend", response_model=list[SectEvolutionTrendPointResponse])
@@ -198,6 +226,7 @@ async def sect_evolution_dashboard(
         total_discoveries=summary.total_discoveries,
         total_drifts=summary.total_drifts,
         total_composite_reveals=summary.total_composite_reveals,
+        auth_abuse_counters=AuthAbuseCountersResponse.model_validate(summary.auth_abuse_counters),
         top_rising_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.top_rising_sects],
         drifting_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.drifting_sects],
     )

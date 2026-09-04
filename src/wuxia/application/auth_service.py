@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +13,7 @@ from wuxia.core.config import settings
 from wuxia.core.security import (
     decode_access_token,
     hash_password,
+    hash_request_fingerprint,
     hash_refresh_token,
     issue_access_token,
     issue_refresh_token,
@@ -20,6 +21,7 @@ from wuxia.core.security import (
 )
 from wuxia.infrastructure.database.orm.auth import (
     AuthAuditEventORM,
+    AuthRateLimitBucketORM,
     PlayerAccountORM,
     RefreshTokenFamilyORM,
     RefreshTokenORM,
@@ -44,21 +46,67 @@ class Principal:
     jti: uuid.UUID
 
 
+@dataclass(slots=True)
+class AuthRequestMetadata:
+    request_id: str
+    ip_hash: str
+    user_agent_hash: str
+
+
 class AuthService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def register(self, *, email: str, username: str, password: str) -> AuthTokens:
+    async def register(
+        self,
+        *,
+        email: str,
+        username: str,
+        password: str,
+        metadata: AuthRequestMetadata | None = None,
+    ) -> AuthTokens:
+        try:
+            await self._apply_rate_limit(
+                scope="register_ip",
+                bucket_key=self._ip_bucket_key(metadata),
+                limit=settings.auth_rate_limit_register_per_ip,
+            )
+        except ApiError:
+            await self._log_audit(
+                user_id=None,
+                event_type="register_rate_limited",
+                metadata=metadata,
+            )
+            raise
+
         existing_user = await self._session.scalar(select(UserORM).where(UserORM.email == email))
         if existing_user is not None:
+            await self._log_audit(
+                user_id=existing_user.id,
+                event_type="register_failed",
+                metadata=metadata,
+                event_details={"reason": "email_exists"},
+            )
             raise ApiError(code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409)
 
         existing_player_email = await self._session.scalar(select(PlayerORM.id).where(PlayerORM.email == email))
         if existing_player_email is not None:
+            await self._log_audit(
+                user_id=None,
+                event_type="register_failed",
+                metadata=metadata,
+                event_details={"reason": "email_exists"},
+            )
             raise ApiError(code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409)
 
         existing_username = await self._session.scalar(select(PlayerORM.id).where(PlayerORM.username == username))
         if existing_username is not None:
+            await self._log_audit(
+                user_id=None,
+                event_type="register_failed",
+                metadata=metadata,
+                event_details={"reason": "username_exists"},
+            )
             raise ApiError(code="AUTH_USERNAME_EXISTS", message="Username is already registered.", status=409)
 
         now = datetime.now(tz=timezone.utc)
@@ -83,17 +131,78 @@ class AuthService:
         await self._session.flush()
 
         self._session.add(PlayerAccountORM(player_id=player.id, user_id=user.id, created_at=now))
-        tokens = await self._issue_session_tokens(user_id=user.id, player_id=player.id)
-        await self._log_audit(user_id=user.id, event_type="register_success")
+        tokens = await self._issue_session_tokens(
+            user_id=user.id,
+            player_id=player.id,
+            metadata=metadata,
+        )
+        await self._log_audit(user_id=user.id, event_type="register_success", metadata=metadata)
         return tokens
 
-    async def login(self, *, email: str, password: str) -> AuthTokens:
+    async def login(
+        self,
+        *,
+        email: str,
+        password: str,
+        metadata: AuthRequestMetadata | None = None,
+    ) -> AuthTokens:
+        normalized_email = email.strip().lower()
+        account_key = self._email_bucket_key(normalized_email)
+
+        try:
+            await self._apply_rate_limit(
+                scope="login_ip",
+                bucket_key=self._ip_bucket_key(metadata),
+                limit=settings.auth_rate_limit_login_per_ip,
+            )
+            await self._apply_rate_limit(
+                scope="login_account",
+                bucket_key=account_key,
+                limit=settings.auth_rate_limit_login_per_account,
+            )
+        except ApiError:
+            await self._log_audit(
+                user_id=None,
+                event_type="login_rate_limited",
+                metadata=metadata,
+                event_details={"email_key": account_key},
+            )
+            raise
+
         user = await self._session.scalar(select(UserORM).where(UserORM.email == email))
+
+        now = datetime.now(tz=timezone.utc)
+        if user is not None and user.lockout_until is not None and user.lockout_until > now:
+            retry_after_seconds = int((user.lockout_until - now).total_seconds())
+            await self._log_audit(
+                user_id=user.id,
+                event_type="login_locked",
+                metadata=metadata,
+                event_details={"retry_after_seconds": max(1, retry_after_seconds)},
+            )
+            raise ApiError(
+                code="AUTH_ACCOUNT_LOCKED",
+                message="Too many failed attempts. Try again later.",
+                status=429,
+                details={"retry_after_seconds": max(1, retry_after_seconds)},
+            )
+
         if user is None or not verify_password(password, user.password_hash):
-            await self._log_audit(user_id=user.id if user else None, event_type="login_failed")
+            lockout_seconds = 0
+            if user is not None:
+                lockout_seconds = self._record_failed_login_attempt(user=user, now=now)
+            await self._log_audit(
+                user_id=user.id if user else None,
+                event_type="login_failed",
+                metadata=metadata,
+                event_details={"lockout_seconds": lockout_seconds},
+            )
             raise ApiError(code="AUTH_INVALID_CREDENTIALS", message="Invalid credentials.", status=401)
         if not user.is_active:
+            await self._log_audit(user_id=user.id, event_type="login_inactive_user", metadata=metadata)
             raise ApiError(code="AUTH_INACTIVE_USER", message="User is inactive.", status=403)
+
+        self._reset_failed_login_state(user)
 
         player_account = await self._session.scalar(
             select(PlayerAccountORM).where(PlayerAccountORM.user_id == user.id)
@@ -101,19 +210,60 @@ class AuthService:
         if player_account is None:
             raise ApiError(code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500)
 
-        tokens = await self._issue_session_tokens(user_id=user.id, player_id=player_account.player_id)
-        await self._log_audit(user_id=user.id, event_type="login_success")
+        tokens = await self._issue_session_tokens(
+            user_id=user.id,
+            player_id=player_account.player_id,
+            metadata=metadata,
+        )
+        await self._log_audit(user_id=user.id, event_type="login_success", metadata=metadata)
         return tokens
 
-    async def refresh(self, *, refresh_token: str) -> AuthTokens:
+    async def refresh(
+        self,
+        *,
+        refresh_token: str,
+        metadata: AuthRequestMetadata | None = None,
+    ) -> AuthTokens:
+        try:
+            await self._apply_rate_limit(
+                scope="refresh_ip",
+                bucket_key=self._ip_bucket_key(metadata),
+                limit=settings.auth_rate_limit_refresh_per_ip,
+            )
+        except ApiError:
+            await self._log_audit(user_id=None, event_type="refresh_rate_limited", metadata=metadata)
+            raise
+
         token_hash = hash_refresh_token(refresh_token)
+        try:
+            await self._apply_rate_limit(
+                scope="refresh_token",
+                bucket_key=f"refresh:{token_hash[:32]}",
+                limit=settings.auth_rate_limit_refresh_per_token,
+            )
+        except ApiError:
+            await self._log_audit(
+                user_id=None,
+                event_type="refresh_rate_limited",
+                metadata=metadata,
+                event_details={"token_key": token_hash[:16]},
+            )
+            raise
+
         token_row = await self._session.scalar(
             select(RefreshTokenORM).where(RefreshTokenORM.token_hash == token_hash)
         )
         if token_row is None:
+            await self._log_audit(user_id=None, event_type="refresh_failed", metadata=metadata)
             raise ApiError(code="AUTH_REFRESH_INVALID", message="Refresh token is invalid.", status=401)
         now = datetime.now(tz=timezone.utc)
         if token_row.revoked_at is not None or token_row.expires_at <= now:
+            await self._log_audit(
+                user_id=token_row.user_id,
+                event_type="refresh_failed",
+                metadata=metadata,
+                event_details={"reason": "revoked_or_expired"},
+            )
             raise ApiError(code="AUTH_REFRESH_REVOKED", message="Refresh token is revoked or expired.", status=401)
         if token_row.consumed_at is not None:
             family = await self._session.get(RefreshTokenFamilyORM, token_row.family_id)
@@ -121,6 +271,11 @@ class AuthService:
                 family.revoked_at = now
                 family.revoke_reason = "refresh_reuse_detected"
             token_row.reuse_detected = True
+            await self._log_audit(
+                user_id=token_row.user_id,
+                event_type="refresh_reuse_detected",
+                metadata=metadata,
+            )
             raise ApiError(code="AUTH_REFRESH_REUSED", message="Refresh token reuse detected.", status=401)
 
         token_row.consumed_at = now
@@ -131,19 +286,33 @@ class AuthService:
         if player_account is None:
             raise ApiError(code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500)
 
-        return await self._issue_session_tokens(
+        tokens = await self._issue_session_tokens(
             user_id=token_row.user_id,
             player_id=player_account.player_id,
             family_id=token_row.family_id,
             rotated_from=token_row.id,
+            metadata=metadata,
         )
+        await self._log_audit(user_id=token_row.user_id, event_type="refresh_success", metadata=metadata)
+        return tokens
 
-    async def logout(self, *, refresh_token: str) -> None:
+    async def logout(self, *, refresh_token: str, metadata: AuthRequestMetadata | None = None) -> None:
+        try:
+            await self._apply_rate_limit(
+                scope="logout_ip",
+                bucket_key=self._ip_bucket_key(metadata),
+                limit=settings.auth_rate_limit_logout_per_ip,
+            )
+        except ApiError:
+            await self._log_audit(user_id=None, event_type="logout_rate_limited", metadata=metadata)
+            raise
+
         token_hash = hash_refresh_token(refresh_token)
         token_row = await self._session.scalar(
             select(RefreshTokenORM).where(RefreshTokenORM.token_hash == token_hash)
         )
         if token_row is None:
+            await self._log_audit(user_id=None, event_type="logout_success", metadata=metadata)
             return
         now = datetime.now(tz=timezone.utc)
         token_row.revoked_at = now
@@ -151,6 +320,7 @@ class AuthService:
         if family is not None and family.revoked_at is None:
             family.revoked_at = now
             family.revoke_reason = "logout"
+        await self._log_audit(user_id=token_row.user_id, event_type="logout_success", metadata=metadata)
 
     async def authenticate_access_token(self, *, bearer_token: str) -> Principal:
         try:
@@ -217,15 +387,26 @@ class AuthService:
         player_id: uuid.UUID,
         family_id: uuid.UUID | None = None,
         rotated_from: uuid.UUID | None = None,
+        metadata: AuthRequestMetadata | None = None,
     ) -> AuthTokens:
         now = datetime.now(tz=timezone.utc)
         family = None
         if family_id is not None:
             family = await self._session.get(RefreshTokenFamilyORM, family_id)
         if family is None:
-            family = RefreshTokenFamilyORM(user_id=user_id, created_at=now)
+            family = RefreshTokenFamilyORM(
+                user_id=user_id,
+                created_at=now,
+                user_agent_hash=metadata.user_agent_hash if metadata else None,
+                ip_hash=metadata.ip_hash if metadata else None,
+            )
             self._session.add(family)
             await self._session.flush()
+        elif metadata is not None:
+            if family.user_agent_hash is None:
+                family.user_agent_hash = metadata.user_agent_hash
+            if family.ip_hash is None:
+                family.ip_hash = metadata.ip_hash
 
         access_token, jti = issue_access_token(
             user_id=user_id,
@@ -246,12 +427,127 @@ class AuthService:
         self._session.add(refresh_row)
         return AuthTokens(access_token=access_token, refresh_token=refresh_token)
 
-    async def _log_audit(self, *, user_id: uuid.UUID | None, event_type: str) -> None:
+    async def _log_audit(
+        self,
+        *,
+        user_id: uuid.UUID | None,
+        event_type: str,
+        metadata: AuthRequestMetadata | None = None,
+        event_details: dict | None = None,
+    ) -> None:
         self._session.add(
             AuthAuditEventORM(
                 user_id=user_id,
                 event_type=event_type,
                 occurred_at=datetime.now(tz=timezone.utc),
-                metadata_json={},
+                request_id=metadata.request_id if metadata else None,
+                ip_hash=metadata.ip_hash if metadata else None,
+                user_agent_hash=metadata.user_agent_hash if metadata else None,
+                metadata_json=event_details or {},
             )
         )
+
+    async def _apply_rate_limit(self, *, scope: str, bucket_key: str, limit: int) -> None:
+        now = datetime.now(tz=timezone.utc)
+        bucket = await self._session.scalar(
+            select(AuthRateLimitBucketORM)
+            .where(
+                AuthRateLimitBucketORM.scope == scope,
+                AuthRateLimitBucketORM.bucket_key == bucket_key,
+            )
+            .with_for_update()
+        )
+
+        if bucket is None:
+            bucket = AuthRateLimitBucketORM(
+                scope=scope,
+                bucket_key=bucket_key,
+                window_started_at=now,
+                request_count=0,
+                blocked_until=None,
+                last_request_at=now,
+                created_at=now,
+                updated_at=now,
+            )
+            self._session.add(bucket)
+            await self._session.flush()
+
+        if bucket.blocked_until is not None and bucket.blocked_until > now:
+            retry_after_seconds = int((bucket.blocked_until - now).total_seconds())
+            raise ApiError(
+                code="AUTH_RATE_LIMITED",
+                message="Too many authentication requests. Slow down and retry later.",
+                status=429,
+                details={"retry_after_seconds": max(1, retry_after_seconds), "scope": scope},
+            )
+
+        window_seconds = settings.auth_rate_limit_window_seconds
+        if (now - bucket.window_started_at).total_seconds() >= window_seconds:
+            bucket.window_started_at = now
+            bucket.request_count = 0
+            bucket.blocked_until = None
+
+        bucket.request_count += 1
+        bucket.last_request_at = now
+        bucket.updated_at = now
+
+        if bucket.request_count > limit:
+            overflow_attempts = bucket.request_count - limit
+            block_seconds = self._compute_exponential_backoff_seconds(
+                overflow_attempts=overflow_attempts,
+                base_seconds=settings.auth_rate_limit_block_base_seconds,
+                max_seconds=settings.auth_rate_limit_block_max_seconds,
+            )
+            bucket.blocked_until = now + timedelta(seconds=block_seconds)
+            raise ApiError(
+                code="AUTH_RATE_LIMITED",
+                message="Too many authentication requests. Slow down and retry later.",
+                status=429,
+                details={"retry_after_seconds": block_seconds, "scope": scope},
+            )
+
+    @staticmethod
+    def _compute_exponential_backoff_seconds(*, overflow_attempts: int, base_seconds: int, max_seconds: int) -> int:
+        steps = max(1, overflow_attempts)
+        return min(max_seconds, base_seconds * (2 ** (steps - 1)))
+
+    @staticmethod
+    def _reset_failed_login_state(user: UserORM) -> None:
+        user.failed_login_attempts = 0
+        user.last_failed_login_at = None
+        user.lockout_until = None
+
+    @staticmethod
+    def _compute_lockout_seconds(*, failed_attempts: int) -> int:
+        overflow = failed_attempts - settings.auth_login_lockout_threshold
+        if overflow < 0:
+            return 0
+        return AuthService._compute_exponential_backoff_seconds(
+            overflow_attempts=overflow + 1,
+            base_seconds=settings.auth_login_lockout_base_seconds,
+            max_seconds=settings.auth_login_lockout_max_seconds,
+        )
+
+    def _record_failed_login_attempt(self, *, user: UserORM, now: datetime) -> int:
+        prior_failure = user.last_failed_login_at
+        if (
+            prior_failure is None
+            or (now - prior_failure).total_seconds() > settings.auth_login_failure_window_seconds
+        ):
+            user.failed_login_attempts = 0
+
+        user.failed_login_attempts += 1
+        user.last_failed_login_at = now
+
+        lockout_seconds = self._compute_lockout_seconds(failed_attempts=user.failed_login_attempts)
+        if lockout_seconds > 0:
+            user.lockout_until = now + timedelta(seconds=lockout_seconds)
+        return lockout_seconds
+
+    @staticmethod
+    def _ip_bucket_key(metadata: AuthRequestMetadata | None) -> str:
+        return metadata.ip_hash if metadata else "ip:unknown"
+
+    @staticmethod
+    def _email_bucket_key(email: str) -> str:
+        return f"email:{hash_request_fingerprint(email, purpose='auth_email')}"

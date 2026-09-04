@@ -8,6 +8,7 @@ from wuxia.infrastructure.database.orm.agent_skills import AgentSkillORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import (
     AuthAuditEventORM,
+    AuthRateLimitBucketORM,
     PlayerAccountORM,
     RefreshTokenFamilyORM,
     RefreshTokenORM,
@@ -80,5 +81,6 @@ __all__ = [
     "RefreshTokenFamilyORM",
     "RefreshTokenORM",
     "AuthAuditEventORM",
+    "AuthRateLimitBucketORM",
     "DailySimulationRunORM",
 ]

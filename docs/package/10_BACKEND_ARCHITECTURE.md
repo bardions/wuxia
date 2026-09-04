@@ -210,6 +210,11 @@ src/wuxia/
 - refresh token family rotation and reuse detection
 - ownership checks for sect and agent mutations
 - server-side access-token validation against active user and non-revoked session family
+- closed-alpha abuse controls: DB-backed rate limiting, login lockout, and exponential backoff
+- audit enrichment for auth events with `request_id`, `ip_hash`, and `user_agent_hash`
+
+Reference:
+- `docs/architecture/auth-abuse-protection-closed-alpha.md`
 
 ### SimulationService
 

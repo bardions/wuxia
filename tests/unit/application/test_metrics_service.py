@@ -39,7 +39,32 @@ class _SectTrendSession:
             def all(self):
                 return self._rows
 
+        query_text = str(_query).lower()
+        if "auth_audit_events" in query_text:
+            return _Result([])
         return _Result(self._rows)
+
+    async def scalar(self, _query):
+        return 0
+
+
+class _AuthAbuseMetricsSession:
+    def __init__(self, rows: list[tuple[str, int]], *, unique_ip_hashes: int) -> None:
+        self._rows = rows
+        self._unique_ip_hashes = unique_ip_hashes
+
+    async def execute(self, _query):
+        class _Result:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def all(self):
+                return self._rows
+
+        return _Result(self._rows)
+
+    async def scalar(self, _query):
+        return self._unique_ip_hashes
 
 
 @pytest.mark.asyncio
@@ -194,5 +219,38 @@ async def test_sect_evolution_dashboard_summary_ranks_rising_and_drifting_sects(
     assert summary.total_discoveries == 3
     assert summary.total_drifts == 1
     assert summary.total_composite_reveals == 1
+    assert summary.auth_abuse_counters.metric_date == date(2026, 9, 4)
+    assert summary.auth_abuse_counters.total_abuse_events == 0
     assert [item.sect_name for item in summary.top_rising_sects] == ["Azure Court", "Silent Archive"]
     assert [item.sect_name for item in summary.drifting_sects] == ["Iron Gale Sect"]
+
+
+@pytest.mark.asyncio
+async def test_auth_abuse_counters_aggregate_daily_events() -> None:
+    session = _AuthAbuseMetricsSession(
+        [
+            ("login_failed", 7),
+            ("login_locked", 2),
+            ("register_rate_limited", 3),
+            ("login_rate_limited", 5),
+            ("refresh_rate_limited", 4),
+            ("logout_rate_limited", 1),
+            ("refresh_reuse_detected", 1),
+        ],
+        unique_ip_hashes=6,
+    )
+    service = MetricsService(session)  # type: ignore[arg-type]
+
+    counters = await service.auth_abuse_counters(metric_date=date(2026, 9, 4))
+
+    assert counters.metric_date == date(2026, 9, 4)
+    assert counters.login_failed == 7
+    assert counters.login_locked == 2
+    assert counters.refresh_reuse_detected == 1
+    assert counters.register_rate_limited == 3
+    assert counters.login_rate_limited == 5
+    assert counters.refresh_rate_limited == 4
+    assert counters.logout_rate_limited == 1
+    assert counters.total_rate_limited == 13
+    assert counters.total_abuse_events == 23
+    assert counters.unique_ip_hashes == 6

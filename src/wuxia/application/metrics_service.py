@@ -11,6 +11,7 @@ from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.auth import AuthAuditEventORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
@@ -64,8 +65,24 @@ class SectEvolutionDashboardSummary:
     total_discoveries: int
     total_drifts: int
     total_composite_reveals: int
+    auth_abuse_counters: AuthAbuseCounters
     top_rising_sects: tuple[SectEvolutionSectSummary, ...]
     drifting_sects: tuple[SectEvolutionSectSummary, ...]
+
+
+@dataclass(frozen=True)
+class AuthAbuseCounters:
+    metric_date: date
+    login_failed: int
+    login_locked: int
+    refresh_reuse_detected: int
+    register_rate_limited: int
+    login_rate_limited: int
+    refresh_rate_limited: int
+    logout_rate_limited: int
+    total_rate_limited: int
+    total_abuse_events: int
+    unique_ip_hashes: int
 
 
 class MetricsService:
@@ -188,6 +205,7 @@ class MetricsService:
     ) -> SectEvolutionDashboardSummary:
         if end_date < start_date:
             raise ValueError("end_date must be greater than or equal to start_date")
+        auth_counters = await self.auth_abuse_counters(metric_date=end_date)
         summaries = await self.sect_evolution_by_sect(
             start_date=start_date,
             end_date=end_date,
@@ -213,6 +231,7 @@ class MetricsService:
             total_discoveries=total_discoveries,
             total_drifts=total_drifts,
             total_composite_reveals=total_composite_reveals,
+            auth_abuse_counters=auth_counters,
             top_rising_sects=tuple(rising[:limit]),
             drifting_sects=tuple(drifting[:limit]),
         )
@@ -401,6 +420,69 @@ class MetricsService:
             sect_evolution_drifts=int(sect_evolution_drifts or 0),
             sect_evolution_composite_reveals=int(sect_evolution_composite_reveals or 0),
             ai_cost_per_chronicle_usd=ai_cost_per_chronicle,
+        )
+
+    async def auth_abuse_counters(self, *, metric_date: date) -> AuthAbuseCounters:
+        start_dt, end_dt = _day_bounds_utc(metric_date)
+        event_types = (
+            "login_failed",
+            "login_locked",
+            "refresh_reuse_detected",
+            "register_rate_limited",
+            "login_rate_limited",
+            "refresh_rate_limited",
+            "logout_rate_limited",
+        )
+
+        counts_rows = (
+            await self._session.execute(
+                select(
+                    AuthAuditEventORM.event_type,
+                    func.count().label("count"),
+                )
+                .where(
+                    AuthAuditEventORM.occurred_at >= start_dt,
+                    AuthAuditEventORM.occurred_at < end_dt,
+                    AuthAuditEventORM.event_type.in_(event_types),
+                )
+                .group_by(AuthAuditEventORM.event_type)
+            )
+        ).all()
+
+        counts = {event_type: int(count or 0) for event_type, count in counts_rows}
+        unique_ip_hashes = await self._session.scalar(
+            select(func.count(func.distinct(AuthAuditEventORM.ip_hash)))
+            .where(
+                AuthAuditEventORM.occurred_at >= start_dt,
+                AuthAuditEventORM.occurred_at < end_dt,
+                AuthAuditEventORM.event_type.in_(event_types),
+                AuthAuditEventORM.ip_hash.is_not(None),
+            )
+        )
+
+        register_rate_limited = int(counts.get("register_rate_limited", 0))
+        login_rate_limited = int(counts.get("login_rate_limited", 0))
+        refresh_rate_limited = int(counts.get("refresh_rate_limited", 0))
+        logout_rate_limited = int(counts.get("logout_rate_limited", 0))
+        total_rate_limited = (
+            register_rate_limited
+            + login_rate_limited
+            + refresh_rate_limited
+            + logout_rate_limited
+        )
+
+        return AuthAbuseCounters(
+            metric_date=metric_date,
+            login_failed=int(counts.get("login_failed", 0)),
+            login_locked=int(counts.get("login_locked", 0)),
+            refresh_reuse_detected=int(counts.get("refresh_reuse_detected", 0)),
+            register_rate_limited=register_rate_limited,
+            login_rate_limited=login_rate_limited,
+            refresh_rate_limited=refresh_rate_limited,
+            logout_rate_limited=logout_rate_limited,
+            total_rate_limited=total_rate_limited,
+            total_abuse_events=sum(int(value) for value in counts.values()),
+            unique_ip_hashes=int(unique_ip_hashes or 0),
         )
 
 

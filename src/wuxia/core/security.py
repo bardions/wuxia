@@ -50,6 +50,13 @@ def hash_refresh_token(token: str) -> str:
     return _b64url_encode(digest)
 
 
+def hash_request_fingerprint(value: str, *, purpose: str) -> str:
+    normalized = value.strip().lower()
+    payload = f"{purpose}:{normalized}"
+    digest = hmac.new(settings.secret_key.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).digest()
+    return _b64url_encode(digest)
+
+
 def _sign(payload: dict[str, object]) -> str:
     header = {"alg": "HS256", "typ": "JWT"}
     header_encoded = _b64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))
