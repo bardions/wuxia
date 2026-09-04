@@ -200,3 +200,12 @@ jobs:
             echo "Expected WORKER_SHADOW_MODE=true, got: ${SHADOW_VALUE:-<empty>}"
             exit 1
           fi
+
+      - name: Worker shadow-mode burn-in
+        run: |
+          set -euo pipefail
+          RESOURCE_GROUP="$RESOURCE_GROUP" \
+          WORKER_CONTAINER_APP_NAME="$WORKER_CONTAINER_APP_NAME" \
+          BURN_IN_MINUTES=10 \
+          POLL_SECONDS=30 \
+          bash ./scripts/staging_worker_shadow_burn_in.sh

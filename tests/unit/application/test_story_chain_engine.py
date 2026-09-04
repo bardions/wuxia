@@ -35,7 +35,8 @@ class _SessionStub:
             return _Result(self._chain_rows)
         return _Result(self._outbox_rows)
 
-    async def get(self, _model, obj_id):
+    async def get(self, _model, obj_id, **kwargs):
+        del kwargs
         if self._event is not None and obj_id == self._event.id:
             return self._event
         return self._by_id.get(obj_id)

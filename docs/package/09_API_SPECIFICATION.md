@@ -268,6 +268,13 @@ Validation:
 
 - endpoint is always scoped to the authenticated principal's owned sects
 
+UI consumption guidance:
+
+- prefer `page` + `page_size` for new clients
+- treat `limit` + `offset` as legacy-compatible override inputs
+- if both styles are supplied, server behavior follows existing endpoint implementation; clients should avoid mixing styles in one request
+- default list excludes dismissed rows unless `include_dismissed=true`
+
 Response `200`:
 
 ```json
@@ -391,6 +398,12 @@ Response `200`:
 }
 ```
 
+UI consumption guidance:
+
+- use this endpoint for bulk read-state updates after inbox list actions (select all, mark visible, clear page)
+- treat the request as idempotent from client perspective; already-acknowledged rows may be returned unchanged
+- reconcile local cache from `updated` and `missing_event_ids` instead of assuming every requested id exists
+
 ### POST /notifications/dismiss/batch
 
 Purpose:
@@ -422,6 +435,12 @@ Response `200`:
   "missing_event_ids": []
 }
 ```
+
+UI consumption guidance:
+
+- use this endpoint for bulk hide/archive behavior in inbox surfaces
+- default notification list omits dismissed rows, so UI should remove dismissed entries immediately on success
+- keep `include_dismissed=true` views explicitly separate from the default inbox to avoid accidental resurfacing
 
 ### GET /sects/{sect_id}/evolution
 

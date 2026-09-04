@@ -66,5 +66,6 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 
 - staging dry-run script: `scripts/staging_dry_run.sh`
 - staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
+- replay/idempotency release-gate script: `scripts/replay_idempotency_gate.sh`
 - Postgres integration URL and test runbook: `docs/deployment/postgres-integration-testing.md`
 - CI workflows: `.github/workflows/`

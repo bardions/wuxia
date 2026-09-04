@@ -28,10 +28,12 @@ Recently completed milestones:
 - notification ergonomics: batch acknowledge/dismiss endpoints and page/page_size defaults
 - admin sect-evolution trend, by-sect comparison, and dashboard endpoints
 - SQLAlchemy qi-allocation relationship overlap warning remediation via bidirectional ORM mapping
+- dedicated worker runtime and entrypoint implementation for closed alpha execution plane
+- staging/prod workflow wiring for dedicated worker app deployment
+- staging shadow-mode burn-in automation via CI (`scripts/staging_worker_shadow_burn_in.sh`)
 
 Next roadmap milestones:
 
-- operationalize dedicated worker execution plane for run finalization, outbox drain, chronicle completion, and lease recovery (`docs/architecture/worker-execution-plane-closed-alpha.md`)
 - run full Postgres replay verification for identity discovery/drift idempotency as a release gate
 - publish UI consumption guidance for notification batch semantics and default paging
 - finalize deployment hardening checklist for Azure promotion
