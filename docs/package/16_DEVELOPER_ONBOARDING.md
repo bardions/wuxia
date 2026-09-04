@@ -187,6 +187,7 @@ Current migration chain:
 - `2026_09_02_0006_story_chain_engine`
 - `2026_09_04_0008_sect_evolution_state`
 - `2026_09_04_0009_player_notification_state`
+- `2026_09_04_0010_outbox_processing_leases`
 
 ## Development Test Matrix
 

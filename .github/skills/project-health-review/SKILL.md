@@ -22,6 +22,9 @@ Use this skill when the task is to assess the current state of an existing Wuxia
 4. Separate severity from priority and from estimated effort.
 5. Include business impact and technical impact for each issue.
 6. Keep the review actionable for immediate execution.
+7. Use a token-budget workflow: search first, then read only evidence-bearing files.
+8. Expand evidence in rounds of at most 3 additional files unless escalation is justified.
+9. If uncertainty remains, report unknowns with exact commands instead of speculative claims.
 
 ## Validation checklist
 - Does the review identify the highest-risk issues first?
@@ -52,3 +55,4 @@ For each issue, provide:
 - No gameplay authorship.
 - No unsupported claims about the current codebase.
 - No omission of risk ranking.
+- No whole-repo context dumps in final output; provide concise, evidence-linked findings.

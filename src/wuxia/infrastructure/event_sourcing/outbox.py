@@ -44,8 +44,27 @@ class EventOutbox:
             await local_session.commit()
 
     async def fetch_pending(self, limit: int = 100) -> list[EventOutboxORM]:
+        return await self.fetch_claimable(
+            lease_owner="worker",
+            lease_seconds=300,
+            limit=limit,
+        )
+
+    async def fetch_claimable(
+        self,
+        *,
+        lease_owner: str,
+        lease_seconds: int,
+        limit: int = 100,
+    ) -> list[EventOutboxORM]:
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds must be greater than zero")
+        if not lease_owner:
+            raise ValueError("lease_owner must be non-empty")
+
         async with self._session_factory() as session:
             now = datetime.now(tz=timezone.utc)
+            lease_expires_at = now + timedelta(seconds=lease_seconds)
             stmt: Select[tuple[EventOutboxORM]] = (
                 select(EventOutboxORM)
                 .where(
@@ -65,6 +84,9 @@ class EventOutbox:
             rows = (await session.execute(stmt)).scalars().all()
             for row in rows:
                 row.status = "processing"
+                row.leased_by = lease_owner
+                row.processing_started_at = now
+                row.lease_expires_at = lease_expires_at
             await session.commit()
             return rows
 
@@ -75,6 +97,10 @@ class EventOutbox:
                 return
             row.status = "published"
             row.published_at = datetime.now(tz=timezone.utc)
+            row.leased_by = None
+            row.lease_expires_at = None
+            row.processing_started_at = None
+            row.next_retry_at = None
             await session.commit()
 
     async def mark_failed(self, outbox_id: uuid.UUID, error: str) -> None:
@@ -85,6 +111,9 @@ class EventOutbox:
             now = datetime.now(tz=timezone.utc)
             row.retry_count += 1
             row.last_error = error[:500]
+            row.leased_by = None
+            row.lease_expires_at = None
+            row.processing_started_at = None
             if row.retry_count >= row.max_retries:
                 row.status = "dead_letter"
                 row.dead_lettered_at = now
@@ -96,17 +125,32 @@ class EventOutbox:
 
     async def requeue_stale_processing(self, *, older_than_seconds: int = 300) -> int:
         async with self._session_factory() as session:
-            cutoff = datetime.now(tz=timezone.utc) - timedelta(seconds=older_than_seconds)
+            now = datetime.now(tz=timezone.utc)
+            cutoff = now - timedelta(seconds=older_than_seconds)
             stmt = select(EventOutboxORM).where(
                 and_(
                     EventOutboxORM.status == "processing",
-                    EventOutboxORM.created_at <= cutoff,
+                    or_(
+                        and_(
+                            EventOutboxORM.lease_expires_at.is_not(None),
+                            EventOutboxORM.lease_expires_at <= now,
+                        ),
+                        and_(
+                            EventOutboxORM.lease_expires_at.is_(None),
+                            EventOutboxORM.processing_started_at.is_not(None),
+                            EventOutboxORM.processing_started_at <= cutoff,
+                        ),
+                    ),
                 )
             )
             rows = (await session.execute(stmt)).scalars().all()
             for row in rows:
                 row.status = "failed"
-                row.next_retry_at = datetime.now(tz=timezone.utc)
+                row.next_retry_at = now
+                row.leased_by = None
+                row.lease_expires_at = None
+                row.processing_started_at = None
+                row.last_error = "processing lease expired"
             await session.commit()
             return len(rows)
 
@@ -119,6 +163,9 @@ class EventOutbox:
             row.next_retry_at = datetime.now(tz=timezone.utc)
             row.dead_lettered_at = None
             row.last_error = None
+            row.leased_by = None
+            row.lease_expires_at = None
+            row.processing_started_at = None
             await session.commit()
             return True
 

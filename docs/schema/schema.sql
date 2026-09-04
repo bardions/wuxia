@@ -656,6 +656,9 @@ CREATE TABLE event_outbox (
     payload       JSONB        NOT NULL DEFAULT '{}',
     metadata      JSONB        NOT NULL DEFAULT '{}',
     status        VARCHAR(32)  NOT NULL DEFAULT 'pending',
+    leased_by     VARCHAR(120),
+    lease_expires_at TIMESTAMPTZ,
+    processing_started_at TIMESTAMPTZ,
     retry_count   INT          NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
     max_retries   INT          NOT NULL DEFAULT 10 CHECK (max_retries >= 0),
     next_retry_at TIMESTAMPTZ,
@@ -853,6 +856,9 @@ CREATE INDEX ix_event_outbox_status           ON event_outbox (status);
 CREATE INDEX ix_event_outbox_created_at       ON event_outbox (created_at);
 CREATE INDEX ix_event_outbox_next_retry_at    ON event_outbox (next_retry_at);
 CREATE INDEX ix_event_outbox_retry_scan       ON event_outbox (status, next_retry_at);
+CREATE INDEX ix_event_outbox_lease_expires_at ON event_outbox (lease_expires_at);
+CREATE INDEX ix_event_outbox_processing_started_at ON event_outbox (processing_started_at);
+CREATE INDEX ix_event_outbox_processing_lease_scan ON event_outbox (status, lease_expires_at);
 
 -- daily_chronicles
 CREATE INDEX ix_daily_chronicles_run_id           ON daily_chronicles (run_id);

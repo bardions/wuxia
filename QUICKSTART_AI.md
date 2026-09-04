@@ -17,6 +17,10 @@ Read this file before touching code. Then follow the exact sequence below.
 5. If task is release-scope related, read:
    - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 
+Token-efficiency default:
+- do not read more than one additional task file until search evidence points to it
+- use `docs/ai/token-usage-playbook.md` as the default execution style
+
 ## 2) Hard Constraints (Do Not Violate)
 
 - Keep gameplay deterministic.
@@ -96,6 +100,9 @@ Every completion note or PR handoff must include:
 - Verification commands and results
 - Risks and no-go triggers
 - Single next action
+
+Token rule:
+- handoff must be delta-only and must not restate unchanged repository context
 
 Reference: `CONTRIBUTING_AI.md`.
 

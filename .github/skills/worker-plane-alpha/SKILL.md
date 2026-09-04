@@ -35,6 +35,12 @@ Use this skill when the task is to operationalize simulation execution, run fina
 - dead-letter requeue verification
 - telemetry snapshot with queue depth, lag, retries, and dead-letter counts
 
+## Token usage defaults
+- search first, then open only files that directly affect claim/lease/retry paths
+- expand context in small rounds (max 3 files) unless replay evidence is insufficient
+- keep reports concise: changed behavior, verification result, residual risk, next action
+- use `docs/ai/token-usage-playbook.md` for escalation and output-compression rules
+
 ## Deliverable checklist
 - architecture diagram
 - topology and scaling notes

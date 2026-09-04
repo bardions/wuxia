@@ -29,6 +29,8 @@ This skill is for operational work on the Wuxia codebase.
 6. If the task changes workflow, contracts, deployment expectations, or operational behavior, also update the matching guidance in `.github/agents/` and `.github/skills/` so the repo keeps a single source of truth.
 7. For story chains, validate that generated steps are deterministic, idempotent, and causally linked back to the root event before claiming completion.
 8. For worker-plane work, follow `docs/architecture/worker-execution-plane-closed-alpha.md` and prove lease, retry, dead-letter, and crash recovery behavior.
+9. Use token-budget rounds: search first, then open only evidence-bearing files; expand by at most 3 files per round unless escalation is necessary.
+10. Keep completion notes delta-only and include unknowns with exact commands when evidence is incomplete.
 
 ## Safety rules
 - Keep AI in storytelling layers, not gameplay state transitions.

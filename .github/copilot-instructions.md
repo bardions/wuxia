@@ -65,3 +65,11 @@
 - Keep one root-cause hypothesis at a time.
 - Preserve domain boundaries: API -> application -> persistence -> infrastructure.
 - For security-sensitive comparisons, prefer constant-time comparison patterns and explicit secret rotation support.
+
+## Token usage optimization defaults
+- Start in low-token mode: read `QUICKSTART_AI.md`, `docs/AI_CONTEXT.md`, `docs/README.md`, and one task-specific file.
+- Use search-first investigation and open only files with direct evidence value.
+- Expand evidence in small rounds (max 3 additional files) and stop when root cause is proven.
+- Prefer concise, delta-only handoffs: scope, changed files, verification result, risk, next action.
+- If uncertainty remains after focused evidence, report unknowns plus exact commands instead of broad speculative analysis.
+- Reference `docs/ai/token-usage-playbook.md` for the complete low-token workflow.

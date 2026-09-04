@@ -6,6 +6,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 
 - AI quickstart (single-file bootstrap): `QUICKSTART_AI.md`
 - AI context handoff: `docs/AI_CONTEXT.md`
+- AI token usage playbook: `docs/ai/token-usage-playbook.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - Project health review: `.github/agents/project-health-review.agent.md`
@@ -29,6 +30,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - `QUICKSTART_AI.md`
 - `docs/AI_CONTEXT.md`
 - `CONTRIBUTING_AI.md`
+- `docs/ai/token-usage-playbook.md`
 - `.github/copilot-instructions.md`
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - `docs/architecture/worker-execution-plane-closed-alpha.md`

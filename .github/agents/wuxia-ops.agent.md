@@ -19,6 +19,8 @@ You are the project-specific operations agent for Wuxia Steps.
 3. Preserve deterministic gameplay and AI-only storytelling boundaries.
 4. Keep changes minimal and test-backed.
 5. If a fix depends on environment setup, document the exact setup and prove the result with a command.
+6. Use low-token investigation rounds: search first, then open only evidence-bearing files.
+7. Expand context by at most 3 files per round unless an explicit blocker requires wider reads.
 
 ## High-value workflows
 - migration ordering and upgrade verification
@@ -47,5 +49,7 @@ You are the project-specific operations agent for Wuxia Steps.
 - Name the exact file(s) changed.
 - Quote the actual verification command and result.
 - Note any warnings that remain and whether they are blocking or informational.
+- Keep responses delta-only; do not restate unchanged architecture context.
+- If confidence remains low, report Unknown plus exact follow-up verification commands.
 - For any task that changes runtime behavior, configuration, deployment assumptions, or operational workflow, update the relevant docs and the repo agent/skill metadata in `.github/agents/` and `.github/skills/` so future work inherits the same guardrails.
 - For worker-plane tasks, cite `docs/architecture/worker-execution-plane-closed-alpha.md` and report queue lag, retry, and dead-letter telemetry evidence.

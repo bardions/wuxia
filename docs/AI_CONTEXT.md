@@ -12,7 +12,7 @@ Completed and verified in the current branch:
 - admin sect evolution metrics (daily, trend, by-sect comparison, dashboard)
 - player notification inbox with persisted per-player read-state (`acknowledged_at`, `dismissed_at`)
 - notification ergonomics layer with batch acknowledge/dismiss endpoints and page/page_size defaults
-- migration chain advanced to `2026_09_04_0009_player_notification_state.py`
+- migration chain advanced to `2026_09_04_0010_outbox_processing_leases.py`
 - dedicated worker runtime implementation for closed alpha (`src/wuxia/application/worker_plane.py`, `src/wuxia/worker.py`)
 - worker runtime settings and script entrypoint (`wuxia-worker`) for dedicated Container App execution
 - staging/production deploy workflows now include dedicated worker app update/deploy steps
@@ -155,6 +155,7 @@ Migrations:
 - `alembic/versions/2026_09_02_0006_story_chain_engine.py`
 - `alembic/versions/2026_09_04_0008_sect_evolution_state.py`
 - `alembic/versions/2026_09_04_0009_player_notification_state.py`
+- `alembic/versions/2026_09_04_0010_outbox_processing_leases.py`
 
 Deployment:
 - `infra/docker/Dockerfile`
@@ -350,7 +351,7 @@ Checks performed by the script:
 ## Release Readiness Checklist (Go/No-Go)
 
 Go only if all checks pass:
-- migration head check: `.venv/bin/alembic heads` returns `2026_09_04_0009` as the expected head
+- migration head check: `.venv/bin/alembic heads` returns `2026_09_04_0010` as the expected head
 - replay validation check: Postgres-backed replay test path confirms discovery/drift idempotency with no duplicate identity events
 - warning check: focused ORM tests run without SQLAlchemy relationship-overlap warnings for qi allocations
 - auth ownership check: notification and sect evolution read/write surfaces remain scoped to the authenticated player principal
@@ -389,6 +390,22 @@ Recommended handoff template for contributors:
 - focused tests run and result
 - known risks or warnings
 - next step for the next contributor
+
+## Token Efficiency Operating Mode
+
+Default operating mode for AI tools and contributors:
+- read bootstrap files first, then one task-specific file
+- run path-scoped search before opening additional files
+- add no more than 3 files per evidence round unless escalation is justified
+- publish findings and delta plan early instead of reading the whole repo
+
+Reference playbook:
+- `docs/ai/token-usage-playbook.md`
+
+Escalation triggers:
+- cross-subsystem test failure with unclear ownership
+- migration/schema/runtime mismatch
+- security or data-consistency incident risk requiring broader proof
 
 ## How AI Tools Should Work Safely Here
 

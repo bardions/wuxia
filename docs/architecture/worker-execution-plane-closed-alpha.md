@@ -78,8 +78,13 @@ Claim pattern:
 4. process outside the claim transaction where possible
 
 Recovery pattern:
-- periodic sweep moves expired `processing` leases back to `failed` with `last_error='lease expired'`
+- periodic sweep moves expired `processing` leases back to `failed` with `last_error='processing lease expired'`
 - retries use exponential backoff based on `retry_count`
+
+Outbox lease implementation details:
+- claim writes `status=processing`, `leased_by`, `processing_started_at=now()`, and `lease_expires_at=now()+lease_ttl`
+- reclaim is based on `lease_expires_at <= now()`, not `created_at`
+- compatibility fallback for older rows: if `lease_expires_at` is null, reclaim only when `processing_started_at` is older than the stale cutoff
 
 ## 4) PostgreSQL Advisory Lock Strategy
 
@@ -121,6 +126,7 @@ Crash-safe behavior:
 - all state transitions persisted before acknowledging completion
 - on startup, worker immediately runs stale lease recovery pass
 - replay-safe processors can re-handle the same logical item without duplicate effects
+- `mark_published` and `mark_failed` clear `leased_by`, `lease_expires_at`, and `processing_started_at` so completed/failed rows are not falsely reclaimed later
 
 Operational recovery:
 - admin endpoint requeue from dead-letter already exists and remains canonical recovery path

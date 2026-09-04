@@ -17,6 +17,7 @@ For go/no-go release checks and fast-start bootstrap details, use:
 For worker-plane and deployment continuation, use:
 - docs/architecture/worker-execution-plane-closed-alpha.md
 - docs/deployment/azure-container-apps-runbook.md
+- docs/ai/token-usage-playbook.md
 
 For replay-gate CI activation, ensure repository secret is configured:
 - `POSTGRES_INTEGRATION_URL`
@@ -65,6 +66,9 @@ Next Contributor Step
 - Do not restate full project context in PR text; link to docs/AI_CONTEXT.md instead.
 - Keep handoff to concrete deltas only (what changed, why, verification, risk).
 - Reuse the required handoff format verbatim to avoid re-deriving context structure.
+- Search before reading: use path-scoped search and open only evidence-bearing files.
+- Expansion budget: add at most 3 files per investigation round unless a blocker requires escalation.
+- If confidence is still low, return Unknown plus exact verification commands rather than broad speculative reads.
 
 ## AI Tool Interoperability Rules
 

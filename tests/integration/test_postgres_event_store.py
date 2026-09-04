@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
@@ -117,3 +117,61 @@ async def test_outbox_dead_letter_and_requeue(session_factory) -> None:
         stored = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == row.id))
         assert stored is not None
         assert stored.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_outbox_lease_claim_and_stale_reclaim(session_factory) -> None:
+    outbox = EventOutbox(session_factory)
+
+    stream = uuid.uuid4()
+    actor = uuid.uuid4()
+    sect = uuid.uuid4()
+    event = TrainingEvent(meta=_meta(stream, actor, sect), payload={"xp": 3})
+
+    await outbox.enqueue(event)
+
+    claimed = await outbox.fetch_claimable(
+        lease_owner="worker-a",
+        lease_seconds=120,
+        limit=10,
+    )
+    row = next((candidate for candidate in claimed if candidate.event_id == event.meta.event_id), None)
+    assert row is not None
+    assert row.status == "processing"
+    assert row.leased_by == "worker-a"
+    assert row.lease_expires_at is not None
+    assert row.processing_started_at is not None
+
+    duplicate_claim = await outbox.fetch_claimable(
+        lease_owner="worker-b",
+        lease_seconds=120,
+        limit=10,
+    )
+    assert all(candidate.event_id != event.meta.event_id for candidate in duplicate_claim)
+
+    async with session_factory() as session:
+        persisted = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == row.id))
+        assert persisted is not None
+        persisted.lease_expires_at = datetime.now(tz=timezone.utc) - timedelta(seconds=5)
+        await session.commit()
+
+    reclaimed = await outbox.requeue_stale_processing(older_than_seconds=300)
+    assert reclaimed >= 1
+
+    async with session_factory() as session:
+        reclaimed_row = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == row.id))
+        assert reclaimed_row is not None
+        assert reclaimed_row.status == "failed"
+        assert reclaimed_row.leased_by is None
+        assert reclaimed_row.lease_expires_at is None
+        assert reclaimed_row.processing_started_at is None
+        assert reclaimed_row.next_retry_at is not None
+
+    reclaimed_claim = await outbox.fetch_claimable(
+        lease_owner="worker-c",
+        lease_seconds=120,
+        limit=200,
+    )
+    reclaimed_event = next((candidate for candidate in reclaimed_claim if candidate.event_id == event.meta.event_id), None)
+    assert reclaimed_event is not None
+    assert reclaimed_event.leased_by == "worker-c"

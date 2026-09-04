@@ -492,6 +492,8 @@ class DailySimulationWorker:
             return 0
 
         now = datetime.now(tz=UTC)
+        lease_seconds = max(1, int(getattr(settings, "worker_lease_seconds", 60)))
+        lease_expires_at = now + timedelta(seconds=lease_seconds)
         rows = (
             await self._session.execute(
                 select(EventOutboxORM)
@@ -515,6 +517,9 @@ class DailySimulationWorker:
         processed = 0
         for row in rows:
             row.status = "processing"
+            row.leased_by = "chronicle-worker"
+            row.processing_started_at = now
+            row.lease_expires_at = lease_expires_at
         await self._session.flush()
 
         for row in rows:
@@ -526,10 +531,16 @@ class DailySimulationWorker:
                 row.published_at = datetime.now(tz=UTC)
                 row.last_error = None
                 row.next_retry_at = None
+                row.leased_by = None
+                row.processing_started_at = None
+                row.lease_expires_at = None
                 processed += 1
             except Exception as exc:  # noqa: BLE001
                 row.retry_count += 1
                 row.last_error = str(exc)[:500]
+                row.leased_by = None
+                row.processing_started_at = None
+                row.lease_expires_at = None
                 if row.retry_count >= row.max_retries:
                     row.status = "dead_letter"
                     row.dead_lettered_at = datetime.now(tz=UTC)
@@ -557,6 +568,8 @@ class DailySimulationWorker:
             return 0
 
         now = datetime.now(tz=UTC)
+        lease_seconds = max(1, int(getattr(settings, "worker_lease_seconds", 60)))
+        lease_expires_at = now + timedelta(seconds=lease_seconds)
         rows = (
             await self._session.execute(
                 select(EventOutboxORM)
@@ -579,6 +592,13 @@ class DailySimulationWorker:
 
         processed = 0
         for row in rows:
+            row.status = "processing"
+            row.leased_by = "relationship-worker"
+            row.processing_started_at = now
+            row.lease_expires_at = lease_expires_at
+        await self._session.flush()
+
+        for row in rows:
             try:
                 event_id_raw = row.payload.get("event_id")
                 event_id = uuid.UUID(str(event_id_raw))
@@ -587,6 +607,9 @@ class DailySimulationWorker:
                     row.retry_count += 1
                     row.status = "dead_letter" if row.retry_count >= row.max_retries else "failed"
                     row.last_error = "relationship event not found"
+                    row.leased_by = None
+                    row.processing_started_at = None
+                    row.lease_expires_at = None
                     if row.status == "failed":
                         row.next_retry_at = now + timedelta(minutes=5)
                     continue
@@ -648,10 +671,16 @@ class DailySimulationWorker:
                 row.published_at = datetime.now(tz=UTC)
                 row.last_error = None
                 row.next_retry_at = None
+                row.leased_by = None
+                row.processing_started_at = None
+                row.lease_expires_at = None
                 processed += 1
             except Exception as exc:  # noqa: BLE001
                 row.retry_count += 1
                 row.last_error = str(exc)[:500]
+                row.leased_by = None
+                row.processing_started_at = None
+                row.lease_expires_at = None
                 if row.retry_count >= row.max_retries:
                     row.status = "dead_letter"
                     row.dead_lettered_at = datetime.now(tz=UTC)
