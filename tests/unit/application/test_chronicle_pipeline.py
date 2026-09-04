@@ -8,9 +8,10 @@ from wuxia.application.chronicle_pipeline import (
     ChroniclePipeline,
     MemorySignal,
     RelationshipSignal,
+    SectEvolutionSignal,
 )
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
-from wuxia.domain.sect.models import SectSpecialization
+from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind, SectSpecialization
 
 
 def _event(*, event_type: EventType, severity: float, minutes: int) -> Event:
@@ -32,6 +33,34 @@ def _event(*, event_type: EventType, severity: float, minutes: int) -> Event:
             )
         ],
     )
+
+
+def _sect_evolution_discovery_event(*, summary: str, stage: str, minutes: int) -> Event:
+    event = _event(event_type=EventType.DISCOVERY, severity=0.55, minutes=minutes)
+    event.context = {
+        "system": "sect_evolution",
+        "summary": summary,
+        "stage": stage,
+        "discovery_type": "composite",
+        "composite_identity": "Imperial Advisors",
+        "dominant_masteries": ["scholar", "diplomacy"],
+    }
+    return event
+
+
+def _sect_evolution_drift_event(*, summary: str, stage: str, prior_stage: str, minutes: int) -> Event:
+    event = _event(event_type=EventType.DISCOVERY, severity=0.45, minutes=minutes)
+    event.context = {
+        "system": "sect_evolution",
+        "summary": summary,
+        "stage": stage,
+        "prior_stage": prior_stage,
+        "is_drift": True,
+        "discovery_type": "mastery_drift",
+        "mastery": "sword",
+        "dominant_masteries": ["diplomacy", "scholar"],
+    }
+    return event
 
 
 def _memory(*, agent_id: uuid.UUID, event_id: uuid.UUID, importance: float, emotion: float) -> MemorySignal:
@@ -172,3 +201,108 @@ async def test_story_chain_generation_accepts_specialization_bias() -> None:
 
     assert steps
     assert any("shadow" in step.summary.lower() for step in steps)
+
+
+@pytest.mark.asyncio
+async def test_pipeline_frames_strong_composite_identity_as_emerging() -> None:
+    event = _event(event_type=EventType.DIPLOMACY, severity=0.5, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lin Mei"},
+        allow_llm=False,
+        sect_evolution=SectEvolutionSignal(
+            dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+            composite_identity="Imperial Advisors",
+            stage=SectEvolutionStage.STRONG,
+        ),
+    )
+
+    assert "composite identity forming" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "reinforcing one another" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_names_discovered_composite_identity_in_chronicle() -> None:
+    event = _event(event_type=EventType.DISCOVERY, severity=0.7, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50))
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Han Zhen"},
+        allow_llm=False,
+        sect_evolution=SectEvolutionSignal(
+            dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+            composite_identity="Imperial Advisors",
+            stage=SectEvolutionStage.DISCOVERED,
+        ),
+    )
+
+    assert "imperial advisors" in result.daily_chronicle.lower()
+    assert "openly name the sect" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "whispers now call the sect imperial advisors" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_prioritizes_canonical_sect_evolution_discovery_events() -> None:
+    generic_conflict = _event(event_type=EventType.CONFLICT, severity=0.6, minutes=1)
+    discovery = _sect_evolution_discovery_event(
+        summary="Sect identity recognized as Imperial Advisors.",
+        stage="discovered",
+        minutes=0,
+    )
+
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=140, max_journal_entries=1, max_journal_words=50))
+    result = await pipeline.generate(
+        events=[generic_conflict, discovery],
+        memories=[],
+        relationships=[],
+        agent_names={discovery.participants[0].agent_id: "Lin Mei", generic_conflict.participants[0].agent_id: "Han Zhen"},
+        allow_llm=False,
+        sect_evolution=SectEvolutionSignal(
+            dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+            composite_identity="Imperial Advisors",
+            stage=SectEvolutionStage.DISCOVERED,
+        ),
+    )
+
+    assert result.selected_event_ids[0] == discovery.id
+    assert any("sect_evolution_discovery_bonus=18.00" in reason for reason in result.scoring_trace[0].reasons)
+    assert "sect identity recognized as imperial advisors" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "publicly named imperial advisors" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_distinguishes_drift_events_in_journal_text() -> None:
+    drift = _sect_evolution_drift_event(
+        summary="Sect mastery in sword recedes from public recognition.",
+        stage="strong",
+        prior_stage="discovered",
+        minutes=0,
+    )
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=60))
+
+    result = await pipeline.generate(
+        events=[drift],
+        memories=[],
+        relationships=[],
+        agent_names={drift.participants[0].agent_id: "Lin Mei"},
+        allow_llm=False,
+        sect_evolution=SectEvolutionSignal(
+            dominant_masteries=(SectMasteryKind.DIPLOMACY, SectMasteryKind.SCHOLAR),
+            composite_identity=None,
+            stage=SectEvolutionStage.STRONG,
+        ),
+    )
+
+    assert "recedes from public recognition" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "tradition receding from public notice" in result.journal_entries[0].text.lower()

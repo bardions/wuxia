@@ -2,6 +2,21 @@
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
+## Current State Snapshot (2026-09-04)
+
+Completed and verified in the current branch:
+- deterministic sect evolution state, scoring, and persistence
+- canonical discovery and drift event materialization for mastery and composite identity
+- event-driven chronicle reveal anchoring from canonical discovery events
+- sect evolution read endpoints with identity history and trend summaries
+- admin sect evolution metrics (daily, trend, by-sect comparison, dashboard)
+- player notification inbox with persisted per-player read-state (`acknowledged_at`, `dismissed_at`)
+- notification ergonomics layer with batch acknowledge/dismiss endpoints and page/page_size defaults
+- migration chain advanced to `2026_09_04_0009_player_notification_state.py`
+
+Resolved in this branch:
+- SQLAlchemy overlap warning for `SectORM.qi_allocations` and `QiAllocationORM.sect` was closed by explicit bidirectional `back_populates` mapping
+
 ## Project Summary
 
 Wuxia Steps is a deterministic cultivation sect simulator.
@@ -30,6 +45,20 @@ Legacy note:
 - Outbox: retry/dead-letter workflow in `event_outbox`
 - Storytelling: Azure OpenAI behind infrastructure boundary
 - Specialization layer: sect identity biases event generation, relationship pressure, memory emphasis, story-chain cadence, and chronicle tone without adding new mechanics
+- Evolution layer: repeated sect priorities create hidden affinities that surface as masteries or composite identities without manual class selection or irreversible choices
+- Discovery event layer: mastery and composite threshold crossings now materialize as canonical `discovery` events with replay-safe deterministic ids
+- Drift layer: later counter-signals and missing reinforcement now decay prior identities and can emit canonical drift-oriented `discovery` events
+- Chronicle reveal layer: the chronicle pipeline appends deterministic mastery and composite-identity reveal text from persisted sect evolution state
+- Event-driven reveal timing: when a sect evolution discovery event is present in the selected event stream, chronicles and sect evolution reads now use that canonical event as the reveal anchor
+- Identity-event history: sect evolution reads now expose stage regression context such as `prior_stage` and `is_drift` so UI surfaces can distinguish discovery from receding identity
+- Trend summary layer: sect summaries and sect evolution reads now expose a compact `identity_trend` projection derived from the current summary and latest canonical identity event
+- Metrics layer: admin daily metrics now include sect evolution discovery, drift, and composite-reveal counts derived from canonical identity events
+- Trend layer: admin trend reads now expose time-bucketed sect evolution discovery, drift, and composite-reveal points across date ranges
+- Comparison layer: admin metrics now expose per-sect sect evolution discovery and drift summaries for cross-sect comparison
+- Dashboard layer: admin metrics now expose ranked rising sects and drifting sect alerts for compact review
+- Notification layer: player-facing notifications now project canonical sect evolution discovery and drift events into an inbox read surface
+- Notification state layer: player notifications now persist per-player `acknowledged_at` and `dismissed_at` read state without mutating the underlying canonical sect evolution events
+- Boundary decision: sect evolution, specialization, and skill progression remain adjacent deterministic systems; they share signals but do not directly overwrite one another's canonical state
 - Hosting target: Azure Container Apps only
 
 ## Security Model
@@ -49,6 +78,14 @@ Public and v1 routers both exist, with `/api/v1` as canonical.
 
 Implemented high-value routes:
 - auth: `/api/v1/auth/register|login|refresh|logout`
+- player notifications: `/api/v1/notifications`
+- notification summary: `/api/v1/notifications/summary`
+- acknowledge notification: `POST /api/v1/notifications/{event_id}/acknowledge`
+- dismiss notification: `POST /api/v1/notifications/{event_id}/dismiss`
+- batch acknowledge notifications: `POST /api/v1/notifications/acknowledge/batch`
+- batch dismiss notifications: `POST /api/v1/notifications/dismiss/batch`
+- sect evolution read: `/api/v1/sects/{sect_id}/evolution`
+- sect identity timeline: `/api/v1/sects/{sect_id}/identity-history`
 - simulation: `/api/v1/simulation/daily/enqueue`
 - simulation finalization: `/api/v1/simulation/daily/runs/{run_id}/finalize`
 - completion processor: `/api/v1/simulation/daily/completions/process`
@@ -58,6 +95,9 @@ Implemented high-value routes:
   - `/api/v1/admin/events/outbox/health`
   - `/api/v1/admin/events/outbox/dead-letter/{outbox_id}/requeue`
   - `/api/v1/admin/events/metrics/daily`
+  - `/api/v1/admin/events/metrics/sect-evolution-trend`
+  - `/api/v1/admin/events/metrics/sect-evolution-by-sect`
+  - `/api/v1/admin/events/metrics/sect-evolution-dashboard`
 
 ## Critical Files by Concern
 
@@ -74,6 +114,7 @@ Auth:
 
 Simulation and narrative:
 - `src/wuxia/application/simulation_service.py`
+- `src/wuxia/application/sect_evolution_service.py`
 - `src/wuxia/application/chronicle_pipeline.py`
 - `src/wuxia/application/chronicle_service.py`
 - `src/wuxia/application/relationship_service.py`
@@ -87,6 +128,9 @@ Event store and outbox:
 - `src/wuxia/infrastructure/event_sourcing/outbox.py`
 - `src/wuxia/infrastructure/database/orm/world_events.py`
 
+Notification read-state projection:
+- `src/wuxia/infrastructure/database/orm/player_notifications.py`
+
 Migrations:
 - `alembic/script.py.mako`
 - `scripts/check_forward_only.py`
@@ -96,6 +140,8 @@ Migrations:
 - `alembic/versions/2026_09_02_0004_relationship_story_opportunities.py`
 - `alembic/versions/2026_09_02_0005_memory_engine_fields.py`
 - `alembic/versions/2026_09_02_0006_story_chain_engine.py`
+- `alembic/versions/2026_09_04_0008_sect_evolution_state.py`
+- `alembic/versions/2026_09_04_0009_player_notification_state.py`
 
 Deployment:
 - `infra/docker/Dockerfile`
@@ -130,21 +176,44 @@ Local Postgres URL/test setup runbook:
 
 Use the repo-local assistant instructions and agent definitions to keep AI work aligned with the project’s architecture and safety boundaries.
 
+Cross-session continuity protocol:
+1. Start from this file, then read `docs/README.md` and the relevant architecture doc.
+2. Verify migration head with `.venv/bin/alembic heads` before claiming schema state.
+3. Run only focused tests for touched areas before broad suites.
+4. If producing chronicle text, run causal validation using the causal-audit path before final narrative output.
+5. Keep specialization, evolution, and skill systems adjacent; do not merge canonical state across those domains.
+
 Primary guidance files:
 - `.github/copilot-instructions.md`
+- `.github/agents/project-health-review.agent.md`
+- `.github/skills/project-health-review/SKILL.md`
 - `.github/agents/wuxia-ops.agent.md`
 - `.github/agents/sect-specialization.agent.md`
+- `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
+- `.github/skills/sect-evolution/SKILL.md`
 - `.github/agents/causal-audit.agent.md`
 - `.github/agents/simulation-reviewer.agent.md`
 - `.github/skills/simulation-reviewer/SKILL.md`
+
+Recommended agent routing:
+- current-state and risk review: `project-health-review`
+- deployment, migrations, Postgres replay, scheduler checks: `wuxia-ops`
+- sect evolution tuning and threshold design: `sect-evolution`
+- specialization identity and narrative bias tuning: `sect-specialization`
+- deterministic rule validation and drift checks: `simulation-reviewer`
+- chronicle prose generation from canonical events: `storyteller`
+- final narrative causality verification: `causal-audit`
 
 These files are intended to:
 - keep changes scoped to deterministic game logic and durable persistence
 - prefer verification via repository tests and migration checks before completion claims
 - avoid broad, speculative changes during local debugging
+- route current-state project reviews through the project-health review helper so risks are ranked by severity, impact, and priority
 - keep Azure deployment work and local Postgres verification in separate but linked runbooks
 - keep sect specialization as an identity and narrative filter rather than a new game loop
+- keep sect evolution as emergent mastery from repeated priorities rather than manual class selection
+- keep sect evolution composite identities emergent from sustained reinforcement rather than manual combo selection
 - enforce Momentum-first wording while treating Qi as deprecated compatibility-only language unless historical continuity requires it
 - require causal audits and review gates before finalizing chronicle output or narrative summaries
 
@@ -161,6 +230,21 @@ AZURE_OPENAI_DEPLOYMENT=test \
 tests/unit/application/test_metrics_service.py \
 tests/unit/application/test_chronicle_pipeline.py \
 tests/unit/domain/test_event_sourcing.py -q
+```
+
+Sect evolution + notification regression:
+```bash
+SECRET_KEY=test \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
+AZURE_OPENAI_API_KEY=test \
+AZURE_OPENAI_DEPLOYMENT=test \
+.venv/bin/python -m pytest \
+tests/unit/api/test_sect_evolution_api.py \
+tests/unit/api/test_admin_metrics_api.py \
+tests/unit/api/test_public_tenant_isolation.py \
+tests/unit/application/test_sect_evolution_service.py \
+tests/unit/application/test_simulation_memory_capture_consumer.py -q
 ```
 
 Security regressions:
@@ -204,6 +288,36 @@ Checks performed by the script:
 - migration job execution status
 - secretref wiring in staging app env
 - deploy workflow hardening patterns
+
+## Release Readiness Checklist (Go/No-Go)
+
+Go only if all checks pass:
+- migration head check: `.venv/bin/alembic heads` returns `2026_09_04_0009` as the expected head
+- replay validation check: Postgres-backed replay test path confirms discovery/drift idempotency with no duplicate identity events
+- warning check: focused ORM tests run without SQLAlchemy relationship-overlap warnings for qi allocations
+- auth ownership check: notification and sect evolution read/write surfaces remain scoped to the authenticated player principal
+
+No-go triggers:
+- replay creates duplicate sect evolution discovery or drift events
+- migration head differs from expected branch head without an intentional migration update
+- SQLAlchemy overlap warning for sect/qi allocation relationships reappears
+
+## Contributor Fast-Start Pack (Low Token Bootstrap)
+
+For new developers, AI agents, and fresh sessions, use this exact bootstrap order to avoid rebuilding context repeatedly:
+1. Read only these files first: `docs/AI_CONTEXT.md`, `docs/README.md`, `.github/copilot-instructions.md`, and the single architecture file for the active task.
+2. Run one scope check command: `git status --short`.
+3. Run one schema check command: `.venv/bin/alembic heads`.
+4. Run one focused test command for the touched area before any broad test run.
+5. Record changes and decisions in docs immediately if behavior or workflow changed.
+
+Recommended handoff template for contributors:
+- task goal and scope
+- files changed
+- migrations added or none
+- focused tests run and result
+- known risks or warnings
+- next step for the next contributor
 
 ## How AI Tools Should Work Safely Here
 

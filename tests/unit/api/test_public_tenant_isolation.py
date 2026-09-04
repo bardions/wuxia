@@ -69,6 +69,13 @@ class _PlayerQueryStub:
                     tier=SectTier.MORTAL,
                     qi_current=100.0,
                     qi_lifetime_total=150.0,
+                    momentum_current=40.0,
+                    momentum_cap=100.0,
+                    evolution_identity_summary={
+                        "dominant_masteries": ["scholar", "diplomacy"],
+                        "composite_identity": "Imperial Advisors",
+                        "stage": "strong",
+                    },
                 )
             ],
         )
@@ -77,6 +84,56 @@ class _PlayerQueryStub:
 class _AuthServiceNoop:
     async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:  # pragma: no cover
         return
+
+
+class _NotificationSessionStub:
+    def __init__(self, rows: list[tuple[SimpleNamespace, str]], unread_count: int | None = None) -> None:
+        self._rows = rows
+        self._unread_count = unread_count if unread_count is not None else len(rows)
+        self._states_by_event_id: dict[uuid.UUID, SimpleNamespace] = {}
+
+    async def execute(self, query):
+        class _Result:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def all(self):
+                return self._rows
+
+            def first(self):
+                return self._rows[0] if self._rows else None
+
+        query_text = str(query)
+        if "LEFT OUTER JOIN" in query_text and "player_notifications" in query_text:
+            result_rows = []
+            for event, sect_name in self._rows:
+                state = self._states_by_event_id.get(event.id)
+                if state is not None and getattr(state, "dismissed_at", None) is not None and "dismissed_at IS NULL" in query_text:
+                    continue
+                result_rows.append((event, sect_name, state))
+            return _Result(result_rows)
+        if "FROM events JOIN sects" in query_text and "events.id =" in query_text:
+            return _Result(self._rows[:1])
+        return _Result(self._rows)
+
+    async def scalar(self, query):
+        query_text = str(query)
+        if "count(" in query_text:
+            return self._unread_count
+        for event, _sect_name in self._rows:
+            if str(event.id) in query_text:
+                return self._states_by_event_id.get(event.id)
+        return None
+
+    def add(self, obj):
+        event_id = getattr(obj, "event_id", None)
+        if isinstance(event_id, uuid.UUID):
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid.uuid4()
+            self._states_by_event_id[event_id] = obj
+
+    async def flush(self):
+        return None
 
 
 @pytest.mark.asyncio
@@ -148,6 +205,7 @@ async def test_legacy_public_paths_redirect_to_v1() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         for legacy_path, canonical_path in {
             "/player": "/api/v1/player",
+            "/notifications": "/api/v1/notifications",
             "/agents": "/api/v1/agents",
             "/events": "/api/v1/events",
             "/chronicle": "/api/v1/chronicle",
@@ -186,5 +244,311 @@ async def test_player_endpoint_ignores_foreign_player_selector() -> None:
         body = response.json()
         assert body["id"] == str(owner_player_id)
         assert body["username"] == "owner"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_player_endpoint_exposes_sect_identity_summary() -> None:
+    owner_player_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _player_query_override() -> _PlayerQueryStub:
+        return _PlayerQueryStub(expected_player_id=owner_player_id)
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_player_query_service] = _player_query_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/player")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["sects"][0]["identity_summary"]["composite_identity"] == "Imperial Advisors"
+        assert body["sects"][0]["identity_summary"]["dominant_masteries"] == ["scholar", "diplomacy"]
+        assert body["sects"][0]["identity_trend"]["direction"] == "emerging"
+        assert "composite identity forming" in body["sects"][0]["identity_trend"]["headline"].lower()
+        assert body["sects"][0]["identity_trend"]["source"] == "summary"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_notifications_endpoint_returns_sect_evolution_inbox_items() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    rows = [
+        (
+            SimpleNamespace(
+                id=uuid.uuid4(),
+                sect_id=sect_id,
+                occurred_at=now,
+                context={
+                    "system": "sect_evolution",
+                    "summary": "Sect identity recognized as Imperial Advisors.",
+                    "stage": "discovered",
+                    "prior_stage": None,
+                    "discovery_type": "composite",
+                    "is_drift": False,
+                    "composite_identity": "Imperial Advisors",
+                },
+            ),
+            "Owner Sect",
+        ),
+        (
+            SimpleNamespace(
+                id=uuid.uuid4(),
+                sect_id=sect_id,
+                occurred_at=now,
+                context={
+                    "system": "sect_evolution",
+                    "summary": "Sect mastery in sword recedes from public recognition.",
+                    "stage": "strong",
+                    "prior_stage": "discovered",
+                    "discovery_type": "mastery_drift",
+                    "is_drift": True,
+                    "mastery": "sword",
+                },
+            ),
+            "Owner Sect",
+        ),
+    ]
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    async def _session_override() -> _NotificationSessionStub:
+        return _NotificationSessionStub(rows)
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/notifications?limit=10")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 2
+        assert body[0]["sect_name"] == "Owner Sect"
+        assert body[0]["headline"] == "Owner Sect has evolved into the Imperial Advisors path."
+        assert body[1]["is_drift"] is True
+        assert body[1]["headline"] == "Owner Sect is drifting from sword."
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_notifications_endpoint_supports_page_and_page_size_defaults() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    rows = [
+        (
+            SimpleNamespace(
+                id=uuid.uuid4(),
+                sect_id=sect_id,
+                occurred_at=now,
+                context={
+                    "system": "sect_evolution",
+                    "summary": "Sect identity recognized as Imperial Advisors.",
+                    "stage": "discovered",
+                    "prior_stage": None,
+                    "discovery_type": "composite",
+                    "is_drift": False,
+                    "composite_identity": "Imperial Advisors",
+                },
+            ),
+            "Owner Sect",
+        )
+    ]
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    async def _session_override() -> _NotificationSessionStub:
+        return _NotificationSessionStub(rows)
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/notifications?page=1&page_size=25")
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["sect_name"] == "Owner Sect"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_notification_summary_acknowledge_and_dismiss_flow() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    session = _NotificationSessionStub(
+        [
+            (
+                SimpleNamespace(
+                    id=event_id,
+                    sect_id=sect_id,
+                    occurred_at=now,
+                    context={
+                        "system": "sect_evolution",
+                        "summary": "Sect identity recognized as Imperial Advisors.",
+                        "stage": "discovered",
+                        "prior_stage": None,
+                        "discovery_type": "composite",
+                        "is_drift": False,
+                        "composite_identity": "Imperial Advisors",
+                    },
+                ),
+                "Owner Sect",
+            )
+        ],
+        unread_count=1,
+    )
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            summary_response = await client.get("/api/v1/notifications/summary")
+            acknowledge_response = await client.post(f"/api/v1/notifications/{event_id}/acknowledge")
+            dismiss_response = await client.post(f"/api/v1/notifications/{event_id}/dismiss")
+        assert summary_response.status_code == 200
+        assert summary_response.json()["unread_count"] == 1
+        assert acknowledge_response.status_code == 200
+        assert acknowledge_response.json()["event_id"] == str(event_id)
+        assert acknowledge_response.json()["acknowledged_at"] is not None
+        assert dismiss_response.status_code == 200
+        assert dismiss_response.json()["dismissed_at"] is not None
+        assert dismiss_response.json()["acknowledged_at"] is not None
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_notification_batch_acknowledge_and_dismiss_flow() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    first_event_id = uuid.uuid4()
+    second_event_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    session = _NotificationSessionStub(
+        [
+            (
+                SimpleNamespace(
+                    id=first_event_id,
+                    sect_id=sect_id,
+                    occurred_at=now,
+                    context={
+                        "system": "sect_evolution",
+                        "summary": "Sect identity recognized as Imperial Advisors.",
+                        "stage": "discovered",
+                        "prior_stage": None,
+                        "discovery_type": "composite",
+                        "is_drift": False,
+                        "composite_identity": "Imperial Advisors",
+                    },
+                ),
+                "Owner Sect",
+            ),
+            (
+                SimpleNamespace(
+                    id=second_event_id,
+                    sect_id=sect_id,
+                    occurred_at=now,
+                    context={
+                        "system": "sect_evolution",
+                        "summary": "Sect mastery in sword recedes from public recognition.",
+                        "stage": "strong",
+                        "prior_stage": "discovered",
+                        "discovery_type": "mastery_drift",
+                        "is_drift": True,
+                        "mastery": "sword",
+                    },
+                ),
+                "Owner Sect",
+            ),
+        ],
+        unread_count=2,
+    )
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            acknowledge_response = await client.post(
+                "/api/v1/notifications/acknowledge/batch",
+                json={"event_ids": [str(first_event_id), str(first_event_id), str(second_event_id)]},
+            )
+            dismiss_response = await client.post(
+                "/api/v1/notifications/dismiss/batch",
+                json={"event_ids": [str(first_event_id), str(second_event_id)]},
+            )
+
+        assert acknowledge_response.status_code == 200
+        acknowledge_body = acknowledge_response.json()
+        assert acknowledge_body["requested_count"] == 3
+        assert acknowledge_body["updated_count"] == 2
+        assert acknowledge_body["missing_count"] == 0
+        assert acknowledge_body["missing_event_ids"] == []
+        assert acknowledge_body["updated"][0]["event_id"] == str(first_event_id)
+        assert acknowledge_body["updated"][0]["acknowledged_at"] is not None
+
+        assert dismiss_response.status_code == 200
+        dismiss_body = dismiss_response.json()
+        assert dismiss_body["requested_count"] == 2
+        assert dismiss_body["updated_count"] == 2
+        assert dismiss_body["missing_count"] == 0
+        assert len(dismiss_body["updated"]) == 2
+        for row in dismiss_body["updated"]:
+            assert row["dismissed_at"] is not None
+            assert row["acknowledged_at"] is not None
     finally:
         app.dependency_overrides.clear()

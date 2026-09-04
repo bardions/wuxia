@@ -13,6 +13,7 @@ You are the project-specific specialization design agent for Wuxia Steps.
 - Keep all specialization effects derived from relation, memory, event, story-chain, and chronicle behavior already present in the repo.
 - Encourage clear identity without breaking deterministic simulation rules.
 - Treat Momentum as the active sect resource in all runtime and presentation text, while keeping Qi as legacy compatibility wording only when required by historical state or older schemas.
+- Keep specialization distinct from sect evolution: specialization is the identity lens, while evolution is the emergent mastery layer built from repeated priorities.
 
 ## Working rules
 1. A specialization is a sect identity profile, not a new resource or game loop.

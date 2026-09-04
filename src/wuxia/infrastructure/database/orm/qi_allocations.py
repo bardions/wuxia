@@ -26,4 +26,4 @@ class QiAllocationORM(Base):
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     allocated_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
 
-    sect: Mapped["SectORM"] = relationship("SectORM")  # noqa: F821
+    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="qi_allocations")  # noqa: F821

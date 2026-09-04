@@ -5,8 +5,10 @@ from datetime import datetime
 
 from wuxia.domain.sect.models import (
     Sect,
+    SectEvolutionStage,
     SectSpecialization,
     SectSpecializationTier,
+    SectMasteryKind,
     SectTier,
 )
 from wuxia.core.exceptions import InsufficientQiError, DomainError
@@ -114,4 +116,20 @@ def test_specialization_change_requires_history_or_clear_evidence():
     sect.set_specialization(SectSpecialization.DIPLOMATIC)
     sect.change_specialization(SectSpecialization.SHADOW, reason="covert pressure and hidden rivalry")
     assert sect.specialization == SectSpecialization.SHADOW
+
+
+def test_mastery_progress_updates_identity_summary():
+    sect = _sect()
+
+    sword = sect.record_mastery_progress(SectMasteryKind.SWORD, delta=45.0)
+    fire = sect.record_mastery_progress(SectMasteryKind.FIRE, delta=45.0)
+
+    assert sword.stage == SectEvolutionStage.STRONG
+    assert fire.stage == SectEvolutionStage.STRONG
+    assert sect.identity_summary.composite_identity == "Blazing Blade Sect"
+    assert sect.identity_summary.stage == SectEvolutionStage.STRONG
+    assert sect.identity_summary.dominant_masteries[:2] == (
+        SectMasteryKind.SWORD,
+        SectMasteryKind.FIRE,
+    )
 

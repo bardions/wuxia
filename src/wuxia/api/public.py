@@ -3,12 +3,15 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import aliased
 
 from wuxia.api.dependencies import (
     AgentQuery,
     AuthSvc,
     ChronicleQuery,
     CurrentPrincipal,
+    DB,
     EventQuery,
     PlayerQuery,
     QiAllocator,
@@ -18,11 +21,19 @@ from wuxia.api.dependencies import (
     enforce_agent_ownership,
     enforce_sect_ownership,
 )
+from wuxia.core.api_errors import ApiError
 from wuxia.api.schemas import (
     AgentRead,
+    build_player_notification,
+    build_sect_summary,
     ChronicleRead,
     EventRead,
     PlayerRead,
+    PlayerNotificationRead,
+    PlayerNotificationBatchStateMutationRead,
+    PlayerNotificationBatchStateMutationRequest,
+    PlayerNotificationStateMutationRead,
+    PlayerNotificationSummaryRead,
     QiAllocationRead,
     QiAllocationRequest,
     RelationshipBondRead,
@@ -35,6 +46,10 @@ from wuxia.api.schemas import (
     StepSubmissionRequest,
     StepSubmissionResponse,
 )
+from wuxia.domain.events.models import EventType
+from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
 
@@ -50,7 +65,280 @@ async def get_player(
     player_id = principal.player_id
     username = None
     player = await service.get_player(player_id=player_id, username=username)
-    return PlayerRead.model_validate(player)
+    return PlayerRead(
+        id=player.id,
+        username=player.username,
+        email=player.email,
+        created_at=player.created_at,
+        last_active_at=player.last_active_at,
+        sects=[build_sect_summary(sect) for sect in getattr(player, "sects", [])],
+    )
+
+
+@router.get("/notifications", response_model=list[PlayerNotificationRead])
+async def list_notifications(
+    session: DB,
+    principal: CurrentPrincipal,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int | None = Query(default=None, ge=0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    include_dismissed: bool = Query(default=False),
+) -> list[PlayerNotificationRead]:
+    effective_limit = limit if limit is not None else page_size
+    effective_offset = offset if offset is not None else ((page - 1) * effective_limit if limit is None else 0)
+
+    state = aliased(PlayerNotificationORM)
+    query = (
+        select(EventORM, SectORM.name, state)
+        .join(SectORM, SectORM.id == EventORM.sect_id)
+        .outerjoin(
+            state,
+            (state.event_id == EventORM.id) & (state.player_id == principal.player_id),
+        )
+        .where(
+            SectORM.player_id == principal.player_id,
+            EventORM.event_type == EventType.DISCOVERY,
+            EventORM.context["system"].as_string() == "sect_evolution",
+        )
+        .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+        .offset(effective_offset)
+        .limit(effective_limit)
+    )
+    if not include_dismissed:
+        query = query.where((state.dismissed_at.is_(None)) | (state.id.is_(None)))
+    rows = (
+        await session.execute(query)
+    ).all()
+    return [
+        build_player_notification(event, sect_name=str(sect_name), notification_state=notification_state)
+        for event, sect_name, notification_state in rows
+    ]
+
+
+@router.get("/notifications/summary", response_model=PlayerNotificationSummaryRead)
+async def notifications_summary(
+    session: DB,
+    principal: CurrentPrincipal,
+) -> PlayerNotificationSummaryRead:
+    state = aliased(PlayerNotificationORM)
+    unread_count = await session.scalar(
+        select(func.count())
+        .select_from(EventORM)
+        .join(SectORM, SectORM.id == EventORM.sect_id)
+        .outerjoin(
+            state,
+            (state.event_id == EventORM.id) & (state.player_id == principal.player_id),
+        )
+        .where(
+            SectORM.player_id == principal.player_id,
+            EventORM.event_type == EventType.DISCOVERY,
+            EventORM.context["system"].as_string() == "sect_evolution",
+            (state.id.is_(None)) | ((state.acknowledged_at.is_(None)) & (state.dismissed_at.is_(None))),
+        )
+    )
+    return PlayerNotificationSummaryRead(unread_count=int(unread_count or 0))
+
+
+@router.post("/notifications/{event_id}/acknowledge", response_model=PlayerNotificationStateMutationRead)
+async def acknowledge_notification(
+    event_id: UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+) -> PlayerNotificationStateMutationRead:
+    event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
+    state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
+    state.acknowledged_at = datetime.now(tz=UTC)
+    await session.flush()
+    return PlayerNotificationStateMutationRead(
+        event_id=event.id,
+        acknowledged_at=state.acknowledged_at,
+        dismissed_at=state.dismissed_at,
+    )
+
+
+@router.post(
+    "/notifications/acknowledge/batch",
+    response_model=PlayerNotificationBatchStateMutationRead,
+)
+async def acknowledge_notifications_batch(
+    payload: PlayerNotificationBatchStateMutationRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+) -> PlayerNotificationBatchStateMutationRead:
+    updated: list[PlayerNotificationStateMutationRead] = []
+    missing_event_ids: list[UUID] = []
+
+    for event_id in _dedupe_event_ids(payload.event_ids):
+        try:
+            event, _ = await _load_owned_notification_event(
+                session=session,
+                player_id=principal.player_id,
+                event_id=event_id,
+            )
+        except ApiError as exc:
+            if exc.code == "NOTIFICATION_NOT_FOUND":
+                missing_event_ids.append(event_id)
+                continue
+            raise
+
+        state = await _get_or_create_notification_state(
+            session=session,
+            player_id=principal.player_id,
+            event_id=event.id,
+        )
+        state.acknowledged_at = datetime.now(tz=UTC)
+        updated.append(
+            PlayerNotificationStateMutationRead(
+                event_id=event.id,
+                acknowledged_at=state.acknowledged_at,
+                dismissed_at=state.dismissed_at,
+            )
+        )
+
+    await session.flush()
+    return PlayerNotificationBatchStateMutationRead(
+        requested_count=len(payload.event_ids),
+        updated_count=len(updated),
+        missing_count=len(missing_event_ids),
+        updated=updated,
+        missing_event_ids=missing_event_ids,
+    )
+
+
+@router.post("/notifications/{event_id}/dismiss", response_model=PlayerNotificationStateMutationRead)
+async def dismiss_notification(
+    event_id: UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+) -> PlayerNotificationStateMutationRead:
+    event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
+    state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
+    now = datetime.now(tz=UTC)
+    state.dismissed_at = now
+    state.acknowledged_at = state.acknowledged_at or now
+    await session.flush()
+    return PlayerNotificationStateMutationRead(
+        event_id=event.id,
+        acknowledged_at=state.acknowledged_at,
+        dismissed_at=state.dismissed_at,
+    )
+
+
+@router.post(
+    "/notifications/dismiss/batch",
+    response_model=PlayerNotificationBatchStateMutationRead,
+)
+async def dismiss_notifications_batch(
+    payload: PlayerNotificationBatchStateMutationRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+) -> PlayerNotificationBatchStateMutationRead:
+    updated: list[PlayerNotificationStateMutationRead] = []
+    missing_event_ids: list[UUID] = []
+
+    for event_id in _dedupe_event_ids(payload.event_ids):
+        try:
+            event, _ = await _load_owned_notification_event(
+                session=session,
+                player_id=principal.player_id,
+                event_id=event_id,
+            )
+        except ApiError as exc:
+            if exc.code == "NOTIFICATION_NOT_FOUND":
+                missing_event_ids.append(event_id)
+                continue
+            raise
+
+        state = await _get_or_create_notification_state(
+            session=session,
+            player_id=principal.player_id,
+            event_id=event.id,
+        )
+        now = datetime.now(tz=UTC)
+        state.dismissed_at = now
+        state.acknowledged_at = state.acknowledged_at or now
+        updated.append(
+            PlayerNotificationStateMutationRead(
+                event_id=event.id,
+                acknowledged_at=state.acknowledged_at,
+                dismissed_at=state.dismissed_at,
+            )
+        )
+
+    await session.flush()
+    return PlayerNotificationBatchStateMutationRead(
+        requested_count=len(payload.event_ids),
+        updated_count=len(updated),
+        missing_count=len(missing_event_ids),
+        updated=updated,
+        missing_event_ids=missing_event_ids,
+    )
+
+
+async def _load_owned_notification_event(
+    *,
+    session: DB,
+    player_id: UUID,
+    event_id: UUID,
+) -> tuple[EventORM, str]:
+    row = (
+        await session.execute(
+            select(EventORM, SectORM.name)
+            .join(SectORM, SectORM.id == EventORM.sect_id)
+            .where(
+                EventORM.id == event_id,
+                SectORM.player_id == player_id,
+                EventORM.event_type == EventType.DISCOVERY,
+                EventORM.context["system"].as_string() == "sect_evolution",
+            )
+        )
+    ).first()
+    if row is None:
+        raise ApiError(
+            code="NOTIFICATION_NOT_FOUND",
+            message="Notification was not found for the current player.",
+            status=404,
+            details={"event_id": str(event_id)},
+        )
+    return row[0], str(row[1])
+
+
+async def _get_or_create_notification_state(
+    *,
+    session: DB,
+    player_id: UUID,
+    event_id: UUID,
+) -> PlayerNotificationORM:
+    row = await session.scalar(
+        select(PlayerNotificationORM).where(
+            PlayerNotificationORM.player_id == player_id,
+            PlayerNotificationORM.event_id == event_id,
+        )
+    )
+    if row is not None:
+        return row
+    row = PlayerNotificationORM(
+        player_id=player_id,
+        event_id=event_id,
+        created_at=datetime.now(tz=UTC),
+        acknowledged_at=None,
+        dismissed_at=None,
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+def _dedupe_event_ids(event_ids: list[UUID]) -> list[UUID]:
+    seen: set[UUID] = set()
+    ordered: list[UUID] = []
+    for event_id in event_ids:
+        if event_id in seen:
+            continue
+        seen.add(event_id)
+        ordered.append(event_id)
+    return ordered
 
 
 @router.get("/agents", response_model=list[AgentRead])

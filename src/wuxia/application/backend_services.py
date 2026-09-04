@@ -19,7 +19,13 @@ from wuxia.core.exceptions import (
     SectNotFoundError,
 )
 from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
-from wuxia.domain.sect.models import Sect
+from wuxia.domain.sect.models import (
+    Sect,
+    SectEvolutionStage,
+    SectIdentitySummary,
+    SectMasteryKind,
+    SectMasteryState,
+)
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
@@ -270,6 +276,10 @@ class QiAllocationService:
 
 
 def _sect_from_orm(sect: object) -> Sect:
+    mastery_states = _deserialize_mastery_states(getattr(sect, "evolution_mastery_states", {}) or {})
+    identity_summary = _deserialize_identity_summary(
+        getattr(sect, "evolution_identity_summary", {}) or {}
+    )
     return Sect(
         id=sect.id,
         player_id=sect.player_id,
@@ -286,6 +296,8 @@ def _sect_from_orm(sect: object) -> Sect:
         specialization=getattr(sect, "specialization", "balanced"),
         specialization_tier=getattr(sect, "specialization_tier", "founder"),
         specialization_history=[],
+        mastery_states=mastery_states,
+        identity_summary=identity_summary,
     )
 
 
@@ -298,3 +310,83 @@ def _apply_sect_to_orm(domain_sect: Sect, orm_sect: object) -> None:
     orm_sect.momentum_last_updated = domain_sect.momentum_last_updated or domain_sect.qi_last_updated
     orm_sect.specialization = domain_sect.specialization
     orm_sect.specialization_tier = domain_sect.specialization_tier
+    orm_sect.evolution_mastery_states = _serialize_mastery_states(domain_sect.mastery_states)
+    orm_sect.evolution_identity_summary = _serialize_identity_summary(domain_sect.identity_summary)
+
+
+def _serialize_mastery_states(
+    mastery_states: dict[SectMasteryKind, SectMasteryState]
+) -> dict[str, dict[str, object]]:
+    return {
+        mastery.kind.value: {
+            "kind": mastery.kind.value,
+            "score": mastery.score,
+            "stage": mastery.stage.value,
+            "last_reinforced_at": mastery.last_reinforced_at.isoformat()
+            if mastery.last_reinforced_at is not None
+            else None,
+        }
+        for mastery in mastery_states.values()
+    }
+
+
+def _deserialize_mastery_states(
+    raw_states: dict[str, object]
+) -> dict[SectMasteryKind, SectMasteryState]:
+    mastery_states: dict[SectMasteryKind, SectMasteryState] = {}
+    for kind_key, payload in raw_states.items():
+        if not isinstance(payload, dict):
+            continue
+        try:
+            kind = SectMasteryKind(payload.get("kind", kind_key))
+            stage = SectEvolutionStage(payload.get("stage", SectEvolutionStage.LATENT.value))
+            score = float(payload.get("score", 0.0))
+        except (TypeError, ValueError):
+            continue
+        mastery_states[kind] = SectMasteryState(
+            kind=kind,
+            score=score,
+            stage=stage,
+            last_reinforced_at=_parse_datetime(payload.get("last_reinforced_at")),
+        )
+    return mastery_states
+
+
+def _serialize_identity_summary(summary: SectIdentitySummary) -> dict[str, object]:
+    return {
+        "dominant_masteries": [mastery.value for mastery in summary.dominant_masteries],
+        "composite_identity": summary.composite_identity,
+        "stage": summary.stage.value,
+    }
+
+
+def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentitySummary:
+    dominant = raw_summary.get("dominant_masteries", [])
+    if not isinstance(dominant, list):
+        dominant = []
+    composite_identity = raw_summary.get("composite_identity")
+    stage_value = raw_summary.get("stage", SectEvolutionStage.LATENT.value)
+    try:
+        stage = SectEvolutionStage(stage_value)
+    except (TypeError, ValueError):
+        stage = SectEvolutionStage.LATENT
+    dominant_masteries: list[SectMasteryKind] = []
+    for item in dominant:
+        try:
+            dominant_masteries.append(SectMasteryKind(item))
+        except (TypeError, ValueError):
+            continue
+    return SectIdentitySummary(
+        dominant_masteries=tuple(dominant_masteries),
+        composite_identity=composite_identity if isinstance(composite_identity, str) else None,
+        stage=stage,
+    )
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None

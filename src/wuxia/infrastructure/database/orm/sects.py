@@ -1,7 +1,7 @@
 """Sect ORM model — Qi embedded directly (no separate pool table)."""
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, ForeignKey, Enum as PgEnum
+from sqlalchemy import String, Float, ForeignKey, Enum as PgEnum, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -40,6 +40,12 @@ class SectORM(Base):
         nullable=False,
         default=SectSpecializationTier.FOUNDER,
     )
+    evolution_mastery_states: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    evolution_identity_summary: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
 
     player: Mapped["PlayerORM"] = relationship(  # noqa: F821
         "PlayerORM", back_populates="sects"
@@ -60,7 +66,9 @@ class SectORM(Base):
         "ActivityORM", back_populates="sect", cascade="all, delete-orphan"
     )
     qi_allocations: Mapped[list["QiAllocationORM"]] = relationship(  # noqa: F821
-        "QiAllocationORM", cascade="all, delete-orphan"
+        "QiAllocationORM",
+        back_populates="sect",
+        cascade="all, delete-orphan",
     )
     culture: Mapped["SectCultureORM | None"] = relationship(  # noqa: F821
         "SectCultureORM",

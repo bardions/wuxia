@@ -8,7 +8,7 @@ This document defines the playable systems of Wuxia from the perspective of game
 
 - The player is the founder or steward of a sect, not a direct combat avatar in most gameplay.
 - Progression is asynchronous and daily-report oriented.
-- Real-world activity is one of several inputs into Qi generation.
+- Real-world activity is one of several inputs into Momentum generation.
 - Simulation is deterministic.
 - AI is only used to narrate outcomes.
 
@@ -16,8 +16,8 @@ This document defines the playable systems of Wuxia from the perspective of game
 
 ```mermaid
 flowchart TD
-    A[Player Activity<br/>walking running cycling workouts quests] --> B[Qi Generation]
-    B --> C[Qi Allocation]
+    A[Player Activity<br/>walking running cycling workouts quests] --> B[Momentum Generation]
+    B --> C[Momentum Allocation]
     C --> D[Player Cultivation]
     C --> E[Disciples and Elders]
     C --> F[Buildings and Research]
@@ -34,8 +34,8 @@ flowchart TD
 ## Core Loop
 
 1. Player performs real-world or in-game activities.
-2. Activities are normalized into Qi and related progression resources.
-3. The player allocates Qi among strategic sinks.
+2. Activities are normalized into Momentum and related progression resources.
+3. The player allocates Momentum among strategic sinks.
 4. Agents act autonomously based on personalities, goals, skills, memories, and relationships.
 5. The simulation generates events.
 6. Events update world state and produce narrative outputs.
@@ -45,7 +45,7 @@ flowchart TD
 
 ### Cultivation Loop
 
-- generate Qi
+- generate Momentum
 - invest in cultivation
 - unlock higher realms
 - gain strategic bonuses and authority
@@ -78,6 +78,39 @@ flowchart TD
 - territory control
 - building network maturity
 - prestige and reputation
+- emergent masteries from repeated priorities
+
+## Sect Evolution
+
+Sect evolution is a long-term mastery layer built from repeated decisions. It does not ask the player to pick a class or mastery at creation time. Instead, the simulation records what the sect repeatedly emphasizes and gradually reveals the resulting identity.
+
+Core examples:
+
+- training focus -> Sword Mastery
+- research focus -> Rune Mastery
+- expedition focus -> Beast Mastery
+- elemental research -> Fire Mastery
+
+Design rule:
+
+- the sect should never be locked into a single mastery path by a one-time choice
+- repeated priorities should build hidden affinity over time
+- discovery should be reversible in practice if the player changes behavior
+- the mastery reveal should feel like a consequence of history, not a menu selection
+
+Sect evolution should influence:
+
+- event framing
+- skill development emphasis
+- relationship pressure
+- memory importance
+- chronicle wording
+
+Current implementation boundary:
+
+- sect evolution does not directly replace sect specialization
+- sect evolution does not directly grant or overwrite agent skills
+- instead, specialization, skill progression, and sect evolution remain adjacent deterministic systems that can share evidence and bias one another
 
 ### Agent Progression
 
@@ -90,7 +123,7 @@ flowchart TD
 
 Initial cultivation realms:
 
-1. Qi Condensation
+1. Momentum Condensation
 2. Foundation
 3. Core Formation
 4. Nascent Soul
@@ -116,7 +149,7 @@ Initial cultivation realms:
 
 ### Sect Resources
 
-- Qi
+- Momentum
 - reputation
 - knowledge
 - supplies
@@ -124,7 +157,7 @@ Initial cultivation realms:
 
 ### Sect Policy Surfaces
 
-- Qi allocation strategy
+- Momentum allocation strategy
 - promotion and recruitment policy
 - tolerance for risk, betrayal, and rivalry
 - diplomatic stance toward rival sects
@@ -147,7 +180,7 @@ Core building set:
 - Library: research, doctrine, and knowledge events
 - Forge: equipment and expedition support
 - Garden: passive recovery and alchemical inputs
-- Treasury: Qi storage resilience and trade leverage
+- Treasury: Momentum storage resilience and trade leverage
 
 ### Building Design Rule
 
@@ -210,18 +243,19 @@ Daily reports are the player’s primary “return session” interface.
 
 A daily report should include:
 
-- Qi generated and allocated
+- Momentum generated and allocated
 - key agent actions
 - major relationship changes
 - important new memories
 - sect incidents and rival activity
 - player-facing recommended interventions
+- player-facing notifications for major sect evolution discoveries and drift warnings
 
 ## Player Decision Model
 
 The player should make higher-order choices, such as:
 
-- where Qi goes
+- where Momentum goes
 - which buildings to prioritize
 - which agents to mentor, isolate, or elevate
 - whether to appease or antagonize rival sects
@@ -232,8 +266,8 @@ The player should not manually select every target or every combat move.
 ## Example Day
 
 1. Player walks 8,000 steps and completes a quest.
-2. Qi enters the sect economy.
-3. The player spends Qi on the Training Hall and disciple cultivation.
+2. Momentum enters the sect economy.
+3. The player spends Momentum on the Training Hall and disciple cultivation.
 4. A diligent disciple trains Iron Palm.
 5. A rival envoy arrives with a trade offer.
 6. A jealous guard investigates possible espionage.
@@ -244,9 +278,9 @@ The player should not manually select every target or every combat move.
 ```mermaid
 stateDiagram-v2
     [*] --> ActivityIngested
-    ActivityIngested --> QiGenerated
-    QiGenerated --> QiAllocated
-    QiAllocated --> AgentActions
+    ActivityIngested --> MomentumGenerated
+    MomentumGenerated --> MomentumAllocated
+    MomentumAllocated --> AgentActions
     AgentActions --> EventsRecorded
     EventsRecorded --> StoryGenerated
     StoryGenerated --> AwaitPlayerReturn
@@ -258,7 +292,7 @@ stateDiagram-v2
 - too little visible drama makes offline progression feel sterile
 - too much randomness undermines player strategy
 - too much AI text with too little systemic difference becomes repetitive
-- too many sinks for Qi can obscure meaningful choice
+- too many sinks for Momentum can obscure meaningful choice
 
 ## Design Success Criteria
 

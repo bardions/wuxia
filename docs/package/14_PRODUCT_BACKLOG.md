@@ -10,43 +10,53 @@ This backlog contains 100 user stories organized by epic, priority, effort, and 
 - Effort: S, M, L, XL
 - Value: 1 to 5
 
+## Delivery Snapshot (2026-09-04)
+
+Implemented backlog slices in current branch:
+
+- Story 8 (player milestone notifications) is partially delivered through a sect evolution inbox and persisted read-state for acknowledge/dismiss.
+- Stories 104, 107, 109, 110, 112, and 114 are delivered at MVP depth through deterministic hidden-affinity scoring, thresholding, and canonical event materialization.
+- Stories 105, 106, 108, 111, and 113 are delivered at MVP depth through evolution read APIs, identity timeline, trend summaries, and chronicle reveal behavior.
+
+Remaining backlog around these slices focuses on UI polish, extended player controls, and broader cross-system balancing rather than first-pass core mechanics.
+
 | ID | Epic | User Story | Priority | Effort | Value |
 |---|---|---|---|---|---|
 | 1 | Player Foundation | As a player, I want to create a sect identity so I can begin progression. | P0 | S | 5 |
 | 2 | Player Foundation | As a player, I want my account to persist across sessions so my sect history is durable. | P0 | M | 5 |
-| 3 | Player Foundation | As a player, I want to see my current Qi balance so I understand my options. | P0 | S | 5 |
+| 3 | Player Foundation | As a player, I want to see my current Momentum balance so I understand my options. | P0 | S | 5 |
 | 4 | Player Foundation | As a player, I want a daily summary on login so I know what happened while away. | P0 | M | 5 |
 | 5 | Player Foundation | As a player, I want to rename my sect so it reflects my fantasy. | P2 | S | 3 |
-| 6 | Player Foundation | As a player, I want a starter tutorial so I can understand Qi and sect growth. | P1 | M | 4 |
+| 6 | Player Foundation | As a player, I want a starter tutorial so I can understand Momentum and sect growth. | P1 | M | 4 |
 | 7 | Player Foundation | As a player, I want a profile page so I can review my progression and milestones. | P2 | M | 3 |
 | 8 | Player Foundation | As a player, I want a notification when my sect reaches a major milestone so I return promptly. | P1 | M | 4 |
 | 9 | Player Foundation | As a player, I want account recovery support so I do not lose long-term progress. | P1 | M | 4 |
 | 10 | Player Foundation | As a player, I want my timezone respected in daily reports so the world feels consistent. | P2 | M | 3 |
-| 11 | Activity Ingestion | As a player, I want walking to generate Qi so daily movement advances my sect. | P0 | S | 5 |
-| 12 | Activity Ingestion | As a player, I want running to generate more Qi than walking so exertion matters. | P1 | S | 4 |
+| 11 | Activity Ingestion | As a player, I want walking to generate Momentum so daily movement advances my sect. | P0 | S | 5 |
+| 12 | Activity Ingestion | As a player, I want running to generate more Momentum than walking so exertion matters. | P1 | S | 4 |
 | 13 | Activity Ingestion | As a player, I want cycling to count toward progression so different exercise styles are supported. | P1 | M | 4 |
-| 14 | Activity Ingestion | As a player, I want gym workouts to convert into Qi so strength training has value. | P1 | M | 4 |
-| 15 | Activity Ingestion | As a player, I want quest completions to grant Qi so in-game effort complements real-world activity. | P1 | M | 4 |
-| 16 | Activity Ingestion | As a player, I want challenge completions to generate bonus Qi so special play sessions feel meaningful. | P2 | M | 3 |
+| 14 | Activity Ingestion | As a player, I want gym workouts to convert into Momentum so strength training has value. | P1 | M | 4 |
+| 15 | Activity Ingestion | As a player, I want quest completions to grant Momentum so in-game effort complements real-world activity. | P1 | M | 4 |
+| 16 | Activity Ingestion | As a player, I want challenge completions to generate bonus Momentum so special play sessions feel meaningful. | P2 | M | 3 |
 | 17 | Activity Ingestion | As a player, I want duplicate activity submissions rejected so progress remains fair. | P0 | M | 5 |
 | 18 | Activity Ingestion | As a player, I want my submitted activity history visible so I can trust the system. | P2 | M | 3 |
 | 19 | Activity Ingestion | As a player, I want delayed sync handling so offline device activity still counts later. | P2 | L | 4 |
 | 20 | Activity Ingestion | As a product owner, I want normalization rules configurable so live tuning is possible. | P1 | M | 4 |
-| 21 | Qi Economy | As a player, I want Qi allocation choices so I can shape sect priorities. | P0 | M | 5 |
-| 22 | Qi Economy | As a player, I want to invest Qi into my cultivation so personal growth competes with sect needs. | P1 | M | 4 |
-| 23 | Qi Economy | As a player, I want to invest Qi into disciples so promising agents can advance faster. | P1 | M | 4 |
-| 24 | Qi Economy | As a player, I want to invest Qi into buildings so my sect gains long-term leverage. | P0 | M | 5 |
-| 25 | Qi Economy | As a player, I want to fund expeditions so my sect can pursue discovery while I am away. | P2 | L | 4 |
-| 26 | Qi Economy | As a player, I want to fund research so new doctrines and systems unlock over time. | P2 | L | 4 |
-| 27 | Qi Economy | As a player, I want clear insufficient-Qi messaging so failed actions are understandable. | P0 | S | 5 |
-| 28 | Qi Economy | As a designer, I want a reserve bucket so sect collapse from overspending is less abrupt. | P1 | M | 4 |
-| 29 | Qi Economy | As a product manager, I want Qi sink telemetry so economy tuning is measurable. | P1 | M | 4 |
-| 30 | Qi Economy | As an engineer, I want Qi updates evented so economy changes are auditable. | P0 | M | 5 |
+| 21 | Momentum Economy | As a player, I want Momentum allocation choices so I can shape sect priorities. | P0 | M | 5 |
+| 22 | Momentum Economy | As a player, I want to invest Momentum into my cultivation so personal growth competes with sect needs. | P1 | M | 4 |
+| 23 | Momentum Economy | As a player, I want to invest Momentum into disciples so promising agents can advance faster. | P1 | M | 4 |
+| 24 | Momentum Economy | As a player, I want to invest Momentum into buildings so my sect gains long-term leverage. | P0 | M | 5 |
+| 25 | Momentum Economy | As a player, I want to fund expeditions so my sect can pursue discovery while I am away. | P2 | L | 4 |
+| 26 | Momentum Economy | As a player, I want to fund research so new doctrines and systems unlock over time. | P2 | L | 4 |
+| 27 | Momentum Economy | As a player, I want clear insufficient-Momentum messaging so failed actions are understandable. | P0 | S | 5 |
+| 28 | Momentum Economy | As a designer, I want a reserve bucket so sect collapse from overspending is less abrupt. | P1 | M | 4 |
+| 29 | Momentum Economy | As a product manager, I want Momentum sink telemetry so economy tuning is measurable. | P1 | M | 4 |
+| 30 | Momentum Economy | As an engineer, I want Momentum updates evented so economy changes are auditable. | P0 | M | 5 |
 | 31 | Sect Growth | As a player, I want sect tiers so progress feels organizational as well as personal. | P1 | M | 4 |
 | 32 | Sect Growth | As a player, I want building upgrades so I can specialize my sect strategy. | P0 | M | 5 |
 | 33 | Sect Growth | As a player, I want the training hall to improve martial growth so infrastructure changes behavior. | P1 | S | 4 |
 | 34 | Sect Growth | As a player, I want the library to unlock knowledge advantages so scholars matter. | P2 | M | 3 |
-| 35 | Sect Growth | As a player, I want the treasury to support larger Qi reserves so risk management matters. | P2 | M | 3 |
+| 35 | Sect Growth | As a player, I want the treasury to support larger Momentum reserves so risk management matters. | P2 | M | 3 |
 | 36 | Sect Growth | As a player, I want sect policies so I can express aggressive or cautious leadership. | P2 | L | 4 |
 | 37 | Sect Growth | As a player, I want to review sect-wide strengths and weaknesses so planning is easier. | P1 | M | 4 |
 | 38 | Sect Growth | As a player, I want territories to unlock external expansion so the world feels larger. | P3 | XL | 3 |
@@ -115,3 +125,14 @@ This backlog contains 100 user stories organized by epic, priority, effort, and 
 | 101 | World Interaction | As a player, I want my sect to interact with other players' simulations and sects so the world feels shared and contested. | P1 | L | 5 |
 | 102 | World Interaction | As a player, I want diplomatic and trade exchanges with other sects so my strategy includes diplomacy as well as combat. | P1 | L | 4 |
 | 103 | World Interaction | As a player, I want espionage and prestige contests against other sects so rivalry has strategic depth beyond isolated progression. | P2 | L | 4 |
+| 104 | Sect Evolution | As a player, I want repeated priorities to reveal emergent masteries so my sect feels shaped by history. | P0 | L | 5 |
+| 105 | Sect Evolution | As a player, I want mastery progress to be visible as a discovery path so I can understand what my sect is becoming. | P1 | M | 4 |
+| 106 | Sect Evolution | As a player, I want to shift my sect toward a different mastery through new behavior so evolution stays flexible. | P1 | M | 4 |
+| 107 | Sect Evolution | As a designer, I want hidden affinity thresholds so mastery unlocks feel earned rather than random. | P0 | M | 5 |
+| 108 | Sect Evolution | As a narrative designer, I want mastery discovery moments in chronicles so long-term identity is readable. | P1 | M | 4 |
+| 109 | Sect Evolution | As an engineer, I want mastery derivation from existing events so the system stays deterministic. | P0 | M | 5 |
+| 110 | Sect Evolution | As a player, I want compatible masteries to combine naturally so my sect can become a hybrid tradition. | P0 | L | 5 |
+| 111 | Sect Evolution | As a player, I want the game to reveal composite identities like Blazing Blade Sect or Imperial Advisors so combinations feel earned. | P1 | M | 4 |
+| 112 | Sect Evolution | As a designer, I want combo identities to emerge from sustained reinforcement so they do not feel random. | P0 | M | 5 |
+| 113 | Sect Evolution | As a narrative designer, I want combination discovery moments in chronicles so hybrid identities are emotionally rewarding. | P1 | M | 4 |
+| 114 | Sect Evolution | As an engineer, I want combo identities derived from existing events so the system remains deterministic. | P0 | M | 5 |

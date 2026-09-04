@@ -8,7 +8,7 @@ from typing import Sequence
 
 from wuxia.domain.culture.rendering import render_event_text
 from wuxia.domain.events.models import Event, EventType
-from wuxia.domain.sect.models import SectSpecialization
+from wuxia.domain.sect.models import SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectSpecialization
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
@@ -130,6 +130,25 @@ class RelationshipSignal:
     last_event_id: uuid.UUID | None
 
 
+@dataclass(frozen=True)
+class SectEvolutionSignal:
+    dominant_masteries: tuple[SectMasteryKind, ...] = ()
+    composite_identity: str | None = None
+    stage: SectEvolutionStage = SectEvolutionStage.LATENT
+
+
+@dataclass(frozen=True)
+class SectEvolutionDiscoverySignal:
+    summary: str
+    stage: SectEvolutionStage
+    discovery_type: str
+    prior_stage: SectEvolutionStage | None = None
+    is_drift: bool = False
+    mastery: str | None = None
+    composite_identity: str | None = None
+    occurred_at: datetime | None = None
+
+
 @dataclass
 class ChroniclePipeline:
     """Narrative pipeline balancing deterministic selection quality and cost safety."""
@@ -151,7 +170,9 @@ class ChroniclePipeline:
         allow_llm: bool = True,
         culture_slug: str | None = None,
         sect_specialization: SectSpecialization | str | None = None,
+        sect_evolution: SectEvolutionSignal | SectIdentitySummary | object | None = None,
     ) -> ChroniclePipelineResult:
+        evolution_signal = self._normalize_sect_evolution(sect_evolution)
         prioritized = self._prioritize_events(
             events=events,
             memories=memories,
@@ -159,6 +180,7 @@ class ChroniclePipeline:
             sect_specialization=sect_specialization,
         )
         selected = self._fit_budget(prioritized)
+        selected_discoveries = self._selected_sect_evolution_discoveries([item.event for item in selected])
 
         used_fallback = False
         prompt_tokens = 0
@@ -184,12 +206,15 @@ class ChroniclePipeline:
         else:
             used_fallback = True
             daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
+        daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
 
         journals = self._build_agent_journals(
             events=[item.event for item in selected],
             memories=memories,
             relationships=relationships,
             agent_names=agent_names,
+            sect_evolution=evolution_signal,
+            selected_discoveries=selected_discoveries,
         )
         return ChroniclePipelineResult(
             daily_chronicle=daily,
@@ -244,6 +269,10 @@ class ChroniclePipeline:
             relationship_bonus = self._relationship_bonus(relationships_by_event.get(event.id, []))
             score += relationship_bonus
             reasons.append(f"relationship_bonus={relationship_bonus:.2f}")
+
+            discovery_bonus = self._sect_evolution_discovery_bonus(event)
+            score += discovery_bonus
+            reasons.append(f"sect_evolution_discovery_bonus={discovery_bonus:.2f}")
 
             specialization_bonus = self._specialization_bonus(event.event_type, sect_specialization)
             score += specialization_bonus
@@ -362,6 +391,8 @@ class ChroniclePipeline:
         memories: Sequence[MemorySignal | object],
         relationships: Sequence[RelationshipSignal | object],
         agent_names: dict[uuid.UUID, str],
+        sect_evolution: SectEvolutionSignal | None = None,
+        selected_discoveries: Sequence[SectEvolutionDiscoverySignal] = (),
     ) -> list[AgentJournalEntry]:
         normalized_memories = self._normalize_memories(memories)
         normalized_relationships = self._normalize_relationships(relationships)
@@ -411,6 +442,9 @@ class ChroniclePipeline:
                 clauses.append(
                     f"Their bond with {str(strongest_relationship.target_agent_id)[:8]} now stands at {strongest_relationship.score}."
                 )
+            evolution_clause = self._journal_evolution_clause(sect_evolution, selected_discoveries)
+            if evolution_clause is not None:
+                clauses.append(evolution_clause)
             entry = self._truncate_words(" ".join(clauses), self.budget.max_journal_words)
             journals.append(
                 AgentJournalEntry(
@@ -421,6 +455,203 @@ class ChroniclePipeline:
                 )
             )
         return journals
+
+    def _apply_sect_evolution_overlay(
+        self,
+        narrative: str,
+        sect_evolution: SectEvolutionSignal | None,
+        selected_discoveries: Sequence[SectEvolutionDiscoverySignal],
+    ) -> str:
+        clause = self._sect_evolution_clause(sect_evolution, selected_discoveries)
+        if clause is None:
+            return self._truncate_words(narrative, self.budget.max_daily_words)
+        return self._truncate_words(f"{narrative} {clause}", self.budget.max_daily_words)
+
+    def _sect_evolution_clause(
+        self,
+        sect_evolution: SectEvolutionSignal | None,
+        selected_discoveries: Sequence[SectEvolutionDiscoverySignal],
+    ) -> str | None:
+        if selected_discoveries:
+            primary = selected_discoveries[0]
+            if primary.summary:
+                return primary.summary
+        if sect_evolution is None:
+            return None
+        masteries = [self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]]
+        if sect_evolution.composite_identity and sect_evolution.stage in {
+            SectEvolutionStage.DISCOVERED,
+            SectEvolutionStage.ESTABLISHED,
+        }:
+            return (
+                f"Chroniclers now openly name the sect {sect_evolution.composite_identity}, "
+                f"after repeated evidence of {' and '.join(masteries)} traditions."
+            )
+        if sect_evolution.composite_identity and sect_evolution.stage == SectEvolutionStage.STRONG and len(masteries) >= 2:
+            return (
+                f"Chroniclers increasingly note a composite identity forming around "
+                f"{' and '.join(masteries)} traditions."
+            )
+        if sect_evolution.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED} and masteries:
+            return f"The sect is now plainly known for its {masteries[0]} tradition."
+        if sect_evolution.stage == SectEvolutionStage.STRONG and masteries:
+            return f"A strong {masteries[0]} pattern now threads through the sect's public record."
+        if sect_evolution.stage == SectEvolutionStage.RISING and masteries:
+            return f"A rising {masteries[0]} tendency can be read in the sect's recent record."
+        return None
+
+    def _journal_evolution_clause(
+        self,
+        sect_evolution: SectEvolutionSignal | None,
+        selected_discoveries: Sequence[SectEvolutionDiscoverySignal],
+    ) -> str | None:
+        if selected_discoveries:
+            primary = selected_discoveries[0]
+            if primary.is_drift and primary.composite_identity is not None:
+                return f"They record the sect drifting away from {primary.composite_identity}."
+            if primary.is_drift and primary.mastery is not None:
+                return f"They record the sect's {primary.mastery} tradition receding from public notice."
+            if primary.composite_identity is not None:
+                return f"They record the sect being publicly named {primary.composite_identity}."
+            if primary.mastery is not None:
+                return f"They record the sect's {primary.mastery} tradition being named openly."
+        if sect_evolution is None:
+            return None
+        masteries = [self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]]
+        if sect_evolution.composite_identity and sect_evolution.stage in {
+            SectEvolutionStage.DISCOVERED,
+            SectEvolutionStage.ESTABLISHED,
+        }:
+            return f"Whispers now call the sect {sect_evolution.composite_identity}."
+        if sect_evolution.composite_identity and sect_evolution.stage == SectEvolutionStage.STRONG and len(masteries) >= 2:
+            return f"They sense {masteries[0]} and {masteries[1]} reinforcing one another."
+        if masteries and sect_evolution.stage in {
+            SectEvolutionStage.RISING,
+            SectEvolutionStage.STRONG,
+            SectEvolutionStage.DISCOVERED,
+            SectEvolutionStage.ESTABLISHED,
+        }:
+            return f"They note the sect leaning toward a {masteries[0]} tradition."
+        return None
+
+    def _normalize_sect_evolution(
+        self,
+        sect_evolution: SectEvolutionSignal | SectIdentitySummary | object | None,
+    ) -> SectEvolutionSignal | None:
+        if sect_evolution is None:
+            return None
+        if isinstance(sect_evolution, SectEvolutionSignal):
+            return sect_evolution
+        dominant_raw = getattr(sect_evolution, "dominant_masteries", ())
+        if isinstance(sect_evolution, SectIdentitySummary):
+            dominant_raw = sect_evolution.dominant_masteries
+            composite_identity = sect_evolution.composite_identity
+            stage = sect_evolution.stage
+        else:
+            composite_identity = getattr(sect_evolution, "composite_identity", None)
+            stage = getattr(sect_evolution, "stage", SectEvolutionStage.LATENT)
+        dominant_masteries: list[SectMasteryKind] = []
+        for item in dominant_raw:
+            try:
+                dominant_masteries.append(item if isinstance(item, SectMasteryKind) else SectMasteryKind(item))
+            except (TypeError, ValueError):
+                continue
+        try:
+            normalized_stage = stage if isinstance(stage, SectEvolutionStage) else SectEvolutionStage(stage)
+        except (TypeError, ValueError):
+            normalized_stage = SectEvolutionStage.LATENT
+        return SectEvolutionSignal(
+            dominant_masteries=tuple(dominant_masteries),
+            composite_identity=composite_identity if isinstance(composite_identity, str) else None,
+            stage=normalized_stage,
+        )
+
+    def _mastery_label(self, mastery: SectMasteryKind) -> str:
+        labels = {
+            SectMasteryKind.SWORD: "sword",
+            SectMasteryKind.FIRE: "fire",
+            SectMasteryKind.BEAST: "beast",
+            SectMasteryKind.SHADOW: "shadow",
+            SectMasteryKind.SCHOLAR: "scholarly",
+            SectMasteryKind.DIPLOMACY: "diplomatic",
+            SectMasteryKind.ALCHEMY: "alchemical",
+            SectMasteryKind.DEFENSE: "defensive",
+        }
+        return labels.get(mastery, mastery.value.replace("_", " "))
+
+    def _sect_evolution_discovery_bonus(self, event: Event) -> float:
+        discovery = self._sect_evolution_discovery_from_event(event)
+        if discovery is None:
+            return 0.0
+        if discovery.stage == SectEvolutionStage.ESTABLISHED:
+            return 22.0
+        if discovery.stage == SectEvolutionStage.DISCOVERED:
+            return 18.0
+        return 10.0
+
+    def _selected_sect_evolution_discoveries(
+        self,
+        events: Sequence[Event],
+    ) -> list[SectEvolutionDiscoverySignal]:
+        discoveries: list[SectEvolutionDiscoverySignal] = []
+        for event in events:
+            discovery = self._sect_evolution_discovery_from_event(event)
+            if discovery is not None:
+                discoveries.append(discovery)
+        discoveries.sort(
+            key=lambda item: (
+                -self._evolution_stage_rank(item.stage),
+                item.occurred_at or datetime.min,
+                item.summary,
+            )
+        )
+        return discoveries
+
+    def _sect_evolution_discovery_from_event(self, event: Event) -> SectEvolutionDiscoverySignal | None:
+        if event.event_type is not EventType.DISCOVERY:
+            return None
+        if not isinstance(event.context, dict):
+            return None
+        if event.context.get("system") != "sect_evolution":
+            return None
+        summary = event.context.get("summary")
+        stage = event.context.get("stage")
+        try:
+            parsed_stage = SectEvolutionStage(stage)
+        except (TypeError, ValueError):
+            parsed_stage = SectEvolutionStage.LATENT
+        return SectEvolutionDiscoverySignal(
+            summary=str(summary) if isinstance(summary, str) else "",
+            stage=parsed_stage,
+            discovery_type=str(event.context.get("discovery_type", "discovery")),
+            prior_stage=self._parse_evolution_stage(event.context.get("prior_stage")),
+            is_drift=bool(event.context.get("is_drift", False)),
+            mastery=event.context.get("mastery") if isinstance(event.context.get("mastery"), str) else None,
+            composite_identity=(
+                event.context.get("composite_identity")
+                if isinstance(event.context.get("composite_identity"), str)
+                else None
+            ),
+            occurred_at=event.occurred_at,
+        )
+
+    def _evolution_stage_rank(self, stage: SectEvolutionStage) -> int:
+        ranks = {
+            SectEvolutionStage.LATENT: 0,
+            SectEvolutionStage.RISING: 1,
+            SectEvolutionStage.STRONG: 2,
+            SectEvolutionStage.DISCOVERED: 3,
+            SectEvolutionStage.ESTABLISHED: 4,
+        }
+        return ranks[stage]
+
+    def _parse_evolution_stage(self, value: object) -> SectEvolutionStage | None:
+        if value is None:
+            return None
+        try:
+            return SectEvolutionStage(value)
+        except (TypeError, ValueError):
+            return None
 
     def _memory_bonus(self, memories: Sequence[MemorySignal]) -> float:
         # Important and emotionally charged memories increase narrative value.

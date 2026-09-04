@@ -8,9 +8,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from wuxia.api.dependencies import AuthSvc, CurrentPrincipal, DB, enforce_sect_ownership
+from wuxia.api.schemas import SectEvolutionDiscoveryRead, SectEvolutionRead, build_sect_evolution_read
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
+from wuxia.domain.events.models import EventType
+from wuxia.domain.sect.models import SectEvolutionStage
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
+from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
@@ -30,6 +34,102 @@ class SectCultureSelectionRequest(BaseModel):
     sect_id: uuid.UUID
     culture_slug: str
     locale: str | None = None
+
+
+@router.get("/{sect_id}/evolution", response_model=SectEvolutionRead)
+async def get_sect_evolution(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectEvolutionRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    sect = await session.get(SectORM, sect_id)
+    if sect is None:
+        raise ApiError(
+            code="SECT_NOT_FOUND",
+            message=f"Sect '{sect_id}' was not found",
+            status=404,
+        )
+    recent_events = (
+        await session.execute(
+            select(EventORM)
+            .where(
+                EventORM.sect_id == sect_id,
+                EventORM.event_type == EventType.DISCOVERY,
+            )
+            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+            .limit(12)
+        )
+    ).scalars().all()
+    recent_discoveries = [_build_discovery_read(event) for event in recent_events if _is_sect_evolution_discovery(event)]
+    return build_sect_evolution_read(sect, recent_discoveries=recent_discoveries)
+
+
+def _is_sect_evolution_discovery(event: EventORM) -> bool:
+    return isinstance(event.context, dict) and event.context.get("system") == "sect_evolution"
+
+
+def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
+    stage_raw = event.context.get("stage") if isinstance(event.context, dict) else None
+    try:
+        stage = SectEvolutionStage(stage_raw)
+    except (TypeError, ValueError):
+        stage = SectEvolutionStage.LATENT
+    return SectEvolutionDiscoveryRead(
+        event_id=event.id,
+        occurred_at=event.occurred_at,
+        stage=stage,
+        prior_stage=_parse_stage(event.context.get("prior_stage") if isinstance(event.context, dict) else None),
+        discovery_type=str(event.context.get("discovery_type", "discovery")),
+        is_drift=bool(event.context.get("is_drift", False)),
+        mastery=event.context.get("mastery") if isinstance(event.context.get("mastery"), str) else None,
+        composite_identity=(
+            event.context.get("composite_identity")
+            if isinstance(event.context.get("composite_identity"), str)
+            else None
+        ),
+        summary=str(event.context.get("summary", "Sect evolution discovery recorded.")),
+    )
+
+
+def _parse_stage(value: object) -> SectEvolutionStage | None:
+    if value is None:
+        return None
+    try:
+        return SectEvolutionStage(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@router.get("/{sect_id}/identity-history", response_model=list[SectEvolutionDiscoveryRead])
+async def get_sect_identity_history(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    limit: int = Query(default=25, ge=1, le=100),
+) -> list[SectEvolutionDiscoveryRead]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    sect = await session.get(SectORM, sect_id)
+    if sect is None:
+        raise ApiError(
+            code="SECT_NOT_FOUND",
+            message=f"Sect '{sect_id}' was not found",
+            status=404,
+        )
+    events = (
+        await session.execute(
+            select(EventORM)
+            .where(
+                EventORM.sect_id == sect_id,
+                EventORM.event_type == EventType.DISCOVERY,
+            )
+            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+            .limit(limit)
+        )
+    ).scalars().all()
+    return [_build_discovery_read(event) for event in events if _is_sect_evolution_discovery(event)]
 
 
 @router.get("/culture", response_model=SectCultureRead | None)

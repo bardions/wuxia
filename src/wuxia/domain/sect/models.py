@@ -45,6 +45,40 @@ class SectSpecializationTier(StrEnum):
     RENOWNED = "renowned"
 
 
+class SectEvolutionStage(StrEnum):
+    LATENT = "latent"
+    RISING = "rising"
+    STRONG = "strong"
+    DISCOVERED = "discovered"
+    ESTABLISHED = "established"
+
+
+class SectMasteryKind(StrEnum):
+    SWORD = "sword"
+    FIRE = "fire"
+    BEAST = "beast"
+    SHADOW = "shadow"
+    SCHOLAR = "scholar"
+    DIPLOMACY = "diplomacy"
+    ALCHEMY = "alchemy"
+    DEFENSE = "defense"
+
+
+@dataclass(frozen=True)
+class SectMasteryState:
+    kind: SectMasteryKind
+    score: float
+    stage: SectEvolutionStage
+    last_reinforced_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class SectIdentitySummary:
+    dominant_masteries: tuple[SectMasteryKind, ...] = ()
+    composite_identity: str | None = None
+    stage: SectEvolutionStage = SectEvolutionStage.LATENT
+
+
 class BuildingType(StrEnum):
     TRAINING_HALL      = "training_hall"
     MEDITATION_CHAMBER = "meditation_chamber"
@@ -102,6 +136,8 @@ class Sect:
     specialization: SectSpecialization = SectSpecialization.BALANCED
     specialization_tier: SectSpecializationTier = SectSpecializationTier.FOUNDER
     specialization_history: list[tuple[SectSpecialization, datetime, str | None]] = field(default_factory=list)
+    mastery_states: dict[SectMasteryKind, SectMasteryState] = field(default_factory=dict)
+    identity_summary: SectIdentitySummary = field(default_factory=SectIdentitySummary)
 
     # --- Qi state --------------------------------------------------------
 
@@ -205,6 +241,129 @@ class Sect:
             )
         self.specialization_tier = tiers[idx + 1]
         return self.specialization_tier
+
+    # --- Sect evolution ---------------------------------------------------
+
+    def record_mastery_progress(
+        self,
+        mastery: SectMasteryKind,
+        *,
+        delta: float,
+        now: datetime | None = None,
+    ) -> SectMasteryState:
+        """Record deterministic progress for a mastery track."""
+        if delta < 0:
+            raise DomainError("Mastery delta must be non-negative.")
+        timestamp = now or datetime.utcnow()
+        previous = self.mastery_states.get(
+            mastery,
+            SectMasteryState(
+                kind=mastery,
+                score=0.0,
+                stage=SectEvolutionStage.LATENT,
+                last_reinforced_at=None,
+            ),
+        )
+        score = round(min(100.0, previous.score + delta), 4)
+        stage = self._stage_for_mastery_score(score)
+        updated = SectMasteryState(
+            kind=mastery,
+            score=score,
+            stage=stage,
+            last_reinforced_at=timestamp,
+        )
+        self.mastery_states[mastery] = updated
+        self.identity_summary = self._update_identity_summary(timestamp)
+        return updated
+
+    def decay_mastery_progress(
+        self,
+        mastery: SectMasteryKind,
+        *,
+        delta: float,
+        now: datetime | None = None,
+    ) -> SectMasteryState:
+        """Apply deterministic decay to a mastery track."""
+        if delta < 0:
+            raise DomainError("Mastery decay must be non-negative.")
+        timestamp = now or datetime.utcnow()
+        previous = self.mastery_states.get(
+            mastery,
+            SectMasteryState(
+                kind=mastery,
+                score=0.0,
+                stage=SectEvolutionStage.LATENT,
+                last_reinforced_at=None,
+            ),
+        )
+        score = round(max(0.0, previous.score - delta), 4)
+        stage = self._stage_for_mastery_score(score)
+        updated = SectMasteryState(
+            kind=mastery,
+            score=score,
+            stage=stage,
+            last_reinforced_at=previous.last_reinforced_at,
+        )
+        self.mastery_states[mastery] = updated
+        self.identity_summary = self._update_identity_summary(timestamp)
+        return updated
+
+    def _stage_for_mastery_score(self, score: float) -> SectEvolutionStage:
+        if score >= 80.0:
+            return SectEvolutionStage.ESTABLISHED
+        if score >= 60.0:
+            return SectEvolutionStage.DISCOVERED
+        if score >= 40.0:
+            return SectEvolutionStage.STRONG
+        if score >= 20.0:
+            return SectEvolutionStage.RISING
+        return SectEvolutionStage.LATENT
+
+    def _update_identity_summary(self, now: datetime) -> SectIdentitySummary:
+        active = sorted(
+            (
+                state.kind
+                for state in self.mastery_states.values()
+                if state.score >= 40.0
+            ),
+            key=lambda mastery: self.mastery_states[mastery].score,
+            reverse=True,
+        )
+        composite = self._derive_composite_identity(active)
+        stage = SectEvolutionStage.LATENT
+        if active:
+            stage = max(
+                (self.mastery_states[mastery].stage for mastery in active),
+                key=self._evolution_stage_rank,
+            )
+        return SectIdentitySummary(
+            dominant_masteries=tuple(active),
+            composite_identity=composite,
+            stage=stage,
+        )
+
+    def _derive_composite_identity(self, masteries: list[SectMasteryKind]) -> str | None:
+        if len(masteries) < 2:
+            return None
+        pair = tuple(masteries[:2])
+        combo_names: dict[tuple[SectMasteryKind, SectMasteryKind], str] = {
+            (SectMasteryKind.SWORD, SectMasteryKind.FIRE): "Blazing Blade Sect",
+            (SectMasteryKind.SWORD, SectMasteryKind.BEAST): "Beast Riders",
+            (SectMasteryKind.FIRE, SectMasteryKind.ALCHEMY): "Flame Forgers",
+            (SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY): "Imperial Advisors",
+            (SectMasteryKind.SHADOW, SectMasteryKind.BEAST): "Night Hunt Masters",
+        }
+        return combo_names.get(pair) or combo_names.get((pair[1], pair[0]))
+
+    def _evolution_stage_rank(self, stage: SectEvolutionStage) -> int:
+        ranks = {
+            SectEvolutionStage.LATENT: 0,
+            SectEvolutionStage.RISING: 1,
+            SectEvolutionStage.STRONG: 2,
+            SectEvolutionStage.DISCOVERED: 3,
+            SectEvolutionStage.ESTABLISHED: 4,
+        }
+        return ranks[stage]
 
     # --- Buildings -------------------------------------------------------
 

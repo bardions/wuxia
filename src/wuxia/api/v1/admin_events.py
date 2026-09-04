@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, EventAdminSvc, MetricsSvc
 from wuxia.core.api_errors import ApiError
@@ -40,7 +40,42 @@ class DailyMetricsResponse(BaseModel):
     story_chain_throughput: int
     story_chain_retries: int
     story_chain_dead_letters: int
+    sect_evolution_discoveries: int
+    sect_evolution_drifts: int
+    sect_evolution_composite_reveals: int
     ai_cost_per_chronicle_usd: float
+
+
+class SectEvolutionTrendPointResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    metric_date: date
+    discoveries: int
+    drifts: int
+    composite_reveals: int
+
+
+class SectEvolutionSectSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    sect_id: str
+    sect_name: str
+    discoveries: int
+    drifts: int
+    composite_reveals: int
+    latest_event_at: datetime | None = None
+    trend_direction: str
+
+
+class SectEvolutionDashboardSummaryResponse(BaseModel):
+    start_date: date
+    end_date: date
+    total_sects: int
+    total_discoveries: int
+    total_drifts: int
+    total_composite_reveals: int
+    top_rising_sects: list[SectEvolutionSectSummaryResponse]
+    drifting_sects: list[SectEvolutionSectSummaryResponse]
 
 
 router = APIRouter(prefix="/admin/events", tags=["admin-events"])
@@ -94,3 +129,75 @@ async def daily_metrics(
 ) -> DailyMetricsResponse:
     metrics = await service.daily_metrics(metric_date=metric_date)
     return DailyMetricsResponse(**metrics.__dict__)
+
+
+@router.get("/metrics/sect-evolution-trend", response_model=list[SectEvolutionTrendPointResponse])
+async def sect_evolution_trend(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    start_date: date,
+    end_date: date,
+) -> list[SectEvolutionTrendPointResponse]:
+    if end_date < start_date:
+        raise ApiError(
+            code="INVALID_DATE_RANGE",
+            message="end_date must be greater than or equal to start_date.",
+            status=400,
+            details={"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
+        )
+    points = await service.sect_evolution_trend(start_date=start_date, end_date=end_date)
+    return [SectEvolutionTrendPointResponse.model_validate(point) for point in points]
+
+
+@router.get("/metrics/sect-evolution-by-sect", response_model=list[SectEvolutionSectSummaryResponse])
+async def sect_evolution_by_sect(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    start_date: date,
+    end_date: date,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[SectEvolutionSectSummaryResponse]:
+    if end_date < start_date:
+        raise ApiError(
+            code="INVALID_DATE_RANGE",
+            message="end_date must be greater than or equal to start_date.",
+            status=400,
+            details={"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
+        )
+    rows = await service.sect_evolution_by_sect(start_date=start_date, end_date=end_date, limit=limit)
+    return [SectEvolutionSectSummaryResponse.model_validate(row) for row in rows]
+
+
+@router.get("/metrics/sect-evolution-dashboard", response_model=SectEvolutionDashboardSummaryResponse)
+async def sect_evolution_dashboard(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    start_date: date,
+    end_date: date,
+    limit: int = Query(default=5, ge=1, le=25),
+) -> SectEvolutionDashboardSummaryResponse:
+    if end_date < start_date:
+        raise ApiError(
+            code="INVALID_DATE_RANGE",
+            message="end_date must be greater than or equal to start_date.",
+            status=400,
+            details={"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
+        )
+    summary = await service.sect_evolution_dashboard_summary(
+        start_date=start_date,
+        end_date=end_date,
+        limit=limit,
+    )
+    return SectEvolutionDashboardSummaryResponse(
+        start_date=summary.start_date,
+        end_date=summary.end_date,
+        total_sects=summary.total_sects,
+        total_discoveries=summary.total_discoveries,
+        total_drifts=summary.total_drifts,
+        total_composite_reveals=summary.total_composite_reveals,
+        top_rising_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.top_rising_sects],
+        drifting_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.drifting_sects],
+    )

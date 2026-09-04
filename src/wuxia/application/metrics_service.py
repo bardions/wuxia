@@ -11,6 +11,7 @@ from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
@@ -30,12 +31,191 @@ class DailyMetrics:
     story_chain_throughput: int
     story_chain_retries: int
     story_chain_dead_letters: int
+    sect_evolution_discoveries: int
+    sect_evolution_drifts: int
+    sect_evolution_composite_reveals: int
     ai_cost_per_chronicle_usd: float
+
+
+@dataclass(frozen=True)
+class SectEvolutionTrendPoint:
+    metric_date: date
+    discoveries: int
+    drifts: int
+    composite_reveals: int
+
+
+@dataclass(frozen=True)
+class SectEvolutionSectSummary:
+    sect_id: str
+    sect_name: str
+    discoveries: int
+    drifts: int
+    composite_reveals: int
+    latest_event_at: datetime | None
+    trend_direction: str
+
+
+@dataclass(frozen=True)
+class SectEvolutionDashboardSummary:
+    start_date: date
+    end_date: date
+    total_sects: int
+    total_discoveries: int
+    total_drifts: int
+    total_composite_reveals: int
+    top_rising_sects: tuple[SectEvolutionSectSummary, ...]
+    drifting_sects: tuple[SectEvolutionSectSummary, ...]
 
 
 class MetricsService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def sect_evolution_trend(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> list[SectEvolutionTrendPoint]:
+        if end_date < start_date:
+            raise ValueError("end_date must be greater than or equal to start_date")
+
+        points: list[SectEvolutionTrendPoint] = []
+        current_date = start_date
+        while current_date <= end_date:
+            daily = await self.daily_metrics(metric_date=current_date)
+            points.append(
+                SectEvolutionTrendPoint(
+                    metric_date=current_date,
+                    discoveries=daily.sect_evolution_discoveries,
+                    drifts=daily.sect_evolution_drifts,
+                    composite_reveals=daily.sect_evolution_composite_reveals,
+                )
+            )
+            current_date += timedelta(days=1)
+        return points
+
+    async def sect_evolution_by_sect(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+        limit: int = 20,
+    ) -> list[SectEvolutionSectSummary]:
+        if end_date < start_date:
+            raise ValueError("end_date must be greater than or equal to start_date")
+        start_dt, _ = _day_bounds_utc(start_date)
+        _, end_dt = _day_bounds_utc(end_date)
+        if limit <= 0:
+            return []
+
+        rows = (
+            await self._session.execute(
+                select(
+                    EventORM.sect_id,
+                    SectORM.name,
+                    EventORM.occurred_at,
+                    EventORM.context,
+                )
+                .join(SectORM, SectORM.id == EventORM.sect_id)
+                .where(
+                    EventORM.occurred_at >= start_dt,
+                    EventORM.occurred_at < end_dt,
+                    EventORM.event_type == "discovery",
+                    EventORM.context["system"].as_string() == "sect_evolution",
+                )
+                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+            )
+        ).all()
+
+        by_sect: dict[str, dict[str, object]] = {}
+        for sect_id, sect_name, occurred_at, context in rows:
+            key = str(sect_id)
+            bucket = by_sect.setdefault(
+                key,
+                {
+                    "sect_id": key,
+                    "sect_name": str(sect_name),
+                    "discoveries": 0,
+                    "drifts": 0,
+                    "composite_reveals": 0,
+                    "latest_event_at": occurred_at,
+                },
+            )
+            if bucket["latest_event_at"] is None or (occurred_at is not None and occurred_at > bucket["latest_event_at"]):
+                bucket["latest_event_at"] = occurred_at
+            is_drift = isinstance(context, dict) and bool(context.get("is_drift", False))
+            discovery_type = context.get("discovery_type") if isinstance(context, dict) else None
+            if is_drift:
+                bucket["drifts"] = int(bucket["drifts"]) + 1
+            else:
+                bucket["discoveries"] = int(bucket["discoveries"]) + 1
+            if discovery_type == "composite":
+                bucket["composite_reveals"] = int(bucket["composite_reveals"]) + 1
+
+        summaries = [
+            SectEvolutionSectSummary(
+                sect_id=bucket["sect_id"],
+                sect_name=bucket["sect_name"],
+                discoveries=int(bucket["discoveries"]),
+                drifts=int(bucket["drifts"]),
+                composite_reveals=int(bucket["composite_reveals"]),
+                latest_event_at=bucket["latest_event_at"],
+                trend_direction=_trend_direction(
+                    discoveries=int(bucket["discoveries"]),
+                    drifts=int(bucket["drifts"]),
+                ),
+            )
+            for bucket in by_sect.values()
+        ]
+        summaries.sort(
+            key=lambda item: (
+                -(item.discoveries - item.drifts),
+                -item.composite_reveals,
+                -(item.discoveries + item.drifts),
+                item.sect_name,
+            )
+        )
+        return summaries[:limit]
+
+    async def sect_evolution_dashboard_summary(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+        limit: int = 5,
+    ) -> SectEvolutionDashboardSummary:
+        if end_date < start_date:
+            raise ValueError("end_date must be greater than or equal to start_date")
+        summaries = await self.sect_evolution_by_sect(
+            start_date=start_date,
+            end_date=end_date,
+            limit=max(limit * 4, limit),
+        )
+        total_discoveries = sum(item.discoveries for item in summaries)
+        total_drifts = sum(item.drifts for item in summaries)
+        total_composite_reveals = sum(item.composite_reveals for item in summaries)
+        rising = [item for item in summaries if item.discoveries > item.drifts]
+        drifting = [item for item in summaries if item.drifts > 0]
+        drifting.sort(
+            key=lambda item: (
+                -item.drifts,
+                item.discoveries,
+                -item.composite_reveals,
+                item.sect_name,
+            )
+        )
+        return SectEvolutionDashboardSummary(
+            start_date=start_date,
+            end_date=end_date,
+            total_sects=len(summaries),
+            total_discoveries=total_discoveries,
+            total_drifts=total_drifts,
+            total_composite_reveals=total_composite_reveals,
+            top_rising_sects=tuple(rising[:limit]),
+            drifting_sects=tuple(drifting[:limit]),
+        )
 
     async def daily_metrics(self, *, metric_date: date) -> DailyMetrics:
         start_dt, end_dt = _day_bounds_utc(metric_date)
@@ -155,6 +335,40 @@ class MetricsService:
             )
         )
 
+        sect_evolution_discoveries = await self._session.scalar(
+            select(func.count())
+            .select_from(EventORM)
+            .where(
+                EventORM.occurred_at >= start_dt,
+                EventORM.occurred_at < end_dt,
+                EventORM.event_type == "discovery",
+                EventORM.context["system"].as_string() == "sect_evolution",
+                EventORM.context["is_drift"].as_boolean() == False,  # noqa: E712
+            )
+        )
+        sect_evolution_drifts = await self._session.scalar(
+            select(func.count())
+            .select_from(EventORM)
+            .where(
+                EventORM.occurred_at >= start_dt,
+                EventORM.occurred_at < end_dt,
+                EventORM.event_type == "discovery",
+                EventORM.context["system"].as_string() == "sect_evolution",
+                EventORM.context["is_drift"].as_boolean() == True,  # noqa: E712
+            )
+        )
+        sect_evolution_composite_reveals = await self._session.scalar(
+            select(func.count())
+            .select_from(EventORM)
+            .where(
+                EventORM.occurred_at >= start_dt,
+                EventORM.occurred_at < end_dt,
+                EventORM.event_type == "discovery",
+                EventORM.context["system"].as_string() == "sect_evolution",
+                EventORM.context["discovery_type"].as_string() == "composite",
+            )
+        )
+
         chronicles_today = (
             await self._session.execute(
                 select(DailyChronicleORM.prompt_tokens, DailyChronicleORM.completion_tokens).where(
@@ -183,6 +397,9 @@ class MetricsService:
             story_chain_throughput=int(story_chain_throughput or 0),
             story_chain_retries=int(story_chain_retries or 0),
             story_chain_dead_letters=int(story_chain_dead_letters or 0),
+            sect_evolution_discoveries=int(sect_evolution_discoveries or 0),
+            sect_evolution_drifts=int(sect_evolution_drifts or 0),
+            sect_evolution_composite_reveals=int(sect_evolution_composite_reveals or 0),
             ai_cost_per_chronicle_usd=ai_cost_per_chronicle,
         )
 
@@ -191,3 +408,13 @@ def _day_bounds_utc(metric_date: date) -> tuple[datetime, datetime]:
     start = datetime.combine(metric_date, time.min, tzinfo=timezone.utc)
     end = start + timedelta(days=1)
     return start, end
+
+
+def _trend_direction(*, discoveries: int, drifts: int) -> str:
+    if discoveries > drifts:
+        return "rising"
+    if drifts > discoveries:
+        return "drifting"
+    if discoveries == 0 and drifts == 0:
+        return "quiet"
+    return "mixed"

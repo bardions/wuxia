@@ -17,7 +17,21 @@ It is written so a new engineer, designer, product manager, or autonomous coding
 
 Wuxia is an AI-powered cultivation sect simulator where the player does not micromanage combat or issue every command. Instead, the player shapes a living organization of autonomous disciples, elders, guards, and rivals. The core promise is that the world remains active, reactive, and narratively rich even when the player is away.
 
-The player generates progress through real-world and in-game activity, converts that effort into Qi, and directs that Qi into long-term sect growth. The result is a hybrid fantasy: part idle strategy, part simulation RPG, part story engine.
+The player generates progress through real-world and in-game activity, converts that effort into Momentum, and directs that Momentum into long-term sect growth. The result is a hybrid fantasy: part idle strategy, part simulation RPG, part story engine.
+
+## Current State Snapshot (2026-09-04)
+
+The current implementation now includes:
+
+- deterministic daily simulation with canonical event persistence
+- memory, relationship, and story-chain reinforcement in agent decision loops
+- emergent sect evolution from repeated priorities with hidden affinity scoring
+- canonical sect evolution discovery and drift events with replay-safe deterministic ids
+- chronicle reveal timing anchored to canonical discovery events
+- player-facing notification inbox for evolution discovery/drift with per-player read-state
+- admin trend/comparison/dashboard metrics for sect evolution health
+
+This means the project has moved from concept-only sect identity design into an implemented, test-covered, event-backed evolution system with observable player and operator surfaces.
 
 ## Core Fantasy
 
@@ -86,7 +100,7 @@ The player guides a sect; they do not directly pilot every fight. Agents train, 
 
 ### 2. Real-World Activity To Strategic Resource
 
-Walking, running, cycling, workouts, quests, and challenges generate Qi. Qi becomes the bridge between player effort and the simulation economy.
+Walking, running, cycling, workouts, quests, and challenges generate Momentum. Momentum becomes the bridge between player effort and the simulation economy.
 
 ### 3. Memory-Driven Narrative Depth
 
@@ -99,6 +113,10 @@ Many products use AI to replace game systems. Wuxia uses AI only to translate st
 ### 5. Offline Continuity
 
 The strongest retention hook is that meaningful sect activity happens while the player is away. Return sessions should feel like reading the next chapter of a living world.
+
+### 6. Emergent Sect Identity
+
+The sect should gradually become known for what the player repeatedly prioritizes. Repeated training, research, expedition, or elemental choices should reveal emergent masteries over time instead of forcing a manual class or mastery selection.
 
 ## Commercial Strategy
 
@@ -127,16 +145,17 @@ Because AI only serves story surfaces, narrative spend scales with the number of
 ### Player Metrics
 
 - D1, D7, D30 retention
-- average Qi generated per active player
+- average Momentum generated per active player
 - number of chronicle reads per day
 - number of returning players who consume offline progress reports
+- number of mastery discovery moments triggered by repeated sect priorities
 
 ### Simulation Metrics
 
 - daily active sects
 - chronicle success rate
-- qi generated
-- qi spent
+- Momentum generated
+- Momentum spent
 - events generated
 - agent actions
 - simulation failures
@@ -157,10 +176,11 @@ Because AI only serves story surfaces, narrative spend scales with the number of
 ### MVP Must-Haves
 
 - player activity ingestion
-- Qi economy
+- Momentum economy
 - sect, agent, building, and event core loops
 - deterministic daily simulation
 - daily chronicle output
+- player-facing sect milestone notifications for major evolution discoveries or drift warnings
 
 ### Post-MVP Growth Areas
 

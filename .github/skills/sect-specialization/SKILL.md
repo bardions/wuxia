@@ -19,6 +19,7 @@ Use this skill when the task is to define, review, or tune a sect specialization
 3. Make identity differences visible in chronicles and relationship patterns without changing canonical rules.
 4. Preserve deterministic behavior and exact event provenance.
 5. Keep all runtime and UX wording Momentum-first, while allowing `Qi` only in compatibility or historical contexts.
+6. Keep specialization distinct from sect evolution, which handles emergent mastery from repeated behavior.
 
 ## Guardrails
 - No new resource loops, currencies, or hidden progression systems.

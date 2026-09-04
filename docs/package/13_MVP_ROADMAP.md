@@ -4,6 +4,31 @@
 
 This roadmap defines a four-sprint path to an MVP that proves the core fantasy, technical viability, and commercial direction of Wuxia.
 
+## Current Delivery State (2026-09-04)
+
+Execution status against this roadmap:
+
+- Sprint 1 foundations: complete
+- Sprint 2 autonomous agents, relationships, memory: complete for MVP depth
+- Sprint 3 storytelling and scheduler path: substantially complete, with canonical chronicle pipeline and identity reveal integration in place
+- Sprint 4 hardening: in progress, with event-store/outbox reliability, auth ownership checks, and admin observability largely implemented
+
+Recently completed milestones:
+
+- sect evolution domain, persistence, and deterministic scoring
+- canonical mastery/composite discovery and drift event materialization
+- event-driven chronicle reveal anchoring from canonical identity events
+- player notification inbox with persistent acknowledge/dismiss read-state
+- notification ergonomics: batch acknowledge/dismiss endpoints and page/page_size defaults
+- admin sect-evolution trend, by-sect comparison, and dashboard endpoints
+- SQLAlchemy qi-allocation relationship overlap warning remediation via bidirectional ORM mapping
+
+Next roadmap milestones:
+
+- run full Postgres replay verification for identity discovery/drift idempotency as a release gate
+- publish UI consumption guidance for notification batch semantics and default paging
+- finalize deployment hardening checklist for Azure promotion
+
 ## Assumptions
 
 - sprint length is two weeks
@@ -14,21 +39,23 @@ This roadmap defines a four-sprint path to an MVP that proves the core fantasy, 
 
 ### Theme
 
-Foundations: identity, Qi loop, sect core, and baseline persistence.
+Foundations: identity, Momentum loop, sect core, and baseline persistence.
 
 ### Deliverables
 
 - player and sect persistence
 - activity ingestion for walking, running, cycling, workouts
-- Qi generation and basic allocation
+- Momentum generation and basic allocation
 - baseline API endpoints
 - local development environment and CI foundation
+- sect identity and emergent mastery design notes
+- mastery combination and composite identity notes
 
 ### Acceptance Criteria
 
 - a player can create or load a sect
-- activity can be submitted and converted into Qi
-- Qi can be allocated into at least two sinks
+- activity can be submitted and converted into Momentum
+- Momentum can be allocated into at least two sinks
 - database schema can be created and migrated locally
 - engineers can run core tests in a consistent environment
 
@@ -63,6 +90,7 @@ Autonomous agents, relationships, and memory.
 
 - agent simulation performance may degrade with too-large perceptions
 - relationship and memory tuning can become noisy without good thresholds
+- emergent mastery combinations can feel arbitrary if thresholds are too low
 
 ## Sprint 3
 
@@ -122,8 +150,11 @@ MVP hardening for production and commercial test readiness.
 
 ## MVP Exit Criteria
 
-- one player can generate Qi and invest it meaningfully
+- one player can generate Momentum and invest it meaningfully
 - agents act autonomously and create persistent world history
 - relationships and memories visibly matter
 - events reliably produce readable daily reports
 - Azure-hosted staging environment is stable enough for internal playtests
+- sect evolution can be derived from repeated behavior without manual mastery selection
+- mastery combinations can emerge from repeated cross-trait behavior without manual combo selection
+- players can review and clear major sect evolution discovery/drift notices via a persistent inbox read model

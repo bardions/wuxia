@@ -1,0 +1,54 @@
+---
+name: project-health-review
+description: "Use when the user asks for a principal-level current-state review of the project, including technical debt, security, reliability, scalability, deployment, data consistency, narrative, product, retention, and monetization risk."
+---
+
+# Project Health Review Skill
+
+Use this skill when the task is to assess the current state of an existing Wuxia Steps project from a principal-level review perspective.
+
+## When to use
+- review the current project state
+- identify alpha or beta blockers
+- assess technical debt and delivery risk
+- evaluate security, reliability, scalability, deployment, and data consistency
+- review narrative system safety and determinism
+- surface product, retention, and monetization blockers
+
+## Required behavior
+1. Assume the project already exists; do not redesign from scratch.
+2. Read the repository evidence before making conclusions.
+3. Prioritize the highest-risk next steps first.
+4. Separate severity from priority and from estimated effort.
+5. Include business impact and technical impact for each issue.
+6. Keep the review actionable for immediate execution.
+
+## Validation checklist
+- Does the review identify the highest-risk issues first?
+- Does it distinguish Alpha blockers from Beta blockers?
+- Does it provide severity, impact, fix, effort, and priority order for every issue?
+- Does it stay grounded in the current repository state?
+- Does it avoid proposing a redesign from scratch?
+
+## Output expectations
+1. Executive Summary
+2. Strengths
+3. Weaknesses
+4. Blockers for Alpha
+5. Blockers for Beta
+6. Recommended Roadmap
+7. Go / No-Go Recommendation
+
+For each issue, provide:
+- Severity
+- Business impact
+- Technical impact
+- Recommended fix
+- Estimated effort
+- Priority order
+
+## Guardrails
+- No speculative architecture overhaul.
+- No gameplay authorship.
+- No unsupported claims about the current codebase.
+- No omission of risk ranking.

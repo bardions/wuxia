@@ -7,7 +7,54 @@ from pydantic import BaseModel, ConfigDict, Field
 from wuxia.domain.agents.models import CultivationStage, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
-from wuxia.domain.sect.models import SectTier
+from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind, SectTier
+
+
+class SectMasteryStateRead(BaseModel):
+    kind: SectMasteryKind
+    score: float
+    stage: SectEvolutionStage
+    last_reinforced_at: datetime | None = None
+
+
+class SectIdentitySummaryRead(BaseModel):
+    dominant_masteries: list[SectMasteryKind] = Field(default_factory=list)
+    composite_identity: str | None = None
+    stage: SectEvolutionStage = SectEvolutionStage.LATENT
+
+
+class SectIdentityTrendRead(BaseModel):
+    direction: str
+    headline: str
+    source: str
+    stage: SectEvolutionStage
+    latest_event_at: datetime | None = None
+
+
+class SectEvolutionRead(BaseModel):
+    sect_id: uuid.UUID
+    mastery_states: list[SectMasteryStateRead] = Field(default_factory=list)
+    identity_summary: SectIdentitySummaryRead = Field(default_factory=SectIdentitySummaryRead)
+    identity_trend: SectIdentityTrendRead = Field(default_factory=lambda: SectIdentityTrendRead(
+        direction="latent",
+        headline="No sect identity pattern has surfaced yet.",
+        source="summary",
+        stage=SectEvolutionStage.LATENT,
+    ))
+    recent_discoveries: list["SectEvolutionDiscoveryRead"] = Field(default_factory=list)
+    recent_identity_events: list["SectEvolutionDiscoveryRead"] = Field(default_factory=list)
+
+
+class SectEvolutionDiscoveryRead(BaseModel):
+    event_id: uuid.UUID
+    occurred_at: datetime
+    stage: SectEvolutionStage
+    prior_stage: SectEvolutionStage | None = None
+    discovery_type: str
+    is_drift: bool = False
+    mastery: str | None = None
+    composite_identity: str | None = None
+    summary: str
 
 
 class SectSummary(BaseModel):
@@ -36,6 +83,13 @@ class SectSummary(BaseModel):
         default=100.0,
         description="Hard cap for the current Momentum budget.",
     )
+    identity_summary: SectIdentitySummaryRead = Field(default_factory=SectIdentitySummaryRead)
+    identity_trend: SectIdentityTrendRead = Field(default_factory=lambda: SectIdentityTrendRead(
+        direction="latent",
+        headline="No sect identity pattern has surfaced yet.",
+        source="summary",
+        stage=SectEvolutionStage.LATENT,
+    ))
 
 
 class PlayerRead(BaseModel):
@@ -47,6 +101,46 @@ class PlayerRead(BaseModel):
     created_at: datetime
     last_active_at: datetime
     sects: list[SectSummary] = Field(default_factory=list)
+
+
+class PlayerNotificationRead(BaseModel):
+    notification_id: uuid.UUID | None = None
+    event_id: uuid.UUID
+    sect_id: uuid.UUID
+    sect_name: str
+    occurred_at: datetime
+    stage: SectEvolutionStage
+    prior_stage: SectEvolutionStage | None = None
+    notification_kind: str
+    is_drift: bool = False
+    path_label: str | None = None
+    headline: str
+    summary: str
+    acknowledged_at: datetime | None = None
+    dismissed_at: datetime | None = None
+    unread: bool = True
+
+
+class PlayerNotificationSummaryRead(BaseModel):
+    unread_count: int
+
+
+class PlayerNotificationStateMutationRead(BaseModel):
+    event_id: uuid.UUID
+    acknowledged_at: datetime | None = None
+    dismissed_at: datetime | None = None
+
+
+class PlayerNotificationBatchStateMutationRequest(BaseModel):
+    event_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+
+
+class PlayerNotificationBatchStateMutationRead(BaseModel):
+    requested_count: int
+    updated_count: int
+    missing_count: int
+    updated: list[PlayerNotificationStateMutationRead] = Field(default_factory=list)
+    missing_event_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
 class AgentRead(BaseModel):
@@ -295,3 +389,254 @@ class RelationshipOpportunityRead(BaseModel):
 class RelationshipInteractionResponse(BaseModel):
     event_id: uuid.UUID
     opportunities: list[RelationshipOpportunityRead]
+
+
+def build_sect_identity_summary(raw_summary: object) -> SectIdentitySummaryRead:
+    if not isinstance(raw_summary, dict):
+        return SectIdentitySummaryRead()
+
+    stage = _parse_stage(raw_summary.get("stage"))
+    dominant_masteries: list[SectMasteryKind] = []
+    for item in raw_summary.get("dominant_masteries", []):
+        try:
+            dominant_masteries.append(SectMasteryKind(item))
+        except (TypeError, ValueError):
+            continue
+
+    composite_identity = raw_summary.get("composite_identity")
+    return SectIdentitySummaryRead(
+        dominant_masteries=dominant_masteries,
+        composite_identity=composite_identity if isinstance(composite_identity, str) else None,
+        stage=stage,
+    )
+
+
+def build_sect_mastery_states(raw_states: object) -> list[SectMasteryStateRead]:
+    if not isinstance(raw_states, dict):
+        return []
+
+    mastery_states: list[SectMasteryStateRead] = []
+    for key, payload in raw_states.items():
+        if not isinstance(payload, dict):
+            continue
+        kind_value = payload.get("kind", key)
+        try:
+            kind = SectMasteryKind(kind_value)
+            score = float(payload.get("score", 0.0))
+        except (TypeError, ValueError):
+            continue
+
+        mastery_states.append(
+            SectMasteryStateRead(
+                kind=kind,
+                score=score,
+                stage=_parse_stage(payload.get("stage")),
+                last_reinforced_at=_parse_datetime(payload.get("last_reinforced_at")),
+            )
+        )
+
+    mastery_states.sort(key=lambda item: (-item.score, item.kind.value))
+    return mastery_states
+
+
+def build_sect_evolution_read(
+    sect: object,
+    *,
+    recent_discoveries: list["SectEvolutionDiscoveryRead"] | None = None,
+) -> SectEvolutionRead:
+    recent_identity_events = recent_discoveries or []
+    identity_summary = build_sect_identity_summary(getattr(sect, "evolution_identity_summary", {}) or {})
+    return SectEvolutionRead(
+        sect_id=sect.id,
+        mastery_states=build_sect_mastery_states(getattr(sect, "evolution_mastery_states", {}) or {}),
+        identity_summary=identity_summary,
+        identity_trend=build_sect_identity_trend(identity_summary, recent_identity_events=recent_identity_events),
+        recent_discoveries=recent_identity_events,
+        recent_identity_events=recent_identity_events,
+    )
+
+
+def build_sect_summary(sect: object) -> SectSummary:
+    identity_summary = build_sect_identity_summary(getattr(sect, "evolution_identity_summary", {}) or {})
+    return SectSummary(
+        id=sect.id,
+        name=sect.name,
+        tier=sect.tier,
+        qi_current=float(getattr(sect, "qi_current", 0.0)),
+        qi_lifetime_total=float(getattr(sect, "qi_lifetime_total", 0.0)),
+        momentum_current=float(getattr(sect, "momentum_current", 0.0)),
+        momentum_cap=float(getattr(sect, "momentum_cap", 100.0)),
+        identity_summary=identity_summary,
+        identity_trend=build_sect_identity_trend(identity_summary),
+    )
+
+
+def build_player_notification(
+    event: object,
+    *,
+    sect_name: str,
+    notification_state: object | None = None,
+) -> PlayerNotificationRead:
+    context = getattr(event, "context", {}) if isinstance(getattr(event, "context", {}), dict) else {}
+    stage = _parse_stage(context.get("stage"))
+    prior_stage = _parse_optional_stage(context.get("prior_stage"))
+    is_drift = bool(context.get("is_drift", False))
+    composite_identity = context.get("composite_identity") if isinstance(context.get("composite_identity"), str) else None
+    mastery = context.get("mastery") if isinstance(context.get("mastery"), str) else None
+    path_label = composite_identity or mastery
+    acknowledged_at = getattr(notification_state, "acknowledged_at", None) if notification_state is not None else None
+    dismissed_at = getattr(notification_state, "dismissed_at", None) if notification_state is not None else None
+    return PlayerNotificationRead(
+        notification_id=getattr(notification_state, "id", None) if notification_state is not None else None,
+        event_id=event.id,
+        sect_id=event.sect_id,
+        sect_name=sect_name,
+        occurred_at=event.occurred_at,
+        stage=stage,
+        prior_stage=prior_stage,
+        notification_kind=str(context.get("discovery_type", "discovery")),
+        is_drift=is_drift,
+        path_label=path_label,
+        headline=_notification_headline(
+            sect_name=sect_name,
+            path_label=path_label,
+            stage=stage,
+            is_drift=is_drift,
+        ),
+        summary=str(context.get("summary", "Sect evolution update recorded.")),
+        acknowledged_at=acknowledged_at,
+        dismissed_at=dismissed_at,
+        unread=acknowledged_at is None and dismissed_at is None,
+    )
+
+
+def build_sect_identity_trend(
+    identity_summary: SectIdentitySummaryRead,
+    *,
+    recent_identity_events: list["SectEvolutionDiscoveryRead"] | None = None,
+) -> SectIdentityTrendRead:
+    events = recent_identity_events or []
+    if events:
+        latest = events[0]
+        if latest.is_drift:
+            return SectIdentityTrendRead(
+                direction="drifting",
+                headline=latest.summary,
+                source="event",
+                stage=latest.stage,
+                latest_event_at=latest.occurred_at,
+            )
+        if latest.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+            return SectIdentityTrendRead(
+                direction="revealed",
+                headline=latest.summary,
+                source="event",
+                stage=latest.stage,
+                latest_event_at=latest.occurred_at,
+            )
+        return SectIdentityTrendRead(
+            direction="emerging",
+            headline=latest.summary,
+            source="event",
+            stage=latest.stage,
+            latest_event_at=latest.occurred_at,
+        )
+
+    labels = [_mastery_label(mastery) for mastery in identity_summary.dominant_masteries[:2]]
+    if identity_summary.stage == SectEvolutionStage.LATENT:
+        return SectIdentityTrendRead(
+            direction="latent",
+            headline="No sect identity pattern has surfaced yet.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
+    if identity_summary.composite_identity and identity_summary.stage == SectEvolutionStage.STRONG and len(labels) >= 2:
+        return SectIdentityTrendRead(
+            direction="emerging",
+            headline=f"Composite identity forming around {' and '.join(labels)} traditions.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
+    if identity_summary.composite_identity and identity_summary.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+        return SectIdentityTrendRead(
+            direction="revealed",
+            headline=f"The sect is now known as {identity_summary.composite_identity}.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
+    if labels and identity_summary.stage in {SectEvolutionStage.RISING, SectEvolutionStage.STRONG}:
+        adjective = "rising" if identity_summary.stage == SectEvolutionStage.RISING else "strong"
+        return SectIdentityTrendRead(
+            direction="emerging",
+            headline=f"A {adjective} {labels[0]} pattern is shaping the sect.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
+    if labels and identity_summary.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+        return SectIdentityTrendRead(
+            direction="revealed",
+            headline=f"The sect is now plainly known for its {labels[0]} tradition.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
+    return SectIdentityTrendRead(
+        direction="latent",
+        headline="No sect identity pattern has surfaced yet.",
+        source="summary",
+        stage=identity_summary.stage,
+    )
+
+
+def _mastery_label(mastery: SectMasteryKind) -> str:
+    labels = {
+        SectMasteryKind.SWORD: "sword",
+        SectMasteryKind.FIRE: "fire",
+        SectMasteryKind.BEAST: "beast",
+        SectMasteryKind.SHADOW: "shadow",
+        SectMasteryKind.SCHOLAR: "scholarly",
+        SectMasteryKind.DIPLOMACY: "diplomatic",
+        SectMasteryKind.ALCHEMY: "alchemical",
+        SectMasteryKind.DEFENSE: "defensive",
+    }
+    return labels.get(mastery, mastery.value.replace("_", " "))
+
+
+def _parse_stage(value: object) -> SectEvolutionStage:
+    try:
+        return SectEvolutionStage(value)
+    except (TypeError, ValueError):
+        return SectEvolutionStage.LATENT
+
+
+def _parse_optional_stage(value: object) -> SectEvolutionStage | None:
+    if value is None:
+        return None
+    try:
+        return SectEvolutionStage(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _notification_headline(
+    *,
+    sect_name: str,
+    path_label: str | None,
+    stage: SectEvolutionStage,
+    is_drift: bool,
+) -> str:
+    if is_drift and path_label is not None:
+        return f"{sect_name} is drifting from {path_label}."
+    if path_label is not None and stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+        return f"{sect_name} has evolved into the {path_label} path."
+    if path_label is not None:
+        return f"{sect_name} is moving toward the {path_label} path."
+    return f"{sect_name} has a new sect evolution update."
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None

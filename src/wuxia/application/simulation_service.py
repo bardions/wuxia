@@ -15,11 +15,18 @@ from wuxia.core.config import SimulationSchedulerMode, settings
 
 from wuxia.application.chronicle_pipeline import MemorySignal, RelationshipSignal
 from wuxia.application.chronicle_service import ChronicleService
+from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
 from wuxia.application.memory_service import MemoryMaterializationService
+from wuxia.application.sect_evolution_service import (
+    SectEvolutionApplyResult,
+    SectEvolutionDiscovery,
+    SectEvolutionScoringService,
+)
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.agents.memory_hooks import MemoryHook, build_relationship_memory_hooks
-from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole
-from wuxia.domain.events.story_chain_rules import build_story_chain_steps
+from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
+from wuxia.domain.events.story_chain_rules import StoryChainStep, build_story_chain_steps
+from wuxia.domain.sect.models import SectEvolutionStage
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
@@ -28,6 +35,7 @@ from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantO
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
@@ -110,6 +118,7 @@ class DailySimulationWorker:
         self._session = session
         self._chronicle_service = ChronicleService()
         self._memory_service = MemoryMaterializationService(session)
+        self._sect_evolution_service = SectEvolutionScoringService()
 
     @staticmethod
     def _advisory_lock_id(namespace: str, key: str) -> int:
@@ -415,6 +424,8 @@ class DailySimulationWorker:
         sect_culture = await self._session.scalar(
             select(SectCultureORM).where(SectCultureORM.sect_id == run.sect_id)
         )
+        sect_row = await self._session.get(SectORM, run.sect_id)
+        sect_model = _sect_from_orm(sect_row) if sect_row is not None else None
         selected_culture_slug = None
         selected_locale = locale
         if sect_culture is not None:
@@ -433,6 +444,8 @@ class DailySimulationWorker:
             locale=selected_locale,
             allow_llm=True,
             culture_slug=selected_culture_slug,
+            sect_specialization=sect_model.specialization if sect_model is not None else None,
+            sect_evolution=sect_model.identity_summary if sect_model is not None else None,
         )
 
         now = datetime.now(tz=UTC)
@@ -611,11 +624,23 @@ class DailySimulationWorker:
                     occurred_at=event.occurred_at,
                 )
                 await self._upsert_memories_from_hooks(memory_hooks)
-                await self._upsert_story_chain_steps(
+                story_chain_steps = await self._upsert_story_chain_steps(
                     event_id=event.id,
                     sect_id=event.sect_id,
                     interaction_kind=str(row.payload.get("interaction_kind", "unknown")),
                     opportunities=self._extract_opportunities(row.payload),
+                    occurred_at=event.occurred_at,
+                )
+                evolution_result = await self._apply_sect_evolution_from_signals(
+                    sect_id=event.sect_id,
+                    memory_hooks=memory_hooks,
+                    story_chain_steps=story_chain_steps,
+                    occurred_at=event.occurred_at,
+                )
+                await self._materialize_sect_evolution_discoveries(
+                    sect_id=event.sect_id,
+                    source_event_id=event.id,
+                    discoveries=evolution_result.discoveries,
                     occurred_at=event.occurred_at,
                 )
 
@@ -742,7 +767,7 @@ class DailySimulationWorker:
         interaction_kind: str,
         opportunities: list[dict],
         occurred_at: datetime,
-    ) -> None:
+    ) -> list[StoryChainStep]:
         steps = build_story_chain_steps(
             root_event_id=event_id,
             sect_id=sect_id,
@@ -788,6 +813,100 @@ class DailySimulationWorker:
                 )
             )
 
+        return steps
+
+    async def _apply_sect_evolution_from_signals(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        memory_hooks: list[MemoryHook],
+        story_chain_steps: list[StoryChainStep],
+        occurred_at: datetime,
+    ) -> SectEvolutionApplyResult:
+        sect_row = await self._session.get(SectORM, sect_id, with_for_update=True)
+        if sect_row is None:
+            return SectEvolutionApplyResult(updated_states={}, discoveries=())
+
+        goal_rows = await self._load_sect_goal_rows(sect_id)
+        sect = _sect_from_orm(sect_row)
+        result = self._sect_evolution_service.apply_signals(
+            sect,
+            memory_hooks=memory_hooks,
+            story_chain_steps=story_chain_steps,
+            goal_rows=goal_rows,
+            now=occurred_at,
+        )
+        _apply_sect_to_orm(sect, sect_row)
+        return result
+
+    async def _load_sect_goal_rows(self, sect_id: uuid.UUID) -> list[dict[str, object]]:
+        rows = (
+            await self._session.execute(
+                select(AgentORM.goals)
+                .where(AgentORM.sect_id == sect_id)
+                .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            )
+        ).scalars().all()
+        goal_rows: list[dict[str, object]] = []
+        for row in rows:
+            if not isinstance(row, list):
+                continue
+            for goal in row:
+                if isinstance(goal, dict):
+                    goal_rows.append(goal)
+        return goal_rows
+
+    async def _materialize_sect_evolution_discoveries(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        source_event_id: uuid.UUID,
+        discoveries: tuple[SectEvolutionDiscovery, ...],
+        occurred_at: datetime,
+    ) -> None:
+        for discovery in discoveries:
+            event_id = _sect_evolution_discovery_event_id(
+                sect_id=sect_id,
+                source_event_id=source_event_id,
+                discovery=discovery,
+            )
+            existing = await self._session.get(EventORM, event_id)
+            if existing is not None:
+                continue
+
+            event = EventORM(
+                id=event_id,
+                sect_id=sect_id,
+                event_type=EventType.DISCOVERY,
+                severity=0.72 if discovery.stage == SectEvolutionStage.DISCOVERED else 0.88,
+                context={
+                    "system": "sect_evolution",
+                    "source_event_id": str(source_event_id),
+                    "discovery_type": discovery.discovery_type,
+                    "stage": discovery.stage.value,
+                    "prior_stage": discovery.prior_stage.value if discovery.prior_stage is not None else None,
+                    "is_drift": discovery.discovery_type.endswith("_drift"),
+                    "mastery": discovery.mastery.value if discovery.mastery is not None else None,
+                    "composite_identity": discovery.composite_identity,
+                    "dominant_masteries": [mastery.value for mastery in discovery.dominant_masteries],
+                    "summary": self._sect_evolution_discovery_summary(discovery),
+                },
+                occurred_at=occurred_at,
+                story_id=None,
+            )
+            self._session.add(event)
+
+    def _sect_evolution_discovery_summary(self, discovery: SectEvolutionDiscovery) -> str:
+        if discovery.discovery_type == "composite_drift" and discovery.composite_identity is not None:
+            return f"Sect identity drifts away from {discovery.composite_identity}."
+        if discovery.discovery_type == "mastery_drift" and discovery.mastery is not None:
+            return f"Sect mastery in {discovery.mastery.value} recedes from public recognition."
+        if discovery.discovery_type == "composite" and discovery.composite_identity is not None:
+            return f"Sect identity recognized as {discovery.composite_identity}."
+        if discovery.mastery is not None:
+            return f"Sect mastery recognized in {discovery.mastery.value}."
+        return "Sect evolution discovery recorded."
+
     def _render_relationship_beat_narrative(
         self,
         *,
@@ -826,5 +945,26 @@ def _story_chain_step_id(
     step_kind: str,
 ) -> uuid.UUID:
     key = f"{root_event_id}:{initiator_agent_id}:{target_agent_id}:{step_kind}".encode()
+    digest = hashlib.sha256(key).hexdigest()
+    return uuid.uuid5(uuid.NAMESPACE_URL, digest)
+
+
+def _sect_evolution_discovery_event_id(
+    *,
+    sect_id: uuid.UUID,
+    source_event_id: uuid.UUID,
+    discovery: SectEvolutionDiscovery,
+) -> uuid.UUID:
+    key = ":".join(
+        [
+            str(sect_id),
+            str(source_event_id),
+            discovery.discovery_type,
+            discovery.stage.value,
+            discovery.mastery.value if discovery.mastery is not None else "",
+            discovery.composite_identity or "",
+            ",".join(mastery.value for mastery in discovery.dominant_masteries),
+        ]
+    ).encode()
     digest = hashlib.sha256(key).hexdigest()
     return uuid.uuid5(uuid.NAMESPACE_URL, digest)

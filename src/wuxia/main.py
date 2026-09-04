@@ -144,6 +144,7 @@ def create_app() -> FastAPI:
     def _legacy_redirects() -> Iterable[tuple[str, str]]:
         return (
             ("/player", "/api/v1/player"),
+            ("/notifications", "/api/v1/notifications"),
             ("/agents", "/api/v1/agents"),
             ("/events", "/api/v1/events"),
             ("/chronicle", "/api/v1/chronicle"),

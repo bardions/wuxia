@@ -33,7 +33,122 @@ Canonical client target:
   "email": "player@example.com",
   "created_at": "2026-09-01T12:00:00Z",
   "last_active_at": "2026-09-02T06:00:00Z",
-  "sects": []
+  "sects": [
+    {
+      "id": "uuid",
+      "name": "Iron Fist Sect",
+      "tier": "mortal",
+      "qi_current": 420.0,
+      "qi_lifetime_total": 900.0,
+      "momentum_current": 55.0,
+      "momentum_cap": 100.0,
+      "identity_summary": {
+        "dominant_masteries": ["scholar", "diplomacy"],
+        "composite_identity": "Imperial Advisors",
+        "stage": "strong"
+      },
+      "identity_trend": {
+        "direction": "emerging",
+        "headline": "Composite identity forming around scholarly and diplomatic traditions.",
+        "source": "summary",
+        "stage": "strong",
+        "latest_event_at": null
+      }
+    }
+  ]
+}
+```
+
+### PlayerNotificationRead
+
+```json
+{
+  "notification_id": "uuid",
+  "event_id": "uuid",
+  "sect_id": "uuid",
+  "sect_name": "Iron Fist Sect",
+  "occurred_at": "2026-09-04T12:00:00Z",
+  "stage": "discovered",
+  "prior_stage": null,
+  "notification_kind": "composite",
+  "is_drift": false,
+  "path_label": "Imperial Advisors",
+  "headline": "Iron Fist Sect has evolved into the Imperial Advisors path.",
+  "summary": "Sect identity recognized as Imperial Advisors.",
+  "acknowledged_at": null,
+  "dismissed_at": null,
+  "unread": true
+}
+```
+
+### SectEvolutionRead
+
+```json
+{
+  "sect_id": "uuid",
+  "mastery_states": [
+    {
+      "kind": "scholar",
+      "score": 48.5,
+      "stage": "strong",
+      "last_reinforced_at": "2026-09-04T12:00:00Z"
+    },
+    {
+      "kind": "diplomacy",
+      "score": 44.0,
+      "stage": "strong",
+      "last_reinforced_at": "2026-09-04T12:00:00Z"
+    }
+  ],
+  "identity_summary": {
+    "dominant_masteries": ["scholar", "diplomacy"],
+    "composite_identity": "Imperial Advisors",
+    "stage": "strong"
+  },
+  "identity_trend": {
+    "direction": "revealed",
+    "headline": "Sect identity recognized as Imperial Advisors.",
+    "source": "event",
+    "stage": "discovered",
+    "latest_event_at": "2026-09-04T12:00:00Z"
+  },
+  "recent_discoveries": [
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-04T12:00:00Z",
+      "stage": "discovered",
+      "prior_stage": null,
+      "discovery_type": "composite",
+      "is_drift": false,
+      "mastery": null,
+      "composite_identity": "Imperial Advisors",
+      "summary": "Sect identity recognized as Imperial Advisors."
+    },
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-05T12:00:00Z",
+      "stage": "strong",
+      "prior_stage": "discovered",
+      "discovery_type": "mastery_drift",
+      "is_drift": true,
+      "mastery": "sword",
+      "composite_identity": null,
+      "summary": "Sect mastery in sword recedes from public recognition."
+    }
+  ],
+  "recent_identity_events": [
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-04T12:00:00Z",
+      "stage": "discovered",
+      "prior_stage": null,
+      "discovery_type": "composite",
+      "is_drift": false,
+      "mastery": null,
+      "composite_identity": "Imperial Advisors",
+      "summary": "Sect identity recognized as Imperial Advisors."
+    }
+  ]
 }
 ```
 
@@ -69,6 +184,12 @@ Canonical client target:
   "events_generated": 1290,
   "agent_actions": 2871,
   "simulation_failures": 3,
+  "story_chain_throughput": 12,
+  "story_chain_retries": 9,
+  "story_chain_dead_letters": 2,
+  "sect_evolution_discoveries": 5,
+  "sect_evolution_drifts": 2,
+  "sect_evolution_composite_reveals": 3,
   "ai_cost_per_chronicle_usd": 0.0042
 }
 ```
@@ -104,7 +225,21 @@ Response `200`:
       "name": "Iron Fist Sect",
       "tier": "mortal",
       "qi_current": 420.0,
-      "qi_lifetime_total": 900.0
+      "qi_lifetime_total": 900.0,
+      "momentum_current": 55.0,
+      "momentum_cap": 100.0,
+      "identity_summary": {
+        "dominant_masteries": ["scholar", "diplomacy"],
+        "composite_identity": "Imperial Advisors",
+        "stage": "strong"
+      },
+      "identity_trend": {
+        "direction": "emerging",
+        "headline": "Composite identity forming around scholarly and diplomatic traditions.",
+        "source": "summary",
+        "stage": "strong",
+        "latest_event_at": null
+      }
     }
   ]
 }
@@ -114,6 +249,310 @@ Errors:
 
 - `401` unauthenticated
 - `404` player not found
+
+### GET /notifications
+
+Purpose:
+
+- return a player-facing inbox of sect evolution discovery and drift notifications derived from canonical identity events
+
+Query parameters:
+
+- `limit: int | 1..100 | optional (legacy-compatible)`
+- `offset: int | >=0 | optional (legacy-compatible)`
+- `page: int | >=1 | default=1`
+- `page_size: int | 1..100 | default=25`
+- `include_dismissed: bool | optional`
+
+Validation:
+
+- endpoint is always scoped to the authenticated principal's owned sects
+
+Response `200`:
+
+```json
+[
+  {
+    "notification_id": "uuid",
+    "event_id": "uuid",
+    "sect_id": "uuid",
+    "sect_name": "Iron Fist Sect",
+    "occurred_at": "2026-09-04T12:00:00Z",
+    "stage": "discovered",
+    "prior_stage": null,
+    "notification_kind": "composite",
+    "is_drift": false,
+    "path_label": "Imperial Advisors",
+    "headline": "Iron Fist Sect has evolved into the Imperial Advisors path.",
+    "summary": "Sect identity recognized as Imperial Advisors.",
+    "acknowledged_at": null,
+    "dismissed_at": null,
+    "unread": true
+  },
+  {
+    "notification_id": "uuid",
+    "event_id": "uuid",
+    "sect_id": "uuid",
+    "sect_name": "Iron Fist Sect",
+    "occurred_at": "2026-09-05T12:00:00Z",
+    "stage": "strong",
+    "prior_stage": "discovered",
+    "notification_kind": "mastery_drift",
+    "is_drift": true,
+    "path_label": "sword",
+    "headline": "Iron Fist Sect is drifting from sword.",
+    "summary": "Sect mastery in sword recedes from public recognition.",
+    "acknowledged_at": "2026-09-05T12:05:00Z",
+    "dismissed_at": "2026-09-05T12:05:00Z",
+    "unread": false
+  }
+]
+```
+
+Errors:
+
+- `401` unauthenticated
+
+### GET /notifications/summary
+
+Purpose:
+
+- return unread notification counts for the authenticated player's sect evolution inbox
+
+Response `200`:
+
+```json
+{
+  "unread_count": 3
+}
+```
+
+### POST /notifications/{event_id}/acknowledge
+
+Purpose:
+
+- persist acknowledgement state for one player-owned sect evolution notification
+
+Response `200`:
+
+```json
+{
+  "event_id": "uuid",
+  "acknowledged_at": "2026-09-05T12:05:00Z",
+  "dismissed_at": null
+}
+```
+
+### POST /notifications/{event_id}/dismiss
+
+Purpose:
+
+- dismiss one player-owned sect evolution notification and remove it from the default inbox listing
+
+Response `200`:
+
+```json
+{
+  "event_id": "uuid",
+  "acknowledged_at": "2026-09-05T12:05:00Z",
+  "dismissed_at": "2026-09-05T12:05:00Z"
+}
+```
+
+### POST /notifications/acknowledge/batch
+
+Purpose:
+
+- acknowledge multiple player-owned sect evolution notifications in one request
+
+Request `application/json`:
+
+```json
+{
+  "event_ids": ["uuid", "uuid", "uuid"]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "requested_count": 3,
+  "updated_count": 2,
+  "missing_count": 1,
+  "updated": [
+    {
+      "event_id": "uuid",
+      "acknowledged_at": "2026-09-05T12:05:00Z",
+      "dismissed_at": null
+    }
+  ],
+  "missing_event_ids": ["uuid"]
+}
+```
+
+### POST /notifications/dismiss/batch
+
+Purpose:
+
+- dismiss multiple player-owned sect evolution notifications in one request
+
+Request `application/json`:
+
+```json
+{
+  "event_ids": ["uuid", "uuid"]
+}
+```
+
+Response `200`:
+
+```json
+{
+  "requested_count": 2,
+  "updated_count": 2,
+  "missing_count": 0,
+  "updated": [
+    {
+      "event_id": "uuid",
+      "acknowledged_at": "2026-09-05T12:05:00Z",
+      "dismissed_at": "2026-09-05T12:05:00Z"
+    }
+  ],
+  "missing_event_ids": []
+}
+```
+
+### GET /sects/{sect_id}/evolution
+
+Purpose:
+
+- return the owned sect's current mastery scores and identity summary
+- include recent canonical sect evolution discovery events for UI-facing reason trails and reveal timing
+- include explicit identity-event history fields so clients can distinguish fresh discoveries from drift or regression
+
+Validation:
+
+- endpoint is scoped to the authenticated principal's sect ownership
+
+Response `200`:
+
+```json
+{
+  "sect_id": "uuid",
+  "mastery_states": [
+    {
+      "kind": "scholar",
+      "score": 48.5,
+      "stage": "strong",
+      "last_reinforced_at": "2026-09-04T12:00:00Z"
+    },
+    {
+      "kind": "diplomacy",
+      "score": 44.0,
+      "stage": "strong",
+      "last_reinforced_at": "2026-09-04T12:00:00Z"
+    }
+  ],
+  "identity_summary": {
+    "dominant_masteries": ["scholar", "diplomacy"],
+    "composite_identity": "Imperial Advisors",
+    "stage": "strong"
+  },
+  "recent_discoveries": [
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-04T12:00:00Z",
+      "stage": "discovered",
+      "prior_stage": null,
+      "discovery_type": "composite",
+      "is_drift": false,
+      "mastery": null,
+      "composite_identity": "Imperial Advisors",
+      "summary": "Sect identity recognized as Imperial Advisors."
+    },
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-05T12:00:00Z",
+      "stage": "strong",
+      "prior_stage": "discovered",
+      "discovery_type": "mastery_drift",
+      "is_drift": true,
+      "mastery": "sword",
+      "composite_identity": null,
+      "summary": "Sect mastery in sword recedes from public recognition."
+    }
+  ],
+  "recent_identity_events": [
+    {
+      "event_id": "uuid",
+      "occurred_at": "2026-09-04T12:00:00Z",
+      "stage": "discovered",
+      "prior_stage": null,
+      "discovery_type": "composite",
+      "is_drift": false,
+      "mastery": null,
+      "composite_identity": "Imperial Advisors",
+      "summary": "Sect identity recognized as Imperial Advisors."
+    }
+  ]
+}
+```
+
+Errors:
+
+- `401` unauthenticated
+- `403` sect ownership violation
+- `404` sect not found
+
+### GET /sects/{sect_id}/identity-history
+
+Purpose:
+
+- return the owned sect's canonical identity-event timeline
+
+Query parameters:
+
+- `limit: int | 1..100`
+
+Validation:
+
+- endpoint is scoped to the authenticated principal's sect ownership
+
+Response `200`:
+
+```json
+[
+  {
+    "event_id": "uuid",
+    "occurred_at": "2026-09-04T12:00:00Z",
+    "stage": "discovered",
+    "prior_stage": null,
+    "discovery_type": "composite",
+    "is_drift": false,
+    "mastery": null,
+    "composite_identity": "Imperial Advisors",
+    "summary": "Sect identity recognized as Imperial Advisors."
+  },
+  {
+    "event_id": "uuid",
+    "occurred_at": "2026-09-05T12:00:00Z",
+    "stage": "strong",
+    "prior_stage": "discovered",
+    "discovery_type": "mastery_drift",
+    "is_drift": true,
+    "mastery": "sword",
+    "composite_identity": null,
+    "summary": "Sect mastery in sword recedes from public recognition."
+  }
+]
+```
+
+Errors:
+
+- `401` unauthenticated
+- `403` sect ownership violation
+- `404` sect not found
 
 ### GET /agents
 
@@ -208,7 +647,11 @@ Response `200`:
 
 Purpose:
 
-- ingest walking progress and convert it to raw Qi
+- ingest walking progress and convert it to raw resource units
+
+Note:
+
+- the current response payload still uses legacy field names such as `raw_qi` and `sect_qi_current` for compatibility with the live contract
 
 Request body:
 
@@ -252,7 +695,11 @@ Errors:
 
 Purpose:
 
-- persist sect Qi budget allocation
+- persist sect resource allocation
+
+Note:
+
+- the route name remains legacy-compatible while the product language should now be read as Momentum-first
 
 Request body:
 
@@ -324,8 +771,8 @@ Response `201`:
 Validation:
 
 - all bucket values must be non-negative
-- total allocated Qi must be greater than zero
-- sect must have sufficient Qi
+- total allocated resource must be greater than zero
+- sect must have sufficient resource
 
 Response `201`:
 
@@ -486,11 +933,147 @@ Purpose:
 
 ### GET /admin/events/metrics/daily
 
+Purpose:
+
+- report operational daily metrics for replay, outbox, chronicles, simulation, and sect evolution identity events
+
 Query:
 
 - `metric_date: yyyy-mm-dd`
 
 Response `200`: `DailyMetricsResponse`
+
+### GET /admin/events/metrics/sect-evolution-trend
+
+Purpose:
+
+- return time-bucketed sect evolution trend points across a date range
+
+Query:
+
+- `start_date: yyyy-mm-dd`
+- `end_date: yyyy-mm-dd`
+
+Response `200`:
+
+```json
+[
+  {
+    "metric_date": "2026-09-02",
+    "discoveries": 3,
+    "drifts": 1,
+    "composite_reveals": 2
+  },
+  {
+    "metric_date": "2026-09-03",
+    "discoveries": 1,
+    "drifts": 0,
+    "composite_reveals": 1
+  },
+  {
+    "metric_date": "2026-09-04",
+    "discoveries": 0,
+    "drifts": 2,
+    "composite_reveals": 0
+  }
+]
+```
+
+Errors:
+
+- `400` invalid date range
+
+### GET /admin/events/metrics/sect-evolution-by-sect
+
+Purpose:
+
+- compare sect evolution discovery and drift momentum across sects over a date range
+
+Query:
+
+- `start_date: yyyy-mm-dd`
+- `end_date: yyyy-mm-dd`
+- `limit: int | 1..100`
+
+Response `200`:
+
+```json
+[
+  {
+    "sect_id": "11111111-1111-1111-1111-111111111111",
+    "sect_name": "Azure Court",
+    "discoveries": 3,
+    "drifts": 1,
+    "composite_reveals": 2,
+    "latest_event_at": "2026-09-04T12:00:00Z",
+    "trend_direction": "rising"
+  },
+  {
+    "sect_id": "22222222-2222-2222-2222-222222222222",
+    "sect_name": "Iron Gale Sect",
+    "discoveries": 0,
+    "drifts": 2,
+    "composite_reveals": 0,
+    "latest_event_at": "2026-09-04T10:00:00Z",
+    "trend_direction": "drifting"
+  }
+]
+```
+
+Errors:
+
+- `400` invalid date range
+
+### GET /admin/events/metrics/sect-evolution-dashboard
+
+Purpose:
+
+- return a compact dashboard summary ranking rising sects and flagging drifting sects over a date range
+
+Query:
+
+- `start_date: yyyy-mm-dd`
+- `end_date: yyyy-mm-dd`
+- `limit: int | 1..25`
+
+Response `200`:
+
+```json
+{
+  "start_date": "2026-09-02",
+  "end_date": "2026-09-04",
+  "total_sects": 2,
+  "total_discoveries": 3,
+  "total_drifts": 1,
+  "total_composite_reveals": 2,
+  "top_rising_sects": [
+    {
+      "sect_id": "11111111-1111-1111-1111-111111111111",
+      "sect_name": "Azure Court",
+      "discoveries": 3,
+      "drifts": 1,
+      "composite_reveals": 2,
+      "latest_event_at": null,
+      "trend_direction": "rising"
+    }
+  ],
+  "drifting_sects": [
+    {
+      "sect_id": "22222222-2222-2222-2222-222222222222",
+      "sect_name": "Iron Gale Sect",
+      "discoveries": 0,
+      "drifts": 2,
+      "composite_reveals": 0,
+      "latest_event_at": null,
+      "trend_direction": "drifting"
+    }
+  ]
+}
+```
+
+Errors:
+
+- `400` invalid date range
 
 ## Error Model
 
@@ -525,7 +1108,7 @@ Recommended status codes:
 
 ### Agents
 
-- step ingestion and Qi allocation change downstream agent opportunities
+- step ingestion and Momentum allocation change downstream agent opportunities
 
 ### Relationships
 

@@ -33,6 +33,7 @@ Additional supporting entities:
 - RefreshTokenFamily
 - RefreshToken
 - AuthAuditEvent
+- PlayerNotification
 - DailySimulationRun
 - DailyChronicle
 - AgentJournal
@@ -74,6 +75,8 @@ erDiagram
 - total Qi lifetime
 - tier
 - creation and update timestamps
+- evolution mastery scores
+- evolution identity summary
 
 ### Agent
 
@@ -145,6 +148,7 @@ Suggested columns:
 - `refresh_token_families`: session family and revocation scope
 - `refresh_tokens`: rotating refresh token records with reuse detection state
 - `auth_audit_events`: immutable security and auth operation trail
+- `player_notifications`: per-player read-state for canonical sect evolution notifications
 
 ### Simulation and Narrative Ops Tables
 
@@ -171,6 +175,8 @@ CREATE TABLE sects (
     qi_current DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     qi_lifetime_total DOUBLE PRECISION NOT NULL DEFAULT 0.0,
     qi_last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    evolution_mastery_states JSONB NOT NULL DEFAULT '{}',
+    evolution_identity_summary JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -259,6 +265,12 @@ Current forward-only revision chain includes:
 - visible `events` support game-facing reporting
 - `world_events` support append-only canonical history
 - `event_outbox` supports replay-safe retry and dead-letter handling
+
+## ORM Relationship Hygiene
+
+- define bidirectional relationships with explicit `back_populates` when two ORM models share a direct foreign key relationship
+- avoid leaving one side implicit when both sides are mapped, because mapper overlap warnings can mask real relationship bugs
+- the sect and qi allocation mapping now uses explicit bidirectional links (`SectORM.qi_allocations <-> QiAllocationORM.sect`) to prevent relationship-overlap warnings and keep mapper intent unambiguous
 
 ## Scalability Notes
 

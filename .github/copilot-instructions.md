@@ -14,6 +14,8 @@
 - Keep culture packs flavor-only: names, titles, lore, localized prose, and chronicle templates must never alter simulation rules, balance, or event validity.
 - Support player-to-player and sect-to-sect simulation interaction as a future product layer: external diplomacy, prestige contests, espionage, or trade should be modeled as canonical events and rendered through culture and locale layers, not as ad hoc gameplay exceptions.
 - Treat sect specialization as an identity and narrative bias layer that changes event emphasis, relationship tendencies, memory weight, story-chain cadence, and chronicle style without introducing a new core mechanic or resource loop.
+- Treat sect evolution as an emergent mastery layer where repeated priorities create hidden affinities that surface as discoverable masteries without manual class selection or irreversible choices.
+- Treat sect evolution composite identities as hybrid masteries that emerge only when multiple base masteries stay reinforced together over time.
 - Treat `Momentum` as the canonical runtime sect resource and keep `Qi` as a deprecated compatibility layer only where required for older schemas, historical state, or migration continuity.
 
 ## Verification standard
@@ -36,8 +38,10 @@
 - Story-chain and outbox retries must never be silent: persist `last_error`, `retry_count`, and `dead_lettered_at` and escalate only after `max_retries` is reached.
 
 ## Agent invocation checklist
+- Current-state project review: use the project-health-review agent and skill for principal-level technical, security, SRE, game systems, product, retention, and monetization assessments.
 - Narrative work: use the storyteller agent to render canonical events into chronicle prose.
 - Sect identity and specialization work: use the sect-specialization agent to review identity, story bias, and non-loop design.
+- Sect evolution work: use the sect-evolution agent to review mastery emergence, threshold tuning, and reversible progression design.
 - Final review: use the causal-audit agent before finalizing any generated chronicle or summary.
 - Validation gate: use the simulation-reviewer agent when checking for narrative drift or presentation-only rule violations.
 - Deployment or replay work: keep it in the ops path; do not mix it into story generation.

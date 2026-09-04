@@ -10,6 +10,7 @@ This document defines skill progression, XP, modifiers, mutations, and the initi
 - Skills belong to agents, not directly to players.
 - Skills influence agent decisions and event generation.
 - Skill mutations provide specialization and narrative differentiation.
+- Sect evolution sits above skills: repeated sect priorities can reveal masteries such as Sword Mastery or Rune Mastery without requiring manual selection.
 
 ## Skill Categories
 
@@ -105,6 +106,25 @@ This ensures that not all growth is grind-only. Social context and historical ev
 2. XP reaches the threshold for level 5.
 3. Crushing Palm unlocks.
 4. Future training and conflict Events reflect the new specialization.
+
+## Sect Evolution Link
+
+Skills are still learned per agent, but repeated skill use across the sect can contribute to a larger mastery pattern.
+
+Examples:
+
+- repeated sword-linked skills and training -> Sword Mastery affinity rises
+- repeated rune-linked research skills -> Rune Mastery affinity rises
+- repeated beast-tracking expedition skills -> Beast Mastery affinity rises
+- repeated fire-linked elemental skills -> Fire Mastery affinity rises
+
+This does not replace agent skills. It gives the sect a readable long-term identity built from aggregate behavior.
+
+Implementation decision:
+
+- skill progression remains an agent-owned progression system
+- sect evolution can bias which skills matter most narratively or strategically, but it does not directly grant learned skills or mutate skill levels
+- sect specialization remains a separate identity lens and should not be collapsed into the skill or sect evolution system
 
 ## Data Model
 

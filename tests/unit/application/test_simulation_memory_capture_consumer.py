@@ -8,6 +8,7 @@ import pytest
 
 import wuxia.application.simulation_service as simulation_module
 from wuxia.application.simulation_service import DailySimulationWorker
+from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind
 
 
 class _Result:
@@ -27,13 +28,20 @@ class _SessionStub:
         self._event = event
         self._stored_by_id: dict[uuid.UUID, object] = {}
         self.added: list[object] = []
+        self._sect = None
+        self._goal_rows: list[list[dict[str, object]]] = []
 
-    async def execute(self, _query):
+    async def execute(self, query):
+        query_text = str(query)
+        if "agents.goals" in query_text:
+            return _Result(self._goal_rows)
         return _Result(self._outbox_rows)
 
-    async def get(self, _model, obj_id):
+    async def get(self, _model, obj_id, **kwargs):
         if obj_id == self._event.id:
             return self._event
+        if self._sect is not None and obj_id == self._sect.id:
+            return self._sect
         return self._stored_by_id.get(obj_id)
 
     async def scalar(self, _query):
@@ -61,6 +69,11 @@ class _FakeMemory:
 
 
 class _FakeChain:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+class _FakeSect:
     def __init__(self, **kwargs):
         self.__dict__.update(kwargs)
 
@@ -232,3 +245,175 @@ async def test_relationship_consumer_maps_humiliation_to_defeat_memory(monkeypat
     assert len(memory_rows) == 1
     assert memory_rows[0].summary.startswith("Defeat memory")
     assert memory_rows[0].emotional_weight < 0
+
+
+@pytest.mark.asyncio
+async def test_relationship_consumer_materializes_sect_evolution_discovery_events(monkeypatch) -> None:
+    now = datetime.now(tz=UTC)
+    event_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+
+    outbox_row = SimpleNamespace(
+        id=uuid.uuid4(),
+        kind="story.opportunity.relationship",
+        status="pending",
+        retry_count=0,
+        max_retries=10,
+        next_retry_at=None,
+        last_error=None,
+        dead_lettered_at=None,
+        published_at=None,
+        created_at=now,
+        payload={
+            "event_id": str(event_id),
+            "sect_id": str(sect_id),
+            "interaction_kind": "public_praise",
+            "opportunities": [
+                {
+                    "source_agent_id": str(uuid.uuid4()),
+                    "target_agent_id": str(uuid.uuid4()),
+                    "delta": 9,
+                    "story_hook": "status shift through public recognition",
+                }
+            ],
+        },
+    )
+    event = SimpleNamespace(id=event_id, sect_id=sect_id, occurred_at=now, story_id=None)
+
+    session = _SessionStub(outbox_rows=[outbox_row], event=event)
+    session._sect = _FakeSect(
+        id=sect_id,
+        player_id=uuid.uuid4(),
+        name="Azure Court",
+        tier="mortal",
+        qi_current=50.0,
+        qi_lifetime_total=50.0,
+        qi_last_updated=now,
+        created_at=now,
+        momentum_current=20.0,
+        momentum_cap=100.0,
+        momentum_last_updated=now,
+        specialization="diplomatic",
+        specialization_tier="founder",
+        evolution_mastery_states={},
+        evolution_identity_summary={},
+    )
+    session._goal_rows = [
+        [
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "lead_sect", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+        ]
+    ]
+    worker = DailySimulationWorker(session)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(simulation_module, "StoryORM", _FakeStory)
+    monkeypatch.setattr(simulation_module, "MemoryORM", _FakeMemory)
+    monkeypatch.setattr(simulation_module, "StoryEventChainORM", _FakeChain)
+
+    processed = await worker.process_pending_relationship_story_opportunities(limit=10)
+
+    assert processed == 1
+    discovery_events = [
+        item for item in session.added
+        if getattr(item, "event_type", None) == simulation_module.EventType.DISCOVERY
+        and getattr(item, "context", {}).get("system") == "sect_evolution"
+    ]
+    assert discovery_events
+    assert any(item.context.get("discovery_type") == "mastery" for item in discovery_events)
+    assert any(item.context.get("stage") == SectEvolutionStage.DISCOVERED.value for item in discovery_events)
+    assert any(SectMasteryKind.SCHOLAR.value in item.context.get("dominant_masteries", []) for item in discovery_events)
+
+
+@pytest.mark.asyncio
+async def test_relationship_consumer_materializes_sect_evolution_drift_events(monkeypatch) -> None:
+    now = datetime.now(tz=UTC)
+    event_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+
+    outbox_row = SimpleNamespace(
+        id=uuid.uuid4(),
+        kind="story.opportunity.relationship",
+        status="pending",
+        retry_count=0,
+        max_retries=10,
+        next_retry_at=None,
+        last_error=None,
+        dead_lettered_at=None,
+        published_at=None,
+        created_at=now,
+        payload={
+            "event_id": str(event_id),
+            "sect_id": str(sect_id),
+            "interaction_kind": "public_praise",
+            "opportunities": [
+                {
+                    "source_agent_id": str(uuid.uuid4()),
+                    "target_agent_id": str(uuid.uuid4()),
+                    "delta": 8,
+                    "story_hook": "courtly praise and quiet repositioning",
+                }
+            ],
+        },
+    )
+    event = SimpleNamespace(id=event_id, sect_id=sect_id, occurred_at=now, story_id=None)
+
+    session = _SessionStub(outbox_rows=[outbox_row], event=event)
+    session._sect = _FakeSect(
+        id=sect_id,
+        player_id=uuid.uuid4(),
+        name="Iron Gale Sect",
+        tier="mortal",
+        qi_current=50.0,
+        qi_lifetime_total=50.0,
+        qi_last_updated=now,
+        created_at=now,
+        momentum_current=20.0,
+        momentum_cap=100.0,
+        momentum_last_updated=now,
+        specialization="martial",
+        specialization_tier="founder",
+        evolution_mastery_states={
+            "sword": {
+                "kind": "sword",
+                "score": 68.0,
+                "stage": "discovered",
+                "last_reinforced_at": now.isoformat(),
+            }
+        },
+        evolution_identity_summary={
+            "dominant_masteries": ["sword"],
+            "composite_identity": None,
+            "stage": "discovered",
+        },
+    )
+    session._goal_rows = [[
+        {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+        {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+        {"goal_type": "lead_sect", "priority": 1.0, "progress": 1.0, "completed": True},
+        {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+        {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+    ]]
+    worker = DailySimulationWorker(session)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(simulation_module, "StoryORM", _FakeStory)
+    monkeypatch.setattr(simulation_module, "MemoryORM", _FakeMemory)
+    monkeypatch.setattr(simulation_module, "StoryEventChainORM", _FakeChain)
+
+    processed = await worker.process_pending_relationship_story_opportunities(limit=10)
+
+    assert processed == 1
+    drift_events = [
+        item for item in session.added
+        if getattr(item, "event_type", None) == simulation_module.EventType.DISCOVERY
+        and getattr(item, "context", {}).get("discovery_type") == "mastery_drift"
+    ]
+    assert drift_events
+    assert drift_events[0].context.get("mastery") == "sword"
+    assert drift_events[0].context.get("summary") == "Sect mastery in sword recedes from public recognition."

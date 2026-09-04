@@ -196,6 +196,8 @@ CREATE TABLE sects (
     qi_lifetime_total   DOUBLE PRECISION NOT NULL DEFAULT 0.0
                             CHECK (qi_lifetime_total >= 0.0),
     qi_last_updated     TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    evolution_mastery_states JSONB       NOT NULL DEFAULT '{}',
+    evolution_identity_summary JSONB     NOT NULL DEFAULT '{}',
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW()
 );
 
@@ -270,6 +272,30 @@ CREATE TABLE agent_skills (
     acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (agent_id, skill_id)
 );
+
+-- ---------------------------------------------------------------------------
+-- PLAYER_NOTIFICATIONS
+-- per-player read-state projection for canonical sect evolution notifications.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE player_notifications (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id       UUID        NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    event_id        UUID        NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    acknowledged_at TIMESTAMPTZ,
+    dismissed_at    TIMESTAMPTZ,
+    CONSTRAINT uq_player_notifications_player_event UNIQUE (player_id, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_player_notifications_player_id
+    ON player_notifications (player_id);
+
+CREATE INDEX IF NOT EXISTS ix_player_notifications_event_id
+    ON player_notifications (event_id);
+
+CREATE INDEX IF NOT EXISTS ix_player_notifications_unread
+    ON player_notifications (player_id, dismissed_at, acknowledged_at);
 
 -- ---------------------------------------------------------------------------
 -- SKILL_MODIFIERS (base skill stat effects)

@@ -13,6 +13,10 @@ from wuxia.domain.sect.models import (
     Building,
     BuildingType,
     Sect,
+    SectEvolutionStage,
+    SectIdentitySummary,
+    SectMasteryKind,
+    SectMasteryState,
     SectSpecialization,
     SectSpecializationTier,
     SectTier,
@@ -42,6 +46,8 @@ def create_sect(
         specialization=SectSpecialization.BALANCED,
         specialization_tier=SectSpecializationTier.FOUNDER,
         specialization_history=[],
+        mastery_states={},
+        identity_summary=SectIdentitySummary(),
     )
 
 

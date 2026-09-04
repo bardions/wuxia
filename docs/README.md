@@ -6,6 +6,9 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 
 - AI context handoff: `docs/AI_CONTEXT.md`
 - AI customization guidance: `.github/copilot-instructions.md`
+- AI and human contributor handoff format: `CONTRIBUTING_AI.md`
+- Project health review: `.github/agents/project-health-review.agent.md`
+- Project health review skill: `.github/skills/project-health-review/SKILL.md`
 - Project agent: `.github/agents/wuxia-ops.agent.md`
 - Developer setup and testing: `docs/package/16_DEVELOPER_ONBOARDING.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
@@ -32,6 +35,9 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - memory engine: `docs/architecture/memory-engine.md`
 - story chain engine: `docs/architecture/story-chain-engine.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`
+- sect evolution system: `docs/architecture/sect-evolution-system.md`
+- sect evolution rollout plan: `docs/architecture/sect-evolution-rollout-plan.md`
+- sect evolution implementation tickets: `docs/architecture/sect-evolution-implementation-tickets.md`
 - Azure infrastructure: `docs/architecture/azure-infrastructure.md`
 - migration strategy: `docs/architecture/migration-strategy.md`
 

@@ -12,6 +12,8 @@ Sect specialization is a lightweight identity layer for a sect. It does not crea
 
 This makes specialization a stylistic and strategic filter on the existing simulation rather than a separate subsystem.
 
+Sect specialization is distinct from sect evolution: specialization defines the sect’s current identity lens, while sect evolution captures repeated priorities that later surface as masteries.
+
 ## Core design rule
 
 A specialization is a persistent sect profile that biases the existing event pipeline without changing deterministic rules. The canonical simulation remains the source of truth.

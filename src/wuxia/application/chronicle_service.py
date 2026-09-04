@@ -7,6 +7,7 @@ from wuxia.application.chronicle_pipeline import (
     ChroniclePipelineResult,
     MemorySignal,
     RelationshipSignal,
+    SectEvolutionSignal,
 )
 from wuxia.domain.events.models import Event
 from wuxia.infrastructure.ai.storyteller import (
@@ -52,6 +53,9 @@ class ChronicleService:
         style: ChronicleStyle | None = None,
         locale: str | None = None,
         allow_llm: bool = True,
+        culture_slug: str | None = None,
+        sect_specialization: object | None = None,
+        sect_evolution: SectEvolutionSignal | object | None = None,
     ) -> ChroniclePipelineResult:
         return await self._pipeline.generate(
             events=events,
@@ -62,4 +66,7 @@ class ChronicleService:
             style=style,
             locale=locale,
             allow_llm=allow_llm,
+            culture_slug=culture_slug,
+            sect_specialization=sect_specialization,
+            sect_evolution=sect_evolution,
         )
