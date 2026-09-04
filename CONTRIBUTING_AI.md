@@ -18,6 +18,9 @@ For worker-plane and deployment continuation, use:
 - docs/architecture/worker-execution-plane-closed-alpha.md
 - docs/deployment/azure-container-apps-runbook.md
 
+For replay-gate CI activation, ensure repository secret is configured:
+- `POSTGRES_INTEGRATION_URL`
+
 ## Fast-start workflow
 
 1. Read only the three source-of-truth files above plus one task-specific architecture doc.
@@ -25,6 +28,9 @@ For worker-plane and deployment continuation, use:
 3. Check schema head with: .venv/bin/alembic heads
 4. Run one focused test command for the touched area.
 5. Update docs immediately if behavior, API, migration, or workflow changed.
+
+If the task includes deployment, staging dry-runs, or cloud checks, run:
+- `./scripts/setup_dev.sh --with-azure --skip-migrations --skip-smoke-tests`
 
 ## Required PR handoff format
 

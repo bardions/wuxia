@@ -12,6 +12,9 @@ RUN_INTEGRATION=false
 START_API=false
 START_DOCKER_DB=false
 FORCE_ENV_REWRITE=false
+WITH_AZURE=false
+AZURE_SUBSCRIPTION_ID="${AZURE_SUBSCRIPTION_ID:-}"
+AZURE_RESOURCE_GROUP="${AZURE_RESOURCE_GROUP:-}"
 
 print_help() {
   cat <<'EOF'
@@ -25,10 +28,45 @@ Options:
   --skip-smoke-tests       Skip quick unit smoke tests
   --run-integration        Run Postgres integration tests if DB is reachable
   --with-docker-db         Start db service from infra/docker/docker-compose.yml
+  --with-azure             Validate Azure CLI login and Container Apps extension
+  --azure-subscription <id>
+                           Set active Azure subscription for this shell
+  --azure-resource-group <name>
+                           Validate target Azure resource group exists
   --start-api              Start uvicorn after setup completes
   --force-env-rewrite      Recreate .env from .env.example (overwrites existing .env)
   -h, --help               Show this help
 EOF
+}
+
+ensure_env_key() {
+  local key="$1"
+  local value="$2"
+  if grep -q "^${key}=" .env; then
+    return
+  fi
+  echo "${key}=${value}" >> .env
+}
+
+run_azure_checks() {
+  echo "==> [Azure] Validating Azure CLI integration"
+
+  cmd=("$ROOT_DIR/scripts/check_azure_prereqs.sh")
+  if [[ -n "$AZURE_SUBSCRIPTION_ID" ]]; then
+    cmd+=(--subscription "$AZURE_SUBSCRIPTION_ID")
+  fi
+  if [[ -n "$AZURE_RESOURCE_GROUP" ]]; then
+    cmd+=(--resource-group "$AZURE_RESOURCE_GROUP")
+  fi
+
+  "${cmd[@]}"
+
+  active_subscription_id="$(az account show --query id -o tsv)"
+
+  ensure_env_key "AZURE_SUBSCRIPTION_ID" "$active_subscription_id"
+  if [[ -n "$AZURE_RESOURCE_GROUP" ]]; then
+    ensure_env_key "AZURE_RESOURCE_GROUP" "$AZURE_RESOURCE_GROUP"
+  fi
 }
 
 while [[ $# -gt 0 ]]; do
@@ -52,6 +90,18 @@ while [[ $# -gt 0 ]]; do
     --with-docker-db)
       START_DOCKER_DB=true
       shift
+      ;;
+    --with-azure)
+      WITH_AZURE=true
+      shift
+      ;;
+    --azure-subscription)
+      AZURE_SUBSCRIPTION_ID="$2"
+      shift 2
+      ;;
+    --azure-resource-group)
+      AZURE_RESOURCE_GROUP="$2"
+      shift 2
       ;;
     --start-api)
       START_API=true
@@ -114,6 +164,10 @@ if ! grep -q '^JWT_ACCESS_TTL_MINUTES=' .env; then
 fi
 if ! grep -q '^JWT_REFRESH_TTL_DAYS=' .env; then
   echo 'JWT_REFRESH_TTL_DAYS=14' >> .env
+fi
+
+if [[ "$WITH_AZURE" == true ]]; then
+  run_azure_checks
 fi
 
 set -a

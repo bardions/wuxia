@@ -37,6 +37,12 @@ One-command bootstrap option:
 ./scripts/setup_dev.sh --with-docker-db
 ```
 
+One-command bootstrap with Azure validation (recommended before staging/prod deploy work):
+
+```bash
+./scripts/setup_dev.sh --with-docker-db --with-azure
+```
+
 Useful flags:
 
 - `--skip-migrations`
@@ -45,6 +51,9 @@ Useful flags:
 - `--start-api`
 - `--force-env-rewrite`
 - `--python python3.12`
+- `--with-azure`
+- `--azure-subscription <subscription-id>`
+- `--azure-resource-group <resource-group>`
 
 Recommended base tools:
 
@@ -62,6 +71,11 @@ Example install snippet (Ubuntu):
 sudo apt-get update
 sudo apt-get install -y python3.12 python3.12-venv postgresql-client grep
 ```
+
+Azure CLI install (Linux):
+
+- Follow the official Microsoft installation guide:
+	- https://learn.microsoft.com/cli/azure/install-azure-cli
 
 ## Environment Setup
 
@@ -95,7 +109,41 @@ AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com
 AZURE_OPENAI_API_KEY=test
 AZURE_OPENAI_DEPLOYMENT=test
 AZURE_OPENAI_API_VERSION=2024-02-01
+AZURE_SUBSCRIPTION_ID=
+AZURE_RESOURCE_GROUP=
 ```
+
+Azure integration via setup script:
+
+1. Authenticate once in your shell:
+
+```bash
+az login
+```
+
+2. Run setup with Azure validation:
+
+```bash
+./scripts/setup_dev.sh --with-azure --azure-subscription <subscription-id> --azure-resource-group wuxia-staging-rg
+```
+
+This validates:
+- Azure CLI availability and runtime health
+- containerapp extension installation/upgrade
+- active account context (and optional subscription switch)
+- optional resource group existence check
+
+Standalone Azure preflight (same check used by CI):
+
+```bash
+./scripts/check_azure_prereqs.sh \
+	--subscription <subscription-id> \
+	--resource-group wuxia-staging-rg
+```
+
+It also writes missing `.env` keys for:
+- `AZURE_SUBSCRIPTION_ID`
+- `AZURE_RESOURCE_GROUP` (when provided)
 
 Postgres integration URL setup and test runbook:
 
@@ -308,6 +356,10 @@ Deployment references:
 
 - `az: command not found`:
 	install Azure CLI and re-open shell.
+- `ERROR: Azure CLI is not authenticated.`:
+	run `az login`, then rerun setup with `--with-azure`.
+- `ERROR: Azure resource group not found`:
+	create it with `az group create --name <rg> --location eastus` or point `--azure-resource-group` to an existing group.
 - `ruff: command not found`:
 	run `.venv/bin/python -m ruff check .` or `pip install -e .[dev]`.
 - migration job fails in staging:

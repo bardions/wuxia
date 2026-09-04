@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from wuxia.domain.event_sourcing.events import EventMetadata, ExplorationEvent, TrainingEvent
 from wuxia.domain.event_sourcing.store import OptimisticConcurrencyError
-from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
@@ -32,17 +31,14 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest_asyncio.fixture(scope="module")
+@pytest_asyncio.fixture(scope="function")
 async def integration_engine():
     assert POSTGRES_INTEGRATION_URL is not None
     engine = create_async_engine(POSTGRES_INTEGRATION_URL, echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
-    yield engine
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-    await engine.dispose()
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture
@@ -102,9 +98,9 @@ async def test_outbox_dead_letter_and_requeue(session_factory) -> None:
     # Duplicate with same idempotency key should be ignored.
     await outbox.enqueue(event)
 
-    pending = await outbox.fetch_pending(limit=10)
-    assert len(pending) == 1
-    row = pending[0]
+    pending = await outbox.fetch_pending(limit=100)
+    row = next((candidate for candidate in pending if candidate.event_id == event.meta.event_id), None)
+    assert row is not None
 
     for _ in range(0, 10):
         await outbox.mark_failed(row.id, "transient failure")

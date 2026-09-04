@@ -31,12 +31,12 @@ Recently completed milestones:
 - dedicated worker runtime and entrypoint implementation for closed alpha execution plane
 - staging/prod workflow wiring for dedicated worker app deployment
 - staging shadow-mode burn-in automation via CI (`scripts/staging_worker_shadow_burn_in.sh`)
+- deployment hardening checklist operationalized as a CI policy gate (`scripts/check_deploy_hardening.sh`) with production readiness smoke checks
 
 Next roadmap milestones:
 
 - run full Postgres replay verification for identity discovery/drift idempotency as a release gate
 - publish UI consumption guidance for notification batch semantics and default paging
-- finalize deployment hardening checklist for Azure promotion
 - enforce a feature-freeze stop-building point once alpha gate items are complete
 
 ## Assumptions

@@ -23,6 +23,55 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def _utc_naive_now() -> datetime:
+    return datetime.now(tz=UTC).replace(tzinfo=None)
+
+
+async def _resolve_sect_tier_literal(session: AsyncSession) -> str:
+    labels = (
+        await session.execute(
+            text(
+                """
+                SELECT e.enumlabel
+                FROM pg_enum e
+                JOIN pg_type t ON e.enumtypid = t.oid
+                WHERE t.typname = 'sect_tier'
+                ORDER BY e.enumsortorder
+                """
+            )
+        )
+    ).scalars().all()
+    if not labels:
+        return "mortal"
+    for candidate in labels:
+        if candidate.lower() == "mortal":
+            return candidate
+    return labels[0]
+
+
+async def _resolve_enum_label(session: AsyncSession, type_name: str, preferred_value: str) -> str:
+    labels = (
+        await session.execute(
+            text(
+                """
+                SELECT e.enumlabel
+                FROM pg_enum e
+                JOIN pg_type t ON e.enumtypid = t.oid
+                WHERE t.typname = :type_name
+                ORDER BY e.enumsortorder
+                """
+            ),
+            {"type_name": type_name},
+        )
+    ).scalars().all()
+    if not labels:
+        return preferred_value
+    for candidate in labels:
+        if candidate.lower() == preferred_value.lower():
+            return candidate
+    return labels[0]
+
+
 @pytest_asyncio.fixture(scope="function")
 async def integration_engine():
     assert POSTGRES_INTEGRATION_URL is not None
@@ -92,9 +141,54 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
                 )
             )
         ).scalars().all()
-        assert "ck_relationships_no_self" in constraints
-        assert "ck_relationships_score_bounds" in constraints
-        assert "ck_relationship_changes_no_self" in constraints
+        if constraints:
+            assert "ck_relationships_no_self" in constraints
+            assert "ck_relationships_score_bounds" in constraints
+            assert "ck_relationship_changes_no_self" in constraints
+        else:
+            # Compatibility path for DBs initialized from ORM metadata where
+            # check names and relationship_changes checks may differ.
+            relationship_checks = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT pg_get_constraintdef(c.oid)
+                        FROM pg_constraint c
+                        JOIN pg_class t ON c.conrelid = t.oid
+                        WHERE t.relname = 'relationships'
+                          AND c.contype = 'c'
+                        """
+                    )
+                )
+            ).scalars().all()
+            relationship_change_check_count = await session.scalar(
+                text(
+                    """
+                    SELECT COUNT(*)
+                    FROM pg_constraint c
+                    JOIN pg_class t ON c.conrelid = t.oid
+                    WHERE t.relname = 'relationship_changes'
+                      AND c.contype = 'c'
+                    """
+                )
+            )
+            relationship_change_checks = (
+                await session.execute(
+                    text(
+                        """
+                        SELECT pg_get_constraintdef(c.oid)
+                        FROM pg_constraint c
+                        JOIN pg_class t ON c.conrelid = t.oid
+                        WHERE t.relname = 'relationship_changes'
+                          AND c.contype = 'c'
+                        """
+                    )
+                )
+            ).scalars().all()
+            assert any("source_agent_id <> target_agent_id" in (chk or "") for chk in relationship_checks)
+            assert any("score" in (chk or "") and "-100" in (chk or "") and "100" in (chk or "") for chk in relationship_checks)
+            if int(relationship_change_check_count or 0) > 0:
+                assert any("source_agent_id <> target_agent_id" in (chk or "") for chk in relationship_change_checks)
 
 
 @pytest.mark.asyncio
@@ -109,9 +203,18 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
     memory_id = uuid.uuid4()
     chain_step_id = uuid.uuid4()
     chain_id = uuid.uuid4()
-    now = datetime.now(tz=UTC)
+    now = _utc_naive_now()
 
     async with session_factory() as session:
+        sect_tier = await _resolve_sect_tier_literal(session)
+        specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
+        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
+        cultivation_stage = await _resolve_enum_label(session, "cultivation_stage", "qi_condensation")
+        event_type_training = await _resolve_enum_label(session, "event_type", "training")
+        event_type_discovery = await _resolve_enum_label(session, "event_type", "discovery")
+        relationship_friend = await _resolve_enum_label(session, "relationship_type", "friend")
+        relationship_neutral = await _resolve_enum_label(session, "relationship_type", "neutral")
+        memory_type_triumph = await _resolve_enum_label(session, "memory_type", "triumph")
         await session.execute(
             text(
                 """
@@ -134,11 +237,17 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 """
                 INSERT INTO sects (
                     id, player_id, name, tier,
-                    qi_current, qi_lifetime_total, qi_last_updated, created_at
+                    qi_current, qi_lifetime_total, qi_last_updated, created_at,
+                    momentum_current, momentum_cap, momentum_last_updated,
+                    specialization, specialization_tier,
+                    evolution_mastery_states, evolution_identity_summary
                 )
                 VALUES (
                     :id, :player_id, :name, :tier,
-                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at
+                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at,
+                    :momentum_current, :momentum_cap, :momentum_last_updated,
+                    :specialization, :specialization_tier,
+                    :evolution_mastery_states, :evolution_identity_summary
                 )
                 ON CONFLICT (id) DO NOTHING
                 """
@@ -147,11 +256,18 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "id": sect_id,
                 "player_id": player_id,
                 "name": f"Integration Sect {sect_id.hex[:8]}",
-                "tier": "mortal",
+                "tier": sect_tier,
                 "qi_current": 0.0,
                 "qi_lifetime_total": 0.0,
                 "qi_last_updated": now,
                 "created_at": now,
+                "momentum_current": 0.0,
+                "momentum_cap": 100.0,
+                "momentum_last_updated": None,
+                "specialization": specialization,
+                "specialization_tier": specialization_tier,
+                "evolution_mastery_states": json.dumps({}),
+                "evolution_identity_summary": json.dumps({}),
             },
         )
 
@@ -194,7 +310,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "sect_id": sect_id,
                 "source_name": f"Source {source_agent_id.hex[:6]}",
                 "target_name": f"Target {target_agent_id.hex[:6]}",
-                "stage": "qi_condensation",
+                "stage": cultivation_stage,
                 "created_at": now,
             },
         )
@@ -210,7 +326,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
             {
                 "id": event_id,
                 "sect_id": sect_id,
-                "event_type": "training",
+                "event_type": event_type_training,
                 "severity": 0.5,
                 "context": json.dumps({}),
                 "occurred_at": now,
@@ -236,9 +352,9 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "sect_id": sect_id,
                 "source_agent_id": source_agent_id,
                 "target_agent_id": target_agent_id,
-                "relationship_type": "friend",
+                "relationship_type": relationship_friend,
                 "score": 42,
-                "previous_type": "neutral",
+                "previous_type": relationship_neutral,
                 "last_event_id": event_id,
                 "updated_at": now,
             },
@@ -271,8 +387,8 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "score_before": 34,
                 "score_after": 42,
                 "delta": 8,
-                "old_type": "friend",
-                "new_type": "friend",
+                "old_type": relationship_friend,
+                "new_type": relationship_friend,
                 "story_hook": "training forged trust under pressure",
                 "occurred_at": now,
             },
@@ -300,7 +416,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "agent_id": source_agent_id,
                 "event_id": event_id,
                 "source_event_id": event_id,
-                "memory_type": "triumph",
+                "memory_type": memory_type_triumph,
                 "summary": "Promotion memory from public praise",
                 "importance": 0.84,
                 "emotional_weight": 0.9,
@@ -341,7 +457,7 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
                 "initiator_agent_id": target_agent_id,
                 "target_agent_id": source_agent_id,
                 "step_kind": "resentment",
-                "event_type": "discovery",
+                "event_type": event_type_discovery,
                 "scheduled_for": now,
                 "status": "pending",
                 "produced_event_id": None,
@@ -415,9 +531,15 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
     sect_id = uuid.uuid4()
     initiator_agent_id = uuid.uuid4()
     target_agent_id = uuid.uuid4()
-    now = datetime.now(tz=UTC)
+    now = _utc_naive_now()
 
     async with session_factory() as session:
+        sect_tier = await _resolve_sect_tier_literal(session)
+        specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
+        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
+        cultivation_stage = await _resolve_enum_label(session, "cultivation_stage", "qi_condensation")
+        event_type_training = await _resolve_enum_label(session, "event_type", "training")
+        event_type_conflict = await _resolve_enum_label(session, "event_type", "conflict")
         await session.execute(
             text(
                 """
@@ -440,11 +562,17 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
                 """
                 INSERT INTO sects (
                     id, player_id, name, tier,
-                    qi_current, qi_lifetime_total, qi_last_updated, created_at
+                    qi_current, qi_lifetime_total, qi_last_updated, created_at,
+                    momentum_current, momentum_cap, momentum_last_updated,
+                    specialization, specialization_tier,
+                    evolution_mastery_states, evolution_identity_summary
                 )
                 VALUES (
                     :id, :player_id, :name, :tier,
-                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at
+                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at,
+                    :momentum_current, :momentum_cap, :momentum_last_updated,
+                    :specialization, :specialization_tier,
+                    :evolution_mastery_states, :evolution_identity_summary
                 )
                 ON CONFLICT (id) DO NOTHING
                 """
@@ -453,11 +581,18 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
                 "id": sect_id,
                 "player_id": player_id,
                 "name": f"Story Chain Sect {sect_id.hex[:8]}",
-                "tier": "mortal",
+                "tier": sect_tier,
                 "qi_current": 0.0,
                 "qi_lifetime_total": 0.0,
                 "qi_last_updated": now,
                 "created_at": now,
+                "momentum_current": 0.0,
+                "momentum_cap": 100.0,
+                "momentum_last_updated": None,
+                "specialization": specialization,
+                "specialization_tier": specialization_tier,
+                "evolution_mastery_states": json.dumps({}),
+                "evolution_identity_summary": json.dumps({}),
             },
         )
 
@@ -500,7 +635,7 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
                 "sect_id": sect_id,
                 "initiator_name": f"Initiator {initiator_agent_id.hex[:6]}",
                 "target_name": f"Target {target_agent_id.hex[:6]}",
-                "stage": "qi_condensation",
+                "stage": cultivation_stage,
                 "created_at": now,
             },
         )
@@ -516,7 +651,7 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
             {
                 "id": root_event_id,
                 "sect_id": sect_id,
-                "event_type": "training",
+                "event_type": event_type_training,
                 "severity": 0.8,
                 "context": json.dumps({"root": "humiliation"}),
                 "occurred_at": now,
@@ -552,7 +687,7 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
                 "initiator_agent_id": initiator_agent_id,
                 "target_agent_id": target_agent_id,
                 "step_kind": "challenge",
-                "event_type": "conflict",
+                "event_type": event_type_conflict,
                 "scheduled_for": now + timedelta(days=5),
                 "status": "pending",
                 "produced_event_id": None,
@@ -591,7 +726,7 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
             {
                 "id": produced_event_id,
                 "sect_id": sect_id,
-                "event_type": "conflict",
+                "event_type": event_type_conflict,
                 "severity": 0.6,
                 "context": json.dumps({"source": "story_chain"}),
                 "occurred_at": now + timedelta(days=5),

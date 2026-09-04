@@ -47,6 +47,12 @@ git status --short
 .venv/bin/alembic heads
 ```
 
+If the task touches staging/production deployment or Azure validation, run:
+
+```bash
+./scripts/setup_dev.sh --with-azure
+```
+
 Then run one focused test suite for the area you changed.
 
 ## 5) Worker-Plane Safety Rules
@@ -67,6 +73,18 @@ BURN_IN_MINUTES=10 \
 POLL_SECONDS=30 \
 ./scripts/staging_worker_shadow_burn_in.sh
 ```
+
+## 6.1) CI Replay Gate Activation
+
+Dedicated CI replay/idempotency gate job is conditionally enabled.
+
+To auto-run it, set repository secret:
+
+- `POSTGRES_INTEGRATION_URL=postgresql+asyncpg://<user>:<pass>@<host>/<db>`
+
+Workflow file:
+
+- `.github/workflows/ci.yml` (`Replay Idempotency Gate` job)
 
 ## 7) Handoff Format (Required)
 

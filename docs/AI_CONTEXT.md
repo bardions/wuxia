@@ -182,6 +182,10 @@ Known local constraints in this workspace history:
 - local Postgres may be absent
 - Azure CLI may be absent (`az` not installed)
 
+Azure bootstrap helper:
+- `./scripts/setup_dev.sh --with-azure [--azure-subscription <id>] [--azure-resource-group <name>]`
+- this validates Azure CLI, account auth, containerapp extension, and optional resource-group presence
+
 Local Postgres URL/test setup runbook:
 - `docs/deployment/postgres-integration-testing.md`
 
@@ -298,6 +302,16 @@ Staging dry-run helper:
 ./scripts/staging_dry_run.sh
 ```
 
+Azure CLI/account verification helper:
+```bash
+./scripts/setup_dev.sh --with-azure --skip-migrations --skip-smoke-tests
+```
+
+Standalone Azure prerequisite check (shared by CI/local onboarding):
+```bash
+./scripts/check_azure_prereqs.sh --subscription <id> --resource-group wuxia-staging-rg
+```
+
 Staging worker shadow burn-in helper:
 ```bash
 RESOURCE_GROUP=wuxia-staging-rg \
@@ -306,6 +320,20 @@ BURN_IN_MINUTES=10 \
 POLL_SECONDS=30 \
 ./scripts/staging_worker_shadow_burn_in.sh
 ```
+
+CI replay/idempotency gate:
+
+- workflow: `.github/workflows/ci.yml`
+- job name: `Replay Idempotency Gate`
+- activation condition: repository secret `POSTGRES_INTEGRATION_URL` is set
+- execution command: `bash ./scripts/replay_idempotency_gate.sh`
+
+CI Azure prereq check:
+
+- workflow: `.github/workflows/ci.yml`
+- job name: `Azure Prerequisites Check`
+- activation condition: repo variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, and `AZURE_STAGING_RESOURCE_GROUP` are set
+- execution command: `bash ./scripts/check_azure_prereqs.sh --subscription <id> --resource-group <rg>`
 
 Local simulation scheduler mode:
 - `SIMULATION_SCHEDULER_MODE=legacy` keeps the in-process scheduler behavior

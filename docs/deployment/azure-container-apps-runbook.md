@@ -74,6 +74,22 @@ Before Azure rollout, validate locally:
 
 ## One-Time Prerequisites
 
+Preferred bootstrap (from repo root):
+
+```bash
+./scripts/setup_dev.sh --with-azure --azure-subscription "<SUBSCRIPTION_ID>"
+```
+
+Standalone preflight (used by CI and reusable locally):
+
+```bash
+./scripts/check_azure_prereqs.sh \
+  --subscription "<SUBSCRIPTION_ID>" \
+  --resource-group "wuxia-staging-rg"
+```
+
+Manual equivalent:
+
 ```bash
 az login
 az account set --subscription "<SUBSCRIPTION_ID>"
@@ -346,6 +362,16 @@ Repository workflows:
 - .github/workflows/deploy-production.yml
 
 ## Deployment Checklists
+
+Workflow hardening policy gate:
+
+- `scripts/check_deploy_hardening.sh`
+
+Run locally before promoting workflow changes:
+
+```bash
+bash ./scripts/check_deploy_hardening.sh
+```
 
 Staging:
 1. OIDC login works.

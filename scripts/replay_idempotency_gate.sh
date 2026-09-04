@@ -23,9 +23,15 @@ fi
 
 echo "[replay-gate] Running replay/idempotency verification suites"
 
+export DATABASE_URL="${DATABASE_URL:-$POSTGRES_URL}"
+export POSTGRES_INTEGRATION_URL="$POSTGRES_URL"
+
+echo "[replay-gate] Applying migrations to head"
+"$VENV_PY" -m alembic upgrade head
+
 SECRET_KEY="${SECRET_KEY:-test}" \
-DATABASE_URL="${DATABASE_URL:-$POSTGRES_URL}" \
-POSTGRES_INTEGRATION_URL="$POSTGRES_URL" \
+DATABASE_URL="$DATABASE_URL" \
+POSTGRES_INTEGRATION_URL="$POSTGRES_INTEGRATION_URL" \
 AZURE_OPENAI_ENDPOINT="${AZURE_OPENAI_ENDPOINT:-https://example.openai.azure.com}" \
 AZURE_OPENAI_API_KEY="${AZURE_OPENAI_API_KEY:-test}" \
 AZURE_OPENAI_DEPLOYMENT="${AZURE_OPENAI_DEPLOYMENT:-test}" \

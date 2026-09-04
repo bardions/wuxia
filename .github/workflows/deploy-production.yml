@@ -175,12 +175,26 @@ jobs:
               WORKER_INSTANCE_ID="$WORKER_CONTAINER_APP_NAME" \
               WORKER_SHADOW_MODE=false
 
-      - name: Smoke test /docs
+      - name: Smoke test endpoints
         run: |
           set -euo pipefail
           FQDN=$(az containerapp show \
             --name "$CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --query properties.configuration.ingress.fqdn -o tsv)
+          curl -fsS "https://$FQDN/healthz" >/dev/null
+          curl -fsS "https://$FQDN/readyz" >/dev/null
           curl -fsS "https://$FQDN/docs" >/dev/null
           curl -fsS "https://$FQDN/openapi.json" >/dev/null
+
+      - name: Verify worker active mode config
+        run: |
+          set -euo pipefail
+          SHADOW_VALUE=$(az containerapp show \
+            --name "$WORKER_CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "properties.template.containers[0].env[?name=='WORKER_SHADOW_MODE'].value | [0]" -o tsv)
+          if [ "$SHADOW_VALUE" != "false" ]; then
+            echo "Expected WORKER_SHADOW_MODE=false, got: ${SHADOW_VALUE:-<empty>}"
+            exit 1
+          fi

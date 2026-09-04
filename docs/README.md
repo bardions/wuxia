@@ -12,6 +12,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Project health review skill: `.github/skills/project-health-review/SKILL.md`
 - Project agent: `.github/agents/wuxia-ops.agent.md`
 - Developer setup and testing: `docs/package/16_DEVELOPER_ONBOARDING.md`
+- One-command bootstrap script (local + optional Azure validation): `scripts/setup_dev.sh`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
 - Deployment runbook: `docs/deployment/azure-container-apps-runbook.md`
 - API contract: `docs/package/09_API_SPECIFICATION.md`
@@ -64,6 +65,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 
 ## Operational Verification
 
+- Azure prerequisite check: `scripts/check_azure_prereqs.sh`
 - staging dry-run script: `scripts/staging_dry_run.sh`
 - staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
 - replay/idempotency release-gate script: `scripts/replay_idempotency_gate.sh`
