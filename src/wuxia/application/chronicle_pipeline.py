@@ -8,7 +8,7 @@ from typing import Sequence
 
 from wuxia.domain.culture.rendering import render_event_text
 from wuxia.domain.events.models import Event, EventType
-from wuxia.domain.sect.models import SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectSpecialization
+from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectSpecialization
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
@@ -135,6 +135,9 @@ class SectEvolutionSignal:
     dominant_masteries: tuple[SectMasteryKind, ...] = ()
     composite_identity: str | None = None
     stage: SectEvolutionStage = SectEvolutionStage.LATENT
+    identity_name: str | None = None
+    identity_kind: str | None = None
+    tradition_score: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,9 @@ class SectEvolutionDiscoverySignal:
     is_drift: bool = False
     mastery: str | None = None
     composite_identity: str | None = None
+    identity_name: str | None = None
+    mastery_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
+    prior_mastery_tier: MasteryEvolutionTier | None = None
     occurred_at: datetime | None = None
 
 
@@ -479,6 +485,14 @@ class ChroniclePipeline:
         if sect_evolution is None:
             return None
         masteries = [self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]]
+        if sect_evolution.identity_name and sect_evolution.stage in {
+            SectEvolutionStage.DISCOVERED,
+            SectEvolutionStage.ESTABLISHED,
+        }:
+            return (
+                f"Chroniclers now openly name the sect {sect_evolution.identity_name}, "
+                f"after repeated evidence of {' and '.join(masteries)} traditions."
+            )
         if sect_evolution.composite_identity and sect_evolution.stage in {
             SectEvolutionStage.DISCOVERED,
             SectEvolutionStage.ESTABLISHED,
@@ -507,6 +521,12 @@ class ChroniclePipeline:
     ) -> str | None:
         if selected_discoveries:
             primary = selected_discoveries[0]
+            if primary.discovery_type in {"mastery_path", "mastery_path_drift"} and primary.summary:
+                return primary.summary
+            if primary.is_drift and primary.identity_name is not None:
+                return f"They record the sect drifting away from {primary.identity_name}."
+            if primary.identity_name is not None:
+                return f"They record the sect being publicly named {primary.identity_name}."
             if primary.is_drift and primary.composite_identity is not None:
                 return f"They record the sect drifting away from {primary.composite_identity}."
             if primary.is_drift and primary.mastery is not None:
@@ -547,9 +567,15 @@ class ChroniclePipeline:
             dominant_raw = sect_evolution.dominant_masteries
             composite_identity = sect_evolution.composite_identity
             stage = sect_evolution.stage
+            identity_name = sect_evolution.identity_name
+            identity_kind = sect_evolution.identity_kind.value if sect_evolution.identity_kind is not None else None
+            tradition_score = sect_evolution.tradition_score
         else:
             composite_identity = getattr(sect_evolution, "composite_identity", None)
             stage = getattr(sect_evolution, "stage", SectEvolutionStage.LATENT)
+            identity_name = getattr(sect_evolution, "identity_name", None)
+            identity_kind = getattr(sect_evolution, "identity_kind", None)
+            tradition_score = float(getattr(sect_evolution, "tradition_score", 0.0) or 0.0)
         dominant_masteries: list[SectMasteryKind] = []
         for item in dominant_raw:
             try:
@@ -564,6 +590,9 @@ class ChroniclePipeline:
             dominant_masteries=tuple(dominant_masteries),
             composite_identity=composite_identity if isinstance(composite_identity, str) else None,
             stage=normalized_stage,
+            identity_name=identity_name if isinstance(identity_name, str) else None,
+            identity_kind=identity_kind if isinstance(identity_kind, str) else None,
+            tradition_score=tradition_score,
         )
 
     def _mastery_label(self, mastery: SectMasteryKind) -> str:
@@ -632,8 +661,29 @@ class ChroniclePipeline:
                 if isinstance(event.context.get("composite_identity"), str)
                 else None
             ),
+            identity_name=(
+                event.context.get("identity_name")
+                if isinstance(event.context.get("identity_name"), str)
+                else None
+            ),
+            mastery_tier=self._parse_mastery_tier(event.context.get("mastery_tier")),
+            prior_mastery_tier=self._parse_optional_mastery_tier(event.context.get("prior_mastery_tier")),
             occurred_at=event.occurred_at,
         )
+
+    def _parse_mastery_tier(self, value: object) -> MasteryEvolutionTier:
+        try:
+            return MasteryEvolutionTier(value)
+        except (TypeError, ValueError):
+            return MasteryEvolutionTier.INDIVIDUAL
+
+    def _parse_optional_mastery_tier(self, value: object) -> MasteryEvolutionTier | None:
+        if value is None:
+            return None
+        try:
+            return MasteryEvolutionTier(value)
+        except (TypeError, ValueError):
+            return None
 
     def _evolution_stage_rank(self, stage: SectEvolutionStage) -> int:
         ranks = {

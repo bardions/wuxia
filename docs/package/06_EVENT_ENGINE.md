@@ -41,6 +41,8 @@ Base event categories:
 - espionage
 - competition
 
+Discovery events are especially important to long-term retention because they expose changes in people, schools, traditions, and sect identity that the player will later read through chronicles and gossip.
+
 ## Event Model
 
 Each event contains:
@@ -178,6 +180,7 @@ sequenceDiagram
 - keep payloads small and structured
 - use correlation and causation ids for chain tracing
 - prefer additive evolution over in-place mutation
+- ensure long-term knowledge propagation can be reconstructed from event history rather than hidden flags alone
 
 ## Relationship To Core Systems
 

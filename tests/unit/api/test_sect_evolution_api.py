@@ -51,12 +51,14 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
                 "kind": "scholar",
                 "score": 48.5,
                 "stage": "strong",
+                "evolution_tier": "school",
                 "last_reinforced_at": reinforced_at.isoformat(),
             },
             "diplomacy": {
                 "kind": "diplomacy",
                 "score": 44.0,
                 "stage": "strong",
+                "evolution_tier": "lineage",
                 "last_reinforced_at": reinforced_at.isoformat(),
             },
         },
@@ -64,6 +66,13 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
             "dominant_masteries": ["scholar", "diplomacy"],
             "composite_identity": "Imperial Advisors",
             "stage": "strong",
+            "identity_key": "composite:scholar:diplomacy",
+            "identity_kind": "composite",
+            "identity_name": None,
+            "tradition_score": 58.0,
+            "support_masteries": ["scholar", "diplomacy"],
+            "tradition_scores": {"scholar": 49.5, "diplomacy": 45.0},
+            "mastery_focus_tier": "school",
         },
     )
     discovery_event = SimpleNamespace(
@@ -75,6 +84,7 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
             "stage": "discovered",
             "discovery_type": "composite",
             "composite_identity": "Imperial Advisors",
+            "mastery_tier": "tradition",
             "dominant_masteries": ["scholar", "diplomacy"],
         },
     )
@@ -89,6 +99,8 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
             "is_drift": True,
             "discovery_type": "mastery_drift",
             "mastery": "sword",
+            "mastery_tier": "school",
+            "prior_mastery_tier": "tradition",
             "dominant_masteries": ["diplomacy", "scholar"],
         },
     )
@@ -118,16 +130,25 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
         body = response.json()
         assert body["sect_id"] == str(sect_id)
         assert body["identity_summary"]["composite_identity"] == "Imperial Advisors"
+        assert body["identity_summary"]["identity_key"] == "composite:scholar:diplomacy"
+        assert body["identity_summary"]["identity_kind"] == "composite"
+        assert body["identity_summary"]["tradition_score"] == 58.0
+        assert body["identity_summary"]["support_masteries"] == ["scholar", "diplomacy"]
+        assert body["identity_summary"]["tradition_scores"]["scholar"] == 49.5
+        assert body["identity_summary"]["mastery_focus_tier"] == "school"
         assert body["identity_trend"]["direction"] == "revealed"
         assert body["identity_trend"]["source"] == "event"
         assert body["identity_trend"]["headline"] == "Sect identity recognized as Imperial Advisors."
         assert body["mastery_states"][0]["kind"] == "scholar"
+        assert body["mastery_states"][0]["evolution_tier"] == "school"
         assert body["mastery_states"][1]["kind"] == "diplomacy"
         assert len(body["recent_discoveries"]) == 2
         assert body["recent_discoveries"][0]["summary"] == "Sect identity recognized as Imperial Advisors."
         assert body["recent_discoveries"][0]["composite_identity"] == "Imperial Advisors"
+        assert body["recent_discoveries"][0]["mastery_tier"] == "tradition"
         assert body["recent_discoveries"][1]["is_drift"] is True
         assert body["recent_discoveries"][1]["prior_stage"] == "discovered"
+        assert body["recent_discoveries"][1]["prior_mastery_tier"] == "tradition"
         assert body["recent_identity_events"][1]["discovery_type"] == "mastery_drift"
     finally:
         app.dependency_overrides.clear()

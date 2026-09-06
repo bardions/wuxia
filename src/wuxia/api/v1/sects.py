@@ -12,7 +12,7 @@ from wuxia.api.schemas import SectEvolutionDiscoveryRead, SectEvolutionRead, bui
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
 from wuxia.domain.events.models import EventType
-from wuxia.domain.sect.models import SectEvolutionStage
+from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.sects import SectORM
@@ -89,6 +89,12 @@ def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
             if isinstance(event.context.get("composite_identity"), str)
             else None
         ),
+        identity_key=event.context.get("identity_key") if isinstance(event.context.get("identity_key"), str) else None,
+        identity_kind=event.context.get("identity_kind") if isinstance(event.context.get("identity_kind"), str) else None,
+        identity_name=event.context.get("identity_name") if isinstance(event.context.get("identity_name"), str) else None,
+        tradition_score=float(event.context.get("tradition_score", 0.0) or 0.0),
+        mastery_tier=_parse_mastery_tier(event.context.get("mastery_tier")),
+        prior_mastery_tier=_parse_optional_mastery_tier(event.context.get("prior_mastery_tier")),
         summary=str(event.context.get("summary", "Sect evolution discovery recorded.")),
     )
 
@@ -98,6 +104,22 @@ def _parse_stage(value: object) -> SectEvolutionStage | None:
         return None
     try:
         return SectEvolutionStage(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_mastery_tier(value: object) -> MasteryEvolutionTier:
+    try:
+        return MasteryEvolutionTier(value)
+    except (TypeError, ValueError):
+        return MasteryEvolutionTier.INDIVIDUAL
+
+
+def _parse_optional_mastery_tier(value: object) -> MasteryEvolutionTier | None:
+    if value is None:
+        return None
+    try:
+        return MasteryEvolutionTier(value)
     except (TypeError, ValueError):
         return None
 

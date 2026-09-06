@@ -21,6 +21,8 @@ Use this skill when the task is to define or review emergent sect masteries.
 4. Preserve deterministic behavior and exact provenance.
 5. Keep the system flexible so players can pivot over time.
 6. Allow compatible masteries to combine only when sustained evidence supports the blend.
+7. Use low-token investigation rounds: read the architecture note plus one owning implementation file before widening.
+8. For emergent identity work, prefer `sect_evolution_service.py` and `domain/sect/models.py` before API or UI surfaces.
 
 ## Guardrails
 - No explicit class selection.

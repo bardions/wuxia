@@ -32,6 +32,14 @@ main() {
   require_line "$PRODUCTION_WF" "DATABASE_URL=secretref:database-url"
   require_line "$STAGING_WF" "SECRET_KEY=secretref:secret-key"
   require_line "$PRODUCTION_WF" "SECRET_KEY=secretref:secret-key"
+  require_line "$STAGING_WF" "READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS"
+  require_line "$PRODUCTION_WF" "READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS"
+  require_line "$STAGING_WF" "READINESS_OUTBOX_LAG_SECONDS"
+  require_line "$PRODUCTION_WF" "READINESS_OUTBOX_LAG_SECONDS"
+  require_line "$STAGING_WF" "READINESS_OUTBOX_FAILED_MESSAGES"
+  require_line "$PRODUCTION_WF" "READINESS_OUTBOX_FAILED_MESSAGES"
+  require_line "$STAGING_WF" "READINESS_OUTBOX_DEAD_LETTER_MESSAGES"
+  require_line "$PRODUCTION_WF" "READINESS_OUTBOX_DEAD_LETTER_MESSAGES"
 
   # Worker app deployment is required in both environments.
   require_line "$STAGING_WF" "Deploy worker Container App revision"

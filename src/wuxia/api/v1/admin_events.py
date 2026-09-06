@@ -148,17 +148,6 @@ async def daily_metrics(
     return DailyMetricsResponse(**metrics.__dict__)
 
 
-@router.get("/metrics/auth-abuse", response_model=AuthAbuseCountersResponse)
-async def auth_abuse_metrics(
-    _: CurrentPrincipal,
-    __: AdminGuard,
-    service: MetricsSvc,
-    metric_date: date,
-) -> AuthAbuseCountersResponse:
-    counters = await service.auth_abuse_counters(metric_date=metric_date)
-    return AuthAbuseCountersResponse.model_validate(counters)
-
-
 @router.get("/metrics/sect-evolution-trend", response_model=list[SectEvolutionTrendPointResponse])
 async def sect_evolution_trend(
     _: CurrentPrincipal,

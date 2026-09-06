@@ -9,19 +9,15 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI token usage playbook: `docs/ai/token-usage-playbook.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
-- Project health review: `.github/agents/project-health-review.agent.md`
-- Project health review skill: `.github/skills/project-health-review/SKILL.md`
-- Project agent: `.github/agents/wuxia-ops.agent.md`
-- Developer setup and testing: `docs/package/16_DEVELOPER_ONBOARDING.md`
-- One-command bootstrap script (local + optional Azure validation): `scripts/setup_dev.sh`
+- AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
+- AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
+- Product vision: `docs/package/01_PROJECT_VISION.md`
+- Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
+- Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
+- Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- API contract: `docs/package/09_API_SPECIFICATION.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
 - Deployment runbook: `docs/deployment/azure-container-apps-runbook.md`
-- API contract: `docs/package/09_API_SPECIFICATION.md`
-- Backend architecture: `docs/package/10_BACKEND_ARCHITECTURE.md`
-- Database design: `docs/package/08_DATABASE_DESIGN.md`
-- Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
-- Closed alpha worker execution architecture: `docs/architecture/worker-execution-plane-closed-alpha.md`
-- Canonical SQL schema: `docs/schema/schema.sql`
 
 ## AI Continuation Pack
 
@@ -55,6 +51,10 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - auth abuse protection (closed alpha): `docs/architecture/auth-abuse-protection-closed-alpha.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`
 - sect evolution system: `docs/architecture/sect-evolution-system.md`
+- mastery evolution design: `docs/architecture/mastery-evolution.md`
+- emergent sect identity design: `docs/architecture/emergent-sect-identity.md`
+- world interaction system: `docs/architecture/world-interaction-system.md`
+- post-alpha shared-world expansion: `docs/architecture/post-alpha-shared-world-expansion.md`
 - sect evolution rollout plan: `docs/architecture/sect-evolution-rollout-plan.md`
 - sect evolution implementation tickets: `docs/architecture/sect-evolution-implementation-tickets.md`
 - Azure infrastructure: `docs/architecture/azure-infrastructure.md`

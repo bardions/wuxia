@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+import logging
 import uuid
 
 from alembic.config import Config
@@ -21,7 +22,11 @@ from wuxia.core.exceptions import (
 )
 from wuxia.core.logging import configure_logging
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.database.session import AsyncSessionLocal
+
+
+LOGGER = logging.getLogger(__name__)
 
 
 def _alembic_config() -> Config:
@@ -89,6 +94,81 @@ async def _check_simulation_queue_healthy() -> tuple[bool, str]:
         return False, f"queue_check_failed: {exc}"
 
 
+async def _check_outbox_healthy() -> tuple[bool, str]:
+    try:
+        now = datetime.now(tz=UTC)
+        async with AsyncSessionLocal() as session:
+            failed_count = await session.scalar(
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "failed")
+            )
+            dead_letter_count = await session.scalar(
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "dead_letter")
+            )
+            oldest_pending_created_at = await session.scalar(
+                select(func.min(EventOutboxORM.created_at))
+                .where(EventOutboxORM.status == "pending")
+            )
+            oldest_unpublished_created_at = await session.scalar(
+                select(func.min(EventOutboxORM.created_at))
+                .where(EventOutboxORM.status.in_(["pending", "processing", "failed"]))
+            )
+
+        pending_backlog_age_seconds = 0
+        if oldest_pending_created_at is not None:
+            pending_backlog_age_seconds = max(0, int((now - oldest_pending_created_at).total_seconds()))
+
+        outbox_lag_seconds = 0
+        if oldest_unpublished_created_at is not None:
+            outbox_lag_seconds = max(0, int((now - oldest_unpublished_created_at).total_seconds()))
+
+        failed_messages = int(failed_count or 0)
+        dead_letter_messages = int(dead_letter_count or 0)
+
+        if pending_backlog_age_seconds > settings.readiness_outbox_pending_backlog_age_seconds:
+            return (
+                False,
+                "pending_backlog_age_exceeded: "
+                f"observed={pending_backlog_age_seconds}s "
+                f"threshold={settings.readiness_outbox_pending_backlog_age_seconds}s",
+            )
+        if dead_letter_messages > settings.readiness_outbox_dead_letter_messages:
+            return (
+                False,
+                "dead_letter_count_exceeded: "
+                f"observed={dead_letter_messages} "
+                f"threshold={settings.readiness_outbox_dead_letter_messages}",
+            )
+        if outbox_lag_seconds > settings.readiness_outbox_lag_seconds:
+            return (
+                False,
+                "outbox_lag_exceeded: "
+                f"observed={outbox_lag_seconds}s "
+                f"threshold={settings.readiness_outbox_lag_seconds}s",
+            )
+        if failed_messages > settings.readiness_outbox_failed_messages:
+            return (
+                False,
+                "failed_message_count_exceeded: "
+                f"observed={failed_messages} "
+                f"threshold={settings.readiness_outbox_failed_messages}",
+            )
+
+        return (
+            True,
+            "outbox_ok: "
+            f"pending_backlog_age_seconds={pending_backlog_age_seconds} "
+            f"outbox_lag_seconds={outbox_lag_seconds} "
+            f"failed_messages={failed_messages} "
+            f"dead_letter_messages={dead_letter_messages}",
+        )
+    except Exception as exc:  # pragma: no cover - defensive runtime guard
+        return False, f"outbox_check_failed: {exc}"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
@@ -121,6 +201,7 @@ def create_app() -> FastAPI:
             "database": {"ok": False, "detail": "not_checked"},
             "migrations": {"ok": False, "detail": "not_checked"},
             "simulation_queue": {"ok": False, "detail": "not_checked"},
+            "outbox": {"ok": False, "detail": "not_checked"},
         }
 
         database_ok, database_detail = await _check_database_ready()
@@ -132,7 +213,12 @@ def create_app() -> FastAPI:
         queue_ok, queue_detail = await _check_simulation_queue_healthy()
         checks["simulation_queue"] = {"ok": queue_ok, "detail": queue_detail}
 
+        outbox_ok, outbox_detail = await _check_outbox_healthy()
+        checks["outbox"] = {"ok": outbox_ok, "detail": outbox_detail}
+
         ready = all(check["ok"] for check in checks.values())
+        if not ready:
+            LOGGER.warning("readiness_not_ready checks=%s", checks)
         return JSONResponse(
             status_code=200 if ready else 503,
             content={

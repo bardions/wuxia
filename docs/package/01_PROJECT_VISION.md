@@ -12,12 +12,34 @@ It is written so a new engineer, designer, product manager, or autonomous coding
 - AI is used only for narrative surfaces, not for gameplay authority.
 - The world continues evolving while the player is offline.
 - Every new feature must be evaluated for impact on Agents, Relationships, Memories, and Events.
+- Wuxia is not a fitness app; real-world activity is only a progression catalyst.
+- Wuxia is not a resource optimization simulator; resources matter only insofar as they change people, institutions, and stories.
 
 ## Vision
 
-Wuxia is an AI-powered cultivation sect simulator where the player does not micromanage combat or issue every command. Instead, the player shapes a living organization of autonomous disciples, elders, guards, and rivals. The core promise is that the world remains active, reactive, and narratively rich even when the player is away.
+Wuxia Steps is an AI-powered sect management simulator where the player shapes a living organization of disciples, elders, schools, traditions, and rivalries rather than piloting every action directly. The core promise is not efficient accumulation. The core promise is that something emotionally meaningful may have happened while the player was away.
 
-The player generates progress through real-world and in-game activity, converts that effort into Momentum, and directs that Momentum into long-term sect growth. The result is a hybrid fantasy: part idle strategy, part simulation RPG, part story engine.
+Real-world activity exists to catalyze progression, not to define the product. Activity gives the player influence. Player decisions steer that influence. Agent simulation, relationships, memories, goals, events, story chains, gossip, and chronicles turn that influence into sect history.
+
+The long-term fantasy is ownership through emergent history: the player should eventually feel that the sect belongs to them because of who rose, who failed, what schools formed, what traditions survived, and what chronicles were written.
+
+## Core Product Philosophy
+
+Players should return daily because they are curious about what happened in their sect.
+
+Primary retention question:
+
+- "What happened today?"
+
+Not:
+
+- "How much Momentum did I earn?"
+
+Momentum matters, but only as one input into the next story-bearing state change.
+
+## Core Retention Loop
+
+Activity + Player Decisions + Agent Simulation + Relationships + Memories + Goals + Events + Story Chains + Chronicles = Emotional Attachment
 
 ## Current State Snapshot (2026-09-04)
 
@@ -48,15 +70,15 @@ This fantasy depends on four pillars:
 
 1. Autonomous agents with persistent personalities, goals, and histories.
 2. Deterministic simulation that continues without direct player control.
-3. Meaningful real-world activity conversion into in-game power.
+3. Real-world activity that acts as a catalyst for influence rather than the primary game itself.
 4. AI-generated chronicles and dialogue that explain what happened in human terms.
 
 ## Long-Term Goals
 
 ### Product Goals
 
-- Build a durable progression game that rewards long-term retention rather than short session intensity.
-- Differentiate from standard idle RPGs by making agent behavior and sect politics the main progression surface.
+- Build a durable daily-return game rooted in emotional attachment rather than step counting or pure optimization.
+- Differentiate from standard idle RPGs by making agent behavior, sect politics, institutional evolution, and sect history the main progression surface.
 - Support multiple parallel content loops: cultivation, infrastructure, diplomacy, expeditions, and rival sect conflict.
 - Enable player simulations and sects to interact with other players' simulations and sects through diplomacy, trade, espionage, prestige contests, and rivalrous faction pressure.
 - Establish a narrative system that can scale content variety without requiring hand-authored text for every event permutation.
@@ -81,11 +103,12 @@ This fantasy depends on four pillars:
 - Players who enjoy idle or asynchronous progression games.
 - Fans of xianxia, wuxia, cultivation fantasy, and emergent simulation stories.
 - Players who prefer strategic influence over twitch-based combat.
+- Players who form attachment to casts, factions, and evolving institutions over long horizons.
 
 ### Secondary Audience
 
-- Habit trackers and quantified-self users attracted by walking, running, cycling, and workout conversion into progress.
-- Strategy and management players who enjoy system interactions, delegation, and optimization.
+- Activity-adjacent players who like their daily movement to matter in a larger fantasy context.
+- Strategy and management players who enjoy delegation, consequence, politics, and long-term identity shaping.
 - Story-driven players who want readable chronicles and relationship drama rather than purely statistical outputs.
 
 ## Market Positioning
@@ -97,7 +120,7 @@ Wuxia sits between four overlapping markets:
 - narrative live-service RPGs
 - fitness-adjacent reward systems
 
-It should be positioned as a premium-feeling strategy simulation with narrative depth rather than a lightweight step counter with cosmetic rewards.
+It should be positioned as a premium-feeling narrative management simulation with cultivation flavor, not as a fitness tracker with cosmetic rewards and not as a spreadsheet-driven resource allocator.
 
 ## Core Differentiators
 
@@ -107,7 +130,7 @@ The player guides a sect; they do not directly pilot every fight. Agents train, 
 
 ### 2. Real-World Activity To Strategic Resource
 
-Walking, running, cycling, workouts, quests, and challenges generate Momentum. Momentum becomes the bridge between player effort and the simulation economy.
+Walking, running, cycling, workouts, quests, and challenges generate Momentum. Momentum is not the destination. It is the bridge between player effort and the people, institutions, and events that make the sect feel alive.
 
 ### 3. Memory-Driven Narrative Depth
 
@@ -123,7 +146,32 @@ The strongest retention hook is that meaningful sect activity happens while the 
 
 ### 6. Emergent Sect Identity
 
-The sect should gradually become known for what the player repeatedly prioritizes. Repeated training, research, expedition, or elemental choices should reveal emergent masteries over time instead of forcing a manual class or mastery selection.
+The sect should gradually become known for what the player repeatedly prioritizes. Identity is never chosen directly. It emerges naturally from disciples, elders, institutions, traditions, and event history.
+
+Long-term progression model:
+
+- Individual
+- Insight
+- Mastery
+- Lineage
+- School
+- Tradition
+- Sect Identity
+
+What begins as personal excellence should only become sect identity if the player helps that knowledge spread and survive.
+
+## Sect Philosophy
+
+At start, players should choose only a soft tendency, not a permanent identity.
+
+Examples:
+
+- Balanced
+- Martial-leaning
+- Scholar-leaning
+- Diplomatic-leaning
+
+These are biases, not destiny. Player behavior must be able to reshape the sect completely over time.
 
 ## Commercial Strategy
 
@@ -152,10 +200,12 @@ Because AI only serves story surfaces, narrative spend scales with the number of
 ### Player Metrics
 
 - D1, D7, D30 retention
-- average Momentum generated per active player
 - number of chronicle reads per day
 - number of returning players who consume offline progress reports
 - number of mastery discovery moments triggered by repeated sect priorities
+- chronicle open rate after inactivity
+- gossip interaction rate
+- return rate following major discovery, rivalry, or promotion days
 
 ### Simulation Metrics
 
@@ -170,6 +220,7 @@ Because AI only serves story surfaces, narrative spend scales with the number of
 - percentage of agents with active goals
 - relationship transitions per day
 - memory replay rates in decisions
+- lineage, school, and tradition discovery frequency
 
 ### Business Metrics
 
@@ -188,6 +239,7 @@ Because AI only serves story surfaces, narrative spend scales with the number of
 - deterministic daily simulation
 - daily chronicle output
 - player-facing sect milestone notifications for major evolution discoveries or drift warnings
+- player-facing daily curiosity loop centered on "what happened today?"
 
 ### Post-MVP Growth Areas
 
@@ -219,4 +271,4 @@ Every future change should answer these questions:
 
 ## Summary
 
-Wuxia should feel like a prestige simulation product with cultivation flavor, asynchronous progression, and emergent narrative payoff. The business opportunity depends on keeping the deterministic simulation deep enough to retain players and the AI storytelling cheap enough to scale.
+Wuxia should feel like a prestige sect-history simulator with cultivation flavor, asynchronous progression, and emergent narrative payoff. The business opportunity depends on making the daily return emotionally magnetic, making simulation history legible, and keeping the AI storytelling layer cheap, factual, and downstream from canonical state.

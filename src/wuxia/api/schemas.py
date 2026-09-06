@@ -7,13 +7,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from wuxia.domain.agents.models import CultivationStage, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
-from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind, SectTier
+from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectMasteryKind, SectTier
 
 
 class SectMasteryStateRead(BaseModel):
     kind: SectMasteryKind
     score: float
     stage: SectEvolutionStage
+    evolution_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     last_reinforced_at: datetime | None = None
 
 
@@ -21,6 +22,13 @@ class SectIdentitySummaryRead(BaseModel):
     dominant_masteries: list[SectMasteryKind] = Field(default_factory=list)
     composite_identity: str | None = None
     stage: SectEvolutionStage = SectEvolutionStage.LATENT
+    identity_key: str | None = None
+    identity_kind: str | None = None
+    identity_name: str | None = None
+    tradition_score: float = 0.0
+    support_masteries: list[SectMasteryKind] = Field(default_factory=list)
+    tradition_scores: dict[str, float] = Field(default_factory=dict)
+    mastery_focus_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
 
 
 class SectIdentityTrendRead(BaseModel):
@@ -54,6 +62,12 @@ class SectEvolutionDiscoveryRead(BaseModel):
     is_drift: bool = False
     mastery: str | None = None
     composite_identity: str | None = None
+    identity_key: str | None = None
+    identity_kind: str | None = None
+    identity_name: str | None = None
+    tradition_score: float = 0.0
+    mastery_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
+    prior_mastery_tier: MasteryEvolutionTier | None = None
     summary: str
 
 
@@ -404,10 +418,32 @@ def build_sect_identity_summary(raw_summary: object) -> SectIdentitySummaryRead:
             continue
 
     composite_identity = raw_summary.get("composite_identity")
+    support_masteries: list[SectMasteryKind] = []
+    for item in raw_summary.get("support_masteries", []):
+        try:
+            support_masteries.append(SectMasteryKind(item))
+        except (TypeError, ValueError):
+            continue
+
+    tradition_scores: dict[str, float] = {}
+    raw_tradition_scores = raw_summary.get("tradition_scores", {})
+    if isinstance(raw_tradition_scores, dict):
+        for key, value in raw_tradition_scores.items():
+            try:
+                tradition_scores[str(key)] = float(value)
+            except (TypeError, ValueError):
+                continue
     return SectIdentitySummaryRead(
         dominant_masteries=dominant_masteries,
         composite_identity=composite_identity if isinstance(composite_identity, str) else None,
         stage=stage,
+        identity_key=raw_summary.get("identity_key") if isinstance(raw_summary.get("identity_key"), str) else None,
+        identity_kind=raw_summary.get("identity_kind") if isinstance(raw_summary.get("identity_kind"), str) else None,
+        identity_name=raw_summary.get("identity_name") if isinstance(raw_summary.get("identity_name"), str) else None,
+        tradition_score=float(raw_summary.get("tradition_score", 0.0) or 0.0),
+        support_masteries=support_masteries,
+        tradition_scores=tradition_scores,
+        mastery_focus_tier=_parse_mastery_evolution_tier(raw_summary.get("mastery_focus_tier")),
     )
 
 
@@ -431,6 +467,7 @@ def build_sect_mastery_states(raw_states: object) -> list[SectMasteryStateRead]:
                 kind=kind,
                 score=score,
                 stage=_parse_stage(payload.get("stage")),
+                evolution_tier=_parse_mastery_evolution_tier(payload.get("evolution_tier")),
                 last_reinforced_at=_parse_datetime(payload.get("last_reinforced_at")),
             )
         )
@@ -483,7 +520,8 @@ def build_player_notification(
     is_drift = bool(context.get("is_drift", False))
     composite_identity = context.get("composite_identity") if isinstance(context.get("composite_identity"), str) else None
     mastery = context.get("mastery") if isinstance(context.get("mastery"), str) else None
-    path_label = composite_identity or mastery
+    identity_name = context.get("identity_name") if isinstance(context.get("identity_name"), str) else None
+    path_label = identity_name or composite_identity or mastery
     acknowledged_at = getattr(notification_state, "acknowledged_at", None) if notification_state is not None else None
     dismissed_at = getattr(notification_state, "dismissed_at", None) if notification_state is not None else None
     return PlayerNotificationRead(
@@ -557,6 +595,13 @@ def build_sect_identity_trend(
             source="summary",
             stage=identity_summary.stage,
         )
+    if identity_summary.identity_name and identity_summary.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+        return SectIdentityTrendRead(
+            direction="revealed",
+            headline=f"The sect is now known as {identity_summary.identity_name}.",
+            source="summary",
+            stage=identity_summary.stage,
+        )
     if identity_summary.composite_identity and identity_summary.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
         return SectIdentityTrendRead(
             direction="revealed",
@@ -599,6 +644,13 @@ def _mastery_label(mastery: SectMasteryKind) -> str:
         SectMasteryKind.DEFENSE: "defensive",
     }
     return labels.get(mastery, mastery.value.replace("_", " "))
+
+
+def _parse_mastery_evolution_tier(value: object) -> MasteryEvolutionTier:
+    try:
+        return MasteryEvolutionTier(value)
+    except (TypeError, ValueError):
+        return MasteryEvolutionTier.INDIVIDUAL
 
 
 def _parse_stage(value: object) -> SectEvolutionStage:

@@ -6,7 +6,9 @@ This document is the fastest context handoff for AI tools operating on this repo
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence
+- mastery evolution ladder implemented across `individual -> lineage -> school -> tradition -> sect_identity`
 - canonical discovery and drift event materialization for mastery and composite identity
+- emergent sect identity layer with derived tradition scores, public identity naming, and canonical `identity` / `identity_drift` events
 - event-driven chronicle reveal anchoring from canonical discovery events
 - sect evolution read endpoints with identity history and trend summaries
 - admin sect evolution metrics (daily, trend, by-sect comparison, dashboard)
@@ -59,7 +61,9 @@ Legacy note:
 - Storytelling: Azure OpenAI behind infrastructure boundary
 - Specialization layer: sect identity biases event generation, relationship pressure, memory emphasis, story-chain cadence, and chronicle tone without adding new mechanics
 - Evolution layer: repeated sect priorities create hidden affinities that surface as masteries or composite identities without manual class selection or irreversible choices
+- Mastery evolution layer: each mastery now deepens from individual talent into lineage, school, tradition, and eventual sect-identity status through repeated deterministic reinforcement
 - Discovery event layer: mastery and composite threshold crossings now materialize as canonical `discovery` events with replay-safe deterministic ids
+- Identity layer: active sect identity now emerges from derived tradition scores built from disciples, elders, traditions, goals, story pressure, and event history without manual selection
 - Drift layer: later counter-signals and missing reinforcement now decay prior identities and can emit canonical drift-oriented `discovery` events
 - Chronicle reveal layer: the chronicle pipeline appends deterministic mastery and composite-identity reveal text from persisted sect evolution state
 - Event-driven reveal timing: when a sect evolution discovery event is present in the selected event stream, chronicles and sect evolution reads now use that canonical event as the reveal anchor
@@ -108,7 +112,6 @@ Implemented high-value routes:
   - `/api/v1/admin/events/outbox/health`
   - `/api/v1/admin/events/outbox/dead-letter/{outbox_id}/requeue`
   - `/api/v1/admin/events/metrics/daily`
-  - `/api/v1/admin/events/metrics/auth-abuse`
   - `/api/v1/admin/events/metrics/sect-evolution-trend`
   - `/api/v1/admin/events/metrics/sect-evolution-by-sect`
   - `/api/v1/admin/events/metrics/sect-evolution-dashboard`
@@ -129,6 +132,8 @@ Auth:
 Simulation and narrative:
 - `src/wuxia/application/simulation_service.py`
 - `src/wuxia/application/sect_evolution_service.py`
+- `src/wuxia/domain/sect/models.py`
+- `docs/architecture/mastery-evolution.md`
 - `src/wuxia/application/chronicle_pipeline.py`
 - `src/wuxia/application/chronicle_service.py`
 - `src/wuxia/application/relationship_service.py`
@@ -166,6 +171,12 @@ Deployment:
 - `docs/deployment/azure-container-apps-runbook.md`
 - `scripts/staging_dry_run.sh`
 
+Shared-world and post-alpha product direction:
+- `docs/architecture/world-interaction-system.md`
+- `docs/architecture/post-alpha-shared-world-expansion.md`
+- `docs/architecture/ai-rival-sects.md`
+- `docs/architecture/culture-pack-system.md`
+
 ## Environment and Constraints
 
 Required app config keys:
@@ -201,15 +212,20 @@ Cross-session continuity protocol:
 3. Run only focused tests for touched areas before broad suites.
 4. If producing chronicle text, run causal validation using the causal-audit path before final narrative output.
 5. Keep specialization, evolution, and skill systems adjacent; do not merge canonical state across those domains.
+6. For sect identity work, read `docs/architecture/emergent-sect-identity.md` and then only one owning implementation file before editing.
+7. For replay/idempotency work, start from the nearest integration test and deterministic event id helper before reading workflows or unrelated docs.
 
 Primary guidance files:
 - `.github/copilot-instructions.md`
+- `.github/agents/low-token-wuxia.agent.md`
 - `.github/agents/project-health-review.agent.md`
 - `.github/skills/project-health-review/SKILL.md`
 - `.github/agents/wuxia-ops.agent.md`
 - `.github/agents/sect-specialization.agent.md`
 - `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
+- `.github/skills/low-token-wuxia/SKILL.md`
+- `.github/skills/post-alpha-shared-world/SKILL.md`
 - `.github/skills/sect-evolution/SKILL.md`
 - `.github/skills/worker-plane-alpha/SKILL.md`
 - `.github/agents/causal-audit.agent.md`
@@ -217,10 +233,13 @@ Primary guidance files:
 - `.github/skills/simulation-reviewer/SKILL.md`
 
 Recommended agent routing:
+- minimal-context coding or debugging: `low-token-wuxia`
 - current-state and risk review: `project-health-review`
 - deployment, migrations, Postgres replay, scheduler checks: `wuxia-ops`
 - worker execution-plane implementation and rollout: `wuxia-ops` + `.github/skills/worker-plane-alpha/SKILL.md`
 - sect evolution tuning and threshold design: `sect-evolution`
+- emergent sect identity tuning and public naming rules: `sect-evolution`
+- post-alpha inter-player expansion, PvP framing, and shared-world retention: `post-alpha-shared-world`
 - specialization identity and narrative bias tuning: `sect-specialization`
 - deterministic rule validation and drift checks: `simulation-reviewer`
 - chronicle prose generation from canonical events: `storyteller`
@@ -241,6 +260,7 @@ These files are intended to:
 - keep sect specialization as an identity and narrative filter rather than a new game loop
 - keep sect evolution as emergent mastery from repeated priorities rather than manual class selection
 - keep sect evolution composite identities emergent from sustained reinforcement rather than manual combo selection
+- keep emergent sect identity work anchored to derived tradition scores and replay-safe canonical identity events
 - enforce Momentum-first wording while treating Qi as deprecated compatibility-only language unless historical continuity requires it
 - require causal audits and review gates before finalizing chronicle output or narrative summaries
 
@@ -327,7 +347,8 @@ CI replay/idempotency gate:
 
 - workflow: `.github/workflows/ci.yml`
 - job name: `Replay Idempotency Gate`
-- activation condition: repository secret `POSTGRES_INTEGRATION_URL` is set
+- activation condition: mandatory on pull requests and pushes for `main`, `release`, and `production`
+- runtime DB: internal PostgreSQL service provisioned by workflow
 - execution command: `bash ./scripts/replay_idempotency_gate.sh`
 
 CI Azure prereq check:
@@ -354,6 +375,7 @@ Checks performed by the script:
 Go only if all checks pass:
 - migration head check: `.venv/bin/alembic heads` returns `2026_09_04_0010` as the expected head
 - replay validation check: Postgres-backed replay test path confirms discovery/drift idempotency with no duplicate identity events
+- sect identity replay check: `tests/integration/test_relationship_system_postgres.py::test_sect_identity_discoveries_replay_without_duplicate_identity_events`
 - warning check: focused ORM tests run without SQLAlchemy relationship-overlap warnings for qi allocations
 - auth ownership check: notification and sect evolution read/write surfaces remain scoped to the authenticated player principal
 
@@ -371,6 +393,11 @@ For new developers, AI agents, and fresh sessions, use this exact bootstrap orde
 4. Run one focused test command for the touched area before any broad test run.
 5. Record changes and decisions in docs immediately if behavior or workflow changed.
 
+Canonical low-token workflow source:
+
+- `docs/ai/token-usage-playbook.md`
+- `.github/agents/low-token-wuxia.agent.md`
+- `.github/skills/low-token-wuxia/SKILL.md`
 For alpha launch work specifically:
 - always consult `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md` first
 - consult `docs/architecture/worker-execution-plane-closed-alpha.md` before modifying worker loops, lease logic, retries, or dead-letter workflows

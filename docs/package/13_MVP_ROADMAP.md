@@ -1,8 +1,8 @@
-# MVP Roadmap
+# Product and Feature Roadmap
 
 ## Purpose
 
-This roadmap defines a four-sprint path to an MVP that proves the core fantasy, technical viability, and commercial direction of Wuxia.
+This roadmap defines the path from closed alpha to long-term product vision. The product is not trying to prove that players will optimize Momentum efficiently. It is trying to prove that players return because they care about what happened in their sect.
 
 ## Current Delivery State (2026-09-04)
 
@@ -43,19 +43,41 @@ Next roadmap milestones:
 
 - sprint length is two weeks
 - one cross-functional team owns backend, design, and infrastructure
-- the initial success condition is a playable sect loop with daily reports
+- the initial success condition is a playable daily curiosity loop with chronicles, gossip-worthy consequences, and meaningful sect history
+
+## Alpha Vision
+
+Alpha should prove that 20-50 players return daily because the sect feels alive while they are away.
+
+Alpha success questions:
+
+- Did something worth reading happen today?
+- Can players explain why it happened?
+- Do players feel attachment to disciples, elders, rivalries, and emerging traditions?
+
+Alpha should not try to prove fitness retention or deep economy mastery first.
+
+## Beta Vision
+
+Beta should expand the story-bearing layers that make sect history feel unique over months:
+
+- stronger institutional rivalry
+- visible schools and lineages
+- richer gossip and social explanation surfaces
+- cross-sect recognition of traditions
+- broader inter-sect political pressure
 
 ## Sprint 1
 
 ### Theme
 
-Foundations: identity, Momentum loop, sect core, and baseline persistence.
+Foundations: daily curiosity loop, sect core, progression catalyst, and baseline persistence.
 
 ### Deliverables
 
 - player and sect persistence
 - activity ingestion for walking, running, cycling, workouts
-- Momentum generation and basic allocation
+- Momentum generation and basic allocation as progression catalyst, not primary payoff
 - baseline API endpoints
 - local development environment and CI foundation
 - sect identity and emergent mastery design notes
@@ -111,6 +133,7 @@ Storytelling, reports, rival sect pressure, and cross-player interaction.
 ### Deliverables
 
 - daily chronicle generation
+- gossip and rumor surfacing for social tension
 - journal and dialogue prompt strategy
 - rival sect domain model and daily event generation
 - cross-player sect interaction layer for diplomacy, trade, espionage, and prestige contests
@@ -119,7 +142,7 @@ Storytelling, reports, rival sect pressure, and cross-player interaction.
 
 ### Acceptance Criteria
 
-- a completed sect-day produces a readable chronicle
+- a completed sect-day produces a readable chronicle that answers what happened and why it matters
 - rival sect events appear in daily output
 - a player sect can participate in structured interaction with other players' simulations or sects without breaking deterministic state rules
 - story generation is non-blocking relative to deterministic state changes
@@ -143,6 +166,7 @@ MVP hardening for production and commercial test readiness.
 - monitoring and alerts
 - onboarding documentation
 - first pass retention metrics and live-ops dashboards
+- first pass daily curiosity and chronicle-consumption telemetry
 - event-store and outbox hardening with dead-letter operations
 - daily KPI endpoint for simulation and AI-cost metrics
 
@@ -160,11 +184,12 @@ MVP hardening for production and commercial test readiness.
 
 ## MVP Exit Criteria
 
-- one player can generate Momentum and invest it meaningfully
+- one player can return for daily chronicles, discoveries, and gossip rather than resource totals alone
 - agents act autonomously and create persistent world history
 - relationships and memories visibly matter
 - events reliably produce readable daily reports
 - Azure-hosted staging environment is stable enough for internal playtests
 - sect evolution can be derived from repeated behavior without manual mastery selection
+- individual achievement can plausibly propagate into lineage, school, tradition, and sect identity over time
 - mastery combinations can emerge from repeated cross-trait behavior without manual combo selection
 - players can review and clear major sect evolution discovery/drift notices via a persistent inbox read model

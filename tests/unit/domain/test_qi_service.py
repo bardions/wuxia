@@ -10,6 +10,7 @@ from wuxia.domain.sect.models import (
     SectSpecializationTier,
     SectMasteryKind,
     SectTier,
+    MasteryEvolutionTier,
 )
 from wuxia.core.exceptions import InsufficientQiError, DomainError
 
@@ -126,8 +127,11 @@ def test_mastery_progress_updates_identity_summary():
 
     assert sword.stage == SectEvolutionStage.STRONG
     assert fire.stage == SectEvolutionStage.STRONG
+    assert sword.evolution_tier == MasteryEvolutionTier.SCHOOL
+    assert fire.evolution_tier == MasteryEvolutionTier.SCHOOL
     assert sect.identity_summary.composite_identity == "Blazing Blade Sect"
     assert sect.identity_summary.stage == SectEvolutionStage.STRONG
+    assert sect.identity_summary.mastery_focus_tier == MasteryEvolutionTier.SCHOOL
     assert sect.identity_summary.dominant_masteries[:2] == (
         SectMasteryKind.SWORD,
         SectMasteryKind.FIRE,

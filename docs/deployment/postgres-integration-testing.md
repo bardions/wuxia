@@ -133,6 +133,25 @@ Expected:
 - tests execute (not skipped)
 - migration object checks pass
 - real writes/reads pass
+- replay-safe sect identity discovery materialization does not create duplicate `identity` or `identity_drift` events
+
+Auth abuse production-style suite:
+
+```bash
+SECRET_KEY=test \
+DATABASE_URL="$DATABASE_URL" \
+POSTGRES_INTEGRATION_URL="$POSTGRES_INTEGRATION_URL" \
+AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
+AZURE_OPENAI_API_KEY=test \
+AZURE_OPENAI_DEPLOYMENT=test \
+.venv/bin/python -m pytest tests/integration/test_auth_abuse_postgres.py -q
+```
+
+Or use the release-gate wrapper:
+
+```bash
+bash ./scripts/auth_abuse_integration_gate.sh
+```
 
 ## Troubleshooting
 

@@ -306,3 +306,36 @@ async def test_pipeline_distinguishes_drift_events_in_journal_text() -> None:
     assert "recedes from public recognition" in result.daily_chronicle.lower()
     assert result.journal_entries
     assert "tradition receding from public notice" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_surfaces_mastery_path_discovery_moments() -> None:
+    path_event = _sect_evolution_discovery_event(
+        summary="Sect sword mastery deepens into tradition.",
+        stage="strong",
+        minutes=0,
+    )
+    path_event.context["discovery_type"] = "mastery_path"
+    path_event.context["mastery"] = "sword"
+    path_event.context["mastery_tier"] = "tradition"
+    path_event.context["prior_mastery_tier"] = "school"
+    path_event.context["composite_identity"] = None
+    path_event.context["dominant_masteries"] = ["sword"]
+
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50))
+    result = await pipeline.generate(
+        events=[path_event],
+        memories=[],
+        relationships=[],
+        agent_names={path_event.participants[0].agent_id: "Han Zhen"},
+        allow_llm=False,
+        sect_evolution=SectEvolutionSignal(
+            dominant_masteries=(SectMasteryKind.SWORD,),
+            composite_identity=None,
+            stage=SectEvolutionStage.STRONG,
+        ),
+    )
+
+    assert "deepens into tradition" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "deepens into tradition" in result.journal_entries[0].text.lower()

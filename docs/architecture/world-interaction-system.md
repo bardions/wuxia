@@ -1,0 +1,162 @@
+# World Interaction System
+
+## Purpose
+
+This document defines the long-term shared-world interaction layer for Wuxia Steps after closed alpha.
+
+The goal is to let player-owned sects interact with one another through the same deterministic systems that already govern NPC pressure:
+
+- diplomacy
+- trade
+- espionage
+- prestige competition
+- PvP-flavored sect conflict
+
+This is not a separate multiplayer mode. It is an expansion of the sect-history simulator into a shared social world.
+
+## Product Role
+
+World interaction exists to deepen emotional attachment and long-term retention.
+
+Players should return not only to ask what happened inside their sect, but also:
+
+- who challenged us
+- who betrayed us
+- which rival sect copied or crushed our school
+- which tradition gained public recognition
+- which feud is now escalating into a wider sect conflict
+
+## Core Rules
+
+1. Shared-world interaction must remain canonical-event driven.
+2. PvP must be expressed through sect and agent systems, not through a disconnected arcade combat loop.
+3. Every inter-player interaction should create consequences for:
+   - agents
+   - relationships
+   - memories
+   - goals
+   - events
+   - story chains
+   - chronicles
+4. Culture packs may alter presentation, titles, ritual language, and chronicle tone only.
+5. Cultivation levels must use shared canonical progression ids beneath presentation aliases.
+
+## Interaction Lanes
+
+### Diplomacy
+
+Examples:
+- envoy missions
+- tribute exchanges
+- insulted emissaries
+- defensive pacts
+- mediation of inter-sect disputes
+
+### Trade
+
+Examples:
+- resource exchange
+- dependency pressure
+- opportunistic embargo
+- market reputation shifts
+
+### Espionage
+
+Examples:
+- infiltration
+- sabotage
+- information theft
+- public exposure
+- retaliatory investigation
+
+### Prestige Competition
+
+Examples:
+- tournament duels
+- doctrinal debate
+- school-versus-school demonstrations
+- public humiliation or recognition
+
+### PvP-Flavored Conflict
+
+Examples:
+- sect challenge chains
+- agent duels with political consequences
+- targeted raids or reprisals
+- retaliation driven by prior event history
+
+## Event Model Direction
+
+Inter-player interaction should use the same canonical families already familiar to the simulation:
+
+- `diplomacy`
+- `trade`
+- `espionage`
+- `competition`
+- `conflict`
+- `discovery`
+
+Event context should identify:
+- source sect
+- target sect
+- counterparty kind (`npc` or `player`)
+- stakes (`prestige`, `trade`, `tradition_recognition`, `territory`, etc.)
+- supporting agents
+- relevant mastery or tradition pressure
+
+## Sect Evolution Interaction
+
+World interaction should reinforce sect evolution rather than bypass it.
+
+Examples:
+- repeated player-versus-player duels reinforce Sword or Fire traditions
+- covert feuds reinforce Shadow traditions
+- successful diplomacy reinforces Scholar or Diplomatic traditions
+- public victories can make a composite identity legible to outsiders
+- public defeats can trigger identity drift, institutional shame, or faction conflict
+
+## Chronicle and Gossip Role
+
+Chronicles remain the primary daily destination.
+
+For shared-world interaction they should explain:
+- what happened between sects
+- why it mattered
+- who inside the sect gained or lost standing
+- what tradition or school was strengthened or embarrassed
+
+Gossip should surface earlier and lower-certainty signals such as:
+- resentment over recent duel selections
+- accusations of favoritism
+- rumors of espionage
+- institutional rivalry over who caused the confrontation
+
+## Retention Role
+
+Shared-world interaction should increase retention by making the sect feel socially situated in a larger world.
+
+Retention questions after alpha:
+- what happened today?
+- what happened between us and them?
+- who is becoming our true rival?
+- which school or tradition now defines our public reputation?
+
+## Rollout Direction
+
+### Beta 1
+
+- player-to-player diplomacy and trade
+- low-stakes prestige contests
+- gossip surfaces for inter-sect tension
+
+### Beta 2
+
+- espionage and retaliation chains
+- public duels and prestige rivalry
+- tradition recognition pressure from other sects
+
+### Beta 3
+
+- broader PvP-flavored sect conflict
+- institutional feuds across multiple schools or traditions
+- long-running rival chronicles and shared-world retention arcs

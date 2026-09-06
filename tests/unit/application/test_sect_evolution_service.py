@@ -8,7 +8,7 @@ from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
 from wuxia.domain.agents.models import MemoryType
 from wuxia.domain.events.models import EventType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
-from wuxia.domain.sect.models import Sect, SectEvolutionStage, SectMasteryKind, SectTier
+from wuxia.domain.sect.models import MasteryEvolutionTier, Sect, SectEvolutionStage, SectIdentityKind, SectMasteryKind, SectTier
 
 
 def _sect() -> Sect:
@@ -108,13 +108,36 @@ def test_sect_evolution_service_scores_story_memory_and_goal_signals() -> None:
 
     assert result.updated_states[SectMasteryKind.SCHOLAR].score > 40.0
     assert result.updated_states[SectMasteryKind.DIPLOMACY].score > 40.0
+    assert result.updated_states[SectMasteryKind.SCHOLAR].evolution_tier in {
+        MasteryEvolutionTier.LINEAGE,
+        MasteryEvolutionTier.SCHOOL,
+        MasteryEvolutionTier.TRADITION,
+        MasteryEvolutionTier.SECT_IDENTITY,
+    }
     assert sect.identity_summary.composite_identity == "Imperial Advisors"
+    assert sect.identity_summary.identity_kind == SectIdentityKind.COMPOSITE
+    assert sect.identity_summary.identity_name is None
     assert sect.identity_summary.stage == SectEvolutionStage.STRONG
     assert sect.identity_summary.dominant_masteries[:2] == (
         SectMasteryKind.SCHOLAR,
         SectMasteryKind.DIPLOMACY,
     )
-    assert result.discoveries == ()
+    assert sect.identity_summary.support_masteries == (
+        SectMasteryKind.SCHOLAR,
+        SectMasteryKind.DIPLOMACY,
+    )
+    assert sect.identity_summary.mastery_focus_tier in {
+        MasteryEvolutionTier.LINEAGE,
+        MasteryEvolutionTier.SCHOOL,
+        MasteryEvolutionTier.TRADITION,
+        MasteryEvolutionTier.SECT_IDENTITY,
+    }
+    assert sect.identity_summary.tradition_scores[SectMasteryKind.SCHOLAR] > 0.0
+    assert any(
+        item.discovery_type == "mastery_path"
+        and item.mastery in {SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY}
+        for item in result.discoveries
+    )
 
 
 def test_sect_evolution_service_emits_discovery_transition_events() -> None:
@@ -136,9 +159,16 @@ def test_sect_evolution_service_emits_discovery_transition_events() -> None:
         now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
     )
 
-    assert sect.identity_summary.stage == SectEvolutionStage.ESTABLISHED
+    assert sect.identity_summary.stage == SectEvolutionStage.DISCOVERED
     assert any(item.discovery_type == "mastery" and item.mastery == SectMasteryKind.SCHOLAR for item in result.discoveries)
+    assert any(
+        item.discovery_type == "mastery_path"
+        and item.mastery == SectMasteryKind.SCHOLAR
+        and item.mastery_tier == MasteryEvolutionTier.TRADITION
+        for item in result.discoveries
+    )
     assert any(item.discovery_type == "composite" and item.composite_identity == "Imperial Advisors" for item in result.discoveries)
+    assert any(item.discovery_type == "identity" and item.identity_name == "Imperial Advisors" for item in result.discoveries)
     assert any(item.stage == SectEvolutionStage.DISCOVERED for item in result.discoveries)
 
 

@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     worker_outbox_stale_seconds: int = 300
     worker_instance_id: str = "wuxia-worker"
     worker_shadow_mode: bool = False
+    readiness_outbox_pending_backlog_age_seconds: int = 180
+    readiness_outbox_lag_seconds: int = 120
+    readiness_outbox_failed_messages: int = 10
+    readiness_outbox_dead_letter_messages: int = 0
 
     # Authentication abuse protection (closed alpha defaults)
     auth_rate_limit_window_seconds: int = 60

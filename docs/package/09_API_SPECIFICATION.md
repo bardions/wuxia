@@ -91,19 +91,28 @@ Canonical client target:
       "kind": "scholar",
       "score": 48.5,
       "stage": "strong",
+      "evolution_tier": "school",
       "last_reinforced_at": "2026-09-04T12:00:00Z"
     },
     {
       "kind": "diplomacy",
       "score": 44.0,
       "stage": "strong",
+      "evolution_tier": "lineage",
       "last_reinforced_at": "2026-09-04T12:00:00Z"
     }
   ],
   "identity_summary": {
     "dominant_masteries": ["scholar", "diplomacy"],
     "composite_identity": "Imperial Advisors",
-    "stage": "strong"
+    "stage": "strong",
+    "identity_key": "composite:scholar:diplomacy",
+    "identity_kind": "composite",
+    "identity_name": null,
+    "tradition_score": 58.0,
+    "support_masteries": ["scholar", "diplomacy"],
+    "tradition_scores": {"scholar": 49.5, "diplomacy": 45.0},
+    "mastery_focus_tier": "school"
   },
   "identity_trend": {
     "direction": "revealed",
@@ -121,7 +130,13 @@ Canonical client target:
       "discovery_type": "composite",
       "is_drift": false,
       "mastery": null,
+      "mastery_tier": "tradition",
+      "prior_mastery_tier": null,
       "composite_identity": "Imperial Advisors",
+      "identity_key": null,
+      "identity_kind": null,
+      "identity_name": null,
+      "tradition_score": 0.0,
       "summary": "Sect identity recognized as Imperial Advisors."
     },
     {
@@ -132,7 +147,13 @@ Canonical client target:
       "discovery_type": "mastery_drift",
       "is_drift": true,
       "mastery": "sword",
+      "mastery_tier": "school",
+      "prior_mastery_tier": "tradition",
       "composite_identity": null,
+      "identity_key": null,
+      "identity_kind": null,
+      "identity_name": null,
+      "tradition_score": 0.0,
       "summary": "Sect mastery in sword recedes from public recognition."
     }
   ],
@@ -482,19 +503,28 @@ Response `200`:
       "kind": "scholar",
       "score": 48.5,
       "stage": "strong",
+      "evolution_tier": "school",
       "last_reinforced_at": "2026-09-04T12:00:00Z"
     },
     {
       "kind": "diplomacy",
       "score": 44.0,
       "stage": "strong",
+      "evolution_tier": "lineage",
       "last_reinforced_at": "2026-09-04T12:00:00Z"
     }
   ],
   "identity_summary": {
     "dominant_masteries": ["scholar", "diplomacy"],
     "composite_identity": "Imperial Advisors",
-    "stage": "strong"
+    "stage": "strong",
+    "identity_key": "composite:scholar:diplomacy",
+    "identity_kind": "composite",
+    "identity_name": null,
+    "tradition_score": 58.0,
+    "support_masteries": ["scholar", "diplomacy"],
+    "tradition_scores": {"scholar": 49.5, "diplomacy": 45.0},
+    "mastery_focus_tier": "school"
   },
   "recent_discoveries": [
     {
@@ -505,7 +535,13 @@ Response `200`:
       "discovery_type": "composite",
       "is_drift": false,
       "mastery": null,
+      "mastery_tier": "tradition",
+      "prior_mastery_tier": null,
       "composite_identity": "Imperial Advisors",
+      "identity_key": null,
+      "identity_kind": null,
+      "identity_name": null,
+      "tradition_score": 0.0,
       "summary": "Sect identity recognized as Imperial Advisors."
     },
     {
@@ -516,7 +552,13 @@ Response `200`:
       "discovery_type": "mastery_drift",
       "is_drift": true,
       "mastery": "sword",
+      "mastery_tier": "school",
+      "prior_mastery_tier": "tradition",
       "composite_identity": null,
+      "identity_key": null,
+      "identity_kind": null,
+      "identity_name": null,
+      "tradition_score": 0.0,
       "summary": "Sect mastery in sword recedes from public recognition."
     }
   ],
@@ -568,7 +610,13 @@ Response `200`:
     "discovery_type": "composite",
     "is_drift": false,
     "mastery": null,
+    "mastery_tier": "tradition",
+    "prior_mastery_tier": null,
     "composite_identity": "Imperial Advisors",
+    "identity_key": null,
+    "identity_kind": null,
+    "identity_name": null,
+    "tradition_score": 0.0,
     "summary": "Sect identity recognized as Imperial Advisors."
   },
   {
@@ -579,7 +627,13 @@ Response `200`:
     "discovery_type": "mastery_drift",
     "is_drift": true,
     "mastery": "sword",
+    "mastery_tier": "school",
+    "prior_mastery_tier": "tradition",
     "composite_identity": null,
+    "identity_key": null,
+    "identity_kind": null,
+    "identity_name": null,
+    "tradition_score": 0.0,
     "summary": "Sect mastery in sword recedes from public recognition."
   }
 ]
@@ -980,18 +1034,6 @@ Query:
 
 Response `200`: `DailyMetricsResponse`
 
-### GET /admin/events/metrics/auth-abuse
-
-Purpose:
-
-- report daily auth abuse counters from `auth_audit_events` for closed-alpha tuning
-
-Query:
-
-- `metric_date: yyyy-mm-dd`
-
-Response `200`: `AuthAbuseCountersResponse`
-
 ### GET /admin/events/metrics/sect-evolution-trend
 
 Purpose:
@@ -1136,6 +1178,127 @@ Response `200`:
 Errors:
 
 - `400` invalid date range
+
+## Post-Alpha Shared World API Direction
+
+These surfaces are planned for post-alpha and describe the intended public contract direction once player-to-player sect interaction becomes a first-class layer.
+
+Design rules:
+
+- player-to-player interaction must remain canonical-event driven
+- PvP is expressed through sect, agent, rivalry, prestige, diplomacy, and espionage systems rather than a disconnected combat minigame
+- culture packs may change display language only; route semantics and event payloads stay shared across locales
+
+### GET /world/interactions
+
+Purpose:
+
+- list current player-to-player sect interactions visible to the authenticated player's sects
+
+Response `200`:
+
+```json
+[
+  {
+    "interaction_id": "uuid",
+    "source_sect_id": "uuid",
+    "target_sect_id": "uuid",
+    "interaction_type": "prestige_contest",
+    "status": "active",
+    "latest_event_at": "2026-09-04T12:00:00Z",
+    "headline": "Azure Court challenges Iron Gale Sect in a public prestige contest."
+  }
+]
+```
+
+### POST /world/interactions/diplomacy
+
+Purpose:
+
+- initiate a diplomacy, trade, mediation, or envoy interaction with another player-owned sect
+
+Validation:
+
+- authenticated principal must own the source sect
+- target sect must be eligible for world interaction rules
+
+### POST /world/interactions/espionage
+
+Purpose:
+
+- initiate covert pressure against another player-owned sect through deterministic espionage rules
+
+### POST /world/interactions/prestige-contests
+
+Purpose:
+
+- create a public prestige contest that may escalate into agent duels, political embarrassment, institutional rivalry, or sect-wide recognition shifts
+
+### POST /world/interactions/pvp-conflicts
+
+Purpose:
+
+- initiate player-versus-player sect conflict within the canonical simulation model
+
+PvP direction:
+
+- resolve through agent actions, sect state, memories, relationships, and deterministic event generation
+- produce chronicles, gossip, and follow-up story chains
+- never bypass canonical event emission
+
+### GET /world/rivalries
+
+Purpose:
+
+- list active rivalries involving the authenticated player's sects, including NPC and player-owned rivals
+
+Response `200`:
+
+```json
+[
+  {
+    "rivalry_id": "uuid",
+    "owning_sect_id": "uuid",
+    "counterparty_sect_id": "uuid",
+    "counterparty_kind": "player",
+    "intensity": "high",
+    "latest_event_headline": "Beast Pavilion members accuse Azure Court of humiliating their elders in a public contest.",
+    "latest_event_at": "2026-09-05T08:00:00Z"
+  }
+]
+```
+
+## Post-Alpha Inter-Player Event Model Direction
+
+Planned canonical event categories for shared-world interaction:
+
+- `diplomacy`
+- `trade`
+- `espionage`
+- `competition`
+- `conflict`
+- `discovery`
+
+Representative PvP-flavored event payload:
+
+```json
+{
+  "system": "world_interaction",
+  "interaction_type": "pvp_conflict",
+  "source_sect_id": "uuid",
+  "target_sect_id": "uuid",
+  "contest_kind": "public_duel",
+  "stakes": ["prestige", "tradition_recognition"],
+  "supporting_masteries": ["sword", "fire"],
+  "source_culture_pack": "eastern_realm",
+  "target_culture_pack": "western_kingdom"
+}
+```
+
+Cultivation level naming rule for all future shared-world APIs:
+
+- payloads use canonical progression ids
+- clients and culture packs render localized aliases separately
 
 ## Error Model
 

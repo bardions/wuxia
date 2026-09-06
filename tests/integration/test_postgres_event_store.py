@@ -11,11 +11,13 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import wuxia.main as main_module
 from wuxia.domain.event_sourcing.events import EventMetadata, ExplorationEvent, TrainingEvent
 from wuxia.domain.event_sourcing.store import OptimisticConcurrencyError
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
@@ -175,3 +177,45 @@ async def test_outbox_lease_claim_and_stale_reclaim(session_factory) -> None:
     reclaimed_event = next((candidate for candidate in reclaimed_claim if candidate.event_id == event.meta.event_id), None)
     assert reclaimed_event is not None
     assert reclaimed_event.leased_by == "worker-c"
+
+
+@pytest.mark.asyncio
+async def test_readyz_reports_outbox_dead_letter_reason_with_postgres(session_factory, monkeypatch) -> None:
+    now = datetime.now(tz=timezone.utc)
+    stale_created_at = now - timedelta(minutes=8)
+
+    seeded_row = EventOutboxORM(
+        event_id=uuid.uuid4(),
+        kind="integration.readiness.dead_letter",
+        idempotency_key=f"integration-readyz-{uuid.uuid4()}",
+        payload={"integration": True},
+        metadata_json={"source": "integration-test"},
+        status="dead_letter",
+        retry_count=10,
+        max_retries=10,
+        next_retry_at=None,
+        created_at=stale_created_at,
+        dead_lettered_at=now,
+        last_error="synthetic poison event",
+    )
+
+    async with session_factory() as session:
+        session.add(seeded_row)
+        await session.commit()
+
+    monkeypatch.setattr(main_module, "AsyncSessionLocal", session_factory)
+
+    async with AsyncClient(transport=ASGITransport(app=main_module.app), base_url="http://test") as client:
+        response = await client.get("/readyz")
+
+    assert response.status_code == 503
+    payload = response.json()
+    assert payload["status"] == "not_ready"
+    assert payload["checks"]["outbox"]["ok"] is False
+    assert payload["checks"]["outbox"]["detail"] == "dead_letter_count_exceeded: observed=1 threshold=0"
+
+    async with session_factory() as session:
+        persisted = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == seeded_row.id))
+        if persisted is not None:
+            await session.delete(persisted)
+            await session.commit()

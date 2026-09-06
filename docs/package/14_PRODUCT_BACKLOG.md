@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This backlog contains 100 user stories organized by epic, priority, effort, and value.
+This backlog contains 120 user stories organized by epic, priority, effort, and value.
 
 ## Scale
 
@@ -15,10 +15,19 @@ This backlog contains 100 user stories organized by epic, priority, effort, and 
 Implemented backlog slices in current branch:
 
 - Story 8 (player milestone notifications) is partially delivered through a sect evolution inbox and persisted read-state for acknowledge/dismiss.
-- Stories 104, 107, 109, 110, 112, and 114 are delivered at MVP depth through deterministic hidden-affinity scoring, thresholding, and canonical event materialization.
-- Stories 105, 106, 108, 111, and 113 are delivered at MVP depth through evolution read APIs, identity timeline, trend summaries, and chronicle reveal behavior.
+- Stories 105, 108, 110, 111, 113, and 115 are delivered at MVP depth through deterministic hidden-affinity scoring, thresholding, and canonical event materialization.
+- Stories 106, 107, 109, 112, and 114 are delivered at MVP depth through evolution read APIs, identity timeline, trend summaries, and chronicle reveal behavior.
 
 Remaining backlog around these slices focuses on UI polish, extended player controls, and broader cross-system balancing rather than first-pass core mechanics.
+
+Long-term product framing:
+
+- Wuxia Steps is an AI-powered sect management simulator.
+- It is not a fitness app.
+- It is not a pure resource optimization simulator.
+- Real-world activity is a progression catalyst only.
+- The primary retention question is "What happened today?"
+- Sect identity must emerge naturally from people, institutions, and history rather than direct class selection.
 
 Top remaining closed-alpha execution gap:
 
@@ -39,7 +48,7 @@ That plan defines:
 
 | ID | Epic | User Story | Priority | Effort | Value |
 |---|---|---|---|---|---|
-| 1 | Player Foundation | As a player, I want to create a sect identity so I can begin progression. | P0 | S | 5 |
+| 1 | Player Foundation | As a player, I want to found a sect with a name and soft tendency so progression can begin without locking identity. | P0 | S | 5 |
 | 2 | Player Foundation | As a player, I want my account to persist across sessions so my sect history is durable. | P0 | M | 5 |
 | 3 | Player Foundation | As a player, I want to see my current Momentum balance so I understand my options. | P0 | S | 5 |
 | 4 | Player Foundation | As a player, I want a daily summary on login so I know what happened while away. | P0 | M | 5 |
@@ -64,7 +73,7 @@ That plan defines:
 | 23 | Momentum Economy | As a player, I want to invest Momentum into disciples so promising agents can advance faster. | P1 | M | 4 |
 | 24 | Momentum Economy | As a player, I want to invest Momentum into buildings so my sect gains long-term leverage. | P0 | M | 5 |
 | 25 | Momentum Economy | As a player, I want to fund expeditions so my sect can pursue discovery while I am away. | P2 | L | 4 |
-| 26 | Momentum Economy | As a player, I want to fund research so new doctrines and systems unlock over time. | P2 | L | 4 |
+| 26 | Momentum Economy | As a player, I want to fund research so new doctrines, schools, and traditions can take shape over time. | P2 | L | 4 |
 | 27 | Momentum Economy | As a player, I want clear insufficient-Momentum messaging so failed actions are understandable. | P0 | S | 5 |
 | 28 | Momentum Economy | As a designer, I want a reserve bucket so sect collapse from overspending is less abrupt. | P1 | M | 4 |
 | 29 | Momentum Economy | As a product manager, I want Momentum sink telemetry so economy tuning is measurable. | P1 | M | 4 |
@@ -153,3 +162,7 @@ That plan defines:
 | 112 | Sect Evolution | As a designer, I want combo identities to emerge from sustained reinforcement so they do not feel random. | P0 | M | 5 |
 | 113 | Sect Evolution | As a narrative designer, I want combination discovery moments in chronicles so hybrid identities are emotionally rewarding. | P1 | M | 4 |
 | 114 | Sect Evolution | As an engineer, I want combo identities derived from existing events so the system remains deterministic. | P0 | M | 5 |
+| 115 | Sect Evolution | As a player, I want personal insights to spread into lineages and schools so sect identity feels inherited rather than chosen. | P1 | L | 5 |
+| 116 | Sect Evolution | As a player, I want traditions to compete for sect influence so funding and promotion choices create tension. | P1 | M | 5 |
+| 117 | Narrative AI | As a player, I want gossip to surface hidden tensions so I am curious before I open the full chronicle. | P1 | M | 5 |
+| 118 | Sect Growth | As a player, I want schools and institutions to preserve knowledge so buildings feel historically meaningful. | P1 | L | 4 |

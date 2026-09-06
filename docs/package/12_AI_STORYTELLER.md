@@ -56,6 +56,8 @@ flowchart LR
 
 Chronicles summarize the most important sect-day events.
 
+They are the primary daily destination in the product and should make the player feel that the sect changed meaningfully while they were away.
+
 Recommended pattern:
 
 - sort by severity and significance
@@ -63,6 +65,7 @@ Recommended pattern:
 - generate one chronicle per sect-day
 - persist fallback-safe output even if the LLM request fails
 - generate per-agent journals from the same selected fact set
+- prioritize emotionally explanatory facts over raw resource totals
 
 ### Chronicle Prompt Template
 
@@ -182,3 +185,4 @@ Requirements:
 ### Events
 
 - events are the storyteller’s primary input and factual boundary
+- chronicles, gossip, and journals may explain faction tension, lineage growth, and tradition emergence only when canonical events already support those facts

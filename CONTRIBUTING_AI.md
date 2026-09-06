@@ -19,8 +19,12 @@ For worker-plane and deployment continuation, use:
 - docs/deployment/azure-container-apps-runbook.md
 - docs/ai/token-usage-playbook.md
 
-For replay-gate CI activation, ensure repository secret is configured:
-- `POSTGRES_INTEGRATION_URL`
+For minimal-context coding/debugging workflow, use:
+- .github/agents/low-token-wuxia.agent.md
+- .github/skills/low-token-wuxia/SKILL.md
+
+Replay/idempotency gate in CI is mandatory for protected branches and uses an internal PostgreSQL service by default.
+Use `POSTGRES_INTEGRATION_URL` only for local or ad hoc integration runs.
 
 ## Fast-start workflow
 
@@ -29,6 +33,10 @@ For replay-gate CI activation, ensure repository secret is configured:
 3. Check schema head with: .venv/bin/alembic heads
 4. Run one focused test command for the touched area.
 5. Update docs immediately if behavior, API, migration, or workflow changed.
+
+Task routing defaults:
+- sect identity or evolution: read `docs/architecture/emergent-sect-identity.md` plus only the owning scorer/model file first
+- replay or idempotency: start from the relevant integration test before widening to workflow or docs
 
 If the task includes deployment, staging dry-runs, or cloud checks, run:
 - `./scripts/setup_dev.sh --with-azure --skip-migrations --skip-smoke-tests`
@@ -68,6 +76,7 @@ Next Contributor Step
 - Reuse the required handoff format verbatim to avoid re-deriving context structure.
 - Search before reading: use path-scoped search and open only evidence-bearing files.
 - Expansion budget: add at most 3 files per investigation round unless a blocker requires escalation.
+- Prefer the owning abstraction over neighboring surfaces: sect identity starts in `sect_evolution_service.py` or `domain/sect/models.py`; replay safety starts in the nearest integration test or deterministic id helper.
 - If confidence is still low, return Unknown plus exact verification commands rather than broad speculative reads.
 
 ## AI Tool Interoperability Rules

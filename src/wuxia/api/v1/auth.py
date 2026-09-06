@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from wuxia.application.auth_service import AuthRequestMetadata
 from wuxia.api.dependencies import AuthSvc
+from wuxia.core.api_errors import ApiError
 from wuxia.core.security import hash_request_fingerprint
 
 
@@ -61,30 +62,46 @@ def _build_auth_request_metadata(request: Request) -> AuthRequestMetadata:
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, service: AuthSvc, request: Request) -> AuthTokenResponse:
     metadata = _build_auth_request_metadata(request)
-    tokens = await service.register(
-        email=payload.email,
-        username=payload.username,
-        password=payload.password,
-        metadata=metadata,
-    )
+    try:
+        tokens = await service.register(
+            email=payload.email,
+            username=payload.username,
+            password=payload.password,
+            metadata=metadata,
+        )
+    except ApiError:
+        await service.persist_security_side_effects()
+        raise
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
 @router.post("/login", response_model=AuthTokenResponse)
 async def login(payload: LoginRequest, service: AuthSvc, request: Request) -> AuthTokenResponse:
     metadata = _build_auth_request_metadata(request)
-    tokens = await service.login(email=payload.email, password=payload.password, metadata=metadata)
+    try:
+        tokens = await service.login(email=payload.email, password=payload.password, metadata=metadata)
+    except ApiError:
+        await service.persist_security_side_effects()
+        raise
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
 @router.post("/refresh", response_model=AuthTokenResponse)
 async def refresh(payload: RefreshRequest, service: AuthSvc, request: Request) -> AuthTokenResponse:
     metadata = _build_auth_request_metadata(request)
-    tokens = await service.refresh(refresh_token=payload.refresh_token, metadata=metadata)
+    try:
+        tokens = await service.refresh(refresh_token=payload.refresh_token, metadata=metadata)
+    except ApiError:
+        await service.persist_security_side_effects()
+        raise
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(payload: RefreshRequest, service: AuthSvc, request: Request) -> None:
     metadata = _build_auth_request_metadata(request)
-    await service.logout(refresh_token=payload.refresh_token, metadata=metadata)
+    try:
+        await service.logout(refresh_token=payload.refresh_token, metadata=metadata)
+    except ApiError:
+        await service.persist_security_side_effects()
+        raise

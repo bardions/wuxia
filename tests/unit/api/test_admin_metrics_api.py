@@ -270,36 +270,3 @@ async def test_admin_sect_evolution_dashboard_endpoint_returns_ranked_summary() 
     finally:
         app.dependency_overrides.clear()
 
-
-@pytest.mark.asyncio
-async def test_admin_auth_abuse_metrics_endpoint_returns_counters() -> None:
-    async def _principal_override() -> Principal:
-        return Principal(
-            user_id=uuid.uuid4(),
-            player_id=uuid.uuid4(),
-            session_id=uuid.uuid4(),
-            jti=uuid.uuid4(),
-        )
-
-    def _metrics_service_override() -> _MetricsServiceStub:
-        return _MetricsServiceStub()
-
-    def _admin_guard_override() -> None:
-        return None
-
-    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
-    app.dependency_overrides[dependencies.get_metrics_service] = _metrics_service_override
-    app.dependency_overrides[dependencies.require_admin] = _admin_guard_override
-
-    try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/admin/events/metrics/auth-abuse?metric_date=2026-09-04")
-        assert response.status_code == 200
-        body = response.json()
-        assert body["metric_date"] == "2026-09-04"
-        assert body["login_failed"] == 7
-        assert body["login_locked"] == 2
-        assert body["total_rate_limited"] == 13
-        assert body["unique_ip_hashes"] == 6
-    finally:
-        app.dependency_overrides.clear()

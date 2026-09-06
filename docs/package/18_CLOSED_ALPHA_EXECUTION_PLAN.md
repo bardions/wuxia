@@ -4,12 +4,20 @@
 
 This plan defines the minimum work required to launch a successful closed alpha for 20-50 players and validate the core daily simulation and chronicle retention loop.
 
+## Alpha Vision
+
+Closed alpha exists to validate one product truth above all others:
+
+- players come back because they want to know what happened today in their sect
+
+Activity remains a catalyst. Momentum remains an input. The player-facing destination is the chronicle and the social consequences behind it.
+
 Worker execution design source:
 - `docs/architecture/worker-execution-plane-closed-alpha.md`
 
 Scope policy:
 - prioritize risk reduction over feature expansion
-- ship only what improves chronicle reliability, trust, and daily return behavior
+- ship only what improves chronicle reliability, trust, daily curiosity, and emotional attachment
 - postpone non-critical content breadth until after alpha signal quality is proven
 
 ## 1. Priority Matrix
@@ -30,6 +38,10 @@ Scope policy:
 ## 2. Next Sprint (Sprint Alpha-1)
 
 Goal: guarantee daily chronicle delivery reliability and secure basic player/account flows.
+
+Narrative retention goal:
+
+- every simulated day should produce enough explainable change that the next login feels like opening the next chapter of the sect
 
 Committed items:
 - ALPHA-01 Dedicated worker loop for simulation and chronicle completions
@@ -78,12 +90,12 @@ The following are the exact backlog items for minimum closed-alpha launch.
 - Story 88: outbox reliability
 - Story 91: daily sect chronicle
 - Story 96: AI prompt and gameplay isolation
-- Story 104: emergent mastery by repeated priorities
-- Story 107: hidden affinity thresholds
-- Story 109: deterministic mastery derivation
-- Story 110: compatible mastery combinations
-- Story 112: sustained composite identity emergence
-- Story 114: deterministic composite derivation
+- Story 105: emergent mastery by repeated priorities
+- Story 108: hidden affinity thresholds
+- Story 110: deterministic mastery derivation
+- Story 111: compatible mastery combinations
+- Story 113: sustained composite identity emergence
+- Story 115: deterministic composite derivation
 
 ### Execution Backlog IDs (Operational)
 
@@ -142,22 +154,22 @@ The following are the exact backlog items for minimum closed-alpha launch.
 - LLM imports and calls remain isolated to storyteller infrastructure module
 - CI boundary check passes
 
-### Story 104
+### Story 105
 - sect mastery state updates from repeated deterministic signals
 
-### Story 107
+### Story 108
 - threshold stages exist and are applied deterministically
 
-### Story 109
+### Story 110
 - same signal history yields same mastery outcomes
 
-### Story 110
+### Story 111
 - compatible mastery combinations can emerge from sustained reinforcement
 
-### Story 112
+### Story 113
 - composite identities require sustained cross-mastery reinforcement, not one-off spikes
 
-### Story 114
+### Story 115
 - composite discovery derivation is deterministic and replay-safe
 
 ### ALPHA-01
@@ -183,6 +195,7 @@ The following are the exact backlog items for minimum closed-alpha launch.
 
 ### ALPHA-06
 - telemetry exists for chronicle open rate, notification interaction, and day-over-day return
+- telemetry can distinguish curiosity-driven return from pure resource-collection behavior
 
 ### ALPHA-07
 - dashboard surfaces operational and retention metrics with alert thresholds
@@ -246,3 +259,4 @@ Closed alpha go threshold:
 - stable chronicle delivery for at least 7 consecutive simulated days
 - no unresolved critical reliability or auth abuse issues
 - operational dashboards and alerts active with owners assigned
+- player sessions can answer "what happened today?" with concrete social or institutional changes

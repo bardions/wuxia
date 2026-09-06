@@ -11,11 +11,17 @@ Player Activity
 -> Events
 -> Chronicle
 
+Post-alpha, this same pipeline must also be able to absorb shared-world interaction pressure from other player-owned sects without splitting into a separate simulation model.
+
 The pipeline must preserve three existing project rules:
 
 - gameplay remains deterministic and rule-based
 - event persistence is durable before downstream side effects
 - Azure OpenAI is used only for chronicle text, never for simulation outcomes
+
+And one post-alpha rule:
+
+- player-to-player interaction, including PvP-flavored conflict, is resolved through the same canonical event and simulation layers rather than a detached multiplayer subsystem
 
 ## Current Implementation Snapshot
 
@@ -152,6 +158,11 @@ Outputs:
 - action execution results
 - per-agent tick audit trail
 
+Post-alpha extension:
+
+- agent decisions may include counterparty pressure from player-owned sects as well as NPC factions
+- rivalry, diplomacy, espionage, and prestige-contest context should feed the same perception and decision layers
+
 #### 5. Event Materialization
 
 Turns action results into canonical events and pushes them through the event-sourcing path.
@@ -166,6 +177,11 @@ Responsibilities:
 Important rule:
 
 - no chronicle generation happens inline with event writes
+
+Post-alpha rule:
+
+- inter-player rivalry and PvP-flavored events still materialize through the same canonical append path
+- sect-evolution consequences, school pressure, and public recognition should be downstream from those committed events
 
 Outputs:
 
@@ -318,6 +334,29 @@ One top-level job per real-world day:
 
 - if one sect-day fails, mark that sect failed and continue with the rest when business policy allows
 - if the global lock cannot be acquired, exit cleanly because another worker is active
+
+## Post-Alpha Shared-World Extension
+
+Shared-world interaction should enter the daily pipeline as deterministic input pressure, not as a separate runtime.
+
+Examples:
+
+- diplomacy request from another player-owned sect
+- espionage incident traced to another player-owned sect
+- public prestige contest with another player-owned sect
+- PvP-flavored retaliatory conflict chain
+
+Recommended placement:
+
+1. load inbound inter-sect interactions before sect-day simulation
+2. project them into agent tasks, relationship pressure, and institutional tension
+3. materialize resulting events through the same event/outbox path
+4. let chronicles, gossip, and sect evolution reflect the consequences afterward
+
+Canonical progression naming rule:
+
+- cultivation levels and mastery-path tiers remain canonical in simulation state
+- culture packs localize them only when rendering UI and narrative surfaces
 - if event persistence succeeds but chronicle fails, mark chronicle pending and finish the run as `completed_with_warnings`
 
 Outbox completion row behavior:

@@ -23,6 +23,18 @@ Current implementation boundary:
 
 ## Evolution framework
 
+Long-term sect identity is not chosen. It emerges through a propagation ladder:
+
+- Individual
+- Insight
+- Mastery
+- Lineage
+- School
+- Tradition
+- Sect Identity
+
+Masteries begin with people. The player then decides, indirectly and often imperfectly, whether those achievements become a lineage, a school, a tradition, or a lasting sect identity.
+
 The sect repeatedly expresses preferences through ordinary play. The system watches those preferences across existing domains:
 
 - training focus
@@ -36,9 +48,10 @@ Each focus contributes to one or more hidden affinity tracks. When a track cross
 Example mapping:
 
 - training focus -> Sword Mastery
-- research focus -> Rune Mastery
+- research focus -> Scholar or doctrine-oriented mastery
 - expedition focus -> Beast Mastery
 - elemental research -> Fire Mastery
+- covert conflict pressure -> Shadow Mastery
 
 The mapping should be extensible, but the default rule is always the same: repeated behavior creates identity, not selection menus.
 
@@ -57,7 +70,7 @@ Suggested tracked signals:
 Each track should include:
 
 - affinity value
-- recent momentum contribution
+- recent reinforcement contribution
 - decay pressure when the behavior stops
 - confidence score for visible mastery unlock
 - last reinforced timestamp
@@ -181,7 +194,7 @@ The unlock should be deterministic from the same inputs, even if the UI presents
 ## Discovery moment examples
 
 - After a month of repeated sword-focused training, a disciple’s technique report reveals that the sect’s drills have quietly become blade-centric, and Sword Mastery is named in the chronicle.
-- After sustained archive work, repeated doctrine study, and research-led decisions, a chronicle notes that diagrams, seals, and formation language now appear with unusual consistency, revealing Rune Mastery.
+- After sustained archive work, repeated doctrine study, and research-led decisions, a chronicle notes that the sect's scholars now preserve a recognizable doctrinal school.
 - After a sequence of expeditions, tracking wins, and beast-related memory hooks, a report frames the sect as unusually adept at reading wild terrain, unlocking Beast Mastery.
 - After repeated elemental experiments and fire-linked event outcomes, a chronicle describes the sect’s halls as heat-hardened and bright with ignition motifs, revealing Fire Mastery.
 
@@ -202,6 +215,7 @@ Current implementation note:
 - strong composite identities are described as forming before they are publicly named
 - discovered and established composite identities are named directly in chronicle and journal output
 - when a canonical sect evolution `discovery` event exists in the selected event stream, the chronicle now uses that event as the primary reveal anchor
+- canonical mastery-path events such as school or tradition deepening should remain visible in narrative output rather than collapsing into generic mastery language
 
 Chronicles must remain fact-grounded. They may explain the pattern, but they must not invent hidden causes or imply the mastery was chosen manually.
 
@@ -227,6 +241,25 @@ Suggested UI copy:
 - "Repeated research has begun to reveal a rune-oriented identity."
 - "The sect’s expeditions now consistently favor beast-country methods."
 - "Fire-aligned practices have become part of the sect’s recurring style."
+
+## Daily Decision Pressure
+
+Every meaningful daily decision should influence future sect evolution.
+
+Examples:
+
+- fund Sword Hall
+- fund Beast Pavilion
+- support research
+- assign mentor
+- promote disciple
+- promote elder
+- investigate conflict
+- mediate rivalry
+- share knowledge
+- restrict knowledge
+
+These decisions matter because the player cannot fully satisfy every faction. Tension between traditions should be a story generator, not a balance accident.
 
 ## Progression examples
 

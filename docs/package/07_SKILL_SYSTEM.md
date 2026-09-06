@@ -10,7 +10,7 @@ This document defines skill progression, XP, modifiers, mutations, and the initi
 - Skills belong to agents, not directly to players.
 - Skills influence agent decisions and event generation.
 - Skill mutations provide specialization and narrative differentiation.
-- Sect evolution sits above skills: repeated sect priorities can reveal masteries such as Sword Mastery or Rune Mastery without requiring manual selection.
+- Sect evolution sits above skills: repeated sect priorities can reveal masteries such as Sword, Beast, Fire, Scholar, or Shadow traditions without requiring manual selection.
 
 ## Skill Categories
 
@@ -107,16 +107,40 @@ This ensures that not all growth is grind-only. Social context and historical ev
 3. Crushing Palm unlocks.
 4. Future training and conflict Events reflect the new specialization.
 
+## Individual-First Mastery Design
+
+Sect identity must begin with people.
+
+Example:
+
+- Li Shen
+- Minor Sword Insight
+- Sword Adept
+- Sword Master
+- Sword Dao Enlightenment
+
+This is still personal progression. It only becomes sect progression if the player and simulation allow the knowledge to spread.
+
 ## Sect Evolution Link
 
 Skills are still learned per agent, but repeated skill use across the sect can contribute to a larger mastery pattern.
 
+Long-term propagation model:
+
+- person
+- students
+- lineage
+- school
+- sect institution
+- tradition
+- sect identity
+
 Examples:
 
-- repeated sword-linked skills and training -> Sword Mastery affinity rises
-- repeated rune-linked research skills -> Rune Mastery affinity rises
-- repeated beast-tracking expedition skills -> Beast Mastery affinity rises
-- repeated fire-linked elemental skills -> Fire Mastery affinity rises
+- repeated sword-linked skills and teaching -> Sword Lineage and later Sword Tradition
+- repeated archive and doctrine skills -> Scholar School and later Scholar Tradition
+- repeated beast-tracking expedition skills -> Beast School and later Beast Tradition
+- repeated fire-linked elemental skills -> Fire Tradition if institutions keep reinforcing it
 
 This does not replace agent skills. It gives the sect a readable long-term identity built from aggregate behavior.
 

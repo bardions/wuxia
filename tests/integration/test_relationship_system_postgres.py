@@ -15,6 +15,10 @@ import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from wuxia.application.sect_evolution_service import SectEvolutionDiscovery
+from wuxia.application.simulation_service import DailySimulationWorker
+from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind
+
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
 pytestmark = pytest.mark.skipif(
@@ -765,3 +769,234 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
             {"root_event_id": root_event_id, "step_kind": "challenge"},
         )
         assert replayed == produced_event_id
+
+
+@pytest.mark.asyncio
+async def test_sect_identity_discoveries_replay_without_duplicate_identity_events(session_factory) -> None:
+    player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    root_event_id = uuid.uuid4()
+    now = _utc_naive_now()
+
+    async with session_factory() as session:
+        sect_tier = await _resolve_sect_tier_literal(session)
+        specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
+        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
+        event_type_training = await _resolve_enum_label(session, "event_type", "training")
+        event_type_discovery = await _resolve_enum_label(session, "event_type", "discovery")
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO players (id, username, email, created_at, last_active_at)
+                VALUES (:id, :username, :email, :created_at, :last_active_at)
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": player_id,
+                "username": f"identity_replay_{player_id.hex[:8]}",
+                "email": f"identity_replay_{player_id.hex[:8]}@test.local",
+                "created_at": now,
+                "last_active_at": now,
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO sects (
+                    id, player_id, name, tier,
+                    qi_current, qi_lifetime_total, qi_last_updated, created_at,
+                    momentum_current, momentum_cap, momentum_last_updated,
+                    specialization, specialization_tier,
+                    evolution_mastery_states, evolution_identity_summary
+                )
+                VALUES (
+                    :id, :player_id, :name, :tier,
+                    :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at,
+                    :momentum_current, :momentum_cap, :momentum_last_updated,
+                    :specialization, :specialization_tier,
+                    CAST(:evolution_mastery_states AS jsonb), CAST(:evolution_identity_summary AS jsonb)
+                )
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": sect_id,
+                "player_id": player_id,
+                "name": f"Identity Replay Sect {sect_id.hex[:8]}",
+                "tier": sect_tier,
+                "qi_current": 0.0,
+                "qi_lifetime_total": 0.0,
+                "qi_last_updated": now,
+                "created_at": now,
+                "momentum_current": 0.0,
+                "momentum_cap": 100.0,
+                "momentum_last_updated": None,
+                "specialization": specialization,
+                "specialization_tier": specialization_tier,
+                "evolution_mastery_states": json.dumps({
+                    "sword": {
+                        "kind": "sword",
+                        "score": 68.0,
+                        "stage": "discovered",
+                            "last_reinforced_at": now.isoformat(),
+                    }
+                }),
+                "evolution_identity_summary": json.dumps({
+                    "dominant_masteries": ["sword"],
+                    "composite_identity": None,
+                    "stage": "discovered",
+                    "identity_key": "mastery:sword",
+                    "identity_kind": "mastery",
+                    "identity_name": "Sword Tradition",
+                    "tradition_score": 68.0,
+                    "support_masteries": ["sword"],
+                    "tradition_scores": {"sword": 68.0},
+                }),
+            },
+        )
+
+        await session.execute(
+            text(
+                """
+                INSERT INTO events (id, sect_id, event_type, severity, context, occurred_at)
+                VALUES (:id, :sect_id, :event_type, :severity, CAST(:context AS jsonb), :occurred_at)
+                ON CONFLICT (id) DO NOTHING
+                """
+            ),
+            {
+                "id": root_event_id,
+                "sect_id": sect_id,
+                "event_type": event_type_training,
+                "severity": 0.85,
+                "context": json.dumps({"source": "integration_identity_replay"}),
+                "occurred_at": now,
+            },
+        )
+        await session.commit()
+
+        worker = DailySimulationWorker(session)
+        discoveries = (
+            SectEvolutionDiscovery(
+                discovery_type="mastery",
+                stage=SectEvolutionStage.DISCOVERED,
+                prior_stage=SectEvolutionStage.STRONG,
+                mastery=SectMasteryKind.SCHOLAR,
+                dominant_masteries=(SectMasteryKind.SCHOLAR,),
+                tradition_score=82.0,
+                support_masteries=(SectMasteryKind.SCHOLAR,),
+            ),
+            SectEvolutionDiscovery(
+                discovery_type="composite",
+                stage=SectEvolutionStage.DISCOVERED,
+                prior_stage=SectEvolutionStage.STRONG,
+                composite_identity="Imperial Advisors",
+                dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+                tradition_score=91.5,
+                support_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+            ),
+            SectEvolutionDiscovery(
+                discovery_type="identity",
+                stage=SectEvolutionStage.DISCOVERED,
+                prior_stage=SectEvolutionStage.DISCOVERED,
+                composite_identity="Imperial Advisors",
+                dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+                identity_key="composite:scholar:diplomacy",
+                identity_kind="composite",
+                identity_name="Imperial Advisors",
+                tradition_score=91.5,
+                support_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+            ),
+            SectEvolutionDiscovery(
+                discovery_type="identity_drift",
+                stage=SectEvolutionStage.STRONG,
+                prior_stage=SectEvolutionStage.DISCOVERED,
+                mastery=SectMasteryKind.SWORD,
+                dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
+                identity_key="mastery:sword",
+                identity_kind="mastery",
+                identity_name="Sword Tradition",
+                tradition_score=54.0,
+                support_masteries=(SectMasteryKind.SWORD,),
+            ),
+        )
+
+        await worker._materialize_sect_evolution_discoveries(
+            sect_id=sect_id,
+            source_event_id=root_event_id,
+            discoveries=discoveries,
+            occurred_at=now,
+        )
+        await session.flush()
+
+        await worker._materialize_sect_evolution_discoveries(
+            sect_id=sect_id,
+            source_event_id=root_event_id,
+            discoveries=discoveries,
+            occurred_at=now,
+        )
+        await session.commit()
+
+        identity_count = await session.scalar(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                                    AND event_type = :event_type_discovery
+                  AND context ->> 'system' = 'sect_evolution'
+                  AND context ->> 'discovery_type' = 'identity'
+                  AND context ->> 'identity_name' = 'Imperial Advisors'
+                """
+            ),
+                        {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+        )
+        identity_drift_count = await session.scalar(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                                    AND event_type = :event_type_discovery
+                  AND context ->> 'system' = 'sect_evolution'
+                  AND context ->> 'discovery_type' = 'identity_drift'
+                  AND context ->> 'identity_name' = 'Sword Tradition'
+                """
+            ),
+                        {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+        )
+        mastery_count = await session.scalar(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                  AND event_type = :event_type_discovery
+                  AND context ->> 'system' = 'sect_evolution'
+                  AND context ->> 'discovery_type' = 'mastery'
+                  AND context ->> 'mastery' = 'scholar'
+                """
+            ),
+            {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+        )
+        composite_count = await session.scalar(
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                  AND event_type = :event_type_discovery
+                  AND context ->> 'system' = 'sect_evolution'
+                  AND context ->> 'discovery_type' = 'composite'
+                  AND context ->> 'composite_identity' = 'Imperial Advisors'
+                """
+            ),
+            {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+        )
+
+        assert int(identity_count or 0) == 1
+        assert int(identity_drift_count or 0) == 1
+        assert int(mastery_count or 0) == 1
+        assert int(composite_count or 0) == 1

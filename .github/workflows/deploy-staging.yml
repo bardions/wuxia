@@ -151,7 +151,11 @@ jobs:
               AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \
               AZURE_OPENAI_API_VERSION=2024-02-01 \
               JWT_ACCESS_TTL_MINUTES=15 \
-              JWT_REFRESH_TTL_DAYS=14
+              JWT_REFRESH_TTL_DAYS=14 \
+              READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS=180 \
+              READINESS_OUTBOX_LAG_SECONDS=120 \
+              READINESS_OUTBOX_FAILED_MESSAGES=10 \
+              READINESS_OUTBOX_DEAD_LETTER_MESSAGES=0
 
       - name: Deploy worker Container App revision (shadow mode)
         run: |

@@ -916,8 +916,17 @@ class DailySimulationWorker:
                     "prior_stage": discovery.prior_stage.value if discovery.prior_stage is not None else None,
                     "is_drift": discovery.discovery_type.endswith("_drift"),
                     "mastery": discovery.mastery.value if discovery.mastery is not None else None,
+                    "mastery_tier": discovery.mastery_tier.value,
+                    "prior_mastery_tier": (
+                        discovery.prior_mastery_tier.value if discovery.prior_mastery_tier is not None else None
+                    ),
                     "composite_identity": discovery.composite_identity,
                     "dominant_masteries": [mastery.value for mastery in discovery.dominant_masteries],
+                    "identity_key": discovery.identity_key,
+                    "identity_kind": discovery.identity_kind,
+                    "identity_name": discovery.identity_name,
+                    "tradition_score": discovery.tradition_score,
+                    "support_masteries": [mastery.value for mastery in discovery.support_masteries],
                     "summary": self._sect_evolution_discovery_summary(discovery),
                 },
                 occurred_at=occurred_at,
@@ -926,6 +935,20 @@ class DailySimulationWorker:
             self._session.add(event)
 
     def _sect_evolution_discovery_summary(self, discovery: SectEvolutionDiscovery) -> str:
+        if discovery.discovery_type == "mastery_path_drift" and discovery.mastery is not None:
+            return (
+                f"Sect {discovery.mastery.value} mastery recedes from "
+                f"{discovery.prior_mastery_tier.value.replace('_', ' ')} toward {discovery.mastery_tier.value.replace('_', ' ')}."
+            )
+        if discovery.discovery_type == "mastery_path" and discovery.mastery is not None:
+            return (
+                f"Sect {discovery.mastery.value} mastery deepens into "
+                f"{discovery.mastery_tier.value.replace('_', ' ')}."
+            )
+        if discovery.discovery_type == "identity_drift" and discovery.identity_name is not None:
+            return f"Sect identity drifts away from {discovery.identity_name}."
+        if discovery.discovery_type == "identity" and discovery.identity_name is not None:
+            return f"Sect identity recognized as {discovery.identity_name}."
         if discovery.discovery_type == "composite_drift" and discovery.composite_identity is not None:
             return f"Sect identity drifts away from {discovery.composite_identity}."
         if discovery.discovery_type == "mastery_drift" and discovery.mastery is not None:
@@ -992,6 +1015,8 @@ def _sect_evolution_discovery_event_id(
             discovery.stage.value,
             discovery.mastery.value if discovery.mastery is not None else "",
             discovery.composite_identity or "",
+            discovery.identity_key or "",
+            discovery.identity_name or "",
             ",".join(mastery.value for mastery in discovery.dominant_masteries),
         ]
     ).encode()

@@ -8,6 +8,7 @@
 - idempotent writes
 - transactional outbox
 - dead-letter support
+- support post-alpha inter-player sect interaction without changing event-sourcing fundamentals
 
 ## Aggregate Strategy
 
@@ -15,6 +16,11 @@
 - optional finer streams for high-churn entities (agent-level streams)
 - each stream is append-only with monotonic `stream_version`
 - `event_id` is globally unique for idempotency
+
+Post-alpha expansion rule:
+
+- inter-player interaction should still be represented as canonical events attached to stable streams
+- player-owned and NPC-owned counterparties differ in source data, not in event-store guarantees
 
 ## PostgreSQL Tables
 
@@ -44,6 +50,11 @@ Replay modes:
 - stream replay: rebuild one aggregate timeline
 - global replay: rebuild full read model state
 - bounded replay: from known checkpoint to head
+
+Post-alpha replay note:
+
+- player-to-player diplomacy, espionage, prestige contests, and PvP-flavored conflict must replay with the same guarantees as current sect-evolution and story-chain events
+- culture-pack differences must never alter replay semantics because localization is presentation-only
 
 ## FastAPI Integration Approach
 
@@ -78,3 +89,30 @@ Retry scheduling note:
 - Relationships: social transitions become replay-safe timeline events
 - Memories: source-event links remain stable across rebuilds
 - Events: stories generated from committed facts, never speculative writes
+
+## Shared-World Event Direction
+
+After alpha, the event store must support interactions between player-owned sects as explicitly as it already supports NPC pressure.
+
+Planned event families remain canonical:
+
+- `diplomacy`
+- `trade`
+- `espionage`
+- `competition`
+- `conflict`
+- `discovery`
+
+Planned event-context additions for inter-player use:
+
+- `counterparty_kind`: `npc` or `player`
+- `source_sect_id`
+- `target_sect_id`
+- `interaction_type`
+- `stakes`
+- `supporting_masteries`
+
+Cultivation level naming rule:
+
+- canonical event payloads use stable culture-neutral progression ids
+- culture packs render localized aliases later

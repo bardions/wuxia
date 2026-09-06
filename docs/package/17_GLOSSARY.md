@@ -64,7 +64,27 @@ An advanced skill evolution unlocked through level thresholds, events, or relati
 
 ## Mastery
 
-A long-term sect identity pattern that emerges from repeated decisions, such as Sword Mastery or Rune Mastery.
+A meaningful pattern of cultivated knowledge or behavior. Mastery begins with individuals before it can become a lineage, school, tradition, or full sect identity.
+
+## Insight
+
+An early personal breakthrough that hints at a future mastery path but has not yet spread beyond the individual.
+
+## Lineage
+
+The first durable propagation of knowledge from one individual into students or successors.
+
+## School
+
+A recognizable shared method or doctrine practiced by multiple sect members or protected by an institution.
+
+## Tradition
+
+A mature sect-level pattern reinforced by elders, institutions, repeated outcomes, and historical continuity.
+
+## Sect Identity
+
+The public or internal recognition that a sect is now known for one or more traditions.
 
 ## Sect Evolution
 
@@ -81,6 +101,8 @@ The factual record of something meaningful that occurred in the world. Events co
 ## Chronicle
 
 A sect-level narrative summary generated from structured events, usually describing the major developments of a day.
+
+Chronicles are the primary daily destination for players and should answer the question: what happened today?
 
 ## Journal
 
@@ -104,7 +126,7 @@ A persistence pattern used to ensure downstream side effects are coordinated rel
 
 ## Daily Report
 
-The player-facing summary of what happened while they were away, including Momentum changes, agent actions, relationship shifts, memories, and major events.
+The player-facing summary of what happened while they were away, including major events, relationship shifts, memories, discoveries, gossip-worthy tensions, and supporting resource context.
 
 ## Deterministic Simulation
 

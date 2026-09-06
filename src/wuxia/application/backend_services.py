@@ -20,11 +20,13 @@ from wuxia.core.exceptions import (
 )
 from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
 from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
     Sect,
     SectEvolutionStage,
     SectIdentitySummary,
     SectMasteryKind,
     SectMasteryState,
+    SectIdentityKind,
 )
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -322,6 +324,7 @@ def _serialize_mastery_states(
             "kind": mastery.kind.value,
             "score": mastery.score,
             "stage": mastery.stage.value,
+            "evolution_tier": mastery.evolution_tier.value,
             "last_reinforced_at": mastery.last_reinforced_at.isoformat()
             if mastery.last_reinforced_at is not None
             else None,
@@ -347,6 +350,7 @@ def _deserialize_mastery_states(
             kind=kind,
             score=score,
             stage=stage,
+            evolution_tier=_parse_mastery_evolution_tier(payload.get("evolution_tier")),
             last_reinforced_at=_parse_datetime(payload.get("last_reinforced_at")),
         )
     return mastery_states
@@ -357,6 +361,15 @@ def _serialize_identity_summary(summary: SectIdentitySummary) -> dict[str, objec
         "dominant_masteries": [mastery.value for mastery in summary.dominant_masteries],
         "composite_identity": summary.composite_identity,
         "stage": summary.stage.value,
+        "identity_key": summary.identity_key,
+        "identity_kind": summary.identity_kind.value if summary.identity_kind is not None else None,
+        "identity_name": summary.identity_name,
+        "tradition_score": summary.tradition_score,
+        "support_masteries": [mastery.value for mastery in summary.support_masteries],
+        "tradition_scores": {
+            mastery.value: score for mastery, score in summary.tradition_scores.items()
+        },
+        "mastery_focus_tier": summary.mastery_focus_tier.value,
     }
 
 
@@ -365,22 +378,60 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
     if not isinstance(dominant, list):
         dominant = []
     composite_identity = raw_summary.get("composite_identity")
+    identity_key = raw_summary.get("identity_key")
+    identity_kind_raw = raw_summary.get("identity_kind")
+    identity_name = raw_summary.get("identity_name")
+    support_raw = raw_summary.get("support_masteries", [])
+    tradition_scores_raw = raw_summary.get("tradition_scores", {})
+    mastery_focus_tier_raw = raw_summary.get("mastery_focus_tier")
     stage_value = raw_summary.get("stage", SectEvolutionStage.LATENT.value)
     try:
         stage = SectEvolutionStage(stage_value)
     except (TypeError, ValueError):
         stage = SectEvolutionStage.LATENT
+    try:
+        identity_kind = SectIdentityKind(identity_kind_raw) if identity_kind_raw is not None else None
+    except (TypeError, ValueError):
+        identity_kind = None
     dominant_masteries: list[SectMasteryKind] = []
     for item in dominant:
         try:
             dominant_masteries.append(SectMasteryKind(item))
         except (TypeError, ValueError):
             continue
+    support_masteries: list[SectMasteryKind] = []
+    if isinstance(support_raw, list):
+        for item in support_raw:
+            try:
+                support_masteries.append(SectMasteryKind(item))
+            except (TypeError, ValueError):
+                continue
+    tradition_scores: dict[SectMasteryKind, float] = {}
+    if isinstance(tradition_scores_raw, dict):
+        for mastery_key, score in tradition_scores_raw.items():
+            try:
+                tradition_scores[SectMasteryKind(str(mastery_key))] = float(score)
+            except (TypeError, ValueError):
+                continue
     return SectIdentitySummary(
         dominant_masteries=tuple(dominant_masteries),
         composite_identity=composite_identity if isinstance(composite_identity, str) else None,
         stage=stage,
+        identity_key=identity_key if isinstance(identity_key, str) else None,
+        identity_kind=identity_kind,
+        identity_name=identity_name if isinstance(identity_name, str) else None,
+        tradition_score=float(raw_summary.get("tradition_score", 0.0) or 0.0),
+        support_masteries=tuple(support_masteries),
+        tradition_scores=tradition_scores,
+        mastery_focus_tier=_parse_mastery_evolution_tier(mastery_focus_tier_raw),
     )
+
+
+def _parse_mastery_evolution_tier(value: object) -> MasteryEvolutionTier:
+    try:
+        return MasteryEvolutionTier(value)
+    except (TypeError, ValueError):
+        return MasteryEvolutionTier.INDIVIDUAL
 
 
 def _parse_datetime(value: object) -> datetime | None:

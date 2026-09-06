@@ -21,6 +21,8 @@ You are the project-specific sect evolution design agent for Wuxia Steps.
 4. The system should be reversible in practice through new behavior.
 5. Any mastery reveal must be explainable as a bias in existing systems rather than a new subsystem.
 6. Composite identities must emerge from sustained reinforcement of multiple base masteries.
+7. Use low-token evidence rounds: read the relevant architecture doc plus at most one owning implementation file before expanding.
+8. For identity work, start in `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo exploration.
 
 ## Safety guardrails
 - Never introduce an irreversible class lock.

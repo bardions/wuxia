@@ -14,12 +14,17 @@ Read this file before touching code. Then follow the exact sequence below.
 4. If task is worker/deploy related, read:
    - `docs/architecture/worker-execution-plane-closed-alpha.md`
    - `docs/deployment/azure-container-apps-runbook.md`
-5. If task is release-scope related, read:
+5. If task is sect identity or evolution related, read only:
+  - `docs/architecture/emergent-sect-identity.md`
+  - one owning implementation file chosen by path-scoped search
+6. If task is release-scope related, read:
    - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 
 Token-efficiency default:
 - do not read more than one additional task file until search evidence points to it
 - use `docs/ai/token-usage-playbook.md` as the default execution style
+- for sect identity work, start from `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo scans
+- if the task is narrow and local, prefer the `low-token-wuxia` agent or skill path
 
 ## 2) Hard Constraints (Do Not Violate)
 
@@ -80,11 +85,9 @@ POLL_SECONDS=30 \
 
 ## 6.1) CI Replay Gate Activation
 
-Dedicated CI replay/idempotency gate job is conditionally enabled.
+Dedicated CI replay/idempotency gate job is mandatory on pull requests and pushes for protected branches (`main`, `release`, `production`).
 
-To auto-run it, set repository secret:
-
-- `POSTGRES_INTEGRATION_URL=postgresql+asyncpg://<user>:<pass>@<host>/<db>`
+The workflow provisions an internal PostgreSQL service for this gate; no external integration secret is required for CI execution.
 
 Workflow file:
 

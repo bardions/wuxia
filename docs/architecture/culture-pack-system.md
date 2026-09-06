@@ -31,6 +31,10 @@ This system makes it possible to support multiple cultural traditions such as th
    - `training`, `breakthrough`, `trade`, `conflict`, and `promotion` stay identical across cultures.
    - Only the textual framing changes.
 
+5. Cultivation progression names stay canonical beneath presentation.
+  - Local names may vary by culture and locale.
+  - Progression meaning may not.
+
 ## Domain model
 
 ```python
@@ -59,6 +63,7 @@ class CultureConfig:
     titles: dict[str, list[str]]
     buildings: list[str]
     ranks: list[str]
+  cultivation_level_aliases: dict[str, str]
     chronicle_style: dict[str, Any]
     event_variants: dict[str, list[str]]
     faction_names: list[str]
@@ -199,6 +204,15 @@ A culture pack should be a data file or database document with a stable schema.
     "noble": ["Lord", "Lady", "Duke", "Marquis"],
     "rank": ["Outer Disciple", "Inner Disciple", "Sect Elder"]
   },
+  "cultivation_level_aliases": {
+    "momentum_condensation": "Breath Gathering",
+    "foundation": "Foundation",
+    "core_formation": "Core Formation",
+    "nascent_soul": "Nascent Soul",
+    "void_refinement": "Void Refinement",
+    "body_integration": "Body Integration",
+    "mahayana": "Mahayana"
+  },
   "chronicle_style": {
     "voice": "measured, poetic, observant",
     "motifs": ["moonlight", "bamboo", "lantern smoke"],
@@ -252,6 +266,20 @@ Each pack is a DTO in configuration or a row in `culture_pack_config` with names
 4. Do not localize canonical simulation concepts.
    - The event model remains stable.
    - Only naming, prose, and UI labels follow locale and culture style.
+
+5. Cultivation levels use canonical ids with localized aliases.
+  - Canonical ids remain shared across all packs.
+  - Localized display names remain flavor-only.
+
+Canonical cultivation ladder example:
+
+- `momentum_condensation`
+- `foundation`
+- `core_formation`
+- `nascent_soul`
+- `void_refinement`
+- `body_integration`
+- `mahayana`
 
 ### Example keys
 
@@ -365,6 +393,7 @@ This allows future features such as:
 - diplomacy between sects
 - inter-culture rivalry or alliance
 - player-to-player sect contact and prestige contests
+- localized aliases for the same cultivation ladder across all supported cultures
 
 ### 5. Product-ready evolution
 

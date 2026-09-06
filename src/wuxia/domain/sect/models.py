@@ -53,6 +53,19 @@ class SectEvolutionStage(StrEnum):
     ESTABLISHED = "established"
 
 
+class SectIdentityKind(StrEnum):
+    MASTERY = "mastery"
+    COMPOSITE = "composite"
+
+
+class MasteryEvolutionTier(StrEnum):
+    INDIVIDUAL = "individual"
+    LINEAGE = "lineage"
+    SCHOOL = "school"
+    TRADITION = "tradition"
+    SECT_IDENTITY = "sect_identity"
+
+
 class SectMasteryKind(StrEnum):
     SWORD = "sword"
     FIRE = "fire"
@@ -69,6 +82,7 @@ class SectMasteryState:
     kind: SectMasteryKind
     score: float
     stage: SectEvolutionStage
+    evolution_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     last_reinforced_at: datetime | None = None
 
 
@@ -77,6 +91,13 @@ class SectIdentitySummary:
     dominant_masteries: tuple[SectMasteryKind, ...] = ()
     composite_identity: str | None = None
     stage: SectEvolutionStage = SectEvolutionStage.LATENT
+    identity_key: str | None = None
+    identity_kind: SectIdentityKind | None = None
+    identity_name: str | None = None
+    tradition_score: float = 0.0
+    support_masteries: tuple[SectMasteryKind, ...] = ()
+    tradition_scores: dict[SectMasteryKind, float] = field(default_factory=dict)
+    mastery_focus_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
 
 
 class BuildingType(StrEnum):
@@ -261,19 +282,22 @@ class Sect:
                 kind=mastery,
                 score=0.0,
                 stage=SectEvolutionStage.LATENT,
+                evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
                 last_reinforced_at=None,
             ),
         )
         score = round(min(100.0, previous.score + delta), 4)
         stage = self._stage_for_mastery_score(score)
+        evolution_tier = self._evolution_tier_for_mastery_score(score)
         updated = SectMasteryState(
             kind=mastery,
             score=score,
             stage=stage,
+            evolution_tier=evolution_tier,
             last_reinforced_at=timestamp,
         )
         self.mastery_states[mastery] = updated
-        self.identity_summary = self._update_identity_summary(timestamp)
+        self.identity_summary = self.refresh_identity_summary(timestamp)
         return updated
 
     def decay_mastery_progress(
@@ -293,20 +317,32 @@ class Sect:
                 kind=mastery,
                 score=0.0,
                 stage=SectEvolutionStage.LATENT,
+                evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
                 last_reinforced_at=None,
             ),
         )
         score = round(max(0.0, previous.score - delta), 4)
         stage = self._stage_for_mastery_score(score)
+        evolution_tier = self._evolution_tier_for_mastery_score(score)
         updated = SectMasteryState(
             kind=mastery,
             score=score,
             stage=stage,
+            evolution_tier=evolution_tier,
             last_reinforced_at=previous.last_reinforced_at,
         )
         self.mastery_states[mastery] = updated
-        self.identity_summary = self._update_identity_summary(timestamp)
+        self.identity_summary = self.refresh_identity_summary(timestamp)
         return updated
+
+    def refresh_identity_summary(
+        self,
+        now: datetime | None = None,
+        *,
+        reinforcement_deltas: dict[SectMasteryKind, float] | None = None,
+    ) -> SectIdentitySummary:
+        timestamp = now or datetime.utcnow()
+        return self._update_identity_summary(timestamp, reinforcement_deltas=reinforcement_deltas or {})
 
     def _stage_for_mastery_score(self, score: float) -> SectEvolutionStage:
         if score >= 80.0:
@@ -319,27 +355,200 @@ class Sect:
             return SectEvolutionStage.RISING
         return SectEvolutionStage.LATENT
 
-    def _update_identity_summary(self, now: datetime) -> SectIdentitySummary:
+    def _evolution_tier_for_mastery_score(self, score: float) -> MasteryEvolutionTier:
+        if score >= 85.0:
+            return MasteryEvolutionTier.SECT_IDENTITY
+        if score >= 65.0:
+            return MasteryEvolutionTier.TRADITION
+        if score >= 45.0:
+            return MasteryEvolutionTier.SCHOOL
+        if score >= 25.0:
+            return MasteryEvolutionTier.LINEAGE
+        return MasteryEvolutionTier.INDIVIDUAL
+
+    def _update_identity_summary(
+        self,
+        now: datetime,
+        *,
+        reinforcement_deltas: dict[SectMasteryKind, float],
+    ) -> SectIdentitySummary:
+        tradition_scores = self._build_tradition_scores(now, reinforcement_deltas=reinforcement_deltas)
         active = sorted(
             (
                 state.kind
                 for state in self.mastery_states.values()
-                if state.score >= 40.0
+                if state.score >= 20.0
             ),
-            key=lambda mastery: self.mastery_states[mastery].score,
+            key=lambda mastery: (
+                tradition_scores.get(mastery, 0.0),
+                self.mastery_states[mastery].score,
+                mastery.value,
+            ),
             reverse=True,
         )
-        composite = self._derive_composite_identity(active)
+        dominant_masteries = tuple(active)
+        composite_support = tuple(active[:2]) if len(active) >= 2 else ()
+        composite = self._derive_composite_identity(list(composite_support))
+        composite_stage = self._composite_stage(composite_support) if composite is not None else SectEvolutionStage.LATENT
+        composite_score = self._composite_tradition_score(
+            composite_support,
+            tradition_scores=tradition_scores,
+            reinforcement_deltas=reinforcement_deltas,
+        ) if composite is not None else 0.0
+
+        identity_key: str | None = None
+        identity_kind: SectIdentityKind | None = None
+        identity_name: str | None = None
+        support_masteries: tuple[SectMasteryKind, ...] = ()
+        tradition_score = 0.0
         stage = SectEvolutionStage.LATENT
+
         if active:
-            stage = max(
-                (self.mastery_states[mastery].stage for mastery in active),
-                key=self._evolution_stage_rank,
-            )
+            primary = active[0]
+            primary_state = self.mastery_states[primary]
+            primary_score = tradition_scores.get(primary, 0.0)
+            second_score = tradition_scores.get(active[1], 0.0) if len(active) > 1 else 0.0
+
+            if (
+                composite is not None
+                and self._evolution_stage_rank(composite_stage) >= self._evolution_stage_rank(SectEvolutionStage.STRONG)
+                and (
+                    composite_score >= primary_score + 4.0
+                    or (
+                        self._evolution_stage_rank(composite_stage) >= self._evolution_stage_rank(SectEvolutionStage.DISCOVERED)
+                        and composite_score >= primary_score - 2.0
+                    )
+                )
+            ):
+                identity_key = f"composite:{':'.join(mastery.value for mastery in composite_support)}"
+                identity_kind = SectIdentityKind.COMPOSITE
+                support_masteries = composite_support
+                tradition_score = composite_score
+                stage = composite_stage
+                if stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+                    identity_name = composite
+            else:
+                identity_key = f"mastery:{primary.value}"
+                identity_kind = SectIdentityKind.MASTERY
+                support_masteries = (primary,)
+                tradition_score = primary_score
+                stage = primary_state.stage
+                if stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED} and (
+                    len(active) == 1 or primary_score >= second_score + 4.0
+                ):
+                    identity_name = self._mastery_identity_name(primary)
+
+        summary_stage = stage
+        if summary_stage == SectEvolutionStage.LATENT and active:
+            summary_stage = self.mastery_states[active[0]].stage
+
         return SectIdentitySummary(
-            dominant_masteries=tuple(active),
+            dominant_masteries=dominant_masteries,
             composite_identity=composite,
-            stage=stage,
+            stage=summary_stage,
+            identity_key=identity_key,
+            identity_kind=identity_kind,
+            identity_name=identity_name,
+            tradition_score=round(tradition_score, 4),
+            support_masteries=support_masteries,
+            tradition_scores=tradition_scores,
+            mastery_focus_tier=(
+                self.mastery_states[support_masteries[0]].evolution_tier
+                if support_masteries
+                else MasteryEvolutionTier.INDIVIDUAL
+            ),
+        )
+
+    def _build_tradition_scores(
+        self,
+        now: datetime,
+        *,
+        reinforcement_deltas: dict[SectMasteryKind, float],
+    ) -> dict[SectMasteryKind, float]:
+        tradition_scores: dict[SectMasteryKind, float] = {}
+        for mastery, state in self.mastery_states.items():
+            if state.score <= 0.0:
+                continue
+            recent_bonus = min(10.0, max(0.0, reinforcement_deltas.get(mastery, 0.0)) * 0.25)
+            recency_bonus = self._recency_bonus(now, state.last_reinforced_at)
+            stage_bonus = {
+                SectEvolutionStage.LATENT: 0.0,
+                SectEvolutionStage.RISING: 2.0,
+                SectEvolutionStage.STRONG: 4.0,
+                SectEvolutionStage.DISCOVERED: 8.0,
+                SectEvolutionStage.ESTABLISHED: 12.0,
+            }[state.stage]
+            opposition_penalty = min(10.0, self._highest_opposed_score(mastery) * 0.20)
+            tradition_scores[mastery] = round(
+                max(0.0, min(100.0, state.score + recent_bonus + recency_bonus + stage_bonus - opposition_penalty)),
+                4,
+            )
+        return tradition_scores
+
+    def _recency_bonus(self, now: datetime, last_reinforced_at: datetime | None) -> float:
+        if last_reinforced_at is None:
+            return 0.0
+        elapsed_days = max(0.0, (now - last_reinforced_at).total_seconds() / 86400.0)
+        if elapsed_days <= 7.0:
+            return 8.0
+        if elapsed_days <= 21.0:
+            return 4.0
+        return 0.0
+
+    def _highest_opposed_score(self, mastery: SectMasteryKind) -> float:
+        opposed = {
+            SectMasteryKind.SWORD: (SectMasteryKind.DIPLOMACY, SectMasteryKind.SCHOLAR),
+            SectMasteryKind.SHADOW: (SectMasteryKind.DIPLOMACY, SectMasteryKind.SCHOLAR),
+            SectMasteryKind.DIPLOMACY: (SectMasteryKind.SWORD, SectMasteryKind.SHADOW),
+            SectMasteryKind.SCHOLAR: (SectMasteryKind.SWORD, SectMasteryKind.SHADOW),
+            SectMasteryKind.ALCHEMY: (SectMasteryKind.SWORD,),
+            SectMasteryKind.DEFENSE: (SectMasteryKind.SHADOW,),
+            SectMasteryKind.BEAST: (SectMasteryKind.SCHOLAR,),
+            SectMasteryKind.FIRE: (SectMasteryKind.DEFENSE,),
+        }
+        return max((self.mastery_states.get(item).score for item in opposed.get(mastery, ()) if item in self.mastery_states), default=0.0)
+
+    def _composite_stage(self, support_masteries: tuple[SectMasteryKind, ...]) -> SectEvolutionStage:
+        if len(support_masteries) < 2:
+            return SectEvolutionStage.LATENT
+        ranked = sorted(
+            (self.mastery_states[item].stage for item in support_masteries),
+            key=self._evolution_stage_rank,
+        )
+        return ranked[0]
+
+    def _composite_tradition_score(
+        self,
+        support_masteries: tuple[SectMasteryKind, ...],
+        *,
+        tradition_scores: dict[SectMasteryKind, float],
+        reinforcement_deltas: dict[SectMasteryKind, float],
+    ) -> float:
+        if len(support_masteries) < 2:
+            return 0.0
+        first, second = support_masteries[:2]
+        first_state = self.mastery_states[first]
+        second_state = self.mastery_states[second]
+        balance_bonus = max(0.0, 12.0 - 0.5 * abs(first_state.score - second_state.score))
+        recent_pair_bonus = min(8.0, 0.20 * min(reinforcement_deltas.get(first, 0.0), reinforcement_deltas.get(second, 0.0)))
+        pair_stage_bonus = 0.0
+        composite_stage = self._composite_stage(support_masteries)
+        if composite_stage == SectEvolutionStage.STRONG:
+            pair_stage_bonus = 2.0
+        elif composite_stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}:
+            pair_stage_bonus = 6.0
+        return round(
+            max(
+                0.0,
+                min(
+                    100.0,
+                    min(tradition_scores.get(first, 0.0), tradition_scores.get(second, 0.0))
+                    + balance_bonus
+                    + recent_pair_bonus
+                    + pair_stage_bonus,
+                ),
+            ),
+            4,
         )
 
     def _derive_composite_identity(self, masteries: list[SectMasteryKind]) -> str | None:
@@ -354,6 +563,19 @@ class Sect:
             (SectMasteryKind.SHADOW, SectMasteryKind.BEAST): "Night Hunt Masters",
         }
         return combo_names.get(pair) or combo_names.get((pair[1], pair[0]))
+
+    def _mastery_identity_name(self, mastery: SectMasteryKind) -> str:
+        labels = {
+            SectMasteryKind.SWORD: "Sword Tradition",
+            SectMasteryKind.FIRE: "Fire Tradition",
+            SectMasteryKind.BEAST: "Beast Tradition",
+            SectMasteryKind.SHADOW: "Shadow Tradition",
+            SectMasteryKind.SCHOLAR: "Scholarly Tradition",
+            SectMasteryKind.DIPLOMACY: "Diplomatic Tradition",
+            SectMasteryKind.ALCHEMY: "Alchemical Tradition",
+            SectMasteryKind.DEFENSE: "Defensive Tradition",
+        }
+        return labels.get(mastery, mastery.value.replace("_", " ").title())
 
     def _evolution_stage_rank(self, stage: SectEvolutionStage) -> int:
         ranks = {

@@ -8,54 +8,68 @@ This document defines the playable systems of Wuxia from the perspective of game
 
 - The player is the founder or steward of a sect, not a direct combat avatar in most gameplay.
 - Progression is asynchronous and daily-report oriented.
-- Real-world activity is one of several inputs into Momentum generation.
+- Real-world activity is only a progression catalyst, not the core game.
 - Simulation is deterministic.
 - AI is only used to narrate outcomes.
+- The primary retention question is "What happened today?"
+- The game is not a fitness app and not a pure resource optimization simulator.
 
 ## High-Level Gameplay Loop
 
 ```mermaid
 flowchart TD
-    A[Player Activity<br/>walking running cycling workouts quests] --> B[Momentum Generation]
-    B --> C[Momentum Allocation]
-    C --> D[Player Cultivation]
-    C --> E[Disciples and Elders]
-    C --> F[Buildings and Research]
-    C --> G[Expeditions and Defense]
-    E --> H[Agent Simulation]
-    F --> H
-    G --> H
-    H --> I[Events]
-    I --> J[Chronicles Journals Dialogue]
-    J --> K[Player Returns and Reinvests]
-    K --> C
+    A[Activity Catalyst] --> B[Player Decisions]
+    B --> C[Disciples Elders Schools Institutions]
+    C --> D[Agent Simulation]
+    D --> E[Relationships Memories Goals]
+    E --> F[Events and Story Chains]
+    F --> G[Chronicles Gossip Journals]
+    G --> H[Daily Curiosity and Emotional Attachment]
+    H --> B
 ```
 
 ## Core Loop
 
-1. Player performs real-world or in-game activities.
-2. Activities are normalized into Momentum and related progression resources.
-3. The player allocates Momentum among strategic sinks.
-4. Agents act autonomously based on personalities, goals, skills, memories, and relationships.
-5. The simulation generates events.
-6. Events update world state and produce narrative outputs.
-7. The player returns to review, respond, and steer the next cycle.
+1. Player activity gives the player influence over the next day rather than serving as the product itself.
+2. The player makes sect-shaping decisions: funding, promotions, teaching, intervention, mediation, restriction, or expansion.
+3. Agents act autonomously based on goals, relationships, memories, skills, and institutional context.
+4. The simulation generates social consequences, discoveries, and rival pressure.
+5. Events and story chains preserve what happened as canonical history.
+6. Chronicles, gossip, journals, and notifications explain the emotionally relevant consequences.
+7. The player returns because they want to know what happened and what it means for the future of the sect.
+
+## Retention Strategy
+
+The product should retain players through curiosity, attachment, and continuity.
+
+Primary retention trigger:
+
+- uncertainty about the state of the sect cast, institutions, and traditions
+
+Retention surfaces:
+
+- daily chronicle
+- gossip and rumors
+- promotions and grievances
+- tradition growth and institutional rivalry
+- discovery moments in lineages, schools, and sect identity
 
 ## Secondary Loops
 
-### Cultivation Loop
+### Daily Curiosity Loop
 
-- generate Momentum
-- invest in cultivation
-- unlock higher realms
-- gain strategic bonuses and authority
+- activity creates leverage
+- player decisions shape the day
+- simulation resolves social and institutional pressure
+- chronicles and gossip reveal the outcome
+- the player returns to respond
 
 ### Sect Loop
 
 - build infrastructure
 - recruit or promote agents
 - handle crises and rival pressure
-- convert organizational stability into stronger autonomous outcomes
+- convert organizational structure into stronger schools, traditions, and autonomous outcomes
 
 ### Narrative Loop
 
@@ -64,6 +78,14 @@ flowchart TD
 - chronicles explain the consequences
 - players form attachment to the sect’s internal cast
 
+### Tradition Loop
+
+- individual excellence produces insight and mastery
+- teaching, mentorship, and promotion spread knowledge into lineages and schools
+- institutions preserve or distort those schools
+- traditions compete for sect-wide influence
+- sect identity emerges from what survives historically
+
 ## Progression Systems
 
 ### Player Progression
@@ -71,6 +93,7 @@ flowchart TD
 - cultivation realm advancement
 - authority level over sect policy
 - strategic unlocks such as research, expeditions, diplomacy, and rival interventions
+- stronger ability to decide what knowledge spreads, who receives backing, and which institutions survive
 
 ### Sect Progression
 
@@ -78,18 +101,35 @@ flowchart TD
 - territory control
 - building network maturity
 - prestige and reputation
-- emergent masteries from repeated priorities
+- emergent masteries, lineages, schools, traditions, and eventual sect identity
 
 ## Sect Evolution
 
-Sect evolution is a long-term mastery layer built from repeated decisions. It does not ask the player to pick a class or mastery at creation time. Instead, the simulation records what the sect repeatedly emphasizes and gradually reveals the resulting identity.
+Sect evolution is a long-term identity layer built from repeated decisions, people, schools, and event history. It does not ask the player to pick a class or mastery at creation time. Instead, the simulation records what individuals achieve, what knowledge propagates, which institutions reinforce it, and what the sect repeatedly preserves.
+
+Long-term mastery propagation model:
+
+1. Individual
+2. Insight
+3. Mastery
+4. Lineage
+5. School
+6. Tradition
+7. Sect Identity
+
+Individual-first rule:
+
+- masteries begin with people, not menus
+- the player decides whether personal excellence remains local or spreads through the sect
+- sect identity is the result of preserved knowledge, not one-off talent
 
 Core examples:
 
-- training focus -> Sword Mastery
-- research focus -> Rune Mastery
-- expedition focus -> Beast Mastery
-- elemental research -> Fire Mastery
+- training focus + repeated duel/challenge history -> Sword progression
+- research focus + archive/promotion history -> Scholar progression
+- expedition focus + survival/wild success history -> Beast progression
+- destructive breakthrough and forge/ritual history -> Fire progression
+- sabotage, betrayal, and covert power pressure -> Shadow progression
 
 Design rule:
 
@@ -105,6 +145,19 @@ Sect evolution should influence:
 - relationship pressure
 - memory importance
 - chronicle wording
+- gossip topics and faction tension
+
+## Competing Traditions
+
+Traditions should compete for influence.
+
+Examples:
+
+- Sword Hall wants funding.
+- Beast Pavilion wants funding.
+- Library scholars want patronage.
+
+The player should not be able to satisfy every faction fully. That tension is productive because it creates rivalries, resentment, promotions, breakthroughs, and institutional stories.
 
 Current implementation boundary:
 
@@ -241,15 +294,23 @@ Events are the bridge between simulation and narrative.
 
 Daily reports are the player’s primary “return session” interface.
 
+The first product question they should answer is:
+
+- What happened today?
+
 A daily report should include:
 
-- Momentum generated and allocated
 - key agent actions
 - major relationship changes
 - important new memories
 - sect incidents and rival activity
+- tradition growth or decline
+- lineage, school, or institutional change
+- gossip-worthy tensions and promotion pressure
 - player-facing recommended interventions
 - player-facing notifications for major sect evolution discoveries and drift warnings
+
+Momentum should appear as context, not as the emotional headline.
 
 ## Player Decision Model
 
@@ -260,18 +321,32 @@ The player should make higher-order choices, such as:
 - which agents to mentor, isolate, or elevate
 - whether to appease or antagonize rival sects
 - whether to push growth, security, or research
+- whether to share or restrict knowledge
+- whether to fund one tradition over another
+- whether to mediate or exploit faction rivalry
 
 The player should not manually select every target or every combat move.
 
+## Gossip System
+
+Gossip should be a core player-facing feature because it surfaces social motion before it becomes formal history.
+
+Gossip should:
+
+- expose hidden tensions
+- explain promotion pressure
+- reveal resentment between schools or halls
+- increase curiosity before the player opens the full chronicle
+
 ## Example Day
 
-1. Player walks 8,000 steps and completes a quest.
-2. Momentum enters the sect economy.
-3. The player spends Momentum on the Training Hall and disciple cultivation.
-4. A diligent disciple trains Iron Palm.
-5. A rival envoy arrives with a trade offer.
-6. A jealous guard investigates possible espionage.
-7. The day ends with a chronicle summarizing both opportunity and tension.
+1. Player activity gives the sect room to act.
+2. The player funds the Sword Hall, promotes one disciple, and delays Beast Pavilion requests.
+3. An elder backs one school while another faction grows resentful.
+4. A diligent disciple’s personal sword insight begins spreading to students.
+5. A rival envoy arrives while gossip swirls that Li Shen deserves promotion.
+6. Beast Pavilion members resent recent favoritism and a subtle rivalry escalates.
+7. The day ends with a chronicle explaining both the institutional shift and the emotional consequences.
 
 ## Simulation Overview Diagram
 
@@ -292,11 +367,12 @@ stateDiagram-v2
 - too little visible drama makes offline progression feel sterile
 - too much randomness undermines player strategy
 - too much AI text with too little systemic difference becomes repetitive
-- too many sinks for Momentum can obscure meaningful choice
+- too much economy framing can bury the emotional core of the product
 
 ## Design Success Criteria
 
 - the player can explain why the sect changed while they were away
+- the player returns primarily for chronicle, gossip, and social consequence curiosity
 - agents feel distinct over time
 - relationships and memories visibly alter outcomes
 - events feel like consequences, not disconnected logs

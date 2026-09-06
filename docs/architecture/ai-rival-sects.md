@@ -11,6 +11,12 @@ Model AI-controlled sects that pressure the player's sect through four determini
 
 These lanes create daily events, agent response hooks, and chronicle-worthy stories without using LLMs for decisions.
 
+Post-alpha extension:
+
+- the same interaction lanes should expand to player-owned sects as counterparties, not only AI-controlled rivals
+- player-to-player rivalry must still resolve through canonical events, agents, and deterministic rules
+- PvP should be treated as a sect-history generator rather than a disconnected combat ladder
+
 ## Database Models
 
 ### rival_sects
@@ -56,6 +62,13 @@ Each inter-sect event expands into one or more agent-scale interactions:
 
 The agent layer should consume these as structured tasks, not freeform text.
 
+Post-alpha PvP-flavored examples:
+
+- diplomacy -> contested treaty, mediation, or insulted envoy arc
+- trade -> resource leverage, betrayal risk, or dependency pressure
+- espionage -> theft, sabotage, exposure, retaliation, counter-intelligence sweep
+- competition -> public duel, tournament bracket, prestige challenge, doctrinal humiliation
+
 ## Daily Event Generation
 
 Daily rival-sect behavior is deterministic and score-based.
@@ -76,6 +89,12 @@ Generation rules:
 - high trust and openness increase diplomacy and trade
 - low trust plus high cunning increase espionage
 - high martial pressure or competition focus increases public challenges
+
+For player-owned counterparties after alpha:
+
+- both sect histories contribute to the event generation context
+- rivalry intensity should influence how likely interactions escalate into repeated chains
+- the same pair of sects should be able to accumulate grudges, prestige swings, and public identity pressure over time
 
 ## Story Generation
 
@@ -98,3 +117,12 @@ Implementation surface:
 - use `rival_sect_daily_events` as the durable audit surface
 - treat story generation as retryable and non-blocking
 - keep diplomacy and trade events lower severity by default than successful espionage or public competition crises
+
+## Shared-World Direction
+
+Post-alpha, replace the AI-only framing with a broader inter-sect interaction model:
+
+- NPC sects remain one source of pressure
+- player-owned sects become another source of pressure
+- all such pressure is expressed through the same canonical event families
+- culture and locale only affect presentation, not outcome logic

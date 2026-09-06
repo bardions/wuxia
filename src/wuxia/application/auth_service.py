@@ -57,6 +57,10 @@ class AuthService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def persist_security_side_effects(self) -> None:
+        """Persist audit/rate-limit/lockout changes for handled auth failures."""
+        await self._session.commit()
+
     async def register(
         self,
         *,
@@ -110,11 +114,12 @@ class AuthService:
             raise ApiError(code="AUTH_USERNAME_EXISTS", message="Username is already registered.", status=409)
 
         now = datetime.now(tz=timezone.utc)
+        player_now = now.replace(tzinfo=None)
         player = PlayerORM(
             username=username,
             email=email,
-            created_at=now,
-            last_active_at=now,
+            created_at=player_now,
+            last_active_at=player_now,
         )
         self._session.add(player)
         await self._session.flush()
@@ -256,6 +261,15 @@ class AuthService:
         if token_row is None:
             await self._log_audit(user_id=None, event_type="refresh_failed", metadata=metadata)
             raise ApiError(code="AUTH_REFRESH_INVALID", message="Refresh token is invalid.", status=401)
+        family = await self._session.get(RefreshTokenFamilyORM, token_row.family_id)
+        if family is None or family.revoked_at is not None:
+            await self._log_audit(
+                user_id=token_row.user_id,
+                event_type="refresh_failed",
+                metadata=metadata,
+                event_details={"reason": "family_revoked"},
+            )
+            raise ApiError(code="AUTH_REFRESH_REVOKED", message="Refresh token is revoked or expired.", status=401)
         now = datetime.now(tz=timezone.utc)
         if token_row.revoked_at is not None or token_row.expires_at <= now:
             await self._log_audit(
@@ -266,7 +280,6 @@ class AuthService:
             )
             raise ApiError(code="AUTH_REFRESH_REVOKED", message="Refresh token is revoked or expired.", status=401)
         if token_row.consumed_at is not None:
-            family = await self._session.get(RefreshTokenFamilyORM, token_row.family_id)
             if family is not None and family.revoked_at is None:
                 family.revoked_at = now
                 family.revoke_reason = "refresh_reuse_detected"

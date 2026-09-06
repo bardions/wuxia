@@ -20,6 +20,8 @@ Use this skill when the task is to review whether narrative or presentation outp
 4. Confirm that the active resource language follows the Momentum-first contract and that `Qi` is only used in fallback or compatibility contexts.
 5. Prefer factual reduction when evidence is incomplete.
 6. Review sect specialization output to ensure that it acts as an identity and emphasis layer rather than new progression, currency, or event rule logic.
+7. Use low-token validation: start from the exact event payload, summary text, or owning chronicle clause before reading adjacent systems.
+8. Expand by at most 2 nearby files unless a concrete ambiguity blocks the review.
 
 ## Guardrails
 - No gameplay authoring.
@@ -32,3 +34,4 @@ Use this skill when the task is to review whether narrative or presentation outp
 - Did culture text alter event validity or results?
 - Did the output imply state changes unsupported by evidence?
 - Is the narrative still presentation-only and deterministic?
+- Did the review stay anchored to the nearest canonical evidence instead of broad repo reads?

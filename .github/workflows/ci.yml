@@ -2,8 +2,9 @@ name: CI
 
 on:
   pull_request:
+    branches: [main, release, production]
   push:
-    branches: [main]
+    branches: [main, release, production]
 
 permissions:
   contents: read
@@ -124,13 +125,27 @@ jobs:
   replay-idempotency-gate:
     name: Replay Idempotency Gate
     needs: lint-type-test-migrations
-    if: ${{ secrets.POSTGRES_INTEGRATION_URL != '' }}
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wuxia_replay_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d wuxia_replay_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       SECRET_KEY: test
-      POSTGRES_INTEGRATION_URL: ${{ secrets.POSTGRES_INTEGRATION_URL }}
-      DATABASE_URL: ${{ secrets.POSTGRES_INTEGRATION_URL }}
+      POSTGRES_INTEGRATION_URL: postgresql+asyncpg://postgres:postgres@localhost/wuxia_replay_ci
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost/wuxia_replay_ci
       AZURE_OPENAI_ENDPOINT: https://example.openai.azure.com
       AZURE_OPENAI_API_KEY: test
       AZURE_OPENAI_DEPLOYMENT: test
@@ -149,5 +164,64 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .[dev]
 
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..20}; do
+            pg_isready -h localhost -U postgres -d wuxia_replay_ci && break
+            sleep 2
+          done
+
       - name: Run replay/idempotency release gate
         run: bash ./scripts/replay_idempotency_gate.sh
+
+  auth-abuse-integration-gate:
+    name: Auth Abuse Integration Gate
+    needs: lint-type-test-migrations
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wuxia_auth_abuse_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d wuxia_auth_abuse_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SECRET_KEY: test
+      POSTGRES_INTEGRATION_URL: postgresql+asyncpg://postgres:postgres@localhost/wuxia_auth_abuse_ci
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost/wuxia_auth_abuse_ci
+      AZURE_OPENAI_ENDPOINT: https://example.openai.azure.com
+      AZURE_OPENAI_API_KEY: test
+      AZURE_OPENAI_DEPLOYMENT: test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[dev]
+
+      - name: Wait for PostgreSQL
+        run: |
+          for i in {1..20}; do
+            pg_isready -h localhost -U postgres -d wuxia_auth_abuse_ci && break
+            sleep 2
+          done
+
+      - name: Run auth abuse integration gate
+        run: bash ./scripts/auth_abuse_integration_gate.sh

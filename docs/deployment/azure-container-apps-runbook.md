@@ -55,6 +55,13 @@ Worker-specific settings:
 - WORKER_OUTBOX_STALE_SECONDS
 - WORKER_INSTANCE_ID
 
+Readiness-specific outbox thresholds:
+
+- READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS
+- READINESS_OUTBOX_LAG_SECONDS
+- READINESS_OUTBOX_FAILED_MESSAGES
+- READINESS_OUTBOX_DEAD_LETTER_MESSAGES
+
 ## Health Endpoints
 
 API must expose:
@@ -62,7 +69,38 @@ API must expose:
 - /healthz
 - /readyz
 
-`/readyz` must fail when Postgres is unavailable, migrations are stale, or simulation queue health is degraded.
+`/readyz` must fail when Postgres is unavailable, migrations are stale, simulation queue health is degraded, or outbox health is degraded (pending backlog age, dead-letter count, outbox lag, failed message count).
+
+For operational alerting, readiness failures emit a structured warning log message with `readiness_not_ready` and the failing check details.
+
+## Alerting Integration (Closed Alpha)
+
+For 20-50 active players, configure two alert classes:
+
+- Availability alert: trigger when `/readyz` fails (HTTP 503) for 2 of 3 probe intervals.
+- Degradation alert: trigger on any `readiness_not_ready` log in API logs over a 5 minute window.
+
+Launch-week threshold defaults:
+
+- `READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS=180`
+- `READINESS_OUTBOX_LAG_SECONDS=120`
+- `READINESS_OUTBOX_FAILED_MESSAGES=10`
+- `READINESS_OUTBOX_DEAD_LETTER_MESSAGES=0`
+
+Staged rollback values (if alert noise is excessive while queue throughput remains healthy):
+
+- `READINESS_OUTBOX_LAG_SECONDS=300`
+- `READINESS_OUTBOX_FAILED_MESSAGES=25`
+
+Recommended severities:
+
+- `Sev2`: repeated `/readyz` failures for more than 10 minutes.
+- `Sev3`: intermittent outbox readiness failures that auto-recover within 10 minutes.
+
+Minimum routing:
+
+- Pager/on-call destination for `Sev2`.
+- Team channel notification for `Sev3`.
 
 ## Local Verification First
 
@@ -278,7 +316,11 @@ az containerapp update \
     AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \
     AZURE_OPENAI_API_VERSION=2024-02-01 \
     JWT_ACCESS_TTL_MINUTES=15 \
-    JWT_REFRESH_TTL_DAYS=14
+    JWT_REFRESH_TTL_DAYS=14 \
+    READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS=180 \
+    READINESS_OUTBOX_LAG_SECONDS=120 \
+    READINESS_OUTBOX_FAILED_MESSAGES=10 \
+    READINESS_OUTBOX_DEAD_LETTER_MESSAGES=0
 
 az containerapp update \
   --name "$WORKER_APP_NAME" \

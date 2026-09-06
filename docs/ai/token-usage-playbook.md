@@ -21,6 +21,18 @@ This playbook defines the default low-token operating mode for contributors and 
 5. Execute focused verification command(s).
 6. Return delta-only handoff.
 
+Task-specific start anchors:
+
+- sect identity or evolution: `docs/architecture/emergent-sect-identity.md`, then `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`
+- mastery evolution: `docs/architecture/mastery-evolution.md`, then `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`
+- replay or idempotency: nearest integration test, then deterministic event id helper
+- narrative drift review: exact event payload or owning chronicle clause before any broader read
+
+Preferred helper surfaces:
+
+- `.github/agents/low-token-wuxia.agent.md`
+- `.github/skills/low-token-wuxia/SKILL.md`
+
 ## Escalation rules
 
 Escalate from low-token mode only when one of these is true:
@@ -78,3 +90,4 @@ If confidence is low after budget is reached, return Unknown + exact next comman
 - dumping long file excerpts in handoff
 - repeating full project summary every turn
 - mixing narrative prose tasks with deployment debugging in one pass
+- loading both docs and code broadly before identifying the owning abstraction
