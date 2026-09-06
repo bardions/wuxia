@@ -77,6 +77,17 @@ Legacy note:
 - Notification state layer: player notifications now persist per-player `acknowledged_at` and `dismissed_at` read state without mutating the underlying canonical sect evolution events
 - Boundary decision: sect evolution, specialization, and skill progression remain adjacent deterministic systems; they share signals but do not directly overwrite one another's canonical state
 - Hosting target: Azure Container Apps only
+- Alpha frontend scaffold: `frontend/` (Next.js 15, TypeScript, Tailwind, shadcn-compatible tokens, TanStack Query)
+- Frontend architecture and design system: `docs/architecture/frontend-alpha.md`
+- Frontend authentication UX: `docs/architecture/frontend-auth-ux.md`
+- Dashboard and Chronicle UX: `docs/architecture/frontend-dashboard-chronicle-ux.md`
+- Agent Profile UX: `docs/architecture/frontend-agent-profile-ux.md`
+- Relationships and Gossip UX: `docs/architecture/frontend-social-ux.md`
+- Sect Evolution UX: `docs/architecture/frontend-sect-evolution-ux.md`
+- Daily Decisions UX: `docs/architecture/frontend-daily-decisions-ux.md`
+- Frontend-backend integration handoff: `docs/architecture/frontend-backend-integration-handoff.md`
+- Auth reliability and Notifications implementation: `frontend/app/api/backend/[...path]/route.ts`, `frontend/app/notifications/`, `frontend/components/notifications/`
+- Frontend data access conventions: `frontend/lib/query-keys.ts`, `frontend/lib/hooks.ts`; Daily Decisions preview: `POST /api/v1/sects/{sect_id}/actions/preview`
 
 ## Security Model
 

@@ -1,0 +1,9 @@
+export const queryKeys = {
+  player: ["player"] as const,
+  chronicles: (sectId?: string) => ["chronicles", sectId] as const,
+  events: (sectId?: string) => ["events", sectId] as const,
+  agents: (sectId?: string) => ["agents", sectId] as const,
+  notifications: ["notifications"] as const,
+  relationships: (sectId?: string) => ["relationships", sectId] as const,
+  evolution: (sectId?: string) => ["sect-evolution", sectId] as const,
+};

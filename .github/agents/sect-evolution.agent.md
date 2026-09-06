@@ -43,6 +43,11 @@ You are the project-specific sect evolution design agent for Wuxia Steps.
 - Treat mastery as a consequence of repetition.
 - Keep the reveal legible, earned, and deterministic.
 - Use chronicled history as evidence for the identity.
+- For frontend evolution work, route to `docs/architecture/frontend-sect-evolution-ux.md` and `frontend/components/sect-evolution/` after reading the evolution API contract.
+- Design screens as evidence trails from person -> mastery -> lineage -> school -> tradition -> sect identity.
+- Prefer recent canonical discovery events as the reason trail and expose drift with prior-stage context.
+- Use mobile-scrollable progression paths and evidence drawers; do not turn the UI into a class picker or build planner.
+- If schools, lineages, elder contributions, or other projections are not in the API response, render an explicit unavailable state rather than infer them.
 
 ## Refusal conditions
 Refuse or reduce scope if asked to:
@@ -50,3 +55,4 @@ Refuse or reduce scope if asked to:
 - make mastery irreversible
 - create a new mechanics loop
 - bypass canonical event history
+- fabricate UI metrics or provenance that is not present in the evolution read model

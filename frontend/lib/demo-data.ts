@@ -1,0 +1,76 @@
+import type { Agent, Chronicle, Event, Notification, Player, RelationshipHistoryEntry, SectEvolution } from "./types";
+
+export const demoPlayer: Player = {
+  id: "demo-player",
+  username: "Lantern Keeper",
+  email: "keeper@wuxia.local",
+  sects: [{
+    id: "demo-sect",
+    name: "The Quiet Mountain Sect",
+    tier: "established",
+    momentum_current: 72,
+    momentum_cap: 100,
+    identity_summary: { identity_name: "The Listening Tradition", stage: "tradition" },
+    identity_trend: { direction: "rising", headline: "The sect is becoming known for patient scholarship.", stage: "tradition" },
+  }],
+};
+
+export const demoChronicles: Chronicle[] = [{
+  id: "demo-chronicle",
+  event_id: "demo-event",
+  sect_id: "demo-sect",
+  narrative: "At dawn, Elder Ren found the western archive open to a page no hand had turned in forty years. By noon, three disciples had gathered around the same passage, each remembering a different line of the old teaching. The disagreement did not fracture the hall. It gave the sect a question worth carrying into the evening.",
+  generated_at: "2026-09-06T08:00:00Z",
+  event: { id: "demo-event", event_type: "discovery", severity: 0.74, occurred_at: "2026-09-06T06:40:00Z" },
+}];
+
+export const demoEvents: Event[] = [
+  { id: "demo-event", event_type: "discovery", severity: 0.74, occurred_at: "2026-09-06T06:40:00Z", participants: [{ agent_id: "agent-1", role: "witness" }, { agent_id: "agent-2", role: "participant" }] },
+  { id: "demo-event-2", event_type: "training", severity: 0.42, occurred_at: "2026-09-05T16:20:00Z", participants: [{ agent_id: "agent-1", role: "teacher" }] },
+  { id: "demo-event-3", event_type: "relationship", severity: 0.58, occurred_at: "2026-09-05T10:15:00Z", participants: [{ agent_id: "agent-1", role: "source" }, { agent_id: "agent-2", role: "target" }] },
+];
+
+export const demoAgents: Agent[] = [
+  { id: "agent-1", sect_id: "demo-sect", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.92, qi_affinity: 0.81, traits: [{ label: "Patient" }, { label: "Watchful" }, { label: "Severe" }], goals: [{ label: "Preserve the western archive", status: "active", summary: "Keep the old teaching available to the next generation." }] },
+  { id: "agent-2", sect_id: "demo-sect", name: "Mei of the Reed Hall", cultivation_stage: "Breath Gathering", loyalty: 0.76, qi_affinity: 0.68, traits: [{ label: "Curious" }, { label: "Unyielding" }], goals: [{ label: "Understand the old teaching", status: "active" }] },
+  { id: "agent-3", sect_id: "demo-sect", name: "Jun Wei", cultivation_stage: "Breath Gathering", loyalty: 0.64, qi_affinity: 0.59, traits: [{ label: "Quiet" }, { label: "Diligent" }], goals: [{ label: "Earn a place in the archive", status: "dormant" }] },
+];
+
+export const demoRelationships: RelationshipHistoryEntry[] = [{
+  id: "relationship-event-1",
+  sect_id: "demo-sect",
+  source_agent_id: "agent-1",
+  target_agent_id: "agent-2",
+  relationship_event_id: "demo-event-3",
+  interaction_kind: "teaching_exchange",
+  score_before: 24,
+  score_after: 42,
+  delta: 18,
+  old_type: "distant",
+  new_type: "respectful",
+  story_hook: "The archive question was discussed without agreement, but neither left the hall.",
+  occurred_at: "2026-09-05T10:15:00Z",
+}];
+
+export const demoEvolution: SectEvolution = {
+  sect_id: "demo-sect",
+  mastery_states: [
+    { kind: "scholar", score: 61, stage: "tradition", evolution_tier: "tradition", last_reinforced_at: "2026-09-06T06:40:00Z" },
+    { kind: "defense", score: 42, stage: "rising", evolution_tier: "school", last_reinforced_at: "2026-09-05T16:20:00Z" },
+    { kind: "diplomacy", score: 31, stage: "rising", evolution_tier: "lineage", last_reinforced_at: "2026-09-05T10:15:00Z" },
+  ],
+  identity_summary: { dominant_masteries: ["scholar"], composite_identity: null, stage: "tradition", identity_name: "The Listening Tradition", tradition_score: 61, support_masteries: ["defense", "diplomacy"], tradition_scores: { scholar: 61, defense: 42, diplomacy: 31 }, mastery_focus_tier: "tradition" },
+  identity_trend: { direction: "rising", headline: "Patient scholarship is becoming visible across the sect.", source: "identity_event", stage: "tradition", latest_event_at: "2026-09-06T06:40:00Z" },
+  recent_discoveries: [{ event_id: "demo-event", occurred_at: "2026-09-06T06:40:00Z", stage: "tradition", prior_stage: "school", discovery_type: "tradition", is_drift: false, mastery: "scholar", identity_name: "The Listening Tradition", tradition_score: 61, mastery_tier: "tradition", summary: "Repeated archive work and teaching have formed a recognizable tradition." }],
+  recent_identity_events: [],
+};
+
+export const demoNotifications: Notification[] = [{
+  event_id: "demo-event",
+  sect_name: "The Quiet Mountain Sect",
+  occurred_at: "2026-09-06T06:40:00Z",
+  notification_kind: "discovery",
+  headline: "A buried teaching has resurfaced",
+  summary: "The western archive has drawn three disciples into a shared question.",
+  unread: true,
+}];

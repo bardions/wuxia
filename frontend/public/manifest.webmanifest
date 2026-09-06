@@ -1,0 +1,10 @@
+{
+  "name": "Wuxia Steps",
+  "short_name": "Wuxia Steps",
+  "description": "A living chronicle of your cultivation sect.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1113",
+  "theme_color": "#0d1113",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

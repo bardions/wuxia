@@ -23,6 +23,7 @@ Use this skill when the task is to define or review emergent sect masteries.
 6. Allow compatible masteries to combine only when sustained evidence supports the blend.
 7. Use low-token investigation rounds: read the architecture note plus one owning implementation file before widening.
 8. For emergent identity work, prefer `sect_evolution_service.py` and `domain/sect/models.py` before API or UI surfaces.
+9. For frontend evolution work, read `docs/architecture/frontend-sect-evolution-ux.md` and use `frontend/components/sect-evolution/` as the owning surface.
 
 ## Guardrails
 - No explicit class selection.
@@ -30,9 +31,11 @@ Use this skill when the task is to define or review emergent sect masteries.
 - No new economy or hidden progression loop.
 - No unsupported narrative causality.
 - No manual combo selection for composite identities.
+- No UI inference of schools, lineages, elder contributions, or discovery causes absent from the canonical read model.
 
 ## Validation checklist
 - Does the mastery emerge from repeated behavior?
 - Can the sect pivot through later choices?
 - Is the effect expressed through existing events, memories, relationships, or chronicles?
 - Does the system stay deterministic and auditable?
+- Does the UI link visible identity claims to canonical discovery events or clearly show the projection as unavailable?

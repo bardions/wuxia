@@ -31,3 +31,6 @@ You are the project-specific low-token execution agent for Wuxia Steps.
 - Sect identity: `docs/architecture/emergent-sect-identity.md`, then `src/wuxia/application/sect_evolution_service.py`.
 - Replay/idempotency: nearest integration test, then deterministic id helper.
 - Deployment hardening: target workflow file, gate script, and one runbook section.
+- Frontend-backend integration: `docs/architecture/frontend-backend-integration-handoff.md`, then the frontend adapter and owning FastAPI route; verify route prefixes, auth forwarding, and mutation idempotency before editing.
+- Frontend auth reliability: preserve the same-origin `/api/backend` proxy, one-refresh-only retry, explicit demo mode, and route error/loading boundaries; validate session-expired behavior before broad UI work.
+- Frontend UI development: reuse centralized query keys/domain hooks, prefer the server preview contract for decisions, and treat missing durable idempotency as a production blocker for mutations.

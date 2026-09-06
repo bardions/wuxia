@@ -289,6 +289,25 @@ class SectActionRequest(BaseModel):
     occurred_at: datetime | None = None
 
 
+class SectActionPreviewRequest(BaseModel):
+    action: str = Field(min_length=1)
+    sect_size: int = Field(default=1, ge=1)
+    efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
+
+
+class SectActionPreviewRead(BaseModel):
+    sect_id: uuid.UUID
+    action: str
+    cost: float | None = None
+    momentum_before: float
+    momentum_after: float | None = None
+    can_execute: bool
+    blocking_reason: str | None = None
+    expected_outcomes: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    impacted_factions: list[str] = Field(default_factory=list)
+
+
 class SectActionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

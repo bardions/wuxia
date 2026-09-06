@@ -37,9 +37,23 @@ Use `POSTGRES_INTEGRATION_URL` only for local or ad hoc integration runs.
 Task routing defaults:
 - sect identity or evolution: read `docs/architecture/emergent-sect-identity.md` plus only the owning scorer/model file first
 - replay or idempotency: start from the relevant integration test before widening to workflow or docs
+- Alpha frontend: read `docs/architecture/frontend-alpha.md`, then work inside `frontend/`
+- Alpha authentication UX: read `docs/architecture/frontend-auth-ux.md`, then work inside `frontend/components/auth/` and `frontend/app/api/auth/`
+- Dashboard or Chronicle UX: read `docs/architecture/frontend-dashboard-chronicle-ux.md`, then work inside `frontend/components/dashboard/` and `frontend/app/chronicles/`
+- Agent Profile UX: read `docs/architecture/frontend-agent-profile-ux.md`, then work inside `frontend/components/agents/` and `frontend/app/agents/`
+- Relationships or Gossip UX: read `docs/architecture/frontend-social-ux.md`, then work inside `frontend/components/social/`, `frontend/app/relationships/`, and `frontend/app/gossip/`
+- Sect Evolution UI: read `docs/architecture/frontend-sect-evolution-ux.md` and `.github/skills/sect-evolution/SKILL.md`, then work inside `frontend/components/sect-evolution/` and `frontend/app/sect/evolution/`
+- Daily Decisions UI: read `docs/architecture/frontend-daily-decisions-ux.md` and `.github/skills/economy-designer/SKILL.md`, then work inside `frontend/components/decisions/` and `frontend/app/decisions/`
+- Frontend-backend integration: read `docs/architecture/frontend-backend-integration-handoff.md` before changing frontend adapters, authentication, action mutations, or endpoint paths
+- Auth reliability and Notifications: read the integration handoff first; preserve the one-refresh-only BFF behavior and use `/api/backend` for browser mutations.
+- Frontend hooks: use centralized query keys and domain hooks; do not duplicate `useQuery` key literals in page components.
 
 If the task includes deployment, staging dry-runs, or cloud checks, run:
 - `./scripts/setup_dev.sh --with-azure --skip-migrations --skip-smoke-tests`
+
+Frontend verification from `frontend/`:
+- `npm run typecheck`
+- `npm run build`
 
 ## Required PR handoff format
 

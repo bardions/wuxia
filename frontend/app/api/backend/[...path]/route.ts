@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+
+const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+async function callBackend(path: string, method: string, body: string | undefined, accessToken?: string) {
+  return fetch(`${backendUrl}/${path}`, {
+    method,
+    body: method === "GET" || method === "HEAD" ? undefined : body,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+    },
+    cache: "no-store",
+  });
+}
+
+async function refreshAccessToken(refreshToken: string) {
+  const response = await callBackend("api/v1/auth/refresh", "POST", JSON.stringify({ refresh_token: refreshToken }));
+  if (!response.ok) return undefined;
+  return response.json() as Promise<{ access_token: string; refresh_token: string }>;
+}
+
+export async function handler(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  const { path } = await context.params;
+  const targetPath = path.join("/");
+  const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
+  const cookieStore = await cookies();
+  let accessToken = cookieStore.get("wuxia_access_token")?.value;
+  const refreshToken = cookieStore.get("wuxia_refresh_token")?.value;
+  let response = await callBackend(targetPath, request.method, body, accessToken);
+  let rotated: { access_token: string; refresh_token: string } | undefined;
+
+  if (response.status === 401 && refreshToken) {
+    rotated = await refreshAccessToken(refreshToken);
+    if (rotated) response = await callBackend(targetPath, request.method, body, rotated.access_token);
+  }
+
+  const responseBody = await response.text();
+  const nextResponse = new NextResponse(responseBody, { status: response.status, headers: { "content-type": response.headers.get("content-type") || "application/json" } });
+  if (rotated) {
+    const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
+    nextResponse.cookies.set("wuxia_access_token", rotated.access_token, options);
+    nextResponse.cookies.set("wuxia_refresh_token", rotated.refresh_token, options);
+  }
+  if (response.status === 401) {
+    nextResponse.cookies.delete("wuxia_access_token");
+    nextResponse.cookies.delete("wuxia_refresh_token");
+  }
+  return nextResponse;
+}
+
+export const GET = handler;
+export const POST = handler;
+export const PUT = handler;
+export const PATCH = handler;
+export const DELETE = handler;

@@ -25,6 +25,16 @@ Token-efficiency default:
 - use `docs/ai/token-usage-playbook.md` as the default execution style
 - for sect identity work, start from `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo scans
 - if the task is narrow and local, prefer the `low-token-wuxia` agent or skill path
+- for Alpha frontend work, use `docs/architecture/frontend-alpha.md` and the `frontend/` app as the owning surface
+- for Alpha auth UX work, use `docs/architecture/frontend-auth-ux.md` and `frontend/components/auth/` as the owning surface
+- for Dashboard or Chronicle UX work, use `docs/architecture/frontend-dashboard-chronicle-ux.md` and `frontend/components/dashboard/` as the owning surface
+- for Agent Profile UX work, use `docs/architecture/frontend-agent-profile-ux.md` and `frontend/components/agents/` as the owning surface
+- for Relationships or Gossip UX work, use `docs/architecture/frontend-social-ux.md` and `frontend/components/social/` as the owning surface
+- for Sect Evolution UI work, use `docs/architecture/frontend-sect-evolution-ux.md` and `frontend/components/sect-evolution/` as the owning surface
+- for Daily Decisions UI work, use `docs/architecture/frontend-daily-decisions-ux.md` and `frontend/components/decisions/` as the owning surface
+- for frontend-backend connection work, use `docs/architecture/frontend-backend-integration-handoff.md` before changing adapters, auth, mutations, or API paths
+- for auth reliability or Notifications work, use `docs/architecture/frontend-backend-integration-handoff.md`, then `frontend/app/api/backend/`, `frontend/app/notifications/`, and `frontend/components/notifications/`
+- for frontend data hooks, use `frontend/lib/query-keys.ts` and `frontend/lib/hooks.ts`; do not add inline query keys for new screens
 
 ## 2) Hard Constraints (Do Not Violate)
 
@@ -108,6 +118,11 @@ Token rule:
 - handoff must be delta-only and must not restate unchanged repository context
 
 Reference: `CONTRIBUTING_AI.md`.
+
+Alpha frontend handoff:
+- frontend source: `frontend/`
+- frontend architecture and design system: `docs/architecture/frontend-alpha.md`
+- frontend checks: `npm run typecheck` and `npm run build` from `frontend/`
 
 ## 8) Prompt Template For Any AI Tool
 

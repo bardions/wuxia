@@ -59,6 +59,15 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - sect evolution implementation tickets: `docs/architecture/sect-evolution-implementation-tickets.md`
 - Azure infrastructure: `docs/architecture/azure-infrastructure.md`
 - migration strategy: `docs/architecture/migration-strategy.md`
+- Alpha frontend architecture and design system: `docs/architecture/frontend-alpha.md`
+- Alpha authentication UX: `docs/architecture/frontend-auth-ux.md`
+- Dashboard and Chronicle UX: `docs/architecture/frontend-dashboard-chronicle-ux.md`
+- Agent Profile UX: `docs/architecture/frontend-agent-profile-ux.md`
+- Relationships and Gossip UX: `docs/architecture/frontend-social-ux.md`
+- Sect Evolution UX: `docs/architecture/frontend-sect-evolution-ux.md`
+- Daily Decisions UX: `docs/architecture/frontend-daily-decisions-ux.md`
+- Frontend-backend integration handoff: `docs/architecture/frontend-backend-integration-handoff.md`
+- Notifications UX and BFF mutation flow: `frontend/app/notifications/` and `frontend/components/notifications/`
 
 ## Governance
 

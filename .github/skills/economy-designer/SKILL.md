@@ -32,3 +32,4 @@ Use this skill when the task is to review or design economy systems, resource sc
 - Is the new model capped and anti-inflationary?
 - Does it remain presentation-neutral across Eastern and Western styles?
 - Does it preserve deterministic daily generation and sect action behavior?
+- Are action previews and mutation retries backed by the same server rules and a durable idempotency boundary?

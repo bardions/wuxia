@@ -1,0 +1,239 @@
+# Frontend-Backend Integration Handoff
+
+This document is the starting point for connecting the Next.js Alpha frontend to the FastAPI backend. It records the current contract, implemented frontend behavior, missing backend work, and release risks.
+
+## Runtime topology
+
+```text
+Browser -> Next.js frontend -> FastAPI -> PostgreSQL
+```
+
+The FastAPI application mounts the public router and v1 router at `/api/v1`. The frontend adapter must therefore use `/api/v1/...` for authenticated player, chronicle, event, agent, notification, relationship, and action requests.
+
+Set this in `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_DEMO_MODE=false
+FASTAPI_INTERNAL_URL=http://localhost:8000
+```
+
+Set `NEXT_PUBLIC_DEMO_MODE=true` only for deterministic UI preview data. Production browser traffic always uses the same-origin BFF.
+
+## Existing frontend adapters
+
+The adapter is `frontend/lib/api.ts`.
+
+Current live paths:
+
+| Frontend function | Backend request |
+|---|---|
+| `getPlayer()` | `GET /api/v1/player` |
+| `getChronicles(sectId)` | `GET /api/v1/chronicle?sect_id={id}` |
+| `getEvents(sectId)` | `GET /api/v1/events?sect_id={id}` |
+| `getAgents(sectId)` | `GET /api/v1/agents?sect_id={id}` |
+| `getNotifications()` | `GET /api/v1/notifications` |
+| `getRelationshipHistory(sectId)` | `GET /api/v1/relationships/history?sect_id={id}` |
+| `getSectEvolution(sectId)` | `GET /api/v1/sects/{id}/evolution` |
+| `executeSectAction(...)` | `POST /api/v1/sect-actions` |
+
+The route prefix is important. `/api/...` is not the current FastAPI mount.
+
+## Daily Decisions contract
+
+The frontend route is `/decisions`, implemented in `frontend/components/decisions/daily-decisions-screen.tsx`.
+
+The current backend request is:
+
+```json
+{
+  "sect_id": "uuid",
+  "action": "train_disciple",
+  "sect_size": 1,
+  "efficiency_bonus": 0,
+  "occurred_at": "optional ISO timestamp"
+}
+```
+
+The current response is:
+
+```json
+{
+  "sect_id": "uuid",
+  "player_id": "uuid",
+  "action": "train_disciple",
+  "cost": 10.0,
+  "momentum_before": 72.0,
+  "momentum_after": 62.0,
+  "qi_current": 0.0,
+  "momentum_current": 62.0,
+  "occurred_at": "ISO timestamp"
+}
+```
+
+The frontend currently executes only these canonical families:
+
+| UI decision | Action key | Base cost |
+|---|---|---:|
+| Fund Sword Hall | `train_disciple` | 10% |
+| Fund Beast Pavilion | `expedition` | 15% |
+| Support Research | `research` | 20% |
+
+Costs are calculated by the backend Momentum model. The frontend card values are display defaults for the current default sect size and efficiency; the server response is authoritative.
+
+## Current limitations
+
+The frontend currently sends `sect_size=1` and `efficiency_bonus=0` because no player-facing sect configuration projection is connected to the action form. Before production, obtain these values from canonical sect state or move cost calculation entirely behind a preview endpoint.
+
+These UI decisions are intentionally review-only:
+
+- Promote Disciple
+- Assign Mentor
+- Conduct Diplomacy
+- Investigate Conflict
+
+They need candidate/counterpart selection, deterministic preview data, and action-specific backend validation before execution.
+
+## Required backend work
+
+Add a deterministic preview endpoint:
+
+```text
+POST /api/v1/sects/{sect_id}/actions/preview
+```
+
+Suggested request:
+
+```json
+{
+  "action": "assign_mentor",
+  "candidate_ids": ["uuid", "uuid"],
+  "context": {}
+}
+```
+
+Suggested response:
+
+```json
+{
+  "action": "assign_mentor",
+  "momentum_cost": null,
+  "momentum_before": 72.0,
+  "momentum_after": null,
+  "expected_outcomes": [],
+  "risks": [],
+  "impacted_factions": [],
+  "affected_agent_ids": [],
+  "source_event_types": [],
+  "can_execute": false,
+  "blocking_reason": "mentor and disciple selection is required"
+}
+```
+
+Preview and execution must call the same domain rules. Do not duplicate cost, eligibility, relationship, or faction logic in TypeScript.
+
+The backend also needs idempotency support for player mutations. The request should accept an idempotency key or deterministic action identity so retries cannot spend Momentum twice or create duplicate canonical events.
+
+## Authentication integration
+
+FastAPI auth endpoints are under `/api/v1/auth`.
+
+Browser API traffic uses the same-origin Next.js BFF at `/api/backend/[...path]`. The BFF reads HttpOnly cookies, forwards the access token, refreshes once on a `401`, retries the original request once, and clears the session if refresh fails. `NEXT_PUBLIC_DEMO_MODE=true` is the explicit local preview mode; production must leave it false and configure `FASTAPI_INTERNAL_URL` for the server-side BFF.
+
+Recommended production path:
+
+```text
+Browser -> same-origin Next.js BFF -> FastAPI
+```
+
+Route authenticated reads and mutations through server-side BFF handlers, forward the access token as `Authorization: Bearer`, rotate refresh tokens server-side, and add CSRF protection for cookie-authenticated mutations.
+
+The session route is `GET /api/auth/session` and validates against `/api/v1/player`. The logout action is exposed in Settings and calls `POST /api/auth/logout`.
+
+## Error behavior
+
+The frontend should preserve these distinctions:
+
+- `401`: refresh once, then send the player to session-expired
+- `403`: ownership or permission boundary
+- `409`: duplicate or conflicting mutation
+- `422`: invalid action payload
+- `429`: rate limit
+- `5xx`: backend unavailable; preserve cached read state
+- network failure: offline/retry state
+
+Do not map live errors to demo data. Do not show raw backend exception payloads.
+
+## Data refresh after an action
+
+After a successful action, invalidate and refetch:
+
+- player/sect summary for Momentum
+- events for the committed action event
+- Chronicles for narrative materialization
+- sect evolution for reinforcement/discovery changes
+- notifications if the action creates a player notification
+
+The current frontend invalidates player, events, and Chronicles. Add sect evolution and notifications when the action pipeline materializes those projections.
+
+## Notifications
+
+The frontend route is `/notifications`. Reads use `GET /api/v1/notifications` through the BFF. Acknowledge and dismiss mutations use:
+
+```text
+POST /api/v1/notifications/{event_id}/acknowledge
+POST /api/v1/notifications/{event_id}/dismiss
+```
+
+The page invalidates the notifications query after each successful mutation.
+
+## Error and loading boundaries
+
+Root boundaries are implemented at `frontend/app/error.tsx` and `frontend/app/loading.tsx`. Notifications and Daily Decisions also provide route-local `error.tsx` and `loading.tsx`. Add the same pair when introducing a new high-value route.
+
+## Verification checklist
+
+From a Node-enabled environment:
+
+```bash
+cd frontend
+npm install
+npm run typecheck
+npm run build
+```
+
+Against a configured backend:
+
+1. Authenticate through the BFF.
+2. Confirm `GET /api/v1/player` returns the owned sect.
+3. Confirm Today reads real data rather than preview data.
+4. Open `/decisions` and verify the current Momentum matches the API.
+5. Execute one supported action with a disposable sect.
+6. Confirm exactly one action event and one Momentum deduction.
+7. Retry the same request and verify idempotent behavior before enabling retries.
+8. Confirm event, Chronicle, evolution, and notification projections converge.
+9. Verify cross-tenant sect IDs return `403` or the project’s defined ownership error.
+
+## Risks and no-go triggers
+
+- **Wrong API prefix:** frontend shows preview data or action requests return 404. Fixed in the current adapter by using `/api/v1`.
+- **Silent demo fallback:** hides backend/auth/CORS failures. Fixed for configured API mode; keep preview mode explicit.
+- **Cross-origin JWT mismatch:** reads fail after login. Use the BFF path before production.
+- **Hardcoded sect size and efficiency:** displayed costs can diverge from server costs. Resolve canonical configuration or use server preview.
+- **No idempotency key:** retries can duplicate actions and spend Momentum twice. No-go for production mutations.
+- **Missing action preview:** player cannot understand risks or faction impacts. Keep unsupported decisions disabled.
+- **Partial projection refresh:** action succeeds but UI tells an incomplete story. Add event, Chronicle, evolution, and notification convergence checks.
+- **Client-generated outcomes:** violates deterministic simulation and narrative safety. Keep outcome text server-backed or clearly directional.
+
+## Ownership map
+
+- Frontend screen: `frontend/components/decisions/daily-decisions-screen.tsx`
+- Frontend adapter: `frontend/lib/api.ts`
+- Frontend projections: `frontend/lib/types.ts`
+- Backend route: `src/wuxia/api/public.py`
+- Backend request/response schemas: `src/wuxia/api/schemas.py`
+- Momentum cost model: `src/wuxia/domain/momentum/models.py`
+- Integration architecture: this document
+
+The preview contract is implemented at `POST /api/v1/sects/{sect_id}/actions/preview` and exposed through `previewSectAction()` in the frontend adapter. It is read-only and uses the same Momentum cost calculation as execution.
+
+Durable mutation idempotency is not implemented yet. Before enabling additional Daily Decisions or automatic mutation retries, add a PostgreSQL-backed request record keyed by `(player_id, idempotency_key)`, require an `Idempotency-Key` header, and return the original response on replay without spending Momentum twice.

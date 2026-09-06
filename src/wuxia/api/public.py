@@ -42,6 +42,8 @@ from wuxia.api.schemas import (
     RelationshipInteractionResponse,
     RelationshipOpportunityRead,
     SectActionRead,
+    SectActionPreviewRead,
+    SectActionPreviewRequest,
     SectActionRequest,
     StepSubmissionRequest,
     StepSubmissionResponse,
@@ -485,6 +487,25 @@ async def execute_sect_action(
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
     )
     return SectActionRead(**result)
+
+
+@router.post("/sects/{sect_id}/actions/preview", response_model=SectActionPreviewRead)
+async def preview_sect_action(
+    sect_id: UUID,
+    payload: SectActionPreviewRequest,
+    service: SectActionSvc,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectActionPreviewRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    result = await service.preview_action(
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        action=payload.action,
+        sect_size=payload.sect_size,
+        efficiency_bonus=payload.efficiency_bonus,
+    )
+    return SectActionPreviewRead(**result)
 
 
 @router.get("/relationships", response_model=RelationshipBondRead)

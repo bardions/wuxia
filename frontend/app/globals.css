@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #0d1113;
+  --surface: #141a1c;
+  --surface-raised: #1a2224;
+  --surface-selected: #202a2c;
+  --text-primary: #e8ece9;
+  --text-secondary: #b8c1c0;
+  --text-muted: #718083;
+  --border-subtle: #2a3638;
+  --border-strong: #435154;
+  --jade: #76aa98;
+  --jade-deep: #3d7668;
+  --cinnabar: #cf6a5d;
+  --gold: #d2aa62;
+  --mist: #91a9bb;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--background); }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-interface), sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, a { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; }
+::selection { background: rgba(118, 170, 152, 0.3); }
+
+.chronicle-copy {
+  color: var(--text-primary);
+  font-family: var(--font-narrative), serif;
+  font-size: 1.075rem;
+  line-height: 1.75;
+}
+
+.meter-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-selected);
+}
+.meter-fill { height: 100%; border-radius: inherit; background: var(--jade); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { animation: reveal 420ms ease-out both; }
+  .reveal-delay-1 { animation-delay: 70ms; }
+  .reveal-delay-2 { animation-delay: 140ms; }
+  .reveal-delay-3 { animation-delay: 210ms; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; } }

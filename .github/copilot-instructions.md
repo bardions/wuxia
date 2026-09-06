@@ -43,6 +43,7 @@
 - Narrative work: use the storyteller agent to render canonical events into chronicle prose.
 - Sect identity and specialization work: use the sect-specialization agent to review identity, story bias, and non-loop design.
 - Sect evolution work: use the sect-evolution agent to review mastery emergence, threshold tuning, and reversible progression design.
+- Sect evolution UI work: use the sect-evolution agent and `docs/architecture/frontend-sect-evolution-ux.md`; keep identity screens provenance-first and never infer unavailable school, lineage, or elder-contribution state.
 - Final review: use the causal-audit agent before finalizing any generated chronicle or summary.
 - Validation gate: use the simulation-reviewer agent when checking for narrative drift or presentation-only rule violations.
 - Deployment or replay work: keep it in the ops path; do not mix it into story generation.
@@ -57,6 +58,9 @@
 ## Cross-Tool Context Handoff
 - Keep handoff output usable by any AI tool (not only Copilot): include goal, constraints, changed files, verification commands, risks, and next action.
 - For worker-plane changes, declare explicit run mode (`WORKER_SHADOW_MODE=true|false`) and expected telemetry outputs.
+- For frontend-backend integration, read `docs/architecture/frontend-backend-integration-handoff.md` first; verify `/api/v1` paths, BFF authentication boundaries, idempotency, and live-versus-preview behavior before editing adapters or mutations.
+- Preserve the implemented one-refresh-only BFF retry, explicit `NEXT_PUBLIC_DEMO_MODE`, route error/loading boundaries, and Notifications acknowledge/dismiss mutations when editing frontend reliability surfaces.
+- Frontend data access: use `frontend/lib/query-keys.ts` and `frontend/lib/hooks.ts`; keep action previews server-authoritative and never enable mutation retries without durable idempotency.
 - When deployment workflows are touched, update both staging and production workflow docs and commands to avoid environment drift.
 - If local environment lacks Azure CLI or cloud access, report that as an execution blocker and provide exact runnable commands for the staging runner.
 

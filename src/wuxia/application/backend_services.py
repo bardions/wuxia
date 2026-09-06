@@ -221,6 +221,39 @@ class SectActionService:
             "occurred_at": occurred_at or datetime.utcnow(),
         }
 
+    async def preview_action(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        action: MomentumAction | str,
+        sect_size: int = 1,
+        efficiency_bonus: float = 0.0,
+    ) -> dict[str, object]:
+        sect = await self._sect_repository.get(sect_id, for_update=False)
+        if sect is None:
+            raise SectNotFoundError(f"Sect {sect_id} does not exist.")
+        if sect.player_id != player_id:
+            raise DomainError("action preview must target the player-owned sect.")
+        try:
+            cost = calculate_momentum_cost(action=action, sect_size=sect_size, efficiency_bonus=efficiency_bonus)
+        except (KeyError, ValueError) as exc:
+            raise DomainError(f"Unsupported sect action: {action}.") from exc
+        momentum_before = round(float(getattr(sect, "momentum_current", 0.0)), 4)
+        can_execute = momentum_before >= cost
+        return {
+            "sect_id": sect_id,
+            "action": str(action.value if isinstance(action, MomentumAction) else action),
+            "cost": round(cost, 4),
+            "momentum_before": momentum_before,
+            "momentum_after": round(momentum_before - cost, 4) if can_execute else None,
+            "can_execute": can_execute,
+            "blocking_reason": None if can_execute else "Insufficient Momentum.",
+            "expected_outcomes": ["A canonical sect action will be recorded.", "The action may reinforce related evolution signals."],
+            "risks": ["Other sect priorities receive less relative attention today."],
+            "impacted_factions": [],
+        }
+
 
 class QiAllocationService:
     def __init__(

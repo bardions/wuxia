@@ -9,3 +9,5 @@ dist/
 .pytest_cache/
 htmlcov/
 *.log
+frontend/node_modules/
+frontend/.next/

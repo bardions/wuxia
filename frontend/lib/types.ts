@@ -1,0 +1,141 @@
+export type Sect = {
+  id: string;
+  name: string;
+  tier: string;
+  momentum_current: number;
+  momentum_cap: number;
+  identity_summary?: { identity_name?: string | null; stage?: string };
+  identity_trend?: { direction?: string; headline?: string; stage?: string };
+};
+
+export type SectMasteryState = {
+  kind: string;
+  score: number;
+  stage: string;
+  evolution_tier: string;
+  last_reinforced_at?: string | null;
+};
+
+export type SectEvolutionDiscovery = {
+  event_id: string;
+  occurred_at: string;
+  stage: string;
+  prior_stage?: string | null;
+  discovery_type: string;
+  is_drift: boolean;
+  mastery?: string | null;
+  composite_identity?: string | null;
+  identity_name?: string | null;
+  tradition_score: number;
+  mastery_tier: string;
+  prior_mastery_tier?: string | null;
+  summary: string;
+};
+
+export type SectEvolution = {
+  sect_id: string;
+  mastery_states: SectMasteryState[];
+  identity_summary: {
+    dominant_masteries: string[];
+    composite_identity?: string | null;
+    stage: string;
+    identity_name?: string | null;
+    tradition_score: number;
+    support_masteries: string[];
+    tradition_scores: Record<string, number>;
+    mastery_focus_tier: string;
+  };
+  identity_trend: {
+    direction: string;
+    headline: string;
+    source: string;
+    stage: string;
+    latest_event_at?: string | null;
+  };
+  recent_discoveries: SectEvolutionDiscovery[];
+  recent_identity_events: SectEvolutionDiscovery[];
+};
+
+export type Player = { id: string; username: string; email: string; sects: Sect[] };
+
+export type Chronicle = {
+  id: string;
+  event_id: string;
+  sect_id: string;
+  narrative: string;
+  generated_at: string;
+  event?: { id: string; event_type: string; severity: number; occurred_at: string } | null;
+};
+
+export type Event = {
+  id: string;
+  sect_id?: string;
+  event_type: string;
+  severity: number;
+  context?: Record<string, unknown>;
+  occurred_at: string;
+  participants?: { agent_id: string; role: string }[];
+};
+
+export type Agent = {
+  id: string;
+  sect_id?: string;
+  name: string;
+  cultivation_stage: string;
+  loyalty: number;
+  qi_affinity: number;
+  traits?: Record<string, unknown>[];
+  goals?: Record<string, unknown>[];
+  created_at?: string;
+};
+
+export type RelationshipHistoryEntry = {
+  id: string;
+  sect_id: string;
+  source_agent_id: string;
+  target_agent_id: string;
+  relationship_event_id: string;
+  interaction_kind: string;
+  score_before: number;
+  score_after: number;
+  delta: number;
+  old_type: string;
+  new_type: string;
+  story_hook: string;
+  occurred_at: string;
+};
+
+export type Notification = {
+  event_id: string;
+  sect_name: string;
+  occurred_at: string;
+  notification_kind: string;
+  headline: string;
+  summary: string;
+  unread: boolean;
+};
+
+export type SectActionResult = {
+  sect_id: string;
+  player_id: string;
+  action: string;
+  cost: number;
+  momentum_before: number;
+  momentum_after: number;
+  qi_current: number;
+  momentum_current: number;
+  occurred_at: string;
+};
+
+export type SectActionPreview = {
+  sect_id: string;
+  action: string;
+  cost: number | null;
+  momentum_before: number;
+  momentum_after: number | null;
+  can_execute: boolean;
+  blocking_reason?: string | null;
+  expected_outcomes: string[];
+  risks: string[];
+  impacted_factions: string[];
+};
