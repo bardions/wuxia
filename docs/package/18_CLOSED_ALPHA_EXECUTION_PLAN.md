@@ -39,7 +39,7 @@ Scope policy:
 
 - Backend P0 safety: green for the current validation set. Durable sect-action idempotency, request-hash conflict detection, and Postgres-backed replay behavior have passed targeted API and integration checks.
 - Frontend P0 safety: green for TypeScript compilation in the project Node environment. CSRF and idempotency headers are enforced on the mutation route path and the logout flow is hardened against same-origin mismatch.
-- Remaining P0 gate: production-build environment correctness. The Next.js build still fails unless `FASTAPI_INTERNAL_URL` is present, so deployment config must be treated as an explicit release gate.
+- Remaining P0 gate: production-build environment correctness. The required frontend CI `Frontend Production Gate` now builds with `NEXT_PUBLIC_DEMO_MODE=false` and an explicit `FASTAPI_INTERNAL_URL` value. Runtime Azure configuration and a committed frontend lockfile remain release checks.
 - P1 progress: retention telemetry instrumentation is now wired through canonical engagement events for chronicle opens and notification interactions.
 - P1 progress: ALPHA-07 operational dashboard and threshold-based alert API view are now available for queue lag, chronicle latency/failure, and retention-signal watch.
 - P1 queue: wire operational dashboard consumption into deploy/runbook checks and broaden route-level confidence for remaining high-risk player flows.

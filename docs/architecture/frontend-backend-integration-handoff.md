@@ -201,6 +201,8 @@ npm run typecheck
 npm run build
 ```
 
+CI runs the same commands in the `Frontend Production Gate` job with `NEXT_PUBLIC_DEMO_MODE=false` and a non-empty build-time `FASTAPI_INTERNAL_URL`. The frontend currently has no committed lockfile, so CI and Docker use `npm install`; commit a lockfile before external Alpha to make dependency resolution reproducible.
+
 Against a configured backend:
 
 1. Authenticate through the BFF.

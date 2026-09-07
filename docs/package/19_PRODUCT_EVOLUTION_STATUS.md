@@ -157,6 +157,7 @@ Status: In Progress
 This is the current gate:
 
 - operational validation
+- frontend production-build gate with explicit runtime environment contract
 - event-store and outbox health confidence
 - frontend product polish and mobile clarity
 - daily return story framing
