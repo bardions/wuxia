@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from wuxia.application.backend_services import SectActionService
-from wuxia.core.exceptions import InsufficientMomentumError
+from wuxia.core.exceptions import InsufficientMomentumError, RequestIdempotencyConflictError
 from wuxia.domain.momentum.models import (
     MomentumAction,
     calculate_daily_momentum,
@@ -131,6 +131,177 @@ def test_sect_action_service_rejects_underfunded_momentum() -> None:
                 player_id=player_id,
                 sect_id=sect_id,
                 action=MomentumAction.EXPEDITION,
+                sect_size=1,
+                efficiency_bonus=0.0,
+            )
+        )
+
+
+def test_sect_action_service_replays_same_idempotency_key_without_double_spend() -> None:
+    sect_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    sect_row = SimpleNamespace(
+        id=sect_id,
+        player_id=player_id,
+        name="Replay Sect",
+        tier=SectTier.MORTAL,
+        qi_current=200.0,
+        qi_lifetime_total=500.0,
+        qi_last_updated=None,
+        created_at=None,
+        momentum_current=80.0,
+        momentum_cap=100.0,
+        momentum_last_updated=None,
+    )
+
+    async def fake_get(sect_id_arg, for_update=False):
+        assert sect_id_arg == sect_id
+        return sect_row
+
+    async def fake_flush() -> None:
+        return None
+
+    class _IdempotencyRepo:
+        def __init__(self) -> None:
+            self._records: dict[tuple[uuid.UUID, str], SimpleNamespace] = {}
+
+        async def get(self, *, player_id: uuid.UUID, idempotency_key: str):
+            return self._records.get((player_id, idempotency_key))
+
+        async def create(
+            self,
+            *,
+            player_id: uuid.UUID,
+            sect_id: uuid.UUID,
+            idempotency_key: str,
+            request_hash: str,
+            response_payload: dict,
+        ):
+            record = SimpleNamespace(
+                player_id=player_id,
+                sect_id=sect_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_payload=response_payload,
+            )
+            self._records[(player_id, idempotency_key)] = record
+            return record
+
+    repo = SimpleNamespace(get=fake_get, flush=fake_flush)
+    idempotency_repo = _IdempotencyRepo()
+    service = SectActionService(
+        sect_repository=repo,
+        idempotency_repository=idempotency_repo,
+    )
+
+    first = asyncio.run(
+        service.execute_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.TRAIN_DISCIPLE,
+            idempotency_key="decide-001",
+            sect_size=1,
+            efficiency_bonus=0.0,
+        )
+    )
+    momentum_after_first = sect_row.momentum_current
+
+    second = asyncio.run(
+        service.execute_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.TRAIN_DISCIPLE,
+            idempotency_key="decide-001",
+            sect_size=1,
+            efficiency_bonus=0.0,
+        )
+    )
+
+    assert first["cost"] == 10.0
+    assert first["momentum_after"] == 70.0
+    assert second["action"] == first["action"]
+    assert second["cost"] == first["cost"]
+    assert second["momentum_before"] == first["momentum_before"]
+    assert second["momentum_after"] == first["momentum_after"]
+    assert momentum_after_first == 70.0
+    assert sect_row.momentum_current == 70.0
+
+
+def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload() -> None:
+    sect_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    sect_row = SimpleNamespace(
+        id=sect_id,
+        player_id=player_id,
+        name="Replay Sect",
+        tier=SectTier.MORTAL,
+        qi_current=200.0,
+        qi_lifetime_total=500.0,
+        qi_last_updated=None,
+        created_at=None,
+        momentum_current=80.0,
+        momentum_cap=100.0,
+        momentum_last_updated=None,
+    )
+
+    async def fake_get(sect_id_arg, for_update=False):
+        assert sect_id_arg == sect_id
+        return sect_row
+
+    async def fake_flush() -> None:
+        return None
+
+    class _IdempotencyRepo:
+        def __init__(self) -> None:
+            self._records: dict[tuple[uuid.UUID, str], SimpleNamespace] = {}
+
+        async def get(self, *, player_id: uuid.UUID, idempotency_key: str):
+            return self._records.get((player_id, idempotency_key))
+
+        async def create(
+            self,
+            *,
+            player_id: uuid.UUID,
+            sect_id: uuid.UUID,
+            idempotency_key: str,
+            request_hash: str,
+            response_payload: dict,
+        ):
+            record = SimpleNamespace(
+                player_id=player_id,
+                sect_id=sect_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_payload=response_payload,
+            )
+            self._records[(player_id, idempotency_key)] = record
+            return record
+
+    repo = SimpleNamespace(get=fake_get, flush=fake_flush)
+    idempotency_repo = _IdempotencyRepo()
+    service = SectActionService(
+        sect_repository=repo,
+        idempotency_repository=idempotency_repo,
+    )
+
+    asyncio.run(
+        service.execute_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.TRAIN_DISCIPLE,
+            idempotency_key="decide-002",
+            sect_size=1,
+            efficiency_bonus=0.0,
+        )
+    )
+
+    with pytest.raises(RequestIdempotencyConflictError):
+        asyncio.run(
+            service.execute_action(
+                player_id=player_id,
+                sect_id=sect_id,
+                action=MomentumAction.RESEARCH,
+                idempotency_key="decide-002",
                 sect_size=1,
                 efficiency_bonus=0.0,
             )

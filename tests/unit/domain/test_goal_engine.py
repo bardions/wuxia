@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.agents.goal_engine import GoalConflict, GoalEngine, GoalProgressContext
 from wuxia.domain.agents.models import Agent, CultivationStage, Goal, GoalCategory, GoalType
@@ -76,7 +76,7 @@ def test_short_term_goal_reaches_completion_and_writes_memory() -> None:
         agent,
         goal,
         context=GoalProgressContext(skill_mastery=0.9),
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     assert result.completed is True
@@ -104,7 +104,7 @@ def test_goal_engine_updates_long_term_progress_without_overwriting_resolution()
         agent,
         goal,
         context=GoalProgressContext(rival_rank=0.55),
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     assert result.progress > 0.2
@@ -141,7 +141,7 @@ def test_goal_engine_evolves_category_goals_and_detects_conflict() -> None:
         agent,
         power_goal,
         context=GoalProgressContext(power_progress=0.9, recognition_progress=0.6, conflict_tension=0.85),
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
     conflicts = GoalEngine().detect_conflicts(agent)
 
@@ -183,13 +183,13 @@ def test_goal_engine_reprioritizes_goals_for_knowledge_and_personal_growth() -> 
         agent,
         growth_goal,
         context=GoalProgressContext(personal_growth=0.9, knowledge_progress=0.6),
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
     engine.advance_goal(
         agent,
         knowledge_goal,
         context=GoalProgressContext(personal_growth=0.2, knowledge_progress=0.95),
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     assert growth_goal.priority >= 0.5

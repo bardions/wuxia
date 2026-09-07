@@ -24,7 +24,13 @@ class ActivityORM(Base):
         nullable=False, index=True
     )
     activity_type: Mapped[ActivityType] = mapped_column(
-        PgEnum(ActivityType, name="activity_type", create_type=False), nullable=False
+        PgEnum(
+            ActivityType,
+            name="activity_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     magnitude: Mapped[float] = mapped_column(Float, nullable=False)
     raw_qi: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

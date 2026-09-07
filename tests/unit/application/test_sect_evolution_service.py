@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 from wuxia.application.sect_evolution_service import SectEvolutionScoringService
 from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook

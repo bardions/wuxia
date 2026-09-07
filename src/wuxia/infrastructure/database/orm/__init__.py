@@ -34,6 +34,7 @@ from wuxia.infrastructure.database.orm.rival_sects import (
     RivalSectDailyEventORM,
     RivalSectORM,
 )
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.skill_modifiers import SkillModifierORM
@@ -68,6 +69,7 @@ __all__ = [
     "StoryEventChainORM",
     "MemoryORM",
     "ActivityORM",
+    "SectActionIdempotencyORM",
     "WorldEventORM",
     "EventOutboxORM",
     "DailyChronicleORM",

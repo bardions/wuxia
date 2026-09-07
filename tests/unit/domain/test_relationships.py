@@ -9,7 +9,7 @@ Covers:
   - process_event() integration
 """
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -62,7 +62,7 @@ def _relationship(
         score=score,
         previous_type=None,
         last_event_id=None,
-        updated_at=datetime.utcnow(),
+        updated_at=datetime.now(UTC),
     )
 
 
@@ -80,7 +80,7 @@ def _event(
         event_type=event_type,
         severity=0.5,
         context={},
-        occurred_at=datetime.utcnow(),
+        occurred_at=datetime.now(UTC),
     )
     evt.add_participant(agent_a.id, role_a)
     evt.add_participant(agent_b.id, role_b)

@@ -1,7 +1,7 @@
 """Player ORM model."""
 import uuid
 from datetime import datetime
-from sqlalchemy import String
+from sqlalchemy import DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -16,8 +16,8 @@ class PlayerORM(Base):
     )
     username: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
-    created_at: Mapped[datetime] = mapped_column(nullable=False)
-    last_active_at: Mapped[datetime] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     sects: Mapped[list["SectORM"]] = relationship(  # noqa: F821
         "SectORM", back_populates="player", cascade="all, delete-orphan"

@@ -135,8 +135,8 @@ def initialise_relationship(
     Create a new Relationship and register it on the source agent.
     For MENTOR/DISCIPLE the starting score is set to its canonical value.
     """
-    from datetime import datetime
-    now = now_utc or datetime.utcnow()
+    from datetime import UTC, datetime
+    now = now_utc or datetime.now(UTC)
 
     rel = Relationship(
         id=uuid.uuid4(),
@@ -238,7 +238,7 @@ def assign_mentor(
     Both agents must already have a non-negative relationship.
     Returns (mentor's rel, disciple's rel).
     """
-    from datetime import datetime
+    from datetime import UTC, datetime
     from wuxia.core.exceptions import DomainError
 
     mentor_rel = mentor_agent.relationship_with(disciple_agent.id)
@@ -250,7 +250,7 @@ def assign_mentor(
             f"relationship score {mentor_rel.score} is negative."
         )
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     mentor_rel.relationship_type = RelationshipType.MENTOR
     mentor_rel.last_event_id     = event_id
     mentor_rel.updated_at        = now

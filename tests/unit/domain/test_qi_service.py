@@ -1,7 +1,7 @@
 """Unit tests for Qi behaviour on the Sect aggregate."""
 import pytest
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.sect.models import (
     Sect,
@@ -16,7 +16,7 @@ from wuxia.core.exceptions import InsufficientQiError, DomainError
 
 
 def _sect(qi: float = 100.0) -> Sect:
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     return Sect(
         id=uuid.uuid4(),
         player_id=uuid.uuid4(),

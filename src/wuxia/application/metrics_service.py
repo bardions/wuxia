@@ -9,11 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.activities import ActivityORM
+from wuxia.infrastructure.database.orm.auth import AuthAuditEventORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
-from wuxia.infrastructure.database.orm.auth import AuthAuditEventORM
-from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
@@ -32,6 +34,9 @@ class DailyMetrics:
     story_chain_throughput: int
     story_chain_retries: int
     story_chain_dead_letters: int
+    chronicle_open_rate: float
+    notification_interaction_rate: float
+    daily_return_rate: float
     sect_evolution_discoveries: int
     sect_evolution_drifts: int
     sect_evolution_composite_reveals: int
@@ -354,6 +359,55 @@ class MetricsService:
             )
         )
 
+        notifications_total = await self._session.scalar(
+            select(func.count())
+            .select_from(PlayerNotificationORM)
+            .where(
+                PlayerNotificationORM.created_at >= start_dt,
+                PlayerNotificationORM.created_at < end_dt,
+            )
+        )
+        notifications_interacted = await self._session.scalar(
+            select(func.count())
+            .select_from(PlayerNotificationORM)
+            .where(
+                PlayerNotificationORM.created_at >= start_dt,
+                PlayerNotificationORM.created_at < end_dt,
+                or_(
+                    PlayerNotificationORM.acknowledged_at.is_not(None),
+                    PlayerNotificationORM.dismissed_at.is_not(None),
+                ),
+            )
+        )
+        chronicle_open_rate = round((float(notifications_interacted or 0) / float(notifications_total or 0)), 4) if (notifications_total or 0) else 0.0
+        notification_interaction_rate = chronicle_open_rate
+
+        yesterday_start = start_dt - timedelta(days=1)
+        yesterday_end = start_dt
+        returning_players = await self._session.scalar(
+            select(func.count(func.distinct(PlayerORM.id)))
+            .select_from(PlayerORM)
+            .where(
+                PlayerORM.last_active_at >= start_dt,
+                PlayerORM.last_active_at < end_dt,
+                PlayerORM.id.in_(
+                    select(PlayerORM.id).where(
+                        PlayerORM.last_active_at >= yesterday_start,
+                        PlayerORM.last_active_at < yesterday_end,
+                    )
+                ),
+            )
+        )
+        yesterday_active_players = await self._session.scalar(
+            select(func.count(func.distinct(PlayerORM.id)))
+            .select_from(PlayerORM)
+            .where(
+                PlayerORM.last_active_at >= yesterday_start,
+                PlayerORM.last_active_at < yesterday_end,
+            )
+        )
+        daily_return_rate = round((float(returning_players or 0) / float(yesterday_active_players or 0)), 4) if (yesterday_active_players or 0) else 0.0
+
         sect_evolution_discoveries = await self._session.scalar(
             select(func.count())
             .select_from(EventORM)
@@ -416,6 +470,9 @@ class MetricsService:
             story_chain_throughput=int(story_chain_throughput or 0),
             story_chain_retries=int(story_chain_retries or 0),
             story_chain_dead_letters=int(story_chain_dead_letters or 0),
+            chronicle_open_rate=chronicle_open_rate,
+            notification_interaction_rate=notification_interaction_rate,
+            daily_return_rate=daily_return_rate,
             sect_evolution_discoveries=int(sect_evolution_discoveries or 0),
             sect_evolution_drifts=int(sect_evolution_drifts or 0),
             sect_evolution_composite_reveals=int(sect_evolution_composite_reveals or 0),

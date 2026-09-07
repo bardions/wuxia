@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from wuxia.domain.agents.memory_hooks import MemoryHook, MemoryCategory
@@ -47,7 +47,7 @@ class SectEvolutionScoringService:
         goal_rows: Sequence[dict[str, Any] | Any] = (),
         now: datetime | None = None,
     ) -> SectEvolutionApplyResult:
-        timestamp = now or datetime.utcnow()
+        timestamp = now or datetime.now(UTC)
         previous_states = dict(sect.mastery_states)
         previous_summary = sect.identity_summary
         reinforcement_deltas = self.score_signals(

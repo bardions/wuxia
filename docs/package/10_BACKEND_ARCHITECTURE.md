@@ -194,9 +194,14 @@ src/wuxia/
 ### StepsService
 
 - validates player and sect ownership
-- converts steps to Qi
-- updates sect Qi state
+- converts accepted step input into server-authoritative Momentum using the current compatibility path
+- updates sect resource state through the existing backend authority boundary
 - records activity row
+
+Future extension:
+
+- Health Connect and HealthKit should not replace `StepsService`; they should feed an additive activity-sync pipeline that imports raw sample windows, normalizes canonical activity server-side, deduplicates overlaps, and then calls the same authoritative Momentum grant path
+- reference design: `docs/architecture/mobile-health-platform-integration.md`
 
 ### QiAllocationService
 

@@ -6,7 +6,7 @@ the two infrastructure ports (IPerceptionSource, IActionSink).
 """
 import random
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -80,7 +80,7 @@ def _perception(agent: Agent, stimuli: list[Stimulus]) -> Perception:
         visible_agents=(),
         recent_events=(),
         stimuli=tuple(stimuli),
-        tick_at=datetime.utcnow(),
+        tick_at=datetime.now(UTC),
     )
 
 
@@ -92,7 +92,7 @@ def _skill(name: str = "Iron Fist") -> AgentSkill:
         category=SkillCategory.COMBAT,
         level=1,
         xp=0,
-        acquired_at=datetime.utcnow(),
+        acquired_at=datetime.now(UTC),
     )
 
 
@@ -141,7 +141,7 @@ class TestEvaluate:
             summary="He betrayed my master.",
             importance=0.8,
             emotional_weight=-0.9,
-            created_at=datetime.utcnow(),
+            created_at=datetime.now(UTC),
         )
         agent = _agent(memories=[grudge])
         stimuli = [Stimulus(StimulusType.RIVAL_PRESENT, uuid.uuid4(), 0.5)]
@@ -176,7 +176,7 @@ class TestDecide:
             score=-80,
             previous_type=RelationshipType.RIVAL,
             last_event_id=None,
-            updated_at=datetime.utcnow(),
+            updated_at=datetime.now(UTC),
         )
         goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ELIMINATE_RIVAL, priority=1.0)
         agent = _agent(

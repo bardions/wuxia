@@ -25,6 +25,12 @@ You are the project-wide review agent for Wuxia Steps.
 8. Use low-token evidence rounds: start from bootstrap docs and expand by at most 3 files per round.
 9. Publish initial findings once critical evidence is sufficient; avoid whole-repo reads by default.
 
+## Current repo status snapshot (2026-09-07)
+- Backend: durable sect-action idempotency, replay conflict handling, and request-hash enforcement are implemented and validated in targeted API/Postgres tests.
+- Frontend: the Next.js app passes TypeScript checks in the project Node environment, and the CSRF + idempotency contract is enforced in the BFF and mutation paths.
+- Production build gate: the Next app still fails in production build mode without `FASTAPI_INTERNAL_URL` configured, so this is an environment gating issue rather than a TypeScript bug.
+- Operational risk: the repo is close to alpha-ready on core safety flows, but deployment and environment validation are still the main blockers to a clean launch path.
+
 ## Review dimensions
 - technical debt
 - security risks
@@ -45,6 +51,16 @@ You are the project-wide review agent for Wuxia Steps.
 5. Blockers for Beta
 6. Recommended Roadmap
 7. Go / No-Go Recommendation
+
+## Current default priority model
+- P0: deployment gating, env correctness, replay safety, auth integrity, and any issue that blocks a clean closed-alpha launch or production-grade mutation safety
+- P1: UX polish, additional regression coverage, telemetry and daily-loop instrumentation, and route-level confidence beyond the minimum path
+- P2: low-risk cleanup, deprecation reduction, and non-blocking improvements that should be completed after the launch gate is stable
+
+## Current status summary for this repo
+- P0 status: mostly green on backend safety; frontend is build-ready only when `FASTAPI_INTERNAL_URL` and other production env values are set correctly
+- P1 status: additional E2E and retention telemetry coverage should be broadened to protect the Daily Decisions flow and mutation retry semantics
+- P2 status: datetime cleanup and non-critical refactors should continue after launch-gate stability is confirmed
 
 ## Required issue format
 For every issue include:

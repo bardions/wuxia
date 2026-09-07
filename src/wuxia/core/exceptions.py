@@ -33,6 +33,10 @@ class InsufficientMomentumError(DomainError):
     """Sect does not have enough Momentum for the requested action."""
 
 
+class RequestIdempotencyConflictError(DomainError):
+    """A request idempotency key was reused with a different mutation payload."""
+
+
 class AgentNotFoundError(DomainError):
     """Agent does not exist within the sect."""
 

@@ -33,6 +33,12 @@ Use this skill when the task is to assess the current state of an existing Wuxia
 - Does it stay grounded in the current repository state?
 - Does it avoid proposing a redesign from scratch?
 
+## Current repo status snapshot (2026-09-07)
+- The backend core safety model is green for the target path: idempotent sect actions, request-hash conflict checks, and Postgres-backed replay protection are in place and validated by focused tests.
+- The frontend type and mutation contract checks are green in the project Node environment, and the main security hardening work for logout and same-origin CSRF handling is complete.
+- The production build still requires `FASTAPI_INTERNAL_URL` in the frontend environment; this is a deployment gate issue, not a code defect.
+- The project is now in a controlled alpha-stabilization phase: the risk is operational readiness and launch coverage, not core backend logic.
+
 ## Output expectations
 1. Executive Summary
 2. Strengths
@@ -41,6 +47,11 @@ Use this skill when the task is to assess the current state of an existing Wuxia
 5. Blockers for Beta
 6. Recommended Roadmap
 7. Go / No-Go Recommendation
+
+## Priority defaults
+- P0: auth, replay safety, deployment gating, environment correctness, and any issue preventing a reliable closed-alpha path
+- P1: UX, telemetry, broad route coverage, and quality improvements that raise confidence without blocking launch
+- P2: cleanup, deprecation removal, and maintenance work after the launch gate is stable
 
 For each issue, provide:
 - Severity

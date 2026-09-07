@@ -21,7 +21,7 @@ Tie-breaking is deterministic (ActionType enum order).
 import random
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.agents.actions import (
     Action,
@@ -188,7 +188,7 @@ def _score_action(
     evaluation: Evaluation,
 ) -> float:
     score = 0.0
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
 
     # 1. Stimulus affinity
     for ss in evaluation.scored_stimuli:

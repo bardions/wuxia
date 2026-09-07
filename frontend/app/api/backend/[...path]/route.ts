@@ -1,15 +1,23 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { setCsrfCookie, validateMutationCsrf } from "@/lib/server-csrf";
 
 const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-async function callBackend(path: string, method: string, body: string | undefined, accessToken?: string) {
+async function callBackend(
+  path: string,
+  method: string,
+  body: string | undefined,
+  accessToken?: string,
+  passthroughHeaders?: Record<string, string>,
+) {
   return fetch(`${backendUrl}/${path}`, {
     method,
     body: method === "GET" || method === "HEAD" ? undefined : body,
     headers: {
       ...(body ? { "content-type": "application/json" } : {}),
       ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      ...(passthroughHeaders || {}),
     },
     cache: "no-store",
   });
@@ -21,19 +29,31 @@ async function refreshAccessToken(refreshToken: string) {
   return response.json() as Promise<{ access_token: string; refresh_token: string }>;
 }
 
-export async function handler(request: Request, context: { params: Promise<{ path: string[] }> }) {
+async function handler(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  const csrfFailure = await validateMutationCsrf(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   const { path } = await context.params;
   const targetPath = path.join("/");
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
+  const idempotencyKey = request.headers.get("idempotency-key");
+  const passthroughHeaders: Record<string, string> = {};
+  if (idempotencyKey) {
+    passthroughHeaders["Idempotency-Key"] = idempotencyKey;
+  }
   const cookieStore = await cookies();
   let accessToken = cookieStore.get("wuxia_access_token")?.value;
   const refreshToken = cookieStore.get("wuxia_refresh_token")?.value;
-  let response = await callBackend(targetPath, request.method, body, accessToken);
+  let response = await callBackend(targetPath, request.method, body, accessToken, passthroughHeaders);
   let rotated: { access_token: string; refresh_token: string } | undefined;
 
   if (response.status === 401 && refreshToken) {
     rotated = await refreshAccessToken(refreshToken);
-    if (rotated) response = await callBackend(targetPath, request.method, body, rotated.access_token);
+    if (rotated) {
+      response = await callBackend(targetPath, request.method, body, rotated.access_token, passthroughHeaders);
+    }
   }
 
   const responseBody = await response.text();
@@ -42,10 +62,12 @@ export async function handler(request: Request, context: { params: Promise<{ pat
     const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
     nextResponse.cookies.set("wuxia_access_token", rotated.access_token, options);
     nextResponse.cookies.set("wuxia_refresh_token", rotated.refresh_token, options);
+    setCsrfCookie(nextResponse);
   }
   if (response.status === 401) {
     nextResponse.cookies.delete("wuxia_access_token");
     nextResponse.cookies.delete("wuxia_refresh_token");
+    nextResponse.cookies.delete("wuxia_csrf_token");
   }
   return nextResponse;
 }

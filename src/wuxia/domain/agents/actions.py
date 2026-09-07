@@ -6,7 +6,7 @@ They are consumed by IActionSink which records them as Events.
 """
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 
 
@@ -91,7 +91,7 @@ def _action(
         action_type=action_type,
         target_id=target_id,
         parameters=parameters or {},
-        decided_at=datetime.utcnow(),
+        decided_at=datetime.now(UTC),
         score=score,
     )
 

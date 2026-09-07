@@ -1,6 +1,6 @@
 """Runnable examples for event sourcing in Wuxia Steps."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.event_sourcing.engine import EventSourcingEngine, register_handlers
 from wuxia.domain.event_sourcing.events import (
@@ -24,7 +24,7 @@ def _meta(stream_id: uuid.UUID, actor_id: uuid.UUID, sect_id: uuid.UUID) -> Even
         stream_id=stream_id,
         actor_id=actor_id,
         sect_id=sect_id,
-        occurred_at=datetime.utcnow(),
+        occurred_at=datetime.now(UTC),
     )
 
 

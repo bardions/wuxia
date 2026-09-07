@@ -1,7 +1,9 @@
 """Application services powering the public FastAPI backend."""
+import hashlib
+import json
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.application.ports import (
     ActivityRepository,
@@ -10,12 +12,14 @@ from wuxia.application.ports import (
     EventRepository,
     PlayerRepository,
     QiAllocationRepository,
+    SectActionIdempotencyRepository,
     SectRepository,
 )
 from wuxia.core.exceptions import (
     DomainError,
     InsufficientMomentumError,
     PlayerNotFoundError,
+    RequestIdempotencyConflictError,
     SectNotFoundError,
 )
 from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
@@ -174,8 +178,14 @@ class StepsService:
 
 
 class SectActionService:
-    def __init__(self, *, sect_repository: SectRepository) -> None:
+    def __init__(
+        self,
+        *,
+        sect_repository: SectRepository,
+        idempotency_repository: SectActionIdempotencyRepository | None = None,
+    ) -> None:
         self._sect_repository = sect_repository
+        self._idempotency_repository = idempotency_repository
 
     async def execute_action(
         self,
@@ -183,10 +193,31 @@ class SectActionService:
         player_id: uuid.UUID,
         sect_id: uuid.UUID,
         action: MomentumAction | str,
+        idempotency_key: str | None = None,
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
         occurred_at: datetime | None = None,
     ) -> dict[str, float | uuid.UUID | str]:
+        action_value = str(action.value if isinstance(action, MomentumAction) else action)
+        request_hash = self._request_hash(
+            sect_id=sect_id,
+            action=action_value,
+            sect_size=sect_size,
+            efficiency_bonus=efficiency_bonus,
+        )
+
+        if idempotency_key and self._idempotency_repository is not None:
+            existing = await self._idempotency_repository.get(
+                player_id=player_id,
+                idempotency_key=idempotency_key,
+            )
+            if existing is not None:
+                if existing.request_hash != request_hash:
+                    raise RequestIdempotencyConflictError(
+                        "Idempotency key was reused with a different daily decision payload."
+                    )
+                return dict(existing.response_payload)
+
         sect = await self._sect_repository.get(sect_id, for_update=True)
         if sect is None:
             raise SectNotFoundError(f"Sect {sect_id} does not exist.")
@@ -209,17 +240,61 @@ class SectActionService:
         _apply_sect_to_orm(sect_model, sect)
         await self._sect_repository.flush()
 
-        return {
+        occurred_at_value = occurred_at or datetime.now(tz=UTC)
+        result: dict[str, float | uuid.UUID | str] = {
             "sect_id": sect_id,
             "player_id": player_id,
-            "action": str(action.value if isinstance(action, MomentumAction) else action),
+            "action": action_value,
             "cost": round(cost, 4),
             "momentum_before": round(momentum_before, 4),
             "momentum_after": round(float(sect.momentum_current), 4),
             "qi_current": round(float(sect.qi_current), 4),
             "momentum_current": round(float(sect.momentum_current), 4),
-            "occurred_at": occurred_at or datetime.utcnow(),
+            "occurred_at": occurred_at_value,
         }
+
+        if idempotency_key and self._idempotency_repository is not None:
+            await self._idempotency_repository.create(
+                player_id=player_id,
+                sect_id=sect_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_payload=self._serialize_result(result),
+            )
+
+        return result
+
+    @staticmethod
+    def _request_hash(
+        *,
+        sect_id: uuid.UUID,
+        action: str,
+        sect_size: int,
+        efficiency_bonus: float,
+    ) -> str:
+        canonical = json.dumps(
+            {
+                "sect_id": str(sect_id),
+                "action": action,
+                "sect_size": int(sect_size),
+                "efficiency_bonus": round(float(efficiency_bonus), 6),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _serialize_result(result: dict[str, float | uuid.UUID | str]) -> dict:
+        payload: dict[str, object] = {}
+        for key, value in result.items():
+            if isinstance(value, uuid.UUID):
+                payload[key] = str(value)
+            elif isinstance(value, datetime):
+                payload[key] = value.isoformat()
+            else:
+                payload[key] = value
+        return payload
 
     async def preview_action(
         self,

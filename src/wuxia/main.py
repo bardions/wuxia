@@ -18,6 +18,7 @@ from wuxia.core.exceptions import (
     DomainError,
     EventNotFoundError,
     PlayerNotFoundError,
+    RequestIdempotencyConflictError,
     SectNotFoundError,
 )
 from wuxia.core.logging import configure_logging
@@ -296,6 +297,21 @@ def create_app() -> FastAPI:
                 code="RESOURCE_NOT_FOUND",
                 message=str(exc),
                 status=404,
+            ),
+        )
+
+    @app.exception_handler(RequestIdempotencyConflictError)
+    async def request_idempotency_conflict_handler(
+        request: Request,
+        exc: RequestIdempotencyConflictError,
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content=_error_payload(
+                request,
+                code="IDEMPOTENCY_KEY_CONFLICT",
+                message=str(exc),
+                status=409,
             ),
         )
 

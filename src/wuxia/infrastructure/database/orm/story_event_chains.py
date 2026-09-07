@@ -43,7 +43,13 @@ class StoryEventChainORM(Base):
     )
     step_kind: Mapped[str] = mapped_column(String(40), nullable=False)
     event_type: Mapped[EventType] = mapped_column(
-        PgEnum(EventType, name="event_type", create_type=False), nullable=False
+        PgEnum(
+            EventType,
+            name="event_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     scheduled_for: Mapped[datetime] = mapped_column(nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)

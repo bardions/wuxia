@@ -11,7 +11,7 @@ Usage (in application layer):
 """
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.agents.actions import Action, ActionResult, ActionType, rest
 from wuxia.domain.agents.decision import Decision, decide
@@ -68,7 +68,7 @@ class AgentSimulator:
 
     async def tick(self, agent: Agent) -> TickResult:
         """Execute one full simulation tick for the given agent."""
-        tick_at = datetime.utcnow()
+        tick_at = datetime.now(UTC)
         log.debug("tick start agent=%s", agent.id)
 
         perception = await self._perceive(agent)

@@ -1,15 +1,23 @@
 "use client";
 
-import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { AuthCard, AuthHeader, AuthLinks, AuthShell, FieldError, fieldClass } from "./auth-shell";
+import { FormEvent, useState } from "react";
 import { authErrorMessage } from "@/lib/auth/auth-errors";
 import { validateEmail, validatePassword, validateUsername } from "@/lib/auth/auth-schema";
+import {
+  AuthCard,
+  AuthHeader,
+  AuthLinks,
+  AuthShell,
+  FieldError,
+  fieldClass,
+} from "./auth-shell";
 
 export function RegisterForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const [pending, setPending] = useState(false);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -17,17 +25,119 @@ export function RegisterForm() {
     const email = String(form.get("email") || "");
     const password = String(form.get("password") || "");
     const accepted = form.get("terms") === "on";
-    const nextErrors = { username: validateUsername(username), email: validateEmail(email), password: validatePassword(password), terms: accepted ? undefined : "Accept the terms to continue." };
-    const cleanErrors = Object.fromEntries(Object.entries(nextErrors).filter(([, value]) => value)) as Record<string, string>;
-    setErrors(cleanErrors); setServerError("");
-    if (Object.keys(cleanErrors).length) return;
+
+    const nextErrors = {
+      username: validateUsername(username),
+      email: validateEmail(email),
+      password: validatePassword(password),
+      terms: accepted ? undefined : "Accept the terms to continue.",
+    };
+
+    const cleanErrors = Object.fromEntries(
+      Object.entries(nextErrors).filter(([, value]) => value)
+    ) as Record<string, string>;
+
+    setErrors(cleanErrors);
+    setServerError("");
+    if (Object.keys(cleanErrors).length) {
+      return;
+    }
+
     setPending(true);
     try {
-      const response = await fetch("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, email, password }) });
-      if (!response.ok) { setServerError(authErrorMessage(response.status)); return; }
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, email, password }),
+      });
+      if (!response.ok) {
+        setServerError(authErrorMessage(response.status));
+        return;
+      }
       window.location.href = new URLSearchParams(window.location.search).get("next") || "/";
-    } catch { setServerError("The gate cannot be reached right now. Check your connection and try again."); }
-    finally { setPending(false); }
+    } catch {
+      setServerError("The gate cannot be reached right now. Check your connection and try again.");
+    } finally {
+      setPending(false);
+    }
   }
-  return <AuthShell><AuthCard><AuthHeader title="Begin your chronicle" description="Give the keeper of this sect a name." /><form onSubmit={submit} noValidate><label className="mb-4 block text-sm text-[var(--text-secondary)]">Keeper name<input name="username" autoComplete="nickname" className={fieldClass} aria-invalid={Boolean(errors.username)} />{errors.username && <FieldError id="username-error">{errors.username}</FieldError>}</label><label className="mb-4 block text-sm text-[var(--text-secondary)]">Email<input name="email" type="email" autoComplete="email" className={fieldClass} aria-invalid={Boolean(errors.email)} />{errors.email && <FieldError id="email-error">{errors.email}</FieldError>}</label><label className="mb-4 block text-sm text-[var(--text-secondary)]">Password<input name="password" type="password" autoComplete="new-password" className={fieldClass} aria-invalid={Boolean(errors.password)} />{errors.password && <FieldError id="password-error">{errors.password}</FieldError>}<span className="mt-1.5 block text-xs text-[var(--text-muted)]">At least 10 characters.</span></label><label className="mb-5 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]"><input name="terms" type="checkbox" className="mt-1 accent-[var(--jade)]" aria-invalid={Boolean(errors.terms)} /> <span>I accept the terms of service.</span></label>{errors.terms && <FieldError id="terms-error">{errors.terms}</FieldError>}{serverError && <p role="alert" className="mb-4 rounded border border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.14)] p-3 text-sm leading-5 text-[var(--cinnabar)]">{serverError}</p>}<button disabled={pending} className="h-11 w-full rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--jade)] disabled:cursor-wait disabled:opacity-60">{pending ? "Opening the gate..." : "Create account"}</button></form><AuthLinks><span>Already have a sect? </span><Link className="text-[var(--jade)] hover:text-[var(--text-primary)]" href="/login">Sign in</Link></AuthLinks></AuthCard></AuthShell>;
-+}
+
+  return (
+    <AuthShell>
+      <AuthCard>
+        <AuthHeader title="Begin your chronicle" description="Give the keeper of this sect a name." />
+        <form onSubmit={submit} noValidate>
+          <label className="mb-4 block text-sm text-[var(--text-secondary)]">
+            Keeper name
+            <input
+              name="username"
+              autoComplete="nickname"
+              className={fieldClass}
+              aria-invalid={Boolean(errors.username)}
+            />
+            {errors.username && <FieldError id="username-error">{errors.username}</FieldError>}
+          </label>
+
+          <label className="mb-4 block text-sm text-[var(--text-secondary)]">
+            Email
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              className={fieldClass}
+              aria-invalid={Boolean(errors.email)}
+            />
+            {errors.email && <FieldError id="email-error">{errors.email}</FieldError>}
+          </label>
+
+          <label className="mb-4 block text-sm text-[var(--text-secondary)]">
+            Password
+            <input
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              className={fieldClass}
+              aria-invalid={Boolean(errors.password)}
+            />
+            {errors.password && <FieldError id="password-error">{errors.password}</FieldError>}
+            <span className="mt-1.5 block text-xs text-[var(--text-muted)]">At least 10 characters.</span>
+          </label>
+
+          <label className="mb-5 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
+            <input
+              name="terms"
+              type="checkbox"
+              className="mt-1 accent-[var(--jade)]"
+              aria-invalid={Boolean(errors.terms)}
+            />
+            <span>I accept the terms of service.</span>
+          </label>
+          {errors.terms && <FieldError id="terms-error">{errors.terms}</FieldError>}
+
+          {serverError && (
+            <p
+              role="alert"
+              className="mb-4 rounded border border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.14)] p-3 text-sm leading-5 text-[var(--cinnabar)]"
+            >
+              {serverError}
+            </p>
+          )}
+
+          <button
+            disabled={pending}
+            className="h-11 w-full rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--jade)] disabled:cursor-wait disabled:opacity-60"
+          >
+            {pending ? "Opening the gate..." : "Create account"}
+          </button>
+        </form>
+
+        <AuthLinks>
+          <span>Already have a sect? </span>
+          <Link className="text-[var(--jade)] hover:text-[var(--text-primary)]" href="/login">
+            Sign in
+          </Link>
+        </AuthLinks>
+      </AuthCard>
+    </AuthShell>
+  );
+}

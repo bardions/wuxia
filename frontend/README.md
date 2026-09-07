@@ -2,6 +2,14 @@
 
 Next.js 15 Alpha frontend for Wuxia Steps. The first screen is the daily chronicle: canonical story output is primary, while Momentum, identity, people, and notifications provide context.
 
+## Product positioning
+
+Wuxia is a story-first sect simulation where players return to understand what changed in their world. The product is about living history, not resource optimization: rivalries sharpen, disciples rise or fall, traditions emerge, and sect identity is built from meaningful events. Momentum supports the world; the daily chronicle is the product.
+
+## Alpha UX priorities
+
+Alpha UX should lead with the question, "What happened today?" and answer it immediately. The primary surfaces should be the chronicle summary, major gossip and discovery moments, agent-level conflict and growth, and visible sect identity shifts. Numbers and management controls remain supporting context, not the first impression. Every screen should make it obvious what changed, why it matters, and who was affected.
+
 ## Local development
 
 Requires Node.js 22+ and npm.

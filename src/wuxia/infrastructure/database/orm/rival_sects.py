@@ -17,7 +17,13 @@ class RivalSectORM(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     tier: Mapped[SectTier] = mapped_column(
-        PgEnum(SectTier, name="sect_tier", create_type=False), nullable=False
+        PgEnum(
+            SectTier,
+            name="sect_tier",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     doctrine: Mapped[str] = mapped_column(Text, nullable=False)
     aggression: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
@@ -47,7 +53,13 @@ class InterSectRelationORM(Base):
         UUID(as_uuid=True), ForeignKey("rival_sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     disposition: Mapped[RivalSectDisposition] = mapped_column(
-        PgEnum(RivalSectDisposition, name="rival_sect_disposition", create_type=False), nullable=False
+        PgEnum(
+            RivalSectDisposition,
+            name="rival_sect_disposition",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     relation_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     trust_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -72,7 +84,13 @@ class RivalSectDailyEventORM(Base):
         UUID(as_uuid=True), ForeignKey("rival_sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     event_type: Mapped[RivalSectEventType] = mapped_column(
-        PgEnum(RivalSectEventType, name="rival_sect_event_type", create_type=False), nullable=False
+        PgEnum(
+            RivalSectEventType,
+            name="rival_sect_event_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     severity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     headline: Mapped[str] = mapped_column(String(180), nullable=False)

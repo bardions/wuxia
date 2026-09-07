@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timezone
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from wuxia.api import dependencies
+from wuxia.application.auth_service import Principal
+from wuxia.core.exceptions import RequestIdempotencyConflictError
+from wuxia.main import app
+
+
+class _AuthServiceNoop:
+    async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:
+        return
+
+
+class _SectActionServiceReplayStub:
+    def __init__(self) -> None:
+        self._responses: dict[str, dict[str, object]] = {}
+
+    async def execute_action(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        action: str,
+        idempotency_key: str | None = None,
+        sect_size: int = 1,
+        efficiency_bonus: float = 0.0,
+        occurred_at: datetime | None = None,
+    ) -> dict[str, object]:
+        key = idempotency_key or "none"
+        if key not in self._responses:
+            self._responses[key] = {
+                "sect_id": sect_id,
+                "player_id": player_id,
+                "action": action,
+                "cost": 10.0,
+                "momentum_before": 80.0,
+                "momentum_after": 70.0,
+                "qi_current": 200.0,
+                "momentum_current": 70.0,
+                "occurred_at": occurred_at or datetime.now(tz=timezone.utc),
+            }
+        return self._responses[key]
+
+
+class _SectActionServiceConflictStub:
+    async def execute_action(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        action: str,
+        idempotency_key: str | None = None,
+        sect_size: int = 1,
+        efficiency_bonus: float = 0.0,
+        occurred_at: datetime | None = None,
+    ) -> dict[str, object]:
+        raise RequestIdempotencyConflictError(
+            "Idempotency key was reused with a different daily decision payload."
+        )
+
+
+@pytest.mark.asyncio
+async def test_sect_action_requires_idempotency_key_header() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _auth_service_override() -> _AuthServiceNoop:
+        return _AuthServiceNoop()
+
+    def _action_service_override() -> _SectActionServiceReplayStub:
+        return _SectActionServiceReplayStub()
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = _auth_service_override
+    app.dependency_overrides[dependencies.get_sect_action_service] = _action_service_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/sect-actions",
+                json={"sect_id": str(sect_id), "action": "train_disciple", "sect_size": 1, "efficiency_bonus": 0},
+            )
+
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_sect_action_replay_returns_same_payload_for_same_idempotency_key() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    service = _SectActionServiceReplayStub()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _auth_service_override() -> _AuthServiceNoop:
+        return _AuthServiceNoop()
+
+    def _action_service_override() -> _SectActionServiceReplayStub:
+        return service
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = _auth_service_override
+    app.dependency_overrides[dependencies.get_sect_action_service] = _action_service_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            headers = {"Idempotency-Key": "decision-123"}
+            payload = {
+                "sect_id": str(sect_id),
+                "action": "train_disciple",
+                "sect_size": 1,
+                "efficiency_bonus": 0,
+            }
+            first = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+            second = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert second.json()["cost"] == first.json()["cost"]
+        assert second.json()["momentum_before"] == first.json()["momentum_before"]
+        assert second.json()["momentum_after"] == first.json()["momentum_after"]
+        assert second.json()["occurred_at"] == first.json()["occurred_at"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_sect_action_idempotency_conflict_maps_to_409() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _auth_service_override() -> _AuthServiceNoop:
+        return _AuthServiceNoop()
+
+    def _action_service_override() -> _SectActionServiceConflictStub:
+        return _SectActionServiceConflictStub()
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = _auth_service_override
+    app.dependency_overrides[dependencies.get_sect_action_service] = _action_service_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/sect-actions",
+                json={
+                    "sect_id": str(sect_id),
+                    "action": "research",
+                    "sect_size": 1,
+                    "efficiency_bonus": 0,
+                },
+                headers={"Idempotency-Key": "decision-999"},
+            )
+
+        assert response.status_code == 409
+        body = response.json()
+        assert body["error"]["code"] == "IDEMPOTENCY_KEY_CONFLICT"
+    finally:
+        app.dependency_overrides.clear()

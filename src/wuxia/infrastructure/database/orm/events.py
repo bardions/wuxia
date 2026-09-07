@@ -20,7 +20,13 @@ class EventORM(Base):
         nullable=False, index=True
     )
     event_type: Mapped[EventType] = mapped_column(
-        PgEnum(EventType, name="event_type", create_type=False), nullable=False
+        PgEnum(
+            EventType,
+            name="event_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     severity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
@@ -56,7 +62,12 @@ class EventParticipantORM(Base):
         primary_key=True, index=True
     )
     role: Mapped[EventParticipantRole] = mapped_column(
-        PgEnum(EventParticipantRole, name="event_participant_role", create_type=False),
+        PgEnum(
+            EventParticipantRole,
+            name="event_participant_role",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
     )
 

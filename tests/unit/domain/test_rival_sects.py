@@ -1,6 +1,6 @@
 """Unit tests for deterministic rival sect event generation."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sect.rival_sects import (
@@ -27,7 +27,7 @@ def _rival(**overrides: object) -> RivalSect:
         "martial_pressure": 0.65,
         "qi_reserve": 1800.0,
         "preferred_locale": "en-US",
-        "created_at": datetime.utcnow(),
+        "created_at": datetime.now(UTC),
     }
     values.update(overrides)
     return RivalSect(**values)
@@ -44,8 +44,8 @@ def _relation(**overrides: object) -> InterSectRelation:
         "trade_openness": 0.75,
         "espionage_pressure": 0.7,
         "competition_focus": 0.72,
-        "last_contact_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow(),
+        "last_contact_at": datetime.now(UTC),
+        "updated_at": datetime.now(UTC),
     }
     values.update(overrides)
     return InterSectRelation(**values)
@@ -67,7 +67,7 @@ def test_generate_daily_rival_events_covers_all_interaction_lanes():
         rival_sect=rival,
         relation=relation,
         sect_qi_current=2200.0,
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     kinds = {event.event_type for event in events}
@@ -85,7 +85,7 @@ def test_generate_agent_interactions_maps_event_type_to_agent_task():
         rival_sect=rival,
         relation=relation,
         sect_qi_current=1500.0,
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )[0]
 
     interactions = generate_agent_interactions(event)

@@ -40,6 +40,9 @@ class DailyMetricsResponse(BaseModel):
     story_chain_throughput: int
     story_chain_retries: int
     story_chain_dead_letters: int
+    chronicle_open_rate: float
+    notification_interaction_rate: float
+    daily_return_rate: float
     sect_evolution_discoveries: int
     sect_evolution_drifts: int
     sect_evolution_composite_reveals: int

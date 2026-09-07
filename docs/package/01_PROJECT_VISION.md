@@ -37,6 +37,100 @@ Not:
 
 Momentum matters, but only as one input into the next story-bearing state change.
 
+## Golden Rule #1: Every important system must eventually become a story
+
+Every important system should be legible in human terms, not just as numbers or data points.
+
+If a system matters, it must eventually produce a story that the player can understand and feel.
+
+### Relationship examples
+
+Bad:
+
+- Friendship = 75
+
+Good:
+
+- Mei Lin defended Li Shen during a sect dispute.
+
+### Rivalry examples
+
+Bad:
+
+- Hostility = 52
+
+Good:
+
+- Chen Yu believes Li Shen received an unfair promotion.
+
+### Tradition examples
+
+Bad:
+
+- Sword Tradition +5
+
+Good:
+
+- More disciples now seek instruction at the Sword Hall than any other institution.
+
+This is the product rule that keeps Wuxia from becoming a raw management dashboard. The game should always be able to narrate why the sect changed and why it matters.
+
+## The biggest product risk
+
+The biggest product risk is not Azure, scaling, architecture, or AI. The biggest product risk is that players will perceive the game as a management dashboard instead of a living world.
+
+If players see only resource totals and administration, the fantasy collapses. The product must keep emphasizing the story-bearing reality of the sect: who changed, what happened, why it mattered, and how the world reacted.
+
+## Frontend product hierarchy
+
+The UI should be structured around the question: "What happened today?"
+
+The screen hierarchy should be:
+
+1. Daily narrative summary
+2. Chronicle / gossip / context
+3. Agent details and relationships
+4. Historical archive and sect identity
+5. Numbers and management surfaces only as supporting context
+
+The dashboard should not lead with repeated resource rows. It should lead with a readable summary of the day's major events.
+
+Example:
+
+- Li Shen discovered a new Sword Insight.
+- Chen Yu's rivalry with him has intensified.
+- Three disciples joined the Sword Hall.
+
+Then the player should be able to click into a full chronicle view.
+
+## What to build next
+
+The next priority should not be PvP, diplomacy, or realm systems. Those are important later-stage additions, but the product must first prove that the game is emotionally legible in the daily loop.
+
+### 1. Chronicle
+
+The chronicle should be the premium surface for the player's daily return. It must feel like reading the sect's recent history, not like reading an admin log.
+
+### 2. Gossip
+
+Gossip is a high-value retention layer because it turns cold data into social drama and hearsay, which makes the world feel alive.
+
+### 3. Agent pages
+
+Players care more when they can understand individual people: their goals, rivalries, memories, and rise or fall. Agent pages create emotional attachment to the cast, not just the institution.
+
+### 4. Historical archive
+
+Historical depth creates attachment over time. A sect archive should feel like a living lineage book: who joined, what traditions formed, what institutions won influence, and how the sect changed over seasons and years.
+
+Example:
+
+- Year 1: Li Shen joined the sect.
+- Year 2: The first Sword Hall was founded.
+- Year 4: The Sword Tradition became dominant.
+
+This creates a sense of legacy and continuity that is much stronger than a spreadsheet view of resource totals.
+
 ## Core Retention Loop
 
 Activity + Player Decisions + Agent Simulation + Relationships + Memories + Goals + Events + Story Chains + Chronicles = Emotional Attachment

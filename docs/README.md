@@ -14,6 +14,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Product vision: `docs/package/01_PROJECT_VISION.md`
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
 - Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
+- Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
 - Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - API contract: `docs/package/09_API_SPECIFICATION.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
@@ -49,6 +50,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - story chain engine: `docs/architecture/story-chain-engine.md`
 - worker execution plane (closed alpha): `docs/architecture/worker-execution-plane-closed-alpha.md`
 - auth abuse protection (closed alpha): `docs/architecture/auth-abuse-protection-closed-alpha.md`
+- mobile health platform integration: `docs/architecture/mobile-health-platform-integration.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`
 - sect evolution system: `docs/architecture/sect-evolution-system.md`
 - mastery evolution design: `docs/architecture/mastery-evolution.md`
@@ -68,6 +70,16 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - Daily Decisions UX: `docs/architecture/frontend-daily-decisions-ux.md`
 - Frontend-backend integration handoff: `docs/architecture/frontend-backend-integration-handoff.md`
 - Notifications UX and BFF mutation flow: `frontend/app/notifications/` and `frontend/components/notifications/`
+
+## Current project status (2026-09-07)
+
+- Project stage: Conditional Go for Closed Alpha.
+- Product maturity is now tracked in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`, which summarizes the current roadmap posture, key strengths, and stage-specific risks.
+- Backend safety path is in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
+- Frontend compile path is healthy in the project Node environment: `npm run typecheck` passes, and the main CSRF/idempotency contract is in place for server-mutating routes.
+- Production build gate remains environment-sensitive: `FASTAPI_INTERNAL_URL` must be configured before Next.js production builds pass.
+- Local Docker Postgres validation uses the repo contract `postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia` to avoid collisions with any host-level Postgres service already bound to 5432.
+- Current highest-risk work remains operational: environment correctness, staged deployment validation, route-level confidence for Daily Decisions retries, and telemetry coverage for the daily loop.
 
 ## Governance
 

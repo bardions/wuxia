@@ -21,7 +21,13 @@ class BuildingORM(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     building_type: Mapped[BuildingType] = mapped_column(
-        PgEnum(BuildingType, name="building_type", create_type=False), nullable=False
+        PgEnum(
+            BuildingType,
+            name="building_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     qi_cost_to_upgrade: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)

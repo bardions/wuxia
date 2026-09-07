@@ -20,7 +20,13 @@ class SkillMutationORM(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     unlock_level: Mapped[int] = mapped_column(Integer, nullable=False)
     trigger: Mapped[MutationTrigger] = mapped_column(
-        PgEnum(MutationTrigger, name="mutation_trigger", create_type=False), nullable=False
+        PgEnum(
+            MutationTrigger,
+            name="mutation_trigger",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     modifiers: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 

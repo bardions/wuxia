@@ -21,7 +21,13 @@ class AgentORM(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     cultivation_stage: Mapped[CultivationStage] = mapped_column(
-        PgEnum(CultivationStage, name="cultivation_stage", create_type=False), nullable=False
+        PgEnum(
+            CultivationStage,
+            name="cultivation_stage",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     qi_affinity: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     loyalty: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)

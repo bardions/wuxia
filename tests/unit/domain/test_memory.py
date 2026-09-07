@@ -12,7 +12,7 @@ Covers:
   - Agent.active_memories ordering
 """
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from wuxia.domain.agents.memory_hooks import build_relationship_memory_hooks
 from wuxia.domain.agents.memory_rules import (
@@ -50,7 +50,7 @@ def _mem(
         summary="Test memory.",
         importance=importance,
         emotional_weight=emotional_weight,
-        created_at=created_at or datetime.utcnow(),
+        created_at=created_at or datetime.now(UTC),
         replay_count=replay_count,
         last_recalled_at=last_recalled_at,
         expires_at=expires_at,
@@ -123,25 +123,25 @@ class TestComputeStability:
 
 class TestComputeStrength:
     def test_fresh_memory_has_strength_close_to_importance(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         mem = _mem(importance=0.8, created_at=now)
         strength = compute_strength(mem, now)
         # Elapsed ≈ 0, so retention ≈ 1.0
         assert abs(strength - 0.8) < 0.01
 
     def test_old_memory_is_weaker(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         fresh = _mem(importance=0.5, created_at=now)
         old   = _mem(importance=0.5, created_at=now - timedelta(days=365))
         assert compute_strength(old, now) < compute_strength(fresh, now)
 
     def test_strength_never_exceeds_importance(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         mem = _mem(importance=0.7, created_at=now)
         assert compute_strength(mem, now) <= 0.7 + 1e-6
 
     def test_high_importance_outlasts_low_importance(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=30)
         low  = _mem(importance=0.1, created_at=past)
         high = _mem(importance=0.9, created_at=past)
@@ -149,7 +149,7 @@ class TestComputeStrength:
 
     def test_replay_slows_decay(self):
         """A replayed memory should be stronger than a same-age unreplayed one."""
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=20)
         unreplayed = _mem(importance=0.5, created_at=past, replay_count=0)
         replayed   = _mem(importance=0.5, created_at=past, replay_count=5,
@@ -158,7 +158,7 @@ class TestComputeStrength:
         assert compute_strength(replayed, now) > compute_strength(unreplayed, now)
 
     def test_last_recalled_at_used_as_anchor(self):
-        now           = datetime.utcnow()
+        now           = datetime.now(UTC)
         created_long_ago  = now - timedelta(days=100)
         recalled_recently = now - timedelta(days=1)
         mem = _mem(
@@ -180,32 +180,32 @@ class TestComputeStrength:
 
 class TestIsForgotten:
     def test_fresh_important_memory_not_forgotten(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         mem = _mem(importance=0.8, created_at=now)
         assert is_forgotten(mem, now) is False
 
     def test_trivial_memory_forgotten_after_long_time(self):
-        now   = datetime.utcnow()
+        now   = datetime.now(UTC)
         past  = now - timedelta(days=500)
         mem   = _mem(importance=0.05, created_at=past)
         assert is_forgotten(mem, now) is True
 
     def test_hard_expiry_memory_not_forgotten_by_decay(self):
         """Memories with expires_at are NOT managed by the forgetting curve."""
-        now   = datetime.utcnow()
+        now   = datetime.now(UTC)
         past  = now - timedelta(days=500)
         mem   = _mem(importance=0.05, created_at=past,
                      expires_at=now + timedelta(days=30))
         assert is_forgotten(mem, now) is False   # hard expiry; purge_expired handles it
 
     def test_important_memory_survives_a_year(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=364)
         mem  = _mem(importance=1.0, created_at=past)
         assert is_forgotten(mem, now) is False
 
     def test_low_importance_memory_forgets_quickly_without_replay(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         past = now - timedelta(days=3)
         mem = _mem(importance=0.1, created_at=past, replay_count=0)
         assert is_forgotten(mem, now) is True
@@ -217,7 +217,7 @@ class TestIsForgotten:
 
 class TestRecordRecall:
     def test_record_recall_increments_count(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         mem = _mem(importance=0.5, created_at=now)
         assert mem.replay_count == 0
         mem.record_recall(now)
@@ -226,7 +226,7 @@ class TestRecordRecall:
         assert mem.replay_count == 2
 
     def test_record_recall_sets_last_recalled_at(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         mem = _mem(importance=0.5)
         assert mem.last_recalled_at is None
         mem.record_recall(now)
@@ -239,7 +239,7 @@ class TestRecordRecall:
 
 class TestPrioritizeMemories:
     def test_returns_top_n_by_strength(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         memories = [_mem(importance=i / 10.0, created_at=now) for i in range(1, 8)]
         results  = prioritize_memories(memories, now, limit=3)
         assert len(results) == 3
@@ -248,7 +248,7 @@ class TestPrioritizeMemories:
         assert strengths == sorted(strengths, reverse=True)
 
     def test_forgotten_memories_excluded(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         gone = now - timedelta(days=500)
         alive = _mem(importance=0.8, created_at=now)
         dead  = _mem(importance=0.05, created_at=gone)
@@ -258,7 +258,7 @@ class TestPrioritizeMemories:
         assert dead.id not in ids
 
     def test_context_boost_elevates_relevant_memories(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         grudge  = _mem(memory_type=MemoryType.GRUDGE,   importance=0.5, created_at=now)
         triumph = _mem(memory_type=MemoryType.TRIUMPH,  importance=0.5, created_at=now)
         # Without context boost, same strength → triumph could come first by uuid order
@@ -270,7 +270,7 @@ class TestPrioritizeMemories:
         assert results[0][0].id == grudge.id
 
     def test_empty_memories_returns_empty(self):
-        assert prioritize_memories([], datetime.utcnow()) == []
+        assert prioritize_memories([], datetime.now(UTC)) == []
 
 
 # ---------------------------------------------------------------------------
@@ -279,7 +279,7 @@ class TestPrioritizeMemories:
 
 class TestForgettingSweep:
     def test_splits_surviving_and_forgotten(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=500)
         alive = _mem(importance=0.9, created_at=now)
         dead  = _mem(importance=0.05, created_at=past)
@@ -288,7 +288,7 @@ class TestForgettingSweep:
         assert dead in forgotten
 
     def test_does_not_mutate_input(self):
-        now      = datetime.utcnow()
+        now      = datetime.now(UTC)
         memories = [_mem(importance=0.5, created_at=now)]
         original = list(memories)
         forgetting_sweep(memories, now)
@@ -301,7 +301,7 @@ class TestForgettingSweep:
 
 class TestAgentForgetWeak:
     def test_removes_decayed_memories(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=500)
         agent = _agent_with(
             _mem(importance=0.9, created_at=now),    # survives
@@ -313,7 +313,7 @@ class TestAgentForgetWeak:
         assert agent.memories[0].importance == 0.9
 
     def test_does_not_remove_hard_expiry_memories(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=500)
         hard_expiry = _mem(
             importance=0.05, created_at=past,
@@ -330,7 +330,7 @@ class TestAgentForgetWeak:
 
 class TestAgentActiveMemories:
     def test_returns_memories_sorted_by_strength(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         high = _mem(importance=0.9, created_at=now)
         low  = _mem(importance=0.2, created_at=now)
         agent = _agent_with(low, high)
@@ -338,12 +338,12 @@ class TestAgentActiveMemories:
         assert results[0][0].id == high.id
 
     def test_limit_respected(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
 
 
 class TestMemoryHookClassification:
     def test_relationship_training_hook_uses_training_memory_type(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         hooks = build_relationship_memory_hooks(
             event_id=uuid.uuid4(),
             interaction_kind="shared_training",
@@ -359,7 +359,7 @@ class TestMemoryHookClassification:
         assert hooks[0].category.value == "training"
 
     def test_relationship_negative_hook_is_treated_as_defeat(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         hooks = build_relationship_memory_hooks(
             event_id=uuid.uuid4(),
             interaction_kind="resource_dispute",
@@ -375,7 +375,7 @@ class TestMemoryHookClassification:
         assert hooks[0].category.value == "defeat"
 
     def test_relationship_positive_praise_hook_is_promotion(self):
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         hooks = build_relationship_memory_hooks(
             event_id=uuid.uuid4(),
             interaction_kind="public_praise",
@@ -394,7 +394,7 @@ class TestMemoryHookClassification:
         assert len(results) == 3
 
     def test_forgotten_memories_excluded(self):
-        now  = datetime.utcnow()
+        now  = datetime.now(UTC)
         past = now - timedelta(days=500)
         agent = _agent_with(
             _mem(importance=0.8, created_at=now),

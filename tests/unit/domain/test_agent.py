@@ -1,7 +1,7 @@
 """Unit tests for Agent aggregate root."""
 import uuid
 import pytest
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from wuxia.domain.agents.models import (
     Agent,
@@ -54,7 +54,7 @@ def test_remember_appends_memory():
         summary="Defeated a rival.",
         importance=0.7,
         emotional_weight=0.9,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(UTC),
     )
     agent.remember(mem)
     assert len(agent.memories) == 1
@@ -68,7 +68,7 @@ def test_remember_is_idempotent():
         summary="Defeated a rival.",
         importance=0.7,
         emotional_weight=0.9,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(UTC),
     )
     agent.remember(mem)
     agent.remember(mem)
@@ -77,7 +77,7 @@ def test_remember_is_idempotent():
 
 def test_purge_expired_removes_old_memories():
     agent = _agent()
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     stale = Memory(
         id=uuid.uuid4(),
         memory_type=MemoryType.GRUDGE,
@@ -105,7 +105,7 @@ def test_purge_expired_removes_old_memories():
 
 def test_strongest_memories_returns_sorted():
     agent = _agent()
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     for i, importance in enumerate([0.1, 0.9, 0.8, 0.5]):
         agent.remember(Memory(
             id=uuid.uuid4(),
@@ -127,13 +127,13 @@ def test_set_relationship_upserts():
     rel1 = Relationship(
         id=uuid.uuid4(), target_agent_id=target,
         relationship_type=RelationshipType.NEUTRAL,
-        score=0, previous_type=None, last_event_id=None, updated_at=datetime.utcnow(),
+        score=0, previous_type=None, last_event_id=None, updated_at=datetime.now(UTC),
     )
     rel2 = Relationship(
         id=uuid.uuid4(), target_agent_id=target,
         relationship_type=RelationshipType.FRIEND,
         score=40, previous_type=RelationshipType.NEUTRAL,
-        last_event_id=None, updated_at=datetime.utcnow(),
+        last_event_id=None, updated_at=datetime.now(UTC),
     )
     agent.set_relationship(rel1)
     agent.set_relationship(rel2)
@@ -146,7 +146,7 @@ def test_set_relationship_upserts():
 def test_learn_skill_adds_skill():
     agent = _agent()
     defn = _skill_def()
-    grant_skill(agent=agent, definition=defn, now=datetime.utcnow())
+    grant_skill(agent=agent, definition=defn, now=datetime.now(UTC))
     assert len(agent.skills) == 1
     assert agent.skills[0].skill_name == "Iron Fist"
 
@@ -154,15 +154,15 @@ def test_learn_skill_adds_skill():
 def test_learn_skill_raises_on_duplicate():
     agent = _agent()
     defn = _skill_def()
-    grant_skill(agent=agent, definition=defn, now=datetime.utcnow())
+    grant_skill(agent=agent, definition=defn, now=datetime.now(UTC))
     with pytest.raises(DomainError):
-        grant_skill(agent=agent, definition=defn, now=datetime.utcnow())
+        grant_skill(agent=agent, definition=defn, now=datetime.now(UTC))
 
 
 def test_gain_experience_accumulates():
     agent = _agent()
     defn = _skill_def()
-    skill = grant_skill(agent=agent, definition=defn, now=datetime.utcnow())
+    skill = grant_skill(agent=agent, definition=defn, now=datetime.now(UTC))
     agent.gain_experience(skill.skill_id, 50.0)
     assert agent.skills[0].xp == 50
 
@@ -170,7 +170,7 @@ def test_gain_experience_accumulates():
 def test_train_skill_increases_level_and_unlocks_mutation():
     agent = _agent()
     iron_palm = next(s for s in INITIAL_SKILLS if s.name == "Iron Palm")
-    learned = grant_skill(agent=agent, definition=iron_palm, now=datetime.utcnow())
+    learned = grant_skill(agent=agent, definition=iron_palm, now=datetime.now(UTC))
 
     catalogue = {d.id: d for d in INITIAL_SKILLS}
     result = train_skill(
@@ -178,7 +178,7 @@ def test_train_skill_increases_level_and_unlocks_mutation():
         skill_id=learned.skill_id,
         xp_gain=xp_required_for_level(5),
         catalogue=catalogue,
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     assert result.new_level >= 5

@@ -6,7 +6,12 @@ import "./globals.css";
 
 const interfaceFont = IBM_Plex_Sans({ subsets: ["latin"], variable: "--font-interface", display: "swap" });
 const narrativeFont = Noto_Serif({ subsets: ["latin"], variable: "--font-narrative", display: "swap" });
-const monoFont = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
+const monoFont = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Wuxia Steps | Living Sect",

@@ -1,6 +1,6 @@
 """Unit tests for the AI storyteller prompt and orchestration logic."""
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -21,7 +21,7 @@ def _event(
     event_type: EventType = EventType.TRAINING,
     context: dict | None = None,
 ) -> Event:
-    occurred_at = datetime.utcnow() + timedelta(minutes=offset_minutes)
+    occurred_at = datetime.now(UTC) + timedelta(minutes=offset_minutes)
     event = Event(
         id=uuid.uuid4(),
         sect_id=uuid.uuid4(),

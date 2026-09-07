@@ -1,6 +1,6 @@
 """Unit tests for skill progression rules."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.agents.models import (
     AgentSkill,
@@ -26,7 +26,7 @@ def _agent_skill() -> AgentSkill:
         category=SkillCategory.COMBAT,
         level=1,
         xp=0,
-        acquired_at=datetime.utcnow(),
+        acquired_at=datetime.now(UTC),
     )
 
 
@@ -64,7 +64,7 @@ def test_progress_skill_unlocks_level_mutations():
         xp_gain=xp_required_for_level(2),
         max_level=10,
         available_mutations=[mutation],
-        now=datetime.utcnow(),
+        now=datetime.now(UTC),
     )
 
     assert result.new_level >= 2
@@ -81,7 +81,7 @@ def test_effective_modifiers_aggregates_base_and_mutations():
             mutation_id=mutation_id,
             unlocked=True,
             active=True,
-            unlocked_at=datetime.utcnow(),
+            unlocked_at=datetime.now(UTC),
         )
     )
 

@@ -22,7 +22,7 @@ fi
 
 if [[ -z "$POSTGRES_URL" ]]; then
   echo "[auth-abuse-gate] ERROR: POSTGRES_INTEGRATION_URL (or DATABASE_URL) is required" >&2
-  echo "[auth-abuse-gate] Example: export POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia" >&2
+  echo "[auth-abuse-gate] Example: export POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia" >&2
   exit 1
 fi
 

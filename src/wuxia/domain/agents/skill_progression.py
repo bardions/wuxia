@@ -1,6 +1,6 @@
 """Skill progression rules: XP, levels, modifiers, and mutations."""
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.agents.models import (
     AgentSkill,
@@ -57,7 +57,7 @@ def progress_skill(
     unlocked: list[str] = []
     if available_mutations:
         current_ids = {m.mutation_id for m in skill.mutations}
-        timestamp = now or datetime.utcnow()
+        timestamp = now or datetime.now(UTC)
         for mutation in available_mutations:
             if mutation.id in current_ids:
                 continue

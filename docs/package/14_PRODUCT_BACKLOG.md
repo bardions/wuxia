@@ -166,3 +166,9 @@ That plan defines:
 | 116 | Sect Evolution | As a player, I want traditions to compete for sect influence so funding and promotion choices create tension. | P1 | M | 5 |
 | 117 | Narrative AI | As a player, I want gossip to surface hidden tensions so I am curious before I open the full chronicle. | P1 | M | 5 |
 | 118 | Sect Growth | As a player, I want schools and institutions to preserve knowledge so buildings feel historically meaningful. | P1 | L | 4 |
+| 119 | Mobile Activity Integration | As a player, I want Android Health Connect step imports so my real-world walking can sync without manual entry. | P1 | L | 4 |
+| 120 | Mobile Activity Integration | As a player, I want Apple HealthKit step imports so iPhone activity feeds progression through the same trusted backend path. | P1 | L | 4 |
+| 121 | Mobile Activity Integration | As a player, I want duplicate and overlapping mobile activity imports reconciled safely so multi-device sync stays fair. | P0 | L | 5 |
+| 122 | Mobile Activity Integration | As a player, I want bounded historical step imports so reconnecting a device does not miss recent activity. | P2 | M | 3 |
+| 123 | Mobile Activity Integration | As an operator, I want fraud signals and quarantine review for suspicious health imports so Momentum remains trustworthy. | P0 | L | 5 |
+| 124 | Mobile Activity Integration | As a player, I want offline sync recovery and device-switch continuity so changing phones does not double-credit or lose activity. | P1 | L | 4 |

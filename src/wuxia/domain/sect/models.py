@@ -11,13 +11,17 @@ Ownership rule : Only Sect mutates its own Buildings and Qi state.
 import math
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from wuxia.core.exceptions import DomainError, InsufficientQiError
 
 # Qi decay constant.  Override via settings in application layer if needed.
 _QI_DECAY_RATE: float = 0.01
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +172,7 @@ class Sect:
             raise DomainError("Qi amount must be non-negative.")
         self.qi_current        = round(self.qi_current + amount, 4)
         self.qi_lifetime_total = round(self.qi_lifetime_total + amount, 4)
-        self.qi_last_updated   = datetime.utcnow()
+        self.qi_last_updated   = _utc_now()
 
     def spend_qi(self, amount: float) -> None:
         """Debit Qi for a sect operation. Raises InsufficientQiError if low."""
@@ -178,7 +182,7 @@ class Sect:
                 f"but {amount:.2f} was requested."
             )
         self.qi_current      = round(self.qi_current - amount, 4)
-        self.qi_last_updated = datetime.utcnow()
+        self.qi_last_updated = _utc_now()
 
     def apply_decay(self, elapsed_seconds: float, rate: float = _QI_DECAY_RATE) -> None:
         """
@@ -187,7 +191,7 @@ class Sect:
         """
         decayed = self.qi_current * math.exp(-rate * elapsed_seconds)
         self.qi_current      = round(max(decayed, 0.0), 4)
-        self.qi_last_updated = datetime.utcnow()
+        self.qi_last_updated = _utc_now()
 
     # --- Momentum state ---------------------------------------------------
 
@@ -196,7 +200,7 @@ class Sect:
         if amount < 0:
             raise DomainError("Momentum amount must be non-negative.")
         self.momentum_current = round(min(self.momentum_cap, self.momentum_current + amount), 4)
-        self.momentum_last_updated = datetime.utcnow()
+        self.momentum_last_updated = _utc_now()
 
     def spend_momentum(self, amount: float) -> None:
         """Spend a portion of the sect's current day's momentum."""
@@ -208,7 +212,7 @@ class Sect:
                 f"but {amount:.2f}% was requested."
             )
         self.momentum_current = round(self.momentum_current - amount, 4)
-        self.momentum_last_updated = datetime.utcnow()
+        self.momentum_last_updated = _utc_now()
 
     # --- Tier progression ------------------------------------------------
 
@@ -227,7 +231,7 @@ class Sect:
     def set_specialization(self, specialization: SectSpecialization) -> SectSpecialization:
         """Set the sect's current specialization without requiring a transition check."""
         self.specialization = specialization
-        self.specialization_history.append((specialization, datetime.utcnow(), None))
+        self.specialization_history.append((specialization, _utc_now(), None))
         return self.specialization
 
     def change_specialization(
@@ -243,7 +247,7 @@ class Sect:
                 "Choose a specialization first and build identity through events and relationships."
             )
         self.specialization = specialization
-        self.specialization_history.append((specialization, datetime.utcnow(), reason))
+        self.specialization_history.append((specialization, _utc_now(), reason))
         return self.specialization
 
     def current_specialization_evidence(self) -> int:
@@ -275,7 +279,7 @@ class Sect:
         """Record deterministic progress for a mastery track."""
         if delta < 0:
             raise DomainError("Mastery delta must be non-negative.")
-        timestamp = now or datetime.utcnow()
+        timestamp = now or _utc_now()
         previous = self.mastery_states.get(
             mastery,
             SectMasteryState(
@@ -310,7 +314,7 @@ class Sect:
         """Apply deterministic decay to a mastery track."""
         if delta < 0:
             raise DomainError("Mastery decay must be non-negative.")
-        timestamp = now or datetime.utcnow()
+        timestamp = now or _utc_now()
         previous = self.mastery_states.get(
             mastery,
             SectMasteryState(
@@ -341,7 +345,7 @@ class Sect:
         *,
         reinforcement_deltas: dict[SectMasteryKind, float] | None = None,
     ) -> SectIdentitySummary:
-        timestamp = now or datetime.utcnow()
+        timestamp = now or _utc_now()
         return self._update_identity_summary(timestamp, reinforcement_deltas=reinforcement_deltas or {})
 
     def _stage_for_mastery_score(self, score: float) -> SectEvolutionStage:

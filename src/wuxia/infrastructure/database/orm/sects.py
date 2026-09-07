@@ -1,7 +1,7 @@
 """Sect ORM model — Qi embedded directly (no separate pool table)."""
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, ForeignKey, Enum as PgEnum, JSON
+from sqlalchemy import DateTime, String, Float, ForeignKey, Enum as PgEnum, JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -21,22 +21,38 @@ class SectORM(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     tier: Mapped[SectTier] = mapped_column(
-        PgEnum(SectTier, name="sect_tier", create_type=False), nullable=False
+        PgEnum(
+            SectTier,
+            name="sect_tier",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     qi_current: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     qi_lifetime_total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    qi_last_updated: Mapped[datetime] = mapped_column(nullable=False)
-    created_at: Mapped[datetime] = mapped_column(nullable=False)
+    qi_last_updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     momentum_current: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     momentum_cap: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
-    momentum_last_updated: Mapped[datetime | None] = mapped_column(nullable=True, default=None)
+    momentum_last_updated: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     specialization: Mapped[SectSpecialization] = mapped_column(
-        PgEnum(SectSpecialization, name="sect_specialization", create_type=False),
+        PgEnum(
+            SectSpecialization,
+            name="sect_specialization",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
         default=SectSpecialization.BALANCED,
     )
     specialization_tier: Mapped[SectSpecializationTier] = mapped_column(
-        PgEnum(SectSpecializationTier, name="sect_specialization_tier", create_type=False),
+        PgEnum(
+            SectSpecializationTier,
+            name="sect_specialization_tier",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
         default=SectSpecializationTier.FOUNDER,
     )

@@ -13,6 +13,7 @@ from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
 
@@ -177,3 +178,40 @@ class SQLAlchemyQiAllocationRepository:
         self._session.add(allocation)
         await self._session.flush()
         return allocation
+
+
+class SQLAlchemySectActionIdempotencyRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get(
+        self,
+        *,
+        player_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> SectActionIdempotencyORM | None:
+        stmt: Select[tuple[SectActionIdempotencyORM]] = select(SectActionIdempotencyORM).where(
+            SectActionIdempotencyORM.player_id == player_id,
+            SectActionIdempotencyORM.idempotency_key == idempotency_key,
+        )
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def create(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        idempotency_key: str,
+        request_hash: str,
+        response_payload: dict,
+    ) -> SectActionIdempotencyORM:
+        record = SectActionIdempotencyORM(
+            player_id=player_id,
+            sect_id=sect_id,
+            idempotency_key=idempotency_key,
+            request_hash=request_hash,
+            response_payload=response_payload,
+        )
+        self._session.add(record)
+        await self._session.flush()
+        return record

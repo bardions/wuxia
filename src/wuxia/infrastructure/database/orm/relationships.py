@@ -35,12 +35,22 @@ class RelationshipORM(Base):
         nullable=False, index=True
     )
     relationship_type: Mapped[RelationshipType] = mapped_column(
-        PgEnum(RelationshipType, name="relationship_type", create_type=False),
+        PgEnum(
+            RelationshipType,
+            name="relationship_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
     )
     score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     previous_type: Mapped[RelationshipType | None] = mapped_column(
-        PgEnum(RelationshipType, name="relationship_type", create_type=False),
+        PgEnum(
+            RelationshipType,
+            name="relationship_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=True,
     )
     last_event_id: Mapped[uuid.UUID | None] = mapped_column(

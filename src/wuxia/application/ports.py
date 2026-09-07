@@ -9,6 +9,7 @@ from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
 
@@ -82,3 +83,22 @@ class QiAllocationRepository(Protocol):
         note: str | None,
         allocated_at: datetime,
     ) -> QiAllocationORM: ...
+
+
+class SectActionIdempotencyRepository(Protocol):
+    async def get(
+        self,
+        *,
+        player_id: uuid.UUID,
+        idempotency_key: str,
+    ) -> SectActionIdempotencyORM | None: ...
+
+    async def create(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        idempotency_key: str,
+        request_hash: str,
+        response_payload: dict,
+    ) -> SectActionIdempotencyORM: ...

@@ -208,6 +208,9 @@ Canonical client target:
   "story_chain_throughput": 12,
   "story_chain_retries": 9,
   "story_chain_dead_letters": 2,
+  "chronicle_open_rate": 0.38,
+  "notification_interaction_rate": 0.32,
+  "daily_return_rate": 0.67,
   "sect_evolution_discoveries": 5,
   "sect_evolution_drifts": 2,
   "sect_evolution_composite_reveals": 3,
@@ -743,6 +746,7 @@ Purpose:
 Note:
 
 - the current response payload still uses legacy field names such as `raw_qi` and `sect_qi_current` for compatibility with the live contract
+- this is the current simple ingestion path; future Health Connect and HealthKit sync should use separate session-based import endpoints rather than overloading this contract
 
 Request body:
 
@@ -781,6 +785,12 @@ Errors:
 - `401` unauthenticated
 - `403` sect ownership violation
 - `404` sect not found
+
+Future activity-sync direction:
+
+- planned mobile health ingestion is documented in `docs/architecture/mobile-health-platform-integration.md`
+- additive future endpoints should cover source connection, sync sessions, raw sample upload, commit, history, and sync status
+- the existing `POST /steps` route should remain available for manual or legacy submission until the mobile sync pipeline is proven in production-like validation
 
 ### POST /allocate-qi
 

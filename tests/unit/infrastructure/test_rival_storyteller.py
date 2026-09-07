@@ -1,6 +1,6 @@
 """Unit tests for rival sect chronicle prompt generation."""
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from wuxia.domain.sect.rival_sects import RivalSectDailyEvent, RivalSectEventType
 from wuxia.infrastructure.ai.storyteller import (
@@ -20,7 +20,7 @@ def _event(kind: RivalSectEventType, severity: float, offset: int) -> RivalSectD
         headline=f"{kind} headline",
         summary=f"{kind} summary",
         payload={"signal": severity},
-        occurred_at=datetime.utcnow() + timedelta(minutes=offset),
+        occurred_at=datetime.now(UTC) + timedelta(minutes=offset),
     )
 
 

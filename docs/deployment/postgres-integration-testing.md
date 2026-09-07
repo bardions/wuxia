@@ -4,12 +4,13 @@ This runbook defines the exact steps to build a valid Postgres URL, apply migrat
 
 ## Goal
 
-You should be able to run:
+You should be able to run a single local verification command that:
 
-- Alembic migrations to `head`
-- `tests/integration/test_relationship_system_postgres.py`
+- applies Alembic migrations to `head`
+- runs the Postgres-backed integration checks
+- avoids `ConnectionRefusedError` when the database is reachable
 
-without `ConnectionRefusedError`.
+The preferred path is the repo wrapper in `scripts/postgres_integration_gate.sh`.
 
 ## Prerequisites
 
@@ -17,6 +18,45 @@ without `ConnectionRefusedError`.
 - App dependencies are installed
 - A reachable Postgres server is running
 - Required app env vars are set (`SECRET_KEY`, `DATABASE_URL`, `AZURE_OPENAI_*`)
+
+## One-command local validation
+
+From the repo root, use:
+
+```bash
+export POSTGRES_INTEGRATION_URL="postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia"
+bash ./scripts/postgres_integration_gate.sh
+```
+
+The wrapper will:
+
+1. check whether Postgres is reachable
+2. start the local Docker database if it is not running
+3. reset the local validation database to a clean state before migration so stale `alembic_version` rows cannot block a new run
+4. apply Alembic migrations to `head`
+5. run the real Postgres-backed integration checks
+
+This is the equivalent of:
+
+```bash
+cd infra/docker && docker compose down -v --remove-orphans
+docker compose up -d db
+export POSTGRES_INTEGRATION_URL="postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia"
+
+docker compose exec -T db sh -lc "psql -U wuxia -d postgres -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'wuxia' AND pid <> pg_backend_pid();\""
+docker compose exec -T db sh -lc "dropdb -U wuxia --if-exists wuxia"
+docker compose exec -T db sh -lc "createdb -U wuxia wuxia"
+
+# The local Docker Postgres instance is exposed on 5433 to avoid collisions with any host-level Postgres already listening on 5432.
+
+> Keep the terminate/drop/create steps as separate commands. `DROP DATABASE` must run outside a transaction block, so combining it with a `psql -c` transaction is not valid PostgreSQL. The volume reset is the true clean-state guarantee when the compose volume retained stale schema state from an earlier run.
+
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m pytest \
+  tests/integration/test_relationship_system_postgres.py \
+  tests/integration/test_sect_action_idempotency_postgres.py \
+  -q
+```
 
 ## Step 1: Choose a Reachable Postgres Host
 
@@ -45,7 +85,7 @@ Examples:
 - local Compose default from `infra/docker/docker-compose.yml`:
 
 ```text
-postgresql+asyncpg://wuxia:wuxia@localhost:5432/wuxia
+postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia
 ```
 
 - local custom user/database:
@@ -75,7 +115,7 @@ export AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com
 export AZURE_OPENAI_API_KEY=test
 export AZURE_OPENAI_DEPLOYMENT=test
 
-export DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5432/wuxia
+export DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia
 export POSTGRES_INTEGRATION_URL="$DATABASE_URL"
 ```
 
@@ -153,6 +193,18 @@ Or use the release-gate wrapper:
 bash ./scripts/auth_abuse_integration_gate.sh
 ```
 
+Replay/idempotency release gate:
+
+```bash
+bash ./scripts/replay_idempotency_gate.sh
+```
+
+Notes:
+
+- by default this wrapper resets the local `public` schema before applying migrations so stale `alembic_version` rows cannot leave the database stamped at head but structurally incomplete
+- automatic reset is limited to `localhost` and `127.0.0.1` integration URLs as a safety guard
+- set `REPLAY_GATE_RESET_SCHEMA=false` only if you intentionally want to preserve an existing local integration schema
+
 ## Troubleshooting
 
 - `command not found: alembic`
@@ -168,7 +220,7 @@ bash ./scripts/auth_abuse_integration_gate.sh
 
 For this repository defaults, keep `.env` aligned with `.env.example` and `infra/docker/docker-compose.yml`:
 
-- `DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia`
+- `DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia`
 
 Then export:
 

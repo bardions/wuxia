@@ -29,7 +29,13 @@ class MemoryORM(Base):
         UUID(as_uuid=True), nullable=True, index=True
     )
     memory_type: Mapped[MemoryType] = mapped_column(
-        PgEnum(MemoryType, name="memory_type", create_type=False), nullable=False
+        PgEnum(
+            MemoryType,
+            name="memory_type",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     importance: Mapped[float] = mapped_column(

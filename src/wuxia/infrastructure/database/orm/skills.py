@@ -16,7 +16,13 @@ class SkillORM(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     category: Mapped[SkillCategory] = mapped_column(
-        PgEnum(SkillCategory, name="skill_category", create_type=False), nullable=False
+        PgEnum(
+            SkillCategory,
+            name="skill_category",
+            create_type=False,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
     )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     max_level: Mapped[int] = mapped_column(Integer, nullable=False, default=10)

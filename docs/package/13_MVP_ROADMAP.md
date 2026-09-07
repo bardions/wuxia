@@ -4,13 +4,21 @@
 
 This roadmap defines the path from closed alpha to long-term product vision. The product is not trying to prove that players will optimize Momentum efficiently. It is trying to prove that players return because they care about what happened in their sect.
 
-## Current Delivery State (2026-09-04)
+## Product positioning
+
+Wuxia is a story-first sect simulation where players return to discover what changed in their world: rivalries sharpened, disciples rose or fell, traditions emerged, and the sect's identity crystallized around moments that mattered. Momentum is the engine, but the product is the living chronicle: a cultivation world that feels active even when the player is away. It is not a spreadsheet, not a fitness tracker, and not a pure resource loop.
+
+## Current Delivery State (2026-09-07)
 
 Minimum closed-alpha execution scope is now captured in:
 
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
 
-Use that document as the implementation source of truth for alpha launch sequencing, DoD, and go/no-go checks.
+Use those documents as the implementation source of truth for alpha launch sequencing, product stage assessment, DoD, and go/no-go checks.
+
+Current stage: Conditional Go for Closed Alpha.
+The product is healthy enough for a controlled alpha under strict operational guardrails, but it is not yet broad public-launch ready.
 
 Execution status against this roadmap:
 
@@ -35,6 +43,7 @@ Recently completed milestones:
 
 Next roadmap milestones:
 
+- hold the current alpha gate and keep the product story grounded in the actual evidence captured in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
 - run full Postgres replay verification for identity discovery/drift idempotency as a release gate
 - publish UI consumption guidance for notification batch semantics and default paging
 - enforce a feature-freeze stop-building point once alpha gate items are complete
@@ -44,6 +53,12 @@ Next roadmap milestones:
 - sprint length is two weeks
 - one cross-functional team owns backend, design, and infrastructure
 - the initial success condition is a playable daily curiosity loop with chronicles, gossip-worthy consequences, and meaningful sect history
+
+## Alpha UX priorities
+
+Alpha UX must prove the game is legible at a glance. The first screen should answer: what happened today? and why does it matter? The product should lead with the daily narrative summary, then reveal supporting context such as gossip, agent conflict, tradition drift, and sect identity shifts. Raw numbers should remain secondary context, never the primary layer.
+
+The UI should not lead with repeated resource rows or admin-style totals. It should lead with the story: major discoveries, rivalry escalation, institution changes, and the people affected.
 
 ## Alpha Vision
 
@@ -66,6 +81,7 @@ Beta should expand the story-bearing layers that make sect history feel unique o
 - richer gossip and social explanation surfaces
 - cross-sect recognition of traditions
 - broader inter-sect political pressure
+- trusted mobile health ingestion with offline sync, duplicate reconciliation, and anti-cheat safeguards
 
 ## Sprint 1
 

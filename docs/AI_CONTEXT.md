@@ -43,6 +43,10 @@ Core loop:
 - events are persisted to canonical event history
 - AI generates narrative surfaces from committed facts
 
+Activity-ingestion roadmap note:
+- the currently implemented path is direct step submission into the backend
+- future Android Health Connect and Apple HealthKit sync should use the additive server-authoritative design in `docs/architecture/mobile-health-platform-integration.md`
+
 Hard rule:
 - AI is for storytelling only and must never decide gameplay outcomes.
 
@@ -75,6 +79,7 @@ Legacy note:
 - Dashboard layer: admin metrics now expose ranked rising sects and drifting sect alerts for compact review
 - Notification layer: player-facing notifications now project canonical sect evolution discovery and drift events into an inbox read surface
 - Notification state layer: player notifications now persist per-player `acknowledged_at` and `dismissed_at` read state without mutating the underlying canonical sect evolution events
+- Mobile health roadmap layer: future Health Connect and HealthKit ingestion remains input-only, with raw sample import, canonical normalization, duplicate protection, and server-side Momentum calculation documented in `docs/architecture/mobile-health-platform-integration.md`
 - Boundary decision: sect evolution, specialization, and skill progression remain adjacent deterministic systems; they share signals but do not directly overwrite one another's canonical state
 - Hosting target: Azure Container Apps only
 - Alpha frontend scaffold: `frontend/` (Next.js 15, TypeScript, Tailwind, shadcn-compatible tokens, TanStack Query)
@@ -118,6 +123,10 @@ Implemented high-value routes:
 - simulation finalization: `/api/v1/simulation/daily/runs/{run_id}/finalize`
 - completion processor: `/api/v1/simulation/daily/completions/process`
 - relationship interactions: `/api/v1/relationships/interactions`
+- activity ingestion: `POST /api/v1/steps` (current simple path; legacy-compatible payload naming still present)
+
+Planned additive activity-ingestion direction:
+- future sync-session endpoints for Health Connect and HealthKit should remain separate from the legacy `POST /steps` contract until mobile sync behavior, duplicate handling, and fraud review are validated
 - admin replay/outbox/metrics:
   - `/api/v1/admin/events/replay`
   - `/api/v1/admin/events/outbox/health`
@@ -280,7 +289,7 @@ These files are intended to:
 Focused regression:
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -293,7 +302,7 @@ tests/unit/domain/test_event_sourcing.py -q
 Sect evolution + notification regression:
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -308,7 +317,7 @@ tests/unit/application/test_simulation_memory_capture_consumer.py -q
 Security regressions:
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -319,9 +328,9 @@ tests/unit/application/test_auth_service_token_rejection.py -q
 
 Postgres integration verification:
 ```bash
-POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -361,6 +370,7 @@ CI replay/idempotency gate:
 - activation condition: mandatory on pull requests and pushes for `main`, `release`, and `production`
 - runtime DB: internal PostgreSQL service provisioned by workflow
 - execution command: `bash ./scripts/replay_idempotency_gate.sh`
+- local behavior: resets the local `public` schema by default before `alembic upgrade head`; automatic reset is limited to localhost integration URLs unless `REPLAY_GATE_RESET_SCHEMA=false`
 
 CI Azure prereq check:
 

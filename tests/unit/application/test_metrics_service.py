@@ -83,6 +83,10 @@ async def test_daily_metrics_computes_kpis() -> None:
             12,   # story_chain_throughput
             9,    # story_chain_retries
             2,    # story_chain_dead_letters
+            8,    # notifications_total
+            3,    # notifications_interacted
+            2,    # returning_players
+            4,    # yesterday_active_players
             5,    # sect_evolution_discoveries
             2,    # sect_evolution_drifts
             3,    # sect_evolution_composite_reveals
@@ -102,6 +106,9 @@ async def test_daily_metrics_computes_kpis() -> None:
     assert metrics.story_chain_throughput == 12
     assert metrics.story_chain_retries == 9
     assert metrics.story_chain_dead_letters == 2
+    assert metrics.chronicle_open_rate == 0.375
+    assert metrics.notification_interaction_rate == 0.375
+    assert metrics.daily_return_rate == 0.5
     assert metrics.sect_evolution_discoveries == 5
     assert metrics.sect_evolution_drifts == 2
     assert metrics.sect_evolution_composite_reveals == 3
@@ -112,8 +119,10 @@ async def test_daily_metrics_computes_kpis() -> None:
 async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
-            3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2, 5, 2, 3,
-            2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1, 1, 1, 0,
+            3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2,
+            8, 3, 2, 4, 5, 2, 3,
+            2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1,
+            5, 2, 1, 1, 1, 1, 0,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]

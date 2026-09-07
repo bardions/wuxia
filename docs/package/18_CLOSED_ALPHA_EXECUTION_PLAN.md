@@ -35,6 +35,14 @@ Scope policy:
 | ALPHA-09 UTC datetime deprecation cleanup | Low | S | Low | P2 |
 | ALPHA-10 Public alpha scale/load rehearsal beyond closed-alpha targets | Medium | L | Medium | P2 |
 
+## Status as of 2026-09-07
+
+- Backend P0 safety: green for the current validation set. Durable sect-action idempotency, request-hash conflict detection, and Postgres-backed replay behavior have passed targeted API and integration checks.
+- Frontend P0 safety: green for TypeScript compilation in the project Node environment. CSRF and idempotency headers are enforced on the mutation route path and the logout flow is hardened against same-origin mismatch.
+- Remaining P0 gate: production-build environment correctness. The Next.js build still fails unless `FASTAPI_INTERNAL_URL` is present, so deployment config must be treated as an explicit release gate.
+- P1 queue: broaden E2E route-level coverage for Daily Decisions retry-with-same-key behavior and retention instrumentation to validate user trust loops at scale.
+- P2 queue: continue timezone cleanup and low-risk maintenance after the launch gate is stable.
+
 ## 2. Next Sprint (Sprint Alpha-1)
 
 Goal: guarantee daily chronicle delivery reliability and secure basic player/account flows.

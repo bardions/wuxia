@@ -12,7 +12,7 @@ Ownership rule : Only Agent mutates its own Memory, Relationship,
 """
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from wuxia.core.exceptions import DomainError
@@ -221,7 +221,7 @@ class Relationship:
         self.score         = max(-100, min(100, self.score + delta))
         self.relationship_type = derive_type(self.score, old_type)
         self.last_event_id = event_id
-        self.updated_at    = datetime.utcnow()
+        self.updated_at    = datetime.now(UTC)
         transitioned       = self.relationship_type != old_type
         if transitioned:
             self.previous_type = old_type
@@ -295,7 +295,7 @@ class Agent:
     memories:           list[Memory]       = field(default_factory=list)
     relationships:      list[Relationship] = field(default_factory=list)
     skills:             list[AgentSkill]   = field(default_factory=list)
-    created_at:         datetime           = field(default_factory=datetime.utcnow)
+    created_at:         datetime           = field(default_factory=lambda: datetime.now(UTC))
 
     # --- Goals -----------------------------------------------------------
 

@@ -102,7 +102,8 @@ Suggested local `.env` values:
 ```bash
 SECRET_KEY=dev-secret-change-me
 ADMIN_API_KEY=dev-admin-key
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia
+# Local Docker validation uses port 5433 to avoid collisions with any host-level Postgres instance.
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia
 JWT_ACCESS_TTL_MINUTES=15
 JWT_REFRESH_TTL_DAYS=14
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com
@@ -195,7 +196,7 @@ Fast focused regression command:
 
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -209,7 +210,7 @@ Security-focused tests:
 
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -222,7 +223,7 @@ Relationship API and consumer tests:
 
 ```bash
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \
@@ -240,9 +241,9 @@ tests/unit/domain/test_story_chain_rules.py -q
 Postgres integration tests (migration + real writes/reads):
 
 ```bash
-POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 SECRET_KEY=test \
-DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost/wuxia \
+DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia \
 AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com \
 AZURE_OPENAI_API_KEY=test \
 AZURE_OPENAI_DEPLOYMENT=test \

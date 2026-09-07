@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Header, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
@@ -476,12 +476,14 @@ async def execute_sect_action(
     service: SectActionSvc,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> SectActionRead:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
     result = await service.execute_action(
         player_id=principal.player_id,
         sect_id=payload.sect_id,
         action=payload.action,
+        idempotency_key=idempotency_key,
         sect_size=payload.sect_size,
         efficiency_bonus=payload.efficiency_bonus,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),

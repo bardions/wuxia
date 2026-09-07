@@ -1,50 +1,166 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, History, Mountain, Sparkles, Users } from "lucide-react";
-import { getAgents, getPlayer, getSectEvolution } from "@/lib/api";
-import type { SectEvolution, SectEvolutionDiscovery, SectMasteryState } from "@/lib/types";
+import { ChevronLeft, ChevronRight, Mountain, Sparkles } from "lucide-react";
+import { useMemo } from "react";
+import { useAgents, usePlayer, useSectEvolution } from "@/lib/hooks";
+import type { SectEvolutionDiscovery, SectMasteryState } from "@/lib/types";
 
-const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-const formatDate = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
-const stageLabel = (value: string) => titleCase(value.replace("sect_identity", "sect identity"));
-
-function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return <div className="mb-4"><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">{eyebrow}</p><h2 className="mt-1 font-serif text-xl text-[var(--text-primary)]">{title}</h2></div>;
+function titleCase(value: string): string {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function TraditionBar({ state, dominant }: { state: SectMasteryState; dominant: boolean }) {
-  const percentage = Math.max(0, Math.min(100, Math.round(state.score)));
-  const direction = state.stage === "drifting" ? "receding" : state.stage === "established" || state.stage === "tradition" ? "rising" : "forming";
-  return <article className="border-b border-[var(--border-subtle)] py-4 last:border-0"><div className="flex items-center justify-between gap-4"><div className="flex min-w-0 items-center gap-2"><span className={`h-2 w-2 shrink-0 rounded-full ${dominant ? "bg-[var(--gold)]" : "bg-[var(--jade)]"}`} /><p className="truncate text-sm text-[var(--text-primary)]">{titleCase(state.kind)}</p>{dominant && <span className="text-[10px] uppercase tracking-[0.12em] text-[var(--gold)]">dominant</span>}</div><span className={`font-mono text-xs ${direction === "receding" ? "text-[var(--cinnabar)]" : "text-[var(--jade)]"}`}>{percentage} {direction === "receding" ? <ArrowDownRight className="inline h-3 w-3" /> : <ArrowUpRight className="inline h-3 w-3" />}</span></div><div className="mt-2 meter-track"><div className={`meter-fill ${dominant ? "!bg-[var(--gold)]" : ""}`} style={{ width: `${percentage}%` }} /></div><p className="mt-2 text-xs text-[var(--text-muted)]">{stageLabel(state.stage)} · {state.last_reinforced_at ? `reinforced ${formatDate(state.last_reinforced_at)}` : "awaiting reinforcement"}</p></article>;
-+}
-+
-+function EvolutionPath({ currentStage }: { currentStage: string }) {
-+  const stages = ["Person", "Mastery", "Lineage", "School", "Tradition", "Sect Identity"];
-+  const currentIndex = Math.max(0, stages.findIndex((stage) => stage.toLowerCase().replace(" ", "_") === currentStage || stage.toLowerCase() === currentStage.replace("_", " ")));
-+  return <section><SectionHeading eyebrow="Propagation ladder" title="How identity emerged" /><div className="flex gap-2 overflow-x-auto pb-3">{stages.map((stage, index) => <div className="flex shrink-0 items-center gap-2" key={stage}><div className={`rounded-full border px-3 py-2 text-xs ${index <= currentIndex ? "border-[rgba(210,170,98,0.45)] bg-[rgba(210,170,98,0.08)] text-[var(--gold)]" : "border-[var(--border-strong)] text-[var(--text-muted)]"}`}>{stage}</div>{index < stages.length - 1 && <ChevronRight className="h-3 w-3 text-[var(--text-muted)]" />}</div>)}</div><p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">This is a historical evidence path, not a class selection or irreversible build.</p></section>;
-+}
-+
-+function DiscoveryCard({ discovery }: { discovery: SectEvolutionDiscovery }) {
-+  return <article className={`rounded-panel border p-5 ${discovery.is_drift ? "border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.08)]" : "border-[rgba(210,170,98,0.35)] bg-[rgba(210,170,98,0.07)]"}`}><div className="flex items-start gap-3"><div className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${discovery.is_drift ? "border-[var(--cinnabar)] text-[var(--cinnabar)]" : "border-[var(--gold)] text-[var(--gold)]"}`}>{discovery.is_drift ? <ArrowDownRight className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}</div><div><p className="text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">{discovery.is_drift ? "Identity drift" : "Discovery moment"}</p><h3 className="mt-2 font-serif text-xl">{discovery.identity_name || discovery.mastery || titleCase(discovery.discovery_type)}</h3><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{discovery.summary}</p><div className="mt-4 flex flex-wrap gap-2 text-xs text-[var(--text-muted)]"><span>{stageLabel(discovery.stage)}</span><span>·</span><span>{formatDate(discovery.occurred_at)}</span>{discovery.prior_stage && <><span>·</span><span>from {stageLabel(discovery.prior_stage)}</span></>}</div><a href={`/chronicles#${discovery.event_id}`} className="mt-4 inline-flex items-center gap-1 text-xs text-[var(--jade)]">Read source Chronicle <ChevronRight className="h-3 w-3" /></a></div></div></article>;
-+}
-+
-+function UnsupportedPanel({ title, detail }: { title: string; detail: string }) {
-+  return <div className="rounded-panel border border-dashed border-[var(--border-strong)] p-5"><CircleHelp className="h-4 w-4 text-[var(--gold)]" /><p className="mt-3 font-serif text-lg">{title}</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{detail}</p></div>;
-+}
-+
-+export function SectEvolutionScreen() {
-+  const player = useQuery({ queryKey: ["player"], queryFn: getPlayer });
-+  const sect = player.data?.sects[0];
-+  const evolution = useQuery({ queryKey: ["sect-evolution", sect?.id], queryFn: () => getSectEvolution(sect!.id), enabled: Boolean(sect) });
-+  const agents = useQuery({ queryKey: ["agents", sect?.id], queryFn: () => getAgents(sect?.id), enabled: Boolean(sect) });
-+  const data: SectEvolution | undefined = evolution.data;
-+  const identity = data?.identity_summary;
-+  const discoveries = data?.recent_identity_events.length ? data.recent_identity_events : data?.recent_discoveries || [];
-+  const dominant = new Set(identity?.dominant_masteries || []);
-+  const masteryStates = data?.mastery_states || [];
-+  const contributionAgents = agents.data?.slice(0, 3) || [];
-+
-+  return <main className="min-h-screen bg-[var(--background)] pb-20 text-[var(--text-primary)] lg:ml-60 lg:pb-0"><header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(13,17,19,0.94)] px-5 backdrop-blur"><a href="/sect" className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"><ChevronLeft className="h-4 w-4" /> Sect</a><p className="font-serif text-lg">Sect Evolution</p><span className="w-16" /></header><div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:px-12 lg:py-12"><header className="mb-10 flex items-start gap-4"><div className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)]"><Mountain className="h-5 w-5" /></div><div><p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">{sect?.name || "Your sect"}</p><h1 className="mt-2 font-serif text-3xl sm:text-4xl">How the sect became itself</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Identity emerges from repeated lives, practices, schools, and traditions. Nothing here was selected from a class menu.</p></div></header><div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="space-y-10"><section className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:p-7"><div className="flex flex-wrap items-start justify-between gap-5"><div><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Current identity</p><h2 className="mt-2 font-serif text-2xl">{identity?.identity_name || "A pattern is forming"}</h2><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{data?.identity_trend.headline || "The sect's history has not yet gathered a clear direction."}</p></div><span className="rounded-full border border-[rgba(118,170,152,0.35)] px-3 py-1.5 text-xs text-[var(--jade)]">{identity ? stageLabel(identity.stage) : "Latent"} · {data?.identity_trend.direction || "forming"}</span></div><div className="mt-6 grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-[var(--text-muted)]">Tradition score</p><p className="mt-1 font-mono text-xl text-[var(--gold)]">{Math.round(identity?.tradition_score || 0)}</p></div><div><p className="text-xs text-[var(--text-muted)]">Focus tier</p><p className="mt-1 text-sm text-[var(--text-primary)]">{stageLabel(identity?.mastery_focus_tier || "individual")}</p></div><div><p className="text-xs text-[var(--text-muted)]">Supporting patterns</p><p className="mt-1 text-sm text-[var(--text-primary)]">{identity?.support_masteries?.length || 0}</p></div></div></section><EvolutionPath currentStage={identity?.stage || "latent"} /><section><SectionHeading eyebrow="Living patterns" title="Active traditions" />{masteryStates.length ? <div className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] px-5">{masteryStates.map((state) => <TraditionBar key={state.kind} state={state} dominant={dominant.has(state.kind)} />)}</div> : <UnsupportedPanel title="No traditions surfaced" detail="Repeated behavior has not yet formed a visible evolution pattern." />}</section><section><SectionHeading eyebrow="Discovery record" title="Moments when identity surfaced" /><div className="space-y-4">{discoveries.length ? discoveries.map((discovery) => <DiscoveryCard discovery={discovery} key={discovery.event_id} />) : <UnsupportedPanel title="No discovery moments yet" detail="The next discovery will be anchored to a canonical sect evolution event." />}</div></section></div><aside className="space-y-8"><section><SectionHeading eyebrow="Schools and lineages" title="Provenance" /><UnsupportedPanel title="Detailed school and lineage views are pending" detail="The evolution API currently exposes mastery states and identity events. Dedicated school and lineage projections will appear here when canonical read models exist." /></section><section><SectionHeading eyebrow="People who shaped it" title="Elder contributions" />{contributionAgents.length ? <div className="space-y-3">{contributionAgents.map((agent) => <a className="flex items-center gap-3 rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)]" href={`/agents/${agent.id}`} key={agent.id}><div className="grid h-9 w-9 place-items-center rounded-full bg-[var(--surface-selected)] font-serif text-[var(--jade)]">{agent.name.slice(0, 1)}</div><div className="min-w-0"><p className="truncate text-sm text-[var(--text-primary)]">{agent.name}</p><p className="text-xs text-[var(--text-muted)]">View recorded goals and events</p></div><ChevronRight className="ml-auto h-4 w-4 text-[var(--text-muted)]" /></a>)}</div> : <UnsupportedPanel title="No contributors surfaced" detail="People will appear here when their canonical events reinforce an evolution pattern." />}</section><section><SectionHeading eyebrow="Evidence rule" title="Stay flexible" /><p className="text-sm leading-6 text-[var(--text-secondary)]">Masteries can rise, stabilize, combine, or recede. Later behavior can change the sect&apos;s direction; no identity is an irreversible lock.</p><a href="/chronicles" className="mt-4 inline-flex items-center gap-1 text-xs text-[var(--jade)]">Read the Chronicle <ChevronRight className="h-3 w-3" /></a></section></aside></div></div><nav className="fixed inset-x-0 bottom-0 z-20 flex h-16 items-center justify-between border-t border-[var(--border-subtle)] bg-[rgba(20,26,28,0.97)] px-5 backdrop-blur lg:hidden"><a href="/sect" className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]"><ChevronLeft className="h-4 w-4" /> Sect</a><span className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)]"><Users className="h-3.5 w-3.5" /> {masteryStates.length} patterns</span></nav></main>;
-+}
-*** End Patch
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+function ProgressBar({ state, dominant }: { state: SectMasteryState; dominant: boolean }) {
+  const width = Math.max(0, Math.min(100, Math.round(state.score)));
+  return (
+    <article className="border-b border-[var(--border-subtle)] py-4 last:border-0">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-[var(--text-primary)]">
+          {titleCase(state.kind)}
+          {dominant ? " · dominant" : ""}
+        </p>
+        <span className="font-mono text-xs text-[var(--text-muted)]">{width}</span>
+      </div>
+      <div className="mt-2 meter-track">
+        <div
+          className={`meter-fill ${dominant ? "!bg-[var(--gold)]" : ""}`}
+          style={{ width: `${width}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs text-[var(--text-muted)]">
+        {titleCase(state.evolution_tier)} · {titleCase(state.stage)}
+      </p>
+    </article>
+  );
+}
+
+function DiscoveryCard({ discovery }: { discovery: SectEvolutionDiscovery }) {
+  return (
+    <article className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+      <p className="text-xs uppercase tracking-[0.14em] text-[var(--gold)]">
+        {discovery.is_drift ? "Drift" : "Discovery"}
+      </p>
+      <h3 className="mt-2 font-serif text-xl text-[var(--text-primary)]">
+        {discovery.identity_name || discovery.mastery || titleCase(discovery.discovery_type)}
+      </h3>
+      <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{discovery.summary}</p>
+      <p className="mt-3 text-xs text-[var(--text-muted)]">{formatDate(discovery.occurred_at)}</p>
+    </article>
+  );
+}
+
+export function SectEvolutionScreen() {
+  const player = usePlayer();
+  const sect = player.data?.sects[0];
+  const evolution = useSectEvolution(sect?.id);
+  const agents = useAgents(sect?.id);
+
+  const identity = evolution.data?.identity_summary;
+  const discoveries =
+    evolution.data?.recent_identity_events?.length
+      ? evolution.data.recent_identity_events
+      : evolution.data?.recent_discoveries || [];
+  const dominant = useMemo(() => new Set(identity?.dominant_masteries || []), [identity]);
+
+  return (
+    <main className="min-h-screen bg-[var(--background)] pb-20 text-[var(--text-primary)] lg:ml-60 lg:pb-0">
+      <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(13,17,19,0.94)] px-5 backdrop-blur">
+        <a
+          href="/sect"
+          className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <ChevronLeft className="h-4 w-4" /> Sect
+        </a>
+        <p className="font-serif text-lg">Sect Evolution</p>
+        <span className="w-12" />
+      </header>
+
+      <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:px-12 lg:py-12">
+        <header className="mb-10 flex items-start gap-4">
+          <div className="grid h-12 w-12 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)]">
+            <Mountain className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">{sect?.name || "Your sect"}</p>
+            <h1 className="mt-2 font-serif text-3xl sm:text-4xl">How the sect became itself</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
+              Identity emerges from repeated behavior and historical events, not class selection.
+            </p>
+          </div>
+        </header>
+
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-8">
+            <section className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-6">
+              <p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Current identity</p>
+              <h2 className="mt-2 font-serif text-2xl text-[var(--text-primary)]">
+                {identity?.identity_name || identity?.composite_identity || "A pattern is forming"}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                {evolution.data?.identity_trend.headline ||
+                  "The sect has not yet formed a stable outward identity."}
+              </p>
+            </section>
+
+            <section>
+              <div className="mb-4 flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[var(--gold)]" />
+                <h2 className="font-serif text-xl">Active traditions</h2>
+              </div>
+              <div className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] px-5">
+                {(evolution.data?.mastery_states || []).map((state) => (
+                  <ProgressBar key={state.kind} state={state} dominant={dominant.has(state.kind)} />
+                ))}
+                {!evolution.data?.mastery_states?.length && (
+                  <p className="py-5 text-sm text-[var(--text-secondary)]">No tradition signals surfaced yet.</p>
+                )}
+              </div>
+            </section>
+
+            <section>
+              <h2 className="mb-4 font-serif text-xl">Discovery record</h2>
+              <div className="space-y-4">
+                {discoveries.map((item) => (
+                  <DiscoveryCard key={item.event_id} discovery={item} />
+                ))}
+                {!discoveries.length && (
+                  <p className="rounded-panel border border-dashed border-[var(--border-strong)] p-5 text-sm text-[var(--text-secondary)]">
+                    No discovery moments yet.
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <aside className="space-y-6">
+            <section className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+              <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">Contributors</p>
+              <div className="mt-3 space-y-2">
+                {(agents.data || []).slice(0, 4).map((agent) => (
+                  <a
+                    key={agent.id}
+                    href={`/agents/${agent.id}`}
+                    className="flex items-center justify-between rounded border border-[var(--border-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] hover:border-[var(--jade)]"
+                  >
+                    <span>{agent.name}</span>
+                    <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+                  </a>
+                ))}
+                {!agents.data?.length && (
+                  <p className="text-sm text-[var(--text-secondary)]">No contributors surfaced yet.</p>
+                )}
+              </div>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </main>
+  );
+}

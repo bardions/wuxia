@@ -31,6 +31,7 @@ from wuxia.infrastructure.database.repositories import (
 	SQLAlchemyEventRepository,
 	SQLAlchemyPlayerRepository,
 	SQLAlchemyQiAllocationRepository,
+	SQLAlchemySectActionIdempotencyRepository,
 	SQLAlchemySectRepository,
 )
 from wuxia.infrastructure.database.session import AsyncSessionLocal, get_session
@@ -74,7 +75,10 @@ def get_qi_allocation_service(session: DB) -> QiAllocationService:
 
 
 def get_sect_action_service(session: DB) -> SectActionService:
-	return SectActionService(sect_repository=SQLAlchemySectRepository(session))
+	return SectActionService(
+		sect_repository=SQLAlchemySectRepository(session),
+		idempotency_repository=SQLAlchemySectActionIdempotencyRepository(session),
+	)
 
 
 def get_relationship_service(session: DB) -> RelationshipService:

@@ -1,6 +1,6 @@
 """Unit tests for Activity domain service."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from wuxia.domain.activity.models import Activity, ActivityType
 from wuxia.domain.activity.services import calculate_raw_qi, apply_qi
@@ -24,7 +24,7 @@ def test_apply_qi_populates_raw_qi():
         sect_id=uuid.uuid4(),
         activity_type=ActivityType.TRAINING,
         magnitude=30.0,
-        recorded_at=datetime.utcnow(),
+        recorded_at=datetime.now(UTC),
         raw_qi=0.0,
     )
     result = apply_qi(activity)

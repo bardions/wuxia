@@ -72,6 +72,12 @@ def upgrade() -> None:
             IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'mutation_trigger') THEN
                 CREATE TYPE mutation_trigger AS ENUM ('level_reached', 'event_chain', 'relationship_state');
             END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'sect_specialization') THEN
+                CREATE TYPE sect_specialization AS ENUM ('balanced', 'martial', 'scholar', 'diplomatic', 'shadow');
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'sect_specialization_tier') THEN
+                CREATE TYPE sect_specialization_tier AS ENUM ('founder', 'established', 'renowned');
+            END IF;
         END $$;
         """
     )
@@ -181,6 +187,11 @@ def upgrade() -> None:
         sa.Column("qi_lifetime_total", sa.Float(), nullable=False, server_default="0.0"),
         sa.Column("qi_last_updated", sa.DateTime(timezone=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("momentum_current", sa.Float(), nullable=False, server_default="0.0"),
+        sa.Column("momentum_cap", sa.Float(), nullable=False, server_default="100.0"),
+        sa.Column("momentum_last_updated", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("specialization", sa.String(length=32), nullable=False, server_default="balanced"),
+        sa.Column("specialization_tier", sa.String(length=32), nullable=False, server_default="founder"),
         sa.ForeignKeyConstraint(["player_id"], ["players.id"], name=op.f("fk_sects_player_id_players"), ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_sects")),
         sa.UniqueConstraint("name", name=op.f("uq_sects_name")),

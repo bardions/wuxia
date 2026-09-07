@@ -1,7 +1,7 @@
 """ORM models for culture packs and sect culture binding."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
@@ -21,7 +21,7 @@ class CulturePackORM(Base):
     lore_summary: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[str] = mapped_column(String(16), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     localizations: Mapped[list["CultureLocalizationORM"]] = relationship(
         "CultureLocalizationORM",
@@ -53,7 +53,7 @@ class CultureLocalizationORM(Base):
     locale_code: Mapped[str] = mapped_column(String(16), nullable=False)
     message_key: Mapped[str] = mapped_column(String(128), nullable=False)
     message_value: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
         UniqueConstraint("culture_pack_id", "locale_code", "message_key", name="uq_culture_localization_key"),
@@ -74,7 +74,7 @@ class CulturePackConfigORM(Base):
     )
     config_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     version: Mapped[str] = mapped_column(String(16), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     culture_pack: Mapped[CulturePackORM] = relationship("CulturePackORM", back_populates="configs")
 
@@ -98,7 +98,7 @@ class SectCultureORM(Base):
     )
     locale_code: Mapped[str] = mapped_column(String(16), nullable=False, default="en-US")
     variant_seed: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="culture")  # noqa: F821
     culture_pack: Mapped[CulturePackORM] = relationship("CulturePackORM", back_populates="sect_cultures")

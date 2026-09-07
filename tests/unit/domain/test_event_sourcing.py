@@ -1,6 +1,6 @@
 """Unit tests for the event sourcing engine."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -31,7 +31,7 @@ def _meta(stream_id: uuid.UUID, actor_id: uuid.UUID, sect_id: uuid.UUID) -> Even
         stream_id=stream_id,
         actor_id=actor_id,
         sect_id=sect_id,
-        occurred_at=datetime.utcnow(),
+        occurred_at=datetime.now(UTC),
     )
 
 
@@ -222,7 +222,7 @@ class TestPublishingAndHandlers:
                 stream_id=stream,
                 actor_id=actor,
                 sect_id=sect,
-                occurred_at=datetime.utcnow(),
+                occurred_at=datetime.now(UTC),
                 correlation_id=root_event_id,
                 causation_id=causation_id,
                 version=1,
