@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines the long-term shared-world interaction layer for Wuxia Steps after closed alpha.
+This document defines the long-term shared-world interaction layer for Chronicles of the Unknown after closed alpha.
 
 The goal is to let player-owned sects interact with one another through the same deterministic systems that already govern NPC pressure:
 

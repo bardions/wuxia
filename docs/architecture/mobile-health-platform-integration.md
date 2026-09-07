@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-Wuxia Steps should integrate Android Health Connect and Apple HealthKit as trusted activity-input providers, not as gameplay-authority systems. Health data is an input only. The backend remains the source of truth, Momentum is generated server-side, and no device or mobile client may directly mutate sect state.
+Chronicles of the Unknown should integrate Android Health Connect and Apple HealthKit as trusted activity-input providers, not as gameplay-authority systems. Health data is an input only. The backend remains the source of truth, Momentum is generated server-side, and no device or mobile client may directly mutate sect state.
 
 The correct integration model is additive, not architectural replacement:
 

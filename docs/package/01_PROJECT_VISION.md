@@ -17,7 +17,7 @@ It is written so a new engineer, designer, product manager, or autonomous coding
 
 ## Vision
 
-Wuxia Steps is an AI-powered sect management simulator where the player shapes a living organization of disciples, elders, schools, traditions, and rivalries rather than piloting every action directly. The core promise is not efficient accumulation. The core promise is that something emotionally meaningful may have happened while the player was away.
+Chronicles of the Unknown is an AI-powered sect management simulator where the player shapes a living organization of disciples, elders, schools, traditions, and rivalries rather than piloting every action directly. The core promise is not efficient accumulation. The core promise is that something emotionally meaningful may have happened while the player was away.
 
 Real-world activity exists to catalyze progression, not to define the product. Activity gives the player influence. Player decisions steer that influence. Agent simulation, relationships, memories, goals, events, story chains, gossip, and chronicles turn that influence into sect history.
 

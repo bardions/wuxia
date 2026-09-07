@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wuxia-steps"
 version = "0.1.0"
-description = "Wuxia Steps — cultivation sect simulator"
+description = "Chronicles of the Unknown — cultivation sect simulator"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

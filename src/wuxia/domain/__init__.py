@@ -1,5 +1,5 @@
 """
-Domain layer for Wuxia Steps.
+Domain layer for Chronicles of the Unknown.
 
 Each sub-package owns one bounded context:
 

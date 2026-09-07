@@ -1,6 +1,6 @@
 # Relationship System v1 (Production)
 
-This document defines the first production-ready relationship system for Wuxia Steps.
+This document defines the first production-ready relationship system for Chronicles of the Unknown.
 
 ## 1) Domain Model
 

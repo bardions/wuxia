@@ -178,9 +178,9 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Wuxia Steps",
+        title="Chronicles of the Unknown",
         version="0.1.0",
-        description="Cultivation sect simulator API",
+        description="Chronicles of the Unknown cultivation sect simulator API",
         lifespan=lifespan,
     )
 

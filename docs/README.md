@@ -1,4 +1,4 @@
-# Wuxia Steps Documentation Index
+# Chronicles of the Unknown Documentation Index
 
 Use this index as the fastest entrypoint for engineers and AI tools.
 
@@ -99,6 +99,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
 - replay/idempotency release-gate script: `scripts/replay_idempotency_gate.sh`
 - Postgres migration + real metrics endpoint validation: `bash ./scripts/postgres_integration_gate.sh tests/integration/test_admin_metrics_postgres.py`
+- Deploy smoke checks now include `/api/v1/admin/events/metrics/operational-dashboard` with the admin API key from Key Vault.
 - frontend notifications Playwright wrapper: `scripts/frontend_notifications_e2e.sh`
 - targeted frontend notifications npm command: `frontend/package.json -> npm run test:e2e:notifications`
 - Postgres integration URL and test runbook: `docs/deployment/postgres-integration-testing.md`

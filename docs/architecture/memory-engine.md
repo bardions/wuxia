@@ -1,6 +1,6 @@
 # Memory Engine v1 (Production)
 
-This document defines the first production-ready Memory Engine for Wuxia Steps.
+This document defines the first production-ready Memory Engine for Chronicles of the Unknown.
 
 ## 1) Goals
 

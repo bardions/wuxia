@@ -1,8 +1,8 @@
-# Wuxia Steps Product Evolution and Project Stage
+# Chronicles of the Unknown Product Evolution and Project Stage
 
 ## Purpose
 
-This document tracks the current product maturity, architectural readiness, release stage, and next strategic milestones for Wuxia Steps.
+This document tracks the current product maturity, architectural readiness, release stage, and next strategic milestones for Chronicles of the Unknown.
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
@@ -279,7 +279,7 @@ The project is not misaligned with its long-term vision. It is simply still in t
 
 ## 9. Final Stage Summary
 
-Wuxia Steps is in a healthy product evolution window:
+Chronicles of the Unknown is in a healthy product evolution window:
 
 - strong foundation
 - clear fantasy

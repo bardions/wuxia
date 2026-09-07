@@ -1,5 +1,5 @@
 """
-Domain exceptions for Wuxia Steps.
+Domain exceptions for Chronicles of the Unknown.
 
 Hierarchy:
     WuxiaError
@@ -14,7 +14,7 @@ Hierarchy:
 
 
 class WuxiaError(Exception):
-    """Base exception for the Wuxia Steps application."""
+    """Base exception for the Chronicles of the Unknown application."""
 
 
 class DomainError(WuxiaError):

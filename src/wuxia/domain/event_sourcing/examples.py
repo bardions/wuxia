@@ -1,4 +1,4 @@
-"""Runnable examples for event sourcing in Wuxia Steps."""
+"""Runnable examples for event sourcing in Chronicles of the Unknown."""
 import uuid
 from datetime import UTC, datetime
 

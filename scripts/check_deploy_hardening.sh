@@ -56,6 +56,10 @@ main() {
   require_line "$STAGING_WF" "/readyz"
   require_line "$PRODUCTION_WF" "/healthz"
   require_line "$PRODUCTION_WF" "/readyz"
+  require_line "$STAGING_WF" "/api/v1/admin/events/metrics/operational-dashboard"
+  require_line "$PRODUCTION_WF" "/api/v1/admin/events/metrics/operational-dashboard"
+  require_line "$STAGING_WF" "X-Admin-Key"
+  require_line "$PRODUCTION_WF" "X-Admin-Key"
 
   printf '[deploy-hardening] PASS\n'
 }

@@ -1,4 +1,4 @@
-# Wuxia Steps AI Context
+# Chronicles of the Unknown AI Context
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
@@ -36,7 +36,7 @@ Resolved in this branch:
 
 ## Project Summary
 
-Wuxia Steps is a deterministic cultivation sect simulator.
+Chronicles of the Unknown is a deterministic cultivation sect simulator.
 
 Core loop:
 - activity ingestion generates Momentum

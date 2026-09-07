@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Staging dry-run verification for Wuxia Steps on Azure Container Apps.
+# Staging dry-run verification for Chronicles of the Unknown on Azure Container Apps.
 # Verifies:
 # 1) Azure CLI is installed and authenticated
 # 2) staging migration job can be started and reaches Succeeded

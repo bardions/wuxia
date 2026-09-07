@@ -1,5 +1,5 @@
 """
-Shared test fixtures for Wuxia Steps test suite.
+Shared test fixtures for Chronicles of the Unknown test suite.
 """
 import pytest
 import pytest_asyncio

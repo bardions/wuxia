@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps needs a once-per-day simulation pipeline:
+Chronicles of the Unknown needs a once-per-day simulation pipeline:
 
 - settle player activity
 - generate and allocate Qi

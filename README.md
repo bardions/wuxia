@@ -1,6 +1,6 @@
-# Wuxia Steps
+# Chronicles of the Unknown
 
-Wuxia Steps is a deterministic cultivation and sect-simulation backend focused on event-first world modeling, narrative rendering, and AI-safe storytelling.
+Chronicles of the Unknown is a deterministic cultivation and sect-simulation backend focused on event-first world modeling, narrative rendering, and AI-safe storytelling.
 
 ## Resource model
 

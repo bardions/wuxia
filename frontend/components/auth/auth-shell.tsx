@@ -1,7 +1,7 @@
 import { Mountain } from "lucide-react";
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
-  return <main className="grid min-h-screen bg-[var(--background)] p-5 lg:grid-cols-2 lg:p-0"><div className="hidden flex-col justify-between bg-[var(--surface)] p-12 lg:flex"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)]"><Mountain className="h-5 w-5" /></div><span className="font-serif text-xl">Wuxia Steps</span></div><p className="max-w-md font-serif text-4xl leading-tight text-[var(--text-primary)]">Every sect leaves a history.</p><p className="text-sm text-[var(--text-muted)]">A living chronicle of people, memory, and consequence.</p></div><div className="grid place-items-center">{children}</div></main>;
+  return <main className="grid min-h-screen bg-[var(--background)] p-5 lg:grid-cols-2 lg:p-0"><div className="hidden flex-col justify-between bg-[var(--surface)] p-12 lg:flex"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)]"><Mountain className="h-5 w-5" /></div><span className="font-serif text-xl">Chronicles of the Unknown</span></div><p className="max-w-md font-serif text-4xl leading-tight text-[var(--text-primary)]">Every sect leaves a history.</p><p className="text-sm text-[var(--text-muted)]">A living chronicle of people, memory, and consequence.</p></div><div className="grid place-items-center">{children}</div></main>;
 }
 
 export function AuthCard({ children }: { children: React.ReactNode }) {
@@ -9,7 +9,7 @@ export function AuthCard({ children }: { children: React.ReactNode }) {
 }
 
 export function AuthHeader({ title, description }: { title: string; description: string }) {
-  return <header className="mb-7"><p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Wuxia Steps</p><h1 className="mt-2 font-serif text-2xl text-[var(--text-primary)]">{title}</h1><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{description}</p></header>;
+  return <header className="mb-7"><p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Chronicles of the Unknown</p><h1 className="mt-2 font-serif text-2xl text-[var(--text-primary)]">{title}</h1><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{description}</p></header>;
 }
 
 export function AuthLinks({ children }: { children: React.ReactNode }) {

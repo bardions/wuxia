@@ -5,7 +5,7 @@ description: "Use when the user asks for a principal-level current-state review 
 
 # Project Health Review Skill
 
-Use this skill when the task is to assess the current state of an existing Wuxia Steps project from a principal-level review perspective.
+Use this skill when the task is to assess the current state of an existing Chronicles of the Unknown project from a principal-level review perspective.
 
 ## When to use
 - review the current project state

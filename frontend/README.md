@@ -1,6 +1,6 @@
-# Wuxia Steps Frontend
+# Chronicles of the Unknown Frontend
 
-Next.js 15 Alpha frontend for Wuxia Steps. The first screen is the daily chronicle: canonical story output is primary, while Momentum, identity, people, and notifications provide context.
+Next.js 15 Alpha frontend for Chronicles of the Unknown. The first screen is the daily chronicle: canonical story output is primary, while Momentum, identity, people, and notifications provide context.
 
 ## Product positioning
 

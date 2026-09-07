@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps is a game with deterministic simulation logic (Qi calculation, agent behaviour, event generation). It also produces narrative text to enrich the player experience.
+Chronicles of the Unknown is a game with deterministic simulation logic (Qi calculation, agent behaviour, event generation). It also produces narrative text to enrich the player experience.
 
 There is pressure to simplify development by routing gameplay decisions through LLMs.
 

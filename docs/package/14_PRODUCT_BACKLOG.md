@@ -22,7 +22,7 @@ Remaining backlog around these slices focuses on UI polish, extended player cont
 
 Long-term product framing:
 
-- Wuxia Steps is an AI-powered sect management simulator.
+- Chronicles of the Unknown is an AI-powered sect management simulator.
 - It is not a fitness app.
 - It is not a pure resource optimization simulator.
 - Real-world activity is a progression catalyst only.

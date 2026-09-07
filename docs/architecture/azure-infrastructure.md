@@ -2,7 +2,7 @@
 
 ## Goal
 
-Deploy Wuxia Steps on Azure with four managed service pillars:
+Deploy Chronicles of the Unknown on Azure with four managed service pillars:
 
 - FastAPI application tier
 - PostgreSQL data tier

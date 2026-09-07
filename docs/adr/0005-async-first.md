@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps ingests activity data from mobile clients, runs simulation ticks, and calls Azure OpenAI for story generation. All three workloads are I/O-bound. Blocking I/O under FastAPI would limit throughput and increase hosting costs.
+Chronicles of the Unknown ingests activity data from mobile clients, runs simulation ticks, and calls Azure OpenAI for story generation. All three workloads are I/O-bound. Blocking I/O under FastAPI would limit throughput and increase hosting costs.
 
 ## Decision
 

@@ -14,7 +14,7 @@ const monoFont = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Wuxia Steps | Living Sect",
+  title: "Chronicles of the Unknown | Living Sect",
   description: "A living chronicle of your cultivation sect.",
   manifest: "/manifest.webmanifest",
 };

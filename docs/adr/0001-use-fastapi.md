@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps requires an HTTP API that:
+Chronicles of the Unknown requires an HTTP API that:
 - handles high-frequency activity ingestion from mobile clients
 - serves real-time sect state to game clients
 - integrates with async I/O (PostgreSQL, Azure OpenAI)

@@ -1,4 +1,4 @@
-"""Event sourcing package for Wuxia Steps."""
+"""Event sourcing package for Chronicles of the Unknown."""
 
 from wuxia.domain.event_sourcing.engine import EventSourcingEngine
 from wuxia.domain.event_sourcing.events import (

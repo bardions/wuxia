@@ -1,4 +1,4 @@
-"""Initial skill catalog for Wuxia Steps."""
+"""Initial skill catalog for Chronicles of the Unknown."""
 import uuid
 
 from wuxia.domain.agents.models import (

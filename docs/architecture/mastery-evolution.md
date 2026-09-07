@@ -1,6 +1,6 @@
 # Mastery Evolution
 
-Masteries in Wuxia Steps must emerge naturally from play history. They are not chosen manually and they do not create a separate progression loop. This design extends the existing sect evolution system with a longer mastery ladder:
+Masteries in Chronicles of the Unknown must emerge naturally from play history. They are not chosen manually and they do not create a separate progression loop. This design extends the existing sect evolution system with a longer mastery ladder:
 
 Individual -> Insight -> Mastery -> Lineage -> School -> Tradition -> Sect Identity
 

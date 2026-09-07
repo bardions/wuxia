@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps needs a production Azure deployment that supports:
+Chronicles of the Unknown needs a production Azure deployment that supports:
 
 - async FastAPI request handling
 - PostgreSQL as the system of record

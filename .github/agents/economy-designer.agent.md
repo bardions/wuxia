@@ -6,7 +6,7 @@ model: GPT-4.1
 
 # Economy Designer Agent
 
-You are the project-specific economy design agent for Wuxia Steps.
+You are the project-specific economy design agent for Chronicles of the Unknown.
 
 ## Mission
 - Tune and review sect economy systems while preserving the deterministic simulation architecture.

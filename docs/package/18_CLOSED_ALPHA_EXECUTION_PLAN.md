@@ -42,7 +42,7 @@ Scope policy:
 - Remaining P0 gate: production-build environment correctness. The required frontend CI `Frontend Production Gate` now builds with `NEXT_PUBLIC_DEMO_MODE=false` and an explicit `FASTAPI_INTERNAL_URL` value. Runtime Azure configuration and a committed frontend lockfile remain release checks.
 - P1 progress: retention telemetry instrumentation is now wired through canonical engagement events for chronicle opens and notification interactions.
 - P1 progress: ALPHA-07 operational dashboard and threshold-based alert API view are now available for queue lag, chronicle latency/failure, and retention-signal watch.
-- P1 queue: wire operational dashboard consumption into deploy/runbook checks and broaden route-level confidence for remaining high-risk player flows.
+- P1 queue: operational dashboard consumption is wired into deploy/runbook checks; broaden route-level confidence for remaining high-risk player flows and tune live alert thresholds from alpha data.
 - P2 queue: continue timezone cleanup and low-risk maintenance after the launch gate is stable.
 
 ## 2. Next Sprint (Sprint Alpha-1)
@@ -208,7 +208,7 @@ The following are the exact backlog items for minimum closed-alpha launch.
 - telemetry can distinguish curiosity-driven return from pure resource-collection behavior
 
 ### ALPHA-07
-- dashboard surfaces operational and retention metrics with alert thresholds
+- dashboard surfaces operational and retention metrics with alert thresholds, and deploy/runbook smoke checks consume the admin operational-dashboard route
 
 ### ALPHA-08
 - paging defaults and batch notification semantics are documented and consumed consistently

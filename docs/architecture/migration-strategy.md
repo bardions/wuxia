@@ -9,7 +9,7 @@
 
 ## Scope
 
-Applies to all schema changes in Wuxia Steps:
+Applies to all schema changes in Chronicles of the Unknown:
 
 - FastAPI
 - PostgreSQL

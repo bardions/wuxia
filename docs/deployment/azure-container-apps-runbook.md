@@ -1,6 +1,6 @@
-# Wuxia Steps Azure Container Apps Runbook
+# Chronicles of the Unknown Azure Container Apps Runbook
 
-This runbook is the deployment source of truth for Wuxia Steps on Azure Container Apps.
+This runbook is the deployment source of truth for Chronicles of the Unknown on Azure Container Apps.
 
 ## Fixed Resource Names
 
@@ -419,7 +419,7 @@ Staging:
 1. OIDC login works.
 2. Migration job succeeds.
 3. API and worker apps deploy with expected env vars.
-4. API smoke checks pass (`/healthz`, `/readyz`, `/docs`, `/openapi.json`).
+4. API smoke checks pass (`/healthz`, `/readyz`, `/api/v1/admin/events/metrics/operational-dashboard`, `/docs`, `/openapi.json`).
 5. Queue lag, retries, and dead-letter metrics are visible.
 
 Shadow-mode burn-in helper:

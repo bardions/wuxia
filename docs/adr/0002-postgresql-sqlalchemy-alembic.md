@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps needs a persistence layer that supports:
+Chronicles of the Unknown needs a persistence layer that supports:
 - complex relational queries (agent relationships, event history)
 - JSONB for flexible sub-documents (traits, memories, skills)
 - schema migrations in a live production environment

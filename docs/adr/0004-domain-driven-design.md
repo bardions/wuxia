@@ -6,7 +6,7 @@
 
 ## Context
 
-Wuxia Steps is a long-running commercial game. The codebase must support:
+Chronicles of the Unknown is a long-running commercial game. The codebase must support:
 - multiple developers working in parallel
 - adding new game mechanics without breaking existing ones
 - replacing infrastructure (database, AI provider) without touching business logic

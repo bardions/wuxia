@@ -2,7 +2,7 @@
 
 ## Scope
 
-The Alpha frontend lives in `frontend/` and is a Next.js 15 application for the Wuxia Steps player experience. Its primary product question is **What happened today?** The daily chronicle is the first viewport; Momentum, sect identity, people, relationships, memories, notifications, and story chains provide context around canonical events.
+The Alpha frontend lives in `frontend/` and is a Next.js 15 application for the Chronicles of the Unknown player experience. Its primary product question is **What happened today?** The daily chronicle is the first viewport; Momentum, sect identity, people, relationships, memories, notifications, and story chains provide context around canonical events.
 
 The frontend is presentation and interaction infrastructure only. FastAPI and PostgreSQL remain authoritative for authentication, ownership, simulation, event materialization, relationship and memory state, story-chain transitions, Momentum, and chronicle generation.
 
