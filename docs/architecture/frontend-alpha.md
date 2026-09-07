@@ -4,6 +4,12 @@
 
 The Alpha frontend lives in `frontend/` and is a Next.js 15 application for the Chronicles of the Unknown player experience. Its primary product question is **What happened today?** The daily chronicle is the first viewport; Momentum, sect identity, people, relationships, memories, notifications, and story chains provide context around canonical events.
 
+The `/notifications` route is the return surface for “what changed while you were away”; `/chronicles` remains the deeper reading surface and primary retention feature.
+
+The internal `/operations` route consumes the admin operational dashboard through a server-side BFF and is intended for release/runbook visibility, not player navigation. It requires `ADMIN_API_KEY` on the server and never exposes that credential to browser code.
+
+Operations data uses centralized query-key ownership. High-risk screens should follow the same pattern: domain-specific hooks/query keys, explicit error states, and no admin credentials in client code.
+
 The frontend is presentation and interaction infrastructure only. FastAPI and PostgreSQL remain authoritative for authentication, ownership, simulation, event materialization, relationship and memory state, story-chain transitions, Momentum, and chronicle generation.
 
 ## Runtime Architecture

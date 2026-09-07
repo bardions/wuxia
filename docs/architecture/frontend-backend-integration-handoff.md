@@ -205,6 +205,10 @@ CI runs the same commands in the `Frontend Production Gate` job with `NEXT_PUBLI
 
 The `Frontend Quality Gate` also runs Playwright route-confidence checks through `npm run test:e2e:notifications` and `npm run test:e2e`. These tests use explicit demo mode and cover protected routing, Today, Daily Decisions availability states, Notifications entry, and labelled login controls. They do not replace live Postgres/API verification.
 
+The internal `/operations` route consumes the admin-only `GET /api/v1/admin/events/metrics/operational-dashboard` contract through a server-side BFF route. It is not a player-facing route and requires the BFF `ADMIN_API_KEY` plus an authenticated principal. It surfaces queue health, Chronicle delivery, retention signals, and threshold alerts for release/runbook review.
+
+The Operations route uses the centralized `queryKeys.operations(metricDate)` key and a production-shaped replacement component. The former malformed duplicate source is excluded from TypeScript until it can be removed safely; it must not be re-imported.
+
 Against a configured backend:
 
 1. Authenticate through the BFF.

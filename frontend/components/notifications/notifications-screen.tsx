@@ -102,10 +102,10 @@ export function NotificationsScreen() {
         </a>
 
         <header className="mb-8">
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">The keeper&apos;s inbox</p>
-          <h1 className="mt-2 font-serif text-3xl">Notifications</h1>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Chronicles of the Unknown</p>
+          <h1 className="mt-2 font-serif text-3xl">What changed while you were away</h1>
           <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
-            Canonical discoveries and identity changes that need your attention.
+            Canonical discoveries and identity changes that give the next Chronicle its shape.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
             <span>{summary.data?.unread_count ?? unreadOnPage} unread</span>
@@ -185,8 +185,11 @@ export function NotificationsScreen() {
               <Bell className="mx-auto h-6 w-6 text-[var(--gold)]" />
               <p className="mt-3 font-serif text-lg">The archive is quiet</p>
               <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                No new sect discoveries need your attention.
+                No new changes need your attention.
               </p>
+              <a href="/chronicles" className="mt-4 inline-flex text-xs text-[var(--jade)]">
+                Read the latest Chronicle →
+              </a>
             </div>
           )}
         </div>

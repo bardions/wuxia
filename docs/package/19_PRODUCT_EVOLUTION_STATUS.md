@@ -259,6 +259,9 @@ The project is not misaligned with its long-term vision. It is simply still in t
 - UI polish for mobile-first clarity and story-first hierarchy
 - final alpha guardrails for mutation safety and worker health
 - route-level frontend confidence checks for auth, Today, Notifications, and Daily Decisions
+- notification-to-Chronicle return flow branded and clarified for the Chronicles of the Unknown experience
+- internal Operations route now consumes the canonical operational dashboard for release and runbook visibility
+- Operations route repair completed with centralized query-key ownership; legacy malformed duplicate source remains a cleanup item only
 
 ### Next 90 days
 
