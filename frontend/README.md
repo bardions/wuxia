@@ -29,6 +29,20 @@ Live API paths are mounted under `/api/v1`; see `docs/architecture/frontend-back
 ```bash
 npm run typecheck
 npm run build
+npm run test:e2e:notifications
+```
+
+The targeted notifications command covers both:
+
+- the paged notifications inbox batch-action flow
+- the dashboard entry path into the notifications inbox
+
+If Node is installed through `nvm`, load it before running frontend commands:
+
+```bash
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm use
 ```
 
 ## Deployment

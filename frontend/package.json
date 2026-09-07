@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:notifications": "playwright test tests/e2e/smoke.spec.ts --grep \"notifications page uses paging defaults and batch acknowledge mutation|dashboard notification entry opens the notifications inbox\""
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.0",

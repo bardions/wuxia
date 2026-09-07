@@ -50,6 +50,7 @@ from wuxia.api.schemas import (
 )
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
@@ -151,6 +152,12 @@ async def acknowledge_notification(
     event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
     state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
     state.acknowledged_at = datetime.now(tz=UTC)
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=event.sect_id,
+        event_type="notification_acknowledge",
+    )
     await session.flush()
     return PlayerNotificationStateMutationRead(
         event_id=event.id,
@@ -197,6 +204,12 @@ async def acknowledge_notifications_batch(
                 dismissed_at=state.dismissed_at,
             )
         )
+        _record_engagement_event(
+            session=session,
+            player_id=principal.player_id,
+            sect_id=event.sect_id,
+            event_type="notification_acknowledge",
+        )
 
     await session.flush()
     return PlayerNotificationBatchStateMutationRead(
@@ -219,6 +232,12 @@ async def dismiss_notification(
     now = datetime.now(tz=UTC)
     state.dismissed_at = now
     state.acknowledged_at = state.acknowledged_at or now
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=event.sect_id,
+        event_type="notification_dismiss",
+    )
     await session.flush()
     return PlayerNotificationStateMutationRead(
         event_id=event.id,
@@ -266,6 +285,12 @@ async def dismiss_notifications_batch(
                 acknowledged_at=state.acknowledged_at,
                 dismissed_at=state.dismissed_at,
             )
+        )
+        _record_engagement_event(
+            session=session,
+            player_id=principal.player_id,
+            sect_id=event.sect_id,
+            event_type="notification_dismiss",
         )
 
     await session.flush()
@@ -386,6 +411,7 @@ async def list_events(
 @router.get("/chronicle", response_model=list[ChronicleRead])
 async def list_chronicle(
     service: ChronicleQuery,
+    session: DB,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
     sect_id: UUID | None = None,
@@ -400,7 +426,34 @@ async def list_chronicle(
         limit=limit,
         offset=offset,
     )
+    if stories:
+        _record_engagement_event(
+            session=session,
+            player_id=principal.player_id,
+            sect_id=sect_id,
+            event_type="chronicle_open",
+            metadata={"returned_count": len(stories)},
+        )
     return [ChronicleRead.model_validate(story) for story in stories]
+
+
+def _record_engagement_event(
+    *,
+    session: DB,
+    player_id: UUID,
+    sect_id: UUID | None,
+    event_type: str,
+    metadata: dict | None = None,
+) -> None:
+    session.add(
+        PlayerEngagementEventORM(
+            player_id=player_id,
+            sect_id=sect_id,
+            event_type=event_type,
+            payload=metadata,
+            created_at=datetime.now(tz=UTC),
+        )
+    )
 
 
 @router.post(

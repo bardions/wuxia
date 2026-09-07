@@ -25,6 +25,7 @@ Token-efficiency default:
 - use `docs/ai/token-usage-playbook.md` as the default execution style
 - for sect identity work, start from `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo scans
 - if the task is narrow and local, prefer the `low-token-wuxia` agent or skill path
+- if a task needs strict context budgeting or concise cross-tool handoffs, prefer the `token-sentry-wuxia` agent or skill path
 - for Alpha frontend work, use `docs/architecture/frontend-alpha.md` and the `frontend/` app as the owning surface
 - for Alpha auth UX work, use `docs/architecture/frontend-auth-ux.md` and `frontend/components/auth/` as the owning surface
 - for Dashboard or Chronicle UX work, use `docs/architecture/frontend-dashboard-chronicle-ux.md` and `frontend/components/dashboard/` as the owning surface

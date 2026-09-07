@@ -32,6 +32,8 @@ Preferred helper surfaces:
 
 - `.github/agents/low-token-wuxia.agent.md`
 - `.github/skills/low-token-wuxia/SKILL.md`
+- `.github/agents/token-sentry-wuxia.agent.md`
+- `.github/skills/token-sentry-wuxia/SKILL.md`
 
 ## Escalation rules
 

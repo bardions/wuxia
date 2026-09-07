@@ -6,9 +6,7 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot
-
-Date: 2026-09-07
+## Current Snapshot (2026-09-07)
 
 Project stage: Conditional Go for Closed Alpha
 

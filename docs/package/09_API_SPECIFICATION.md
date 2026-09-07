@@ -1084,6 +1084,66 @@ Errors:
 
 - `400` invalid date range
 
+### GET /admin/events/metrics/operational-dashboard
+
+Purpose:
+
+- expose queue-health, chronicle reliability, and retention telemetry in one admin dashboard payload
+- emit threshold-aware alert rows so operators can wire the response directly into runbooks and alerting checks
+
+Query:
+
+- `metric_date: yyyy-mm-dd`
+- `outbox_lag_seconds: int | optional`
+- `outbox_failed_messages: int | optional`
+- `outbox_dead_letter_messages: int | optional`
+- `max_chronicle_failure_rate: float | optional | 0..1`
+- `max_chronicle_latency_seconds: float | optional`
+- `min_chronicle_open_rate: float | optional | 0..1`
+- `min_notification_interaction_rate: float | optional | 0..1`
+- `min_daily_return_rate: float | optional | 0..1`
+
+Response `200`:
+
+```json
+{
+  "metric_date": "2026-09-07",
+  "queue_pending": 4,
+  "queue_processing": 1,
+  "queue_failed": 2,
+  "queue_dead_letter": 0,
+  "queue_published": 18,
+  "queue_oldest_pending_age_seconds": 90,
+  "chronicle_success_rate": 0.88,
+  "simulation_failures": 2,
+  "avg_chronicle_latency_seconds": 410.5,
+  "p95_chronicle_latency_seconds": 903.1,
+  "chronicle_open_rate": 0.42,
+  "notification_interaction_rate": 0.35,
+  "daily_return_rate": 0.27,
+  "thresholds": {
+    "outbox_lag_seconds": 60,
+    "outbox_failed_messages": 3,
+    "outbox_dead_letter_messages": 0,
+    "max_chronicle_failure_rate": 0.15,
+    "max_chronicle_latency_seconds": 1200.0,
+    "min_chronicle_open_rate": 0.25,
+    "min_notification_interaction_rate": 0.2,
+    "min_daily_return_rate": 0.1
+  },
+  "alerts": [
+    {
+      "code": "OUTBOX_LAG",
+      "severity": "critical",
+      "triggered": true,
+      "value": 90.0,
+      "threshold": 60.0,
+      "message": "Oldest pending outbox age exceeds threshold."
+    }
+  ]
+}
+```
+
 ### GET /admin/events/metrics/sect-evolution-by-sect
 
 Purpose:

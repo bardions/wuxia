@@ -86,11 +86,32 @@ class _AuthServiceNoop:
         return
 
 
+class _ChronicleQueryStub:
+    def __init__(self, expected_player_id: uuid.UUID, stories: list[SimpleNamespace]) -> None:
+        self.expected_player_id = expected_player_id
+        self.stories = stories
+
+    async def list_chronicle(
+        self,
+        *,
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID | None,
+        limit: int,
+        offset: int,
+    ) -> list[SimpleNamespace]:
+        assert player_id == self.expected_player_id
+        assert sect_id is None
+        assert limit == 50
+        assert offset == 0
+        return self.stories
+
+
 class _NotificationSessionStub:
     def __init__(self, rows: list[tuple[SimpleNamespace, str]], unread_count: int | None = None) -> None:
         self._rows = rows
         self._unread_count = unread_count if unread_count is not None else len(rows)
         self._states_by_event_id: dict[uuid.UUID, SimpleNamespace] = {}
+        self.engagement_event_types: list[str] = []
 
     async def execute(self, query):
         class _Result:
@@ -126,6 +147,10 @@ class _NotificationSessionStub:
         return None
 
     def add(self, obj):
+        event_type = getattr(obj, "event_type", None)
+        if isinstance(event_type, str):
+            self.engagement_event_types.append(event_type)
+            return
         event_id = getattr(obj, "event_id", None)
         if isinstance(event_id, uuid.UUID):
             if getattr(obj, "id", None) is None:
@@ -396,6 +421,56 @@ async def test_notifications_endpoint_supports_page_and_page_size_defaults() -> 
         body = response.json()
         assert len(body) == 1
         assert body[0]["sect_name"] == "Owner Sect"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_chronicle_endpoint_records_open_telemetry() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    session = _NotificationSessionStub([])
+    stories = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            event_id=event_id,
+            sect_id=sect_id,
+            narrative="The sect archives a meaningful day.",
+            prompt_tokens=120,
+            completion_tokens=80,
+            model_deployment="gpt-story",
+            generated_at=now,
+            event=None,
+        )
+    ]
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _chronicle_query_override() -> _ChronicleQueryStub:
+        return _ChronicleQueryStub(expected_player_id=owner_player_id, stories=stories)
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_chronicle_query_service] = _chronicle_query_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/chronicle")
+
+        assert response.status_code == 200
+        assert len(response.json()) == 1
+        assert session.engagement_event_types == ["chronicle_open"]
     finally:
         app.dependency_overrides.clear()
 

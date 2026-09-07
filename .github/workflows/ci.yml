@@ -257,5 +257,8 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      - name: Run targeted notifications Playwright slice
+        run: npm run test:e2e:notifications
+
       - name: Run frontend smoke and a11y checks
         run: npm run test:e2e

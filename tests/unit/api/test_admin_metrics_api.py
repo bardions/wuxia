@@ -138,6 +138,89 @@ class _MetricsServiceStub:
             },
         )()
 
+    async def operational_dashboard(
+        self,
+        *,
+        metric_date: date,
+        outbox_lag_seconds: int | None,
+        outbox_failed_messages: int | None,
+        outbox_dead_letter_messages: int | None,
+        max_chronicle_failure_rate: float,
+        max_chronicle_latency_seconds: float,
+        min_chronicle_open_rate: float,
+        min_notification_interaction_rate: float,
+        min_daily_return_rate: float,
+    ):
+        assert metric_date == date(2026, 9, 4)
+        assert outbox_lag_seconds == 60
+        assert outbox_failed_messages == 3
+        assert outbox_dead_letter_messages == 0
+        assert max_chronicle_failure_rate == 0.15
+        assert max_chronicle_latency_seconds == 1200
+        assert min_chronicle_open_rate == 0.25
+        assert min_notification_interaction_rate == 0.2
+        assert min_daily_return_rate == 0.1
+        return type(
+            "OperationalDashboard",
+            (),
+            {
+                "metric_date": date(2026, 9, 4),
+                "queue_pending": 4,
+                "queue_processing": 1,
+                "queue_failed": 2,
+                "queue_dead_letter": 0,
+                "queue_published": 18,
+                "queue_oldest_pending_age_seconds": 90,
+                "chronicle_success_rate": 0.88,
+                "simulation_failures": 2,
+                "avg_chronicle_latency_seconds": 410.5,
+                "p95_chronicle_latency_seconds": 903.1,
+                "chronicle_open_rate": 0.42,
+                "notification_interaction_rate": 0.35,
+                "daily_return_rate": 0.27,
+                "thresholds": type(
+                    "AlertThresholds",
+                    (),
+                    {
+                        "outbox_lag_seconds": 60,
+                        "outbox_failed_messages": 3,
+                        "outbox_dead_letter_messages": 0,
+                        "max_chronicle_failure_rate": 0.15,
+                        "max_chronicle_latency_seconds": 1200.0,
+                        "min_chronicle_open_rate": 0.25,
+                        "min_notification_interaction_rate": 0.2,
+                        "min_daily_return_rate": 0.1,
+                    },
+                )(),
+                "alerts": [
+                    type(
+                        "OperationalAlert",
+                        (),
+                        {
+                            "code": "OUTBOX_LAG",
+                            "severity": "critical",
+                            "triggered": True,
+                            "value": 90.0,
+                            "threshold": 60.0,
+                            "message": "Oldest pending outbox age exceeds threshold.",
+                        },
+                    )(),
+                    type(
+                        "OperationalAlert",
+                        (),
+                        {
+                            "code": "CHRONICLE_FAILURE_RATE",
+                            "severity": "warning",
+                            "triggered": False,
+                            "value": 0.12,
+                            "threshold": 0.15,
+                            "message": "Chronicle failure rate exceeded threshold.",
+                        },
+                    )(),
+                ],
+            },
+        )()
+
 
 @pytest.mark.asyncio
 async def test_admin_sect_evolution_trend_endpoint_returns_time_buckets() -> None:
@@ -267,6 +350,51 @@ async def test_admin_sect_evolution_dashboard_endpoint_returns_ranked_summary() 
         assert body["auth_abuse_counters"]["total_rate_limited"] == 13
         assert body["top_rising_sects"][0]["sect_name"] == "Azure Court"
         assert body["drifting_sects"][0]["sect_name"] == "Iron Gale Sect"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_admin_operational_dashboard_endpoint_returns_threshold_alert_view() -> None:
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=uuid.uuid4(),
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _metrics_service_override() -> _MetricsServiceStub:
+        return _MetricsServiceStub()
+
+    def _admin_guard_override() -> None:
+        return None
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_metrics_service] = _metrics_service_override
+    app.dependency_overrides[dependencies.require_admin] = _admin_guard_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/admin/events/metrics/operational-dashboard"
+                "?metric_date=2026-09-04"
+                "&outbox_lag_seconds=60"
+                "&outbox_failed_messages=3"
+                "&outbox_dead_letter_messages=0"
+                "&max_chronicle_failure_rate=0.15"
+                "&max_chronicle_latency_seconds=1200"
+                "&min_chronicle_open_rate=0.25"
+                "&min_notification_interaction_rate=0.2"
+                "&min_daily_return_rate=0.1"
+            )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["queue_pending"] == 4
+        assert body["thresholds"]["outbox_lag_seconds"] == 60
+        assert body["alerts"][0]["code"] == "OUTBOX_LAG"
+        assert body["alerts"][0]["triggered"] is True
+        assert body["alerts"][1]["code"] == "CHRONICLE_FAILURE_RATE"
     finally:
         app.dependency_overrides.clear()
 

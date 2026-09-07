@@ -10,6 +10,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
+- AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
@@ -29,6 +30,8 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - `CONTRIBUTING_AI.md`
 - `docs/ai/token-usage-playbook.md`
 - `.github/copilot-instructions.md`
+- `.github/agents/token-sentry-wuxia.agent.md`
+- `.github/skills/token-sentry-wuxia/SKILL.md`
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - `docs/architecture/worker-execution-plane-closed-alpha.md`
 
@@ -77,9 +80,11 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - Product maturity is now tracked in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`, which summarizes the current roadmap posture, key strengths, and stage-specific risks.
 - Backend safety path is in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
 - Frontend compile path is healthy in the project Node environment: `npm run typecheck` passes, and the main CSRF/idempotency contract is in place for server-mutating routes.
+- Frontend notifications path is now covered by a targeted Playwright slice: paged inbox reads, batch acknowledge semantics, unread summary consumption, and dashboard entry routing are verified via `scripts/frontend_notifications_e2e.sh`.
+- Admin operational dashboard now exposes threshold-based alerts for queue lag, chronicle reliability, and retention-signal drift through `/api/v1/admin/events/metrics/operational-dashboard`.
 - Production build gate remains environment-sensitive: `FASTAPI_INTERNAL_URL` must be configured before Next.js production builds pass.
 - Local Docker Postgres validation uses the repo contract `postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia` to avoid collisions with any host-level Postgres service already bound to 5432.
-- Current highest-risk work remains operational: environment correctness, staged deployment validation, route-level confidence for Daily Decisions retries, and telemetry coverage for the daily loop.
+- Current highest-risk work remains operational: environment correctness, staged deployment validation, route-level confidence for Daily Decisions retries, and production alert-threshold tuning from live alpha data.
 
 ## Governance
 
@@ -93,5 +98,8 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - staging dry-run script: `scripts/staging_dry_run.sh`
 - staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
 - replay/idempotency release-gate script: `scripts/replay_idempotency_gate.sh`
+- Postgres migration + real metrics endpoint validation: `bash ./scripts/postgres_integration_gate.sh tests/integration/test_admin_metrics_postgres.py`
+- frontend notifications Playwright wrapper: `scripts/frontend_notifications_e2e.sh`
+- targeted frontend notifications npm command: `frontend/package.json -> npm run test:e2e:notifications`
 - Postgres integration URL and test runbook: `docs/deployment/postgres-integration-testing.md`
 - CI workflows: `.github/workflows/`

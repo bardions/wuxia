@@ -2,7 +2,7 @@
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
-## Current State Snapshot (2026-09-04)
+## Current State Snapshot (2026-09-07)
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence
@@ -12,9 +12,11 @@ Completed and verified in the current branch:
 - event-driven chronicle reveal anchoring from canonical discovery events
 - sect evolution read endpoints with identity history and trend summaries
 - admin sect evolution metrics (daily, trend, by-sect comparison, dashboard)
+- admin operational dashboard metrics with threshold-based alert rows for queue lag, chronicle reliability, and retention signals
 - player notification inbox with persisted per-player read-state (`acknowledged_at`, `dismissed_at`)
 - notification ergonomics layer with batch acknowledge/dismiss endpoints and page/page_size defaults
-- migration chain advanced to `2026_09_04_0010_outbox_processing_leases.py`
+- canonical engagement telemetry events for chronicle opens and notification interactions (`player_engagement_events`)
+- migration chain advanced to `2026_09_07_0014_metrics_table_backfill.py`
 - dedicated worker runtime implementation for closed alpha (`src/wuxia/application/worker_plane.py`, `src/wuxia/worker.py`)
 - worker runtime settings and script entrypoint (`wuxia-worker`) for dedicated Container App execution
 - staging/production deploy workflows now include dedicated worker app update/deploy steps
@@ -77,8 +79,10 @@ Legacy note:
 - Trend layer: admin trend reads now expose time-bucketed sect evolution discovery, drift, and composite-reveal points across date ranges
 - Comparison layer: admin metrics now expose per-sect sect evolution discovery and drift summaries for cross-sect comparison
 - Dashboard layer: admin metrics now expose ranked rising sects and drifting sect alerts for compact review
+- Operational alerts layer: admin metrics now expose threshold-aware alerts for outbox lag, failed/dead-letter pressure, chronicle latency/failure rate, and retention-signal drop detection
 - Notification layer: player-facing notifications now project canonical sect evolution discovery and drift events into an inbox read surface
 - Notification state layer: player notifications now persist per-player `acknowledged_at` and `dismissed_at` read state without mutating the underlying canonical sect evolution events
+- Engagement telemetry layer: chronicle reads and notification acknowledge/dismiss actions now emit canonical engagement events consumed by retention metrics
 - Mobile health roadmap layer: future Health Connect and HealthKit ingestion remains input-only, with raw sample import, canonical normalization, duplicate protection, and server-side Momentum calculation documented in `docs/architecture/mobile-health-platform-integration.md`
 - Boundary decision: sect evolution, specialization, and skill progression remain adjacent deterministic systems; they share signals but do not directly overwrite one another's canonical state
 - Hosting target: Azure Container Apps only
@@ -132,6 +136,7 @@ Planned additive activity-ingestion direction:
   - `/api/v1/admin/events/outbox/health`
   - `/api/v1/admin/events/outbox/dead-letter/{outbox_id}/requeue`
   - `/api/v1/admin/events/metrics/daily`
+  - `/api/v1/admin/events/metrics/operational-dashboard`
   - `/api/v1/admin/events/metrics/sect-evolution-trend`
   - `/api/v1/admin/events/metrics/sect-evolution-by-sect`
   - `/api/v1/admin/events/metrics/sect-evolution-dashboard`
@@ -170,6 +175,9 @@ Event store and outbox:
 Notification read-state projection:
 - `src/wuxia/infrastructure/database/orm/player_notifications.py`
 
+Engagement telemetry:
+- `src/wuxia/infrastructure/database/orm/player_engagement_events.py`
+
 Migrations:
 - `alembic/script.py.mako`
 - `scripts/check_forward_only.py`
@@ -182,6 +190,10 @@ Migrations:
 - `alembic/versions/2026_09_04_0008_sect_evolution_state.py`
 - `alembic/versions/2026_09_04_0009_player_notification_state.py`
 - `alembic/versions/2026_09_04_0010_outbox_processing_leases.py`
+- `alembic/versions/2026_09_04_0011_auth_abuse_protection.py`
+- `alembic/versions/2026_09_07_0012_sect_action_idempotency.py`
+- `alembic/versions/2026_09_07_0013_player_engagement_telemetry.py`
+- `alembic/versions/2026_09_07_0014_metrics_table_backfill.py`
 
 Deployment:
 - `infra/docker/Dockerfile`
@@ -238,6 +250,7 @@ Cross-session continuity protocol:
 Primary guidance files:
 - `.github/copilot-instructions.md`
 - `.github/agents/low-token-wuxia.agent.md`
+- `.github/agents/token-sentry-wuxia.agent.md`
 - `.github/agents/project-health-review.agent.md`
 - `.github/skills/project-health-review/SKILL.md`
 - `.github/agents/wuxia-ops.agent.md`
@@ -245,6 +258,7 @@ Primary guidance files:
 - `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
 - `.github/skills/low-token-wuxia/SKILL.md`
+- `.github/skills/token-sentry-wuxia/SKILL.md`
 - `.github/skills/post-alpha-shared-world/SKILL.md`
 - `.github/skills/sect-evolution/SKILL.md`
 - `.github/skills/worker-plane-alpha/SKILL.md`
@@ -371,6 +385,14 @@ CI replay/idempotency gate:
 - runtime DB: internal PostgreSQL service provisioned by workflow
 - execution command: `bash ./scripts/replay_idempotency_gate.sh`
 - local behavior: resets the local `public` schema by default before `alembic upgrade head`; automatic reset is limited to localhost integration URLs unless `REPLAY_GATE_RESET_SCHEMA=false`
+
+CI frontend targeted notifications gate:
+
+- workflow: `.github/workflows/ci.yml`
+- job name: `Frontend Quality Gate`
+- execution command: `npm run test:e2e:notifications`
+- local wrapper: `./scripts/frontend_notifications_e2e.sh`
+- covered behaviors: paged inbox reads, batch acknowledge flow, unread summary consumption, and dashboard entry into `/notifications`
 
 CI Azure prereq check:
 

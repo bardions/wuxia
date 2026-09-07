@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.core.config import settings
@@ -14,11 +14,13 @@ from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,48 @@ class AuthAbuseCounters:
     unique_ip_hashes: int
 
 
+@dataclass(frozen=True)
+class AlertThresholds:
+    outbox_lag_seconds: int
+    outbox_failed_messages: int
+    outbox_dead_letter_messages: int
+    max_chronicle_failure_rate: float
+    max_chronicle_latency_seconds: float
+    min_chronicle_open_rate: float
+    min_notification_interaction_rate: float
+    min_daily_return_rate: float
+
+
+@dataclass(frozen=True)
+class OperationalAlert:
+    code: str
+    severity: str
+    triggered: bool
+    value: float
+    threshold: float
+    message: str
+
+
+@dataclass(frozen=True)
+class OperationalDashboard:
+    metric_date: date
+    queue_pending: int
+    queue_processing: int
+    queue_failed: int
+    queue_dead_letter: int
+    queue_published: int
+    queue_oldest_pending_age_seconds: int
+    chronicle_success_rate: float
+    simulation_failures: int
+    avg_chronicle_latency_seconds: float
+    p95_chronicle_latency_seconds: float
+    chronicle_open_rate: float
+    notification_interaction_rate: float
+    daily_return_rate: float
+    thresholds: AlertThresholds
+    alerts: tuple[OperationalAlert, ...]
+
+
 class MetricsService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -129,6 +173,8 @@ class MetricsService:
             raise ValueError("end_date must be greater than or equal to start_date")
         start_dt, _ = _day_bounds_utc(start_date)
         _, end_dt = _day_bounds_utc(end_date)
+        start_naive = start_dt.replace(tzinfo=None)
+        end_naive = end_dt.replace(tzinfo=None)
         if limit <= 0:
             return []
 
@@ -142,9 +188,9 @@ class MetricsService:
                 )
                 .join(SectORM, SectORM.id == EventORM.sect_id)
                 .where(
-                    EventORM.occurred_at >= start_dt,
-                    EventORM.occurred_at < end_dt,
-                    EventORM.event_type == "discovery",
+                    EventORM.occurred_at >= start_naive,
+                    EventORM.occurred_at < end_naive,
+                    cast(EventORM.event_type, String) == "discovery",
                     EventORM.context["system"].as_string() == "sect_evolution",
                 )
                 .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
@@ -243,21 +289,23 @@ class MetricsService:
 
     async def daily_metrics(self, *, metric_date: date) -> DailyMetrics:
         start_dt, end_dt = _day_bounds_utc(metric_date)
+        start_naive = start_dt.replace(tzinfo=None)
+        end_naive = end_dt.replace(tzinfo=None)
 
         activity_sects = select(ActivityORM.sect_id).where(
-            ActivityORM.recorded_at >= start_dt,
-            ActivityORM.recorded_at < end_dt,
+            ActivityORM.recorded_at >= start_naive,
+            ActivityORM.recorded_at < end_naive,
         )
         event_sects = select(EventORM.sect_id).where(
-            EventORM.occurred_at >= start_dt,
-            EventORM.occurred_at < end_dt,
+            EventORM.occurred_at >= start_naive,
+            EventORM.occurred_at < end_naive,
         )
         run_sects = select(DailySimulationRunORM.sect_id).where(
             DailySimulationRunORM.simulation_date == metric_date
         )
         allocation_sects = select(QiAllocationORM.sect_id).where(
-            QiAllocationORM.allocated_at >= start_dt,
-            QiAllocationORM.allocated_at < end_dt,
+            QiAllocationORM.allocated_at >= start_naive,
+            QiAllocationORM.allocated_at < end_naive,
         )
         union_sects = activity_sects.union(event_sects, run_sects, allocation_sects).subquery()
         daily_active_sects = await self._session.scalar(select(func.count()).select_from(union_sects))
@@ -281,8 +329,8 @@ class MetricsService:
 
         qi_generated = await self._session.scalar(
             select(func.coalesce(func.sum(ActivityORM.raw_qi), 0.0)).where(
-                ActivityORM.recorded_at >= start_dt,
-                ActivityORM.recorded_at < end_dt,
+                ActivityORM.recorded_at >= start_naive,
+                ActivityORM.recorded_at < end_naive,
             )
         )
 
@@ -299,8 +347,8 @@ class MetricsService:
                     0.0,
                 )
             ).where(
-                QiAllocationORM.allocated_at >= start_dt,
-                QiAllocationORM.allocated_at < end_dt,
+                QiAllocationORM.allocated_at >= start_naive,
+                QiAllocationORM.allocated_at < end_naive,
             )
         )
 
@@ -308,8 +356,8 @@ class MetricsService:
             select(func.count())
             .select_from(EventORM)
             .where(
-                EventORM.occurred_at >= start_dt,
-                EventORM.occurred_at < end_dt,
+                EventORM.occurred_at >= start_naive,
+                EventORM.occurred_at < end_naive,
             )
         )
 
@@ -336,8 +384,8 @@ class MetricsService:
             select(func.count())
             .select_from(StoryEventChainORM)
             .where(
-                StoryEventChainORM.created_at >= start_dt,
-                StoryEventChainORM.created_at < end_dt,
+                StoryEventChainORM.created_at >= start_naive,
+                StoryEventChainORM.created_at < end_naive,
                 StoryEventChainORM.status == "published",
             )
         )
@@ -345,18 +393,42 @@ class MetricsService:
             select(func.coalesce(func.sum(StoryEventChainORM.retry_count), 0))
             .select_from(StoryEventChainORM)
             .where(
-                StoryEventChainORM.created_at >= start_dt,
-                StoryEventChainORM.created_at < end_dt,
+                StoryEventChainORM.created_at >= start_naive,
+                StoryEventChainORM.created_at < end_naive,
             )
         )
         story_chain_dead_letters = await self._session.scalar(
             select(func.count())
             .select_from(StoryEventChainORM)
             .where(
-                StoryEventChainORM.created_at >= start_dt,
-                StoryEventChainORM.created_at < end_dt,
+                StoryEventChainORM.created_at >= start_naive,
+                StoryEventChainORM.created_at < end_naive,
                 StoryEventChainORM.status == "dead_letter",
             )
+        )
+
+        active_players_today = await self._session.scalar(
+            select(func.count(func.distinct(PlayerORM.id)))
+            .select_from(PlayerORM)
+            .where(
+                PlayerORM.last_active_at >= start_dt,
+                PlayerORM.last_active_at < end_dt,
+            )
+        )
+        chronicle_open_players = await self._session.scalar(
+            select(func.count(func.distinct(PlayerEngagementEventORM.player_id)))
+            .select_from(PlayerEngagementEventORM)
+            .where(
+                PlayerEngagementEventORM.created_at >= start_dt,
+                PlayerEngagementEventORM.created_at < end_dt,
+                PlayerEngagementEventORM.event_type == "chronicle_open",
+            )
+        )
+        active_player_count = float(active_players_today or 0)
+        chronicle_open_rate = (
+            round(float(chronicle_open_players or 0) / active_player_count, 4)
+            if active_player_count
+            else 0.0
         )
 
         notifications_total = await self._session.scalar(
@@ -369,18 +441,18 @@ class MetricsService:
         )
         notifications_interacted = await self._session.scalar(
             select(func.count())
-            .select_from(PlayerNotificationORM)
+            .select_from(PlayerEngagementEventORM)
             .where(
-                PlayerNotificationORM.created_at >= start_dt,
-                PlayerNotificationORM.created_at < end_dt,
-                or_(
-                    PlayerNotificationORM.acknowledged_at.is_not(None),
-                    PlayerNotificationORM.dismissed_at.is_not(None),
-                ),
+                PlayerEngagementEventORM.created_at >= start_dt,
+                PlayerEngagementEventORM.created_at < end_dt,
+                PlayerEngagementEventORM.event_type.in_(["notification_acknowledge", "notification_dismiss"]),
             )
         )
-        chronicle_open_rate = round((float(notifications_interacted or 0) / float(notifications_total or 0)), 4) if (notifications_total or 0) else 0.0
-        notification_interaction_rate = chronicle_open_rate
+        notification_interaction_rate = (
+            round((float(notifications_interacted or 0) / float(notifications_total or 0)), 4)
+            if (notifications_total or 0)
+            else 0.0
+        )
 
         yesterday_start = start_dt - timedelta(days=1)
         yesterday_end = start_dt
@@ -412,9 +484,9 @@ class MetricsService:
             select(func.count())
             .select_from(EventORM)
             .where(
-                EventORM.occurred_at >= start_dt,
-                EventORM.occurred_at < end_dt,
-                EventORM.event_type == "discovery",
+                EventORM.occurred_at >= start_naive,
+                EventORM.occurred_at < end_naive,
+                cast(EventORM.event_type, String) == "discovery",
                 EventORM.context["system"].as_string() == "sect_evolution",
                 EventORM.context["is_drift"].as_boolean() == False,  # noqa: E712
             )
@@ -423,9 +495,9 @@ class MetricsService:
             select(func.count())
             .select_from(EventORM)
             .where(
-                EventORM.occurred_at >= start_dt,
-                EventORM.occurred_at < end_dt,
-                EventORM.event_type == "discovery",
+                EventORM.occurred_at >= start_naive,
+                EventORM.occurred_at < end_naive,
+                cast(EventORM.event_type, String) == "discovery",
                 EventORM.context["system"].as_string() == "sect_evolution",
                 EventORM.context["is_drift"].as_boolean() == True,  # noqa: E712
             )
@@ -434,9 +506,9 @@ class MetricsService:
             select(func.count())
             .select_from(EventORM)
             .where(
-                EventORM.occurred_at >= start_dt,
-                EventORM.occurred_at < end_dt,
-                EventORM.event_type == "discovery",
+                EventORM.occurred_at >= start_naive,
+                EventORM.occurred_at < end_naive,
+                cast(EventORM.event_type, String) == "discovery",
                 EventORM.context["system"].as_string() == "sect_evolution",
                 EventORM.context["discovery_type"].as_string() == "composite",
             )
@@ -540,6 +612,166 @@ class MetricsService:
             total_rate_limited=total_rate_limited,
             total_abuse_events=sum(int(value) for value in counts.values()),
             unique_ip_hashes=int(unique_ip_hashes or 0),
+        )
+
+    async def operational_dashboard(
+        self,
+        *,
+        metric_date: date,
+        outbox_lag_seconds: int | None = None,
+        outbox_failed_messages: int | None = None,
+        outbox_dead_letter_messages: int | None = None,
+        max_chronicle_failure_rate: float = 0.1,
+        max_chronicle_latency_seconds: float = 900.0,
+        min_chronicle_open_rate: float = 0.2,
+        min_notification_interaction_rate: float = 0.2,
+        min_daily_return_rate: float = 0.2,
+    ) -> OperationalDashboard:
+        thresholds = AlertThresholds(
+            outbox_lag_seconds=(
+                int(outbox_lag_seconds)
+                if outbox_lag_seconds is not None
+                else int(settings.readiness_outbox_lag_seconds)
+            ),
+            outbox_failed_messages=(
+                int(outbox_failed_messages)
+                if outbox_failed_messages is not None
+                else int(settings.readiness_outbox_failed_messages)
+            ),
+            outbox_dead_letter_messages=(
+                int(outbox_dead_letter_messages)
+                if outbox_dead_letter_messages is not None
+                else int(settings.readiness_outbox_dead_letter_messages)
+            ),
+            max_chronicle_failure_rate=max_chronicle_failure_rate,
+            max_chronicle_latency_seconds=max_chronicle_latency_seconds,
+            min_chronicle_open_rate=min_chronicle_open_rate,
+            min_notification_interaction_rate=min_notification_interaction_rate,
+            min_daily_return_rate=min_daily_return_rate,
+        )
+
+        daily = await self.daily_metrics(metric_date=metric_date)
+        status_rows = (
+            await self._session.execute(
+                select(EventOutboxORM.status, func.count())
+                .group_by(EventOutboxORM.status)
+            )
+        ).all()
+        status_counts = {str(status): int(count or 0) for status, count in status_rows}
+
+        oldest_pending_created_at = await self._session.scalar(
+            select(func.min(EventOutboxORM.created_at)).where(EventOutboxORM.status == "pending")
+        )
+        now = datetime.now(tz=timezone.utc)
+        pending_age_seconds = 0
+        if oldest_pending_created_at is not None:
+            pending_age_seconds = int(max((now - oldest_pending_created_at).total_seconds(), 0))
+
+        latency_expr = func.extract(
+            "epoch",
+            DailySimulationRunORM.completed_at - DailySimulationRunORM.started_at,
+        )
+        avg_latency_seconds, p95_latency_seconds = (
+            await self._session.execute(
+                select(
+                    func.avg(latency_expr),
+                    func.percentile_cont(0.95).within_group(latency_expr),
+                ).where(
+                    DailySimulationRunORM.simulation_date == metric_date,
+                    DailySimulationRunORM.started_at.is_not(None),
+                    DailySimulationRunORM.completed_at.is_not(None),
+                )
+            )
+        ).one()
+
+        avg_latency = round(float(avg_latency_seconds or 0.0), 2)
+        p95_latency = round(float(p95_latency_seconds or 0.0), 2)
+        failure_rate = round(1.0 - float(daily.chronicle_success_rate), 4)
+
+        alerts = (
+            OperationalAlert(
+                code="OUTBOX_LAG",
+                severity="critical",
+                triggered=pending_age_seconds > thresholds.outbox_lag_seconds,
+                value=float(pending_age_seconds),
+                threshold=float(thresholds.outbox_lag_seconds),
+                message="Oldest pending outbox age exceeds threshold.",
+            ),
+            OperationalAlert(
+                code="OUTBOX_FAILED_GROWTH",
+                severity="warning",
+                triggered=int(status_counts.get("failed", 0)) > thresholds.outbox_failed_messages,
+                value=float(status_counts.get("failed", 0)),
+                threshold=float(thresholds.outbox_failed_messages),
+                message="Failed outbox messages exceeded threshold.",
+            ),
+            OperationalAlert(
+                code="OUTBOX_DEAD_LETTER",
+                severity="critical",
+                triggered=int(status_counts.get("dead_letter", 0)) > thresholds.outbox_dead_letter_messages,
+                value=float(status_counts.get("dead_letter", 0)),
+                threshold=float(thresholds.outbox_dead_letter_messages),
+                message="Dead-letter outbox messages exceeded threshold.",
+            ),
+            OperationalAlert(
+                code="CHRONICLE_FAILURE_RATE",
+                severity="warning",
+                triggered=failure_rate > thresholds.max_chronicle_failure_rate,
+                value=float(failure_rate),
+                threshold=float(thresholds.max_chronicle_failure_rate),
+                message="Chronicle failure rate exceeded threshold.",
+            ),
+            OperationalAlert(
+                code="CHRONICLE_LATENCY",
+                severity="warning",
+                triggered=avg_latency > thresholds.max_chronicle_latency_seconds,
+                value=float(avg_latency),
+                threshold=float(thresholds.max_chronicle_latency_seconds),
+                message="Average chronicle completion latency exceeded threshold.",
+            ),
+            OperationalAlert(
+                code="CHRONICLE_OPEN_RATE",
+                severity="warning",
+                triggered=float(daily.chronicle_open_rate) < thresholds.min_chronicle_open_rate,
+                value=float(daily.chronicle_open_rate),
+                threshold=float(thresholds.min_chronicle_open_rate),
+                message="Chronicle open rate dropped below threshold.",
+            ),
+            OperationalAlert(
+                code="NOTIFICATION_INTERACTION_RATE",
+                severity="warning",
+                triggered=float(daily.notification_interaction_rate) < thresholds.min_notification_interaction_rate,
+                value=float(daily.notification_interaction_rate),
+                threshold=float(thresholds.min_notification_interaction_rate),
+                message="Notification interaction rate dropped below threshold.",
+            ),
+            OperationalAlert(
+                code="DAILY_RETURN_RATE",
+                severity="warning",
+                triggered=float(daily.daily_return_rate) < thresholds.min_daily_return_rate,
+                value=float(daily.daily_return_rate),
+                threshold=float(thresholds.min_daily_return_rate),
+                message="Day-over-day return dropped below threshold.",
+            ),
+        )
+
+        return OperationalDashboard(
+            metric_date=metric_date,
+            queue_pending=int(status_counts.get("pending", 0)),
+            queue_processing=int(status_counts.get("processing", 0)),
+            queue_failed=int(status_counts.get("failed", 0)),
+            queue_dead_letter=int(status_counts.get("dead_letter", 0)),
+            queue_published=int(status_counts.get("published", 0)),
+            queue_oldest_pending_age_seconds=pending_age_seconds,
+            chronicle_success_rate=float(daily.chronicle_success_rate),
+            simulation_failures=int(daily.simulation_failures),
+            avg_chronicle_latency_seconds=avg_latency,
+            p95_chronicle_latency_seconds=p95_latency,
+            chronicle_open_rate=float(daily.chronicle_open_rate),
+            notification_interaction_rate=float(daily.notification_interaction_rate),
+            daily_return_rate=float(daily.daily_return_rate),
+            thresholds=thresholds,
+            alerts=alerts,
         )
 
 

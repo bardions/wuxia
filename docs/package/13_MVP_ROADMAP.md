@@ -34,18 +34,21 @@ Recently completed milestones:
 - event-driven chronicle reveal anchoring from canonical identity events
 - player notification inbox with persistent acknowledge/dismiss read-state
 - notification ergonomics: batch acknowledge/dismiss endpoints and page/page_size defaults
+- frontend notification consumption guidance implemented end to end: paged inbox reads, batch acknowledge/dismiss actions, unread summary consumption, and dashboard entry coverage
 - admin sect-evolution trend, by-sect comparison, and dashboard endpoints
 - SQLAlchemy qi-allocation relationship overlap warning remediation via bidirectional ORM mapping
 - dedicated worker runtime and entrypoint implementation for closed alpha execution plane
 - staging/prod workflow wiring for dedicated worker app deployment
 - staging shadow-mode burn-in automation via CI (`scripts/staging_worker_shadow_burn_in.sh`)
 - deployment hardening checklist operationalized as a CI policy gate (`scripts/check_deploy_hardening.sh`) with production readiness smoke checks
+- targeted frontend notifications Playwright validation via `npm run test:e2e:notifications` and `scripts/frontend_notifications_e2e.sh`
+- retention telemetry instrumentation via canonical engagement events (chronicle opens and notification interactions) feeding daily metrics
+- operational dashboard and threshold-based alert API for outbox lag, chronicle latency/failure, and retention signals
 
 Next roadmap milestones:
 
 - hold the current alpha gate and keep the product story grounded in the actual evidence captured in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
 - run full Postgres replay verification for identity discovery/drift idempotency as a release gate
-- publish UI consumption guidance for notification batch semantics and default paging
 - enforce a feature-freeze stop-building point once alpha gate items are complete
 
 ## Assumptions

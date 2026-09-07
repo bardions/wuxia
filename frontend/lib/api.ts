@@ -1,6 +1,18 @@
 import { demoAgents, demoChronicles, demoEvents, demoEvolution, demoNotifications, demoPlayer, demoRelationships } from "./demo-data";
 import { getCsrfToken } from "./csrf";
-import type { Agent, Chronicle, Event, Notification, Player, RelationshipHistoryEntry, SectActionPreview, SectActionResult, SectEvolution } from "./types";
+import type {
+  Agent,
+  Chronicle,
+  Event,
+  Notification,
+  NotificationSummary,
+  NotificationsQuery,
+  Player,
+  RelationshipHistoryEntry,
+  SectActionPreview,
+  SectActionResult,
+  SectEvolution,
+} from "./types";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -27,7 +39,17 @@ async function request<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-function mutationErrorFromResponse(response: Response): string {
+function withQuery(path: string, params: Record<string, string | number | boolean | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined) continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+export function mutationErrorFromResponse(response: Response): string {
   if (response.status === 401) {
     window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
     return "Your session expired. Please sign in again.";
@@ -70,6 +92,62 @@ export async function getNotifications(): Promise<Notification[]> {
   if (demoMode) return demoNotifications;
   return request<Notification[]>("/api/v1/notifications");
 }
+export async function getNotificationsPage(query: NotificationsQuery = {}): Promise<Notification[]> {
+  if (demoMode) return demoNotifications;
+  return request<Notification[]>(
+    withQuery("/api/v1/notifications", {
+      page: query.page ?? 1,
+      page_size: query.pageSize ?? 25,
+      include_dismissed: query.includeDismissed ?? false,
+    })
+  );
+}
+export async function getNotificationSummary(): Promise<NotificationSummary> {
+  if (demoMode) return { unread_count: demoNotifications.filter((notification) => notification.unread).length };
+  return request<NotificationSummary>("/api/v1/notifications/summary");
+}
+
+export async function setNotificationState({
+  eventId,
+  action,
+  idempotencyKey,
+}: {
+  eventId: string;
+  action: "acknowledge" | "dismiss";
+  idempotencyKey: string;
+}): Promise<void> {
+  const response = await fetch(`/api/backend/api/v1/notifications/${eventId}/${action}`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      ...mutationHeaders(),
+      "Idempotency-Key": idempotencyKey,
+    },
+  });
+  if (!response.ok) throw new Error(mutationErrorFromResponse(response));
+}
+
+export async function setNotificationsBatchState({
+  eventIds,
+  action,
+  idempotencyKey,
+}: {
+  eventIds: string[];
+  action: "acknowledge" | "dismiss";
+  idempotencyKey: string;
+}): Promise<void> {
+  const response = await fetch(`/api/backend/api/v1/notifications/${action}/batch`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      ...mutationHeaders(),
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify({ event_ids: eventIds }),
+  });
+  if (!response.ok) throw new Error(mutationErrorFromResponse(response));
+}
+
 export async function getRelationshipHistory(sectId?: string): Promise<RelationshipHistoryEntry[]> {
   if (demoMode) return demoRelationships;
   return request<RelationshipHistoryEntry[]>(`/api/v1/relationships/history${sectId ? `?sect_id=${sectId}` : ""}`);

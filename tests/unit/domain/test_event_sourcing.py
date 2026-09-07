@@ -208,6 +208,39 @@ class TestPublishingAndHandlers:
         assert state.investigation_count == 1
 
     @pytest.mark.asyncio
+    async def test_replay_from_global_position_replays_only_tail_events(self):
+        store = InMemoryEventStore()
+        bus = InProcessEventBus()
+        engine = EventSourcingEngine(store, bus)
+
+        stream = uuid.uuid4()
+        actor = uuid.uuid4()
+        sect = uuid.uuid4()
+        events = _events(stream, actor, sect)
+        await store.append_many(events)
+
+        state = ProjectionState()
+        handlers = [
+            CountingProjectionHandler(EventKind.TRAINING, state),
+            CountingProjectionHandler(EventKind.EXPLORATION, state),
+            CountingProjectionHandler(EventKind.CONFLICT, state),
+            CountingProjectionHandler(EventKind.PROMOTION, state),
+            CountingProjectionHandler(EventKind.BREAKTHROUGH, state),
+            CountingProjectionHandler(EventKind.INVESTIGATION, state),
+        ]
+        register_handlers(bus, handlers)
+
+        replayed = await engine.replay_from_global_position(after_position=3)
+
+        assert replayed == 3
+        assert state.training_count == 0
+        assert state.exploration_count == 0
+        assert state.conflict_count == 0
+        assert state.promotion_count == 1
+        assert state.breakthrough_count == 1
+        assert state.investigation_count == 1
+
+    @pytest.mark.asyncio
     async def test_event_metadata_keeps_causation_chain_and_replay_is_idempotent(self):
         store = InMemoryEventStore()
         stream = uuid.uuid4()

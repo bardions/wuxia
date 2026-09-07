@@ -35,7 +35,10 @@ Existing canonical surfaces:
 - `GET /api/chronicle?sect_id={id}`: daily chronicle and source event summary.
 - `GET /api/events?sect_id={id}`: recent event timeline and discovery context.
 - `GET /api/agents?sect_id={id}`: character highlight candidates.
-- `GET /api/notifications`: notification headline and summary.
+- `GET /api/notifications`: notification headline and summary with `page` and `page_size` defaults.
+- `GET /api/notifications/summary`: unread notification count for dashboard and shell surfaces.
+- `POST /api/notifications/acknowledge/batch`: paged inbox acknowledgement flow.
+- `POST /api/notifications/dismiss/batch`: paged inbox dismiss/archive flow.
 
 Required future projections:
 
@@ -45,6 +48,10 @@ Required future projections:
 - Server-ranked chronicle character highlights, if salience cannot be derived from existing canonical reads.
 
 The frontend displays an explicit `Not surfaced` state for unavailable projections. It does not calculate Reputation, Story Chain state, weekly prose, or retention rewards locally.
+
+Implemented notification UX rule:
+
+- the dashboard notification CTA must route into `/notifications`, where the canonical paged inbox can reconcile unread count, item summaries, and batch actions against server state
 
 ## Engagement guardrails
 

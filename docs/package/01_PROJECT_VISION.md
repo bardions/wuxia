@@ -135,7 +135,7 @@ This creates a sense of legacy and continuity that is much stronger than a sprea
 
 Activity + Player Decisions + Agent Simulation + Relationships + Memories + Goals + Events + Story Chains + Chronicles = Emotional Attachment
 
-## Current State Snapshot (2026-09-04)
+## Current State Snapshot (2026-09-07)
 
 The current implementation now includes:
 
@@ -152,7 +152,7 @@ This means the project has moved from concept-only sect identity design into an 
 Immediate closed-alpha gate:
 
 - the highest remaining product risk is operational, not feature breadth
-- simulation execution, run finalization, outbox processing, and chronicle completion must run through a dedicated worker execution plane before opening closed alpha
+- simulation execution, run finalization, outbox processing, and chronicle completion are now implemented through a dedicated worker execution plane; the remaining gate is rollout proof and alert-threshold calibration in staging/production-like environments
 - reference design: `docs/architecture/worker-execution-plane-closed-alpha.md`
 - execution scope and stop-building boundary: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 

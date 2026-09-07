@@ -40,7 +40,9 @@ Scope policy:
 - Backend P0 safety: green for the current validation set. Durable sect-action idempotency, request-hash conflict detection, and Postgres-backed replay behavior have passed targeted API and integration checks.
 - Frontend P0 safety: green for TypeScript compilation in the project Node environment. CSRF and idempotency headers are enforced on the mutation route path and the logout flow is hardened against same-origin mismatch.
 - Remaining P0 gate: production-build environment correctness. The Next.js build still fails unless `FASTAPI_INTERNAL_URL` is present, so deployment config must be treated as an explicit release gate.
-- P1 queue: broaden E2E route-level coverage for Daily Decisions retry-with-same-key behavior and retention instrumentation to validate user trust loops at scale.
+- P1 progress: retention telemetry instrumentation is now wired through canonical engagement events for chronicle opens and notification interactions.
+- P1 progress: ALPHA-07 operational dashboard and threshold-based alert API view are now available for queue lag, chronicle latency/failure, and retention-signal watch.
+- P1 queue: wire operational dashboard consumption into deploy/runbook checks and broaden route-level confidence for remaining high-risk player flows.
 - P2 queue: continue timezone cleanup and low-risk maintenance after the launch gate is stable.
 
 ## 2. Next Sprint (Sprint Alpha-1)
@@ -210,6 +212,8 @@ The following are the exact backlog items for minimum closed-alpha launch.
 
 ### ALPHA-08
 - paging defaults and batch notification semantics are documented and consumed consistently
+- dashboard notification entry reaches the canonical inbox route instead of a placeholder anchor
+- focused frontend regression covers both the paged inbox batch-action flow and the dashboard entry path
 
 ### ALPHA-09
 - timezone-aware datetime usage replaces deprecated UTC naive paths in touched modules

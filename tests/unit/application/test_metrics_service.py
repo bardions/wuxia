@@ -67,6 +67,41 @@ class _AuthAbuseMetricsSession:
         return self._unique_ip_hashes
 
 
+class _OpsDashboardSession:
+    def __init__(self) -> None:
+        self._oldest_pending = datetime(2026, 9, 4, 10, 0, tzinfo=timezone.utc)
+
+    async def execute(self, query):
+        class _Result:
+            def __init__(self, rows):
+                self._rows = rows
+
+            def all(self):
+                return self._rows
+
+            def one(self):
+                return self._rows[0]
+
+        text_query = str(query)
+        if "GROUP BY event_outbox.status" in text_query:
+            return _Result([
+                ("pending", 2),
+                ("processing", 1),
+                ("failed", 4),
+                ("dead_letter", 1),
+                ("published", 22),
+            ])
+        if "percentile_cont" in text_query:
+            return _Result([(1200.0, 2400.0)])
+        return _Result([])
+
+    async def scalar(self, query):
+        text_query = str(query)
+        if "min(event_outbox.created_at)" in text_query:
+            return self._oldest_pending
+        return 0
+
+
 @pytest.mark.asyncio
 async def test_daily_metrics_computes_kpis() -> None:
     # scalar order follows MetricsService.daily_metrics query sequence.
@@ -83,6 +118,8 @@ async def test_daily_metrics_computes_kpis() -> None:
             12,   # story_chain_throughput
             9,    # story_chain_retries
             2,    # story_chain_dead_letters
+            4,    # active_players_today
+            2,    # chronicle_open_players
             8,    # notifications_total
             3,    # notifications_interacted
             2,    # returning_players
@@ -106,7 +143,7 @@ async def test_daily_metrics_computes_kpis() -> None:
     assert metrics.story_chain_throughput == 12
     assert metrics.story_chain_retries == 9
     assert metrics.story_chain_dead_letters == 2
-    assert metrics.chronicle_open_rate == 0.375
+    assert metrics.chronicle_open_rate == 0.5
     assert metrics.notification_interaction_rate == 0.375
     assert metrics.daily_return_rate == 0.5
     assert metrics.sect_evolution_discoveries == 5
@@ -120,9 +157,9 @@ async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
             3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2,
-            8, 3, 2, 4, 5, 2, 3,
+            4, 2, 8, 3, 2, 4, 5, 2, 3,
             2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1,
-            5, 2, 1, 1, 1, 1, 0,
+            2, 1, 5, 2, 1, 1, 1, 1, 0,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -263,3 +300,48 @@ async def test_auth_abuse_counters_aggregate_daily_events() -> None:
     assert counters.total_rate_limited == 13
     assert counters.total_abuse_events == 23
     assert counters.unique_ip_hashes == 6
+
+
+@pytest.mark.asyncio
+async def test_operational_dashboard_emits_threshold_alerts() -> None:
+    session = _OpsDashboardSession()
+    service = MetricsService(session)  # type: ignore[arg-type]
+
+    async def _daily_metrics_stub(*, metric_date: date):
+        assert metric_date == date(2026, 9, 4)
+        return type(
+            "DailyMetrics",
+            (),
+            {
+                "chronicle_success_rate": 0.8,
+                "simulation_failures": 2,
+                "chronicle_open_rate": 0.1,
+                "notification_interaction_rate": 0.1,
+                "daily_return_rate": 0.05,
+            },
+        )()
+
+    service.daily_metrics = _daily_metrics_stub  # type: ignore[method-assign]
+    dashboard = await service.operational_dashboard(
+        metric_date=date(2026, 9, 4),
+        outbox_lag_seconds=60,
+        outbox_failed_messages=3,
+        outbox_dead_letter_messages=0,
+        max_chronicle_failure_rate=0.1,
+        max_chronicle_latency_seconds=900.0,
+        min_chronicle_open_rate=0.2,
+        min_notification_interaction_rate=0.2,
+        min_daily_return_rate=0.2,
+    )
+
+    assert dashboard.queue_pending == 2
+    assert dashboard.queue_failed == 4
+    assert dashboard.queue_dead_letter == 1
+    assert dashboard.avg_chronicle_latency_seconds == 1200.0
+    assert dashboard.p95_chronicle_latency_seconds == 2400.0
+    assert any(alert.code == "OUTBOX_LAG" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "OUTBOX_FAILED_GROWTH" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "OUTBOX_DEAD_LETTER" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "CHRONICLE_FAILURE_RATE" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "CHRONICLE_LATENCY" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "CHRONICLE_OPEN_RATE" and alert.triggered for alert in dashboard.alerts)

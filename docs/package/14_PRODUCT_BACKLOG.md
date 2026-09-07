@@ -10,15 +10,15 @@ This backlog contains 120 user stories organized by epic, priority, effort, and 
 - Effort: S, M, L, XL
 - Value: 1 to 5
 
-## Delivery Snapshot (2026-09-04)
+## Delivery Snapshot (2026-09-07)
 
 Implemented backlog slices in current branch:
 
-- Story 8 (player milestone notifications) is partially delivered through a sect evolution inbox and persisted read-state for acknowledge/dismiss.
+- Story 8 (player milestone notifications) is delivered at MVP depth through a sect evolution inbox with unread summary, server-backed paging, and persisted batch acknowledge/dismiss state.
 - Stories 105, 108, 110, 111, 113, and 115 are delivered at MVP depth through deterministic hidden-affinity scoring, thresholding, and canonical event materialization.
 - Stories 106, 107, 109, 112, and 114 are delivered at MVP depth through evolution read APIs, identity timeline, trend summaries, and chronicle reveal behavior.
 
-Remaining backlog around these slices focuses on UI polish, extended player controls, and broader cross-system balancing rather than first-pass core mechanics.
+Remaining backlog around these slices focuses on UI polish, extended player controls, and broader cross-system balancing rather than first-pass notification consumption or core mechanics.
 
 Long-term product framing:
 
@@ -31,7 +31,7 @@ Long-term product framing:
 
 Top remaining closed-alpha execution gap:
 
-- dedicated worker execution plane for simulation claim/finalization, outbox drain, chronicle completion, retry, and dead-letter safety
+- production rollout proof and runbook consumption of worker/outbox/retention dashboards, alert thresholds, and environment-correctness gates
 - detailed design: `docs/architecture/worker-execution-plane-closed-alpha.md`
 
 Closed-alpha minimum-scope execution and exact prioritized item set are tracked in:

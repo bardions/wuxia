@@ -4,6 +4,9 @@ export const queryKeys = {
   events: (sectId?: string) => ["events", sectId] as const,
   agents: (sectId?: string) => ["agents", sectId] as const,
   notifications: ["notifications"] as const,
+  notificationsList: (page: number, pageSize: number, includeDismissed: boolean) =>
+    ["notifications", "list", page, pageSize, includeDismissed] as const,
+  notificationsSummary: ["notifications", "summary"] as const,
   relationships: (sectId?: string) => ["relationships", sectId] as const,
   evolution: (sectId?: string) => ["sect-evolution", sectId] as const,
 };

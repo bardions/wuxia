@@ -99,16 +99,24 @@ From `frontend/`:
 npm install
 npm run typecheck
 npm run build
+npm run test:e2e:notifications
 ```
 
 The Dockerfile uses Next standalone output and is suitable for Azure Container Apps. Configure `NEXT_PUBLIC_API_URL` for the target API origin. The current repository environment does not expose Node/npm through PowerShell, so JavaScript verification must run in a Node-enabled local or CI environment.
+
+The targeted notifications suite validates the highest-risk authenticated read/mutation path now implemented in Alpha:
+
+- default `page` / `page_size` notifications inbox reads
+- batch acknowledge semantics
+- unread summary consumption on the dashboard
+- dashboard route entry into `/notifications`
 
 ## Alpha Roadmap
 
 1. Stabilize the read-only Today experience against live FastAPI responses.
 2. Complete CSRF protection, authenticated query hydration, and one-refresh-only retry behavior around the BFF.
 3. Replace route-level placeholder views with live chronicle archive, sect identity history, agents, relationships, and story-chain detail queries.
-4. Add notification acknowledgement and other authenticated mutations through server contracts.
+4. Notification acknowledgement, batch inbox mutations, and paged inbox consumption are implemented through server contracts; broaden route-level authenticated mutation coverage from here.
 5. Add cache invalidation and reconnect behavior after authenticated reads are stable.
 6. Add Azure Application Insights instrumentation and mobile performance checks.
 

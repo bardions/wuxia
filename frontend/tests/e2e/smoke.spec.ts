@@ -196,3 +196,196 @@ test("logout mutation route rejects missing CSRF and accepts matching token", as
   });
   expect(validCsrfStatus).toBe(204);
 });
+
+test("notifications page uses paging defaults and batch acknowledge mutation", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      {
+        name: "wuxia_access_token",
+        value: "access-token",
+        url,
+      },
+      {
+        name: "wuxia_csrf_token",
+        value: "csrf-notifications-token",
+        url,
+      },
+    ])
+  );
+
+  const requestedPages: string[] = [];
+  const batchBodies: string[] = [];
+  const batchCsrfHeaders: string[] = [];
+  const notificationPages = new Map<string, unknown[]>([
+    [
+      "1:false",
+      Array.from({ length: 25 }, (_, index) => ({
+        notification_id: `notification-${index + 1}`,
+        event_id: `event-${index + 1}`,
+        sect_name: "Iron Fist Sect",
+        occurred_at: "2026-09-07T00:00:00Z",
+        notification_kind: "discovery",
+        headline: `Discovery ${index + 1}`,
+        summary: `Summary ${index + 1}`,
+        unread: index < 3,
+      })),
+    ],
+    [
+      "2:false",
+      [
+        {
+          notification_id: "notification-26",
+          event_id: "event-26",
+          sect_name: "Iron Fist Sect",
+          occurred_at: "2026-09-07T00:00:00Z",
+          notification_kind: "discovery",
+          headline: "Discovery 26",
+          summary: "Summary 26",
+          unread: false,
+        },
+      ],
+    ],
+    ["1:true", []],
+  ]);
+
+  await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ unread_count: 26 }),
+    });
+  });
+
+  await page.route("**/api/backend/api/v1/notifications/acknowledge/batch", async (route) => {
+    batchBodies.push(route.request().postData() || "");
+    batchCsrfHeaders.push(route.request().headers()["x-csrf-token"] || "");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        requested_count: 25,
+        updated_count: 25,
+        missing_count: 0,
+        updated: [],
+        missing_event_ids: [],
+      }),
+    });
+  });
+
+  await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/summary") || url.pathname.endsWith("/acknowledge/batch")) {
+      await route.fallback();
+      return;
+    }
+    requestedPages.push(`${url.searchParams.get("page")}:${url.searchParams.get("page_size")}:${url.searchParams.get("include_dismissed")}`);
+    const key = `${url.searchParams.get("page") || "1"}:${url.searchParams.get("include_dismissed") || "false"}`;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(notificationPages.get(key) || []),
+    });
+  });
+
+  await page.goto("/notifications");
+
+  await expect(page.getByText("26 unread")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Acknowledge page (3)" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Acknowledge page (3)" }).click();
+  await expect.poll(() => batchBodies.length).toBe(1);
+
+  const batchPayload = JSON.parse(batchBodies[0] || "{}");
+  expect(batchPayload.event_ids).toHaveLength(25);
+  expect(batchCsrfHeaders[0]).toBe("csrf-notifications-token");
+  expect(requestedPages).toContain("1:25:false");
+
+  await page.getByRole("button", { name: /^Next$/ }).click();
+  await expect(page.getByText("Page 2")).toBeVisible();
+  expect(requestedPages).toContain("2:25:false");
+
+  await page.getByRole("button", { name: "Show dismissed" }).click();
+  await expect(page.getByText("Page 1")).toBeVisible();
+  expect(requestedPages).toContain("1:25:true");
+});
+
+test("dashboard notification entry opens the notifications inbox", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      {
+        name: "wuxia_access_token",
+        value: "access-token",
+        url,
+      },
+    ])
+  );
+
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "player-1",
+        username: "keeper",
+        email: "keeper@example.com",
+        sects: [
+          {
+            id: "sect-1",
+            name: "Iron Fist Sect",
+            tier: "mortal",
+            momentum_current: 80,
+            momentum_cap: 100,
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/events**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/agents**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ unread_count: 1 }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          notification_id: "notification-1",
+          event_id: "event-1",
+          sect_name: "Iron Fist Sect",
+          occurred_at: "2026-09-07T00:00:00Z",
+          notification_kind: "discovery",
+          headline: "An omen requires your attention",
+          summary: "A quiet rivalry has sharpened in the archive.",
+          unread: true,
+        },
+      ]),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("1 new")).toBeVisible();
+
+  await page.getByRole("link", { name: /Open notifications/ }).click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+});

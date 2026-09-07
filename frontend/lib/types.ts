@@ -106,13 +106,26 @@ export type RelationshipHistoryEntry = {
 };
 
 export type Notification = {
+  notification_id?: string;
   event_id: string;
   sect_name: string;
   occurred_at: string;
   notification_kind: string;
   headline: string;
   summary: string;
+  acknowledged_at?: string | null;
+  dismissed_at?: string | null;
   unread: boolean;
+};
+
+export type NotificationsQuery = {
+  page?: number;
+  pageSize?: number;
+  includeDismissed?: boolean;
+};
+
+export type NotificationSummary = {
+  unread_count: number;
 };
 
 export type SectActionResult = {

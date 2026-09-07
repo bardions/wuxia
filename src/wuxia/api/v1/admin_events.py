@@ -98,6 +98,49 @@ class SectEvolutionDashboardSummaryResponse(BaseModel):
     drifting_sects: list[SectEvolutionSectSummaryResponse]
 
 
+class AlertThresholdsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    outbox_lag_seconds: int
+    outbox_failed_messages: int
+    outbox_dead_letter_messages: int
+    max_chronicle_failure_rate: float
+    max_chronicle_latency_seconds: float
+    min_chronicle_open_rate: float
+    min_notification_interaction_rate: float
+    min_daily_return_rate: float
+
+
+class OperationalAlertResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    severity: str
+    triggered: bool
+    value: float
+    threshold: float
+    message: str
+
+
+class OperationalDashboardResponse(BaseModel):
+    metric_date: date
+    queue_pending: int
+    queue_processing: int
+    queue_failed: int
+    queue_dead_letter: int
+    queue_published: int
+    queue_oldest_pending_age_seconds: int
+    chronicle_success_rate: float
+    simulation_failures: int
+    avg_chronicle_latency_seconds: float
+    p95_chronicle_latency_seconds: float
+    chronicle_open_rate: float
+    notification_interaction_rate: float
+    daily_return_rate: float
+    thresholds: AlertThresholdsResponse
+    alerts: list[OperationalAlertResponse]
+
+
 router = APIRouter(prefix="/admin/events", tags=["admin-events"])
 
 
@@ -221,4 +264,50 @@ async def sect_evolution_dashboard(
         auth_abuse_counters=AuthAbuseCountersResponse.model_validate(summary.auth_abuse_counters),
         top_rising_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.top_rising_sects],
         drifting_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.drifting_sects],
+    )
+
+
+@router.get("/metrics/operational-dashboard", response_model=OperationalDashboardResponse)
+async def operational_dashboard(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    service: MetricsSvc,
+    metric_date: date,
+    outbox_lag_seconds: int | None = Query(default=None, ge=0),
+    outbox_failed_messages: int | None = Query(default=None, ge=0),
+    outbox_dead_letter_messages: int | None = Query(default=None, ge=0),
+    max_chronicle_failure_rate: float = Query(default=0.1, ge=0.0, le=1.0),
+    max_chronicle_latency_seconds: float = Query(default=900.0, ge=0.0),
+    min_chronicle_open_rate: float = Query(default=0.2, ge=0.0, le=1.0),
+    min_notification_interaction_rate: float = Query(default=0.2, ge=0.0, le=1.0),
+    min_daily_return_rate: float = Query(default=0.2, ge=0.0, le=1.0),
+) -> OperationalDashboardResponse:
+    dashboard = await service.operational_dashboard(
+        metric_date=metric_date,
+        outbox_lag_seconds=outbox_lag_seconds,
+        outbox_failed_messages=outbox_failed_messages,
+        outbox_dead_letter_messages=outbox_dead_letter_messages,
+        max_chronicle_failure_rate=max_chronicle_failure_rate,
+        max_chronicle_latency_seconds=max_chronicle_latency_seconds,
+        min_chronicle_open_rate=min_chronicle_open_rate,
+        min_notification_interaction_rate=min_notification_interaction_rate,
+        min_daily_return_rate=min_daily_return_rate,
+    )
+    return OperationalDashboardResponse(
+        metric_date=dashboard.metric_date,
+        queue_pending=dashboard.queue_pending,
+        queue_processing=dashboard.queue_processing,
+        queue_failed=dashboard.queue_failed,
+        queue_dead_letter=dashboard.queue_dead_letter,
+        queue_published=dashboard.queue_published,
+        queue_oldest_pending_age_seconds=dashboard.queue_oldest_pending_age_seconds,
+        chronicle_success_rate=dashboard.chronicle_success_rate,
+        simulation_failures=dashboard.simulation_failures,
+        avg_chronicle_latency_seconds=dashboard.avg_chronicle_latency_seconds,
+        p95_chronicle_latency_seconds=dashboard.p95_chronicle_latency_seconds,
+        chronicle_open_rate=dashboard.chronicle_open_rate,
+        notification_interaction_rate=dashboard.notification_interaction_rate,
+        daily_return_rate=dashboard.daily_return_rate,
+        thresholds=AlertThresholdsResponse.model_validate(dashboard.thresholds),
+        alerts=[OperationalAlertResponse.model_validate(alert) for alert in dashboard.alerts],
     )
