@@ -34,3 +34,4 @@ You are the project-specific low-token execution agent for Wuxia Steps.
 - Frontend-backend integration: `docs/architecture/frontend-backend-integration-handoff.md`, then the frontend adapter and owning FastAPI route; verify route prefixes, auth forwarding, and mutation idempotency before editing.
 - Frontend auth reliability: preserve the same-origin `/api/backend` proxy, one-refresh-only retry, explicit demo mode, and route error/loading boundaries; validate session-expired behavior before broad UI work.
 - Frontend UI development: reuse centralized query keys/domain hooks, prefer the server preview contract for decisions, and treat missing durable idempotency as a production blocker for mutations.
+- Frontend route changes: add one focused Playwright smoke test when practical, but keep validation scoped and do not confuse demo-mode route checks with live backend verification.

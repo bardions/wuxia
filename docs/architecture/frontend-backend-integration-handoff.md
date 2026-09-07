@@ -203,6 +203,8 @@ npm run build
 
 CI runs the same commands in the `Frontend Production Gate` job with `NEXT_PUBLIC_DEMO_MODE=false` and a non-empty build-time `FASTAPI_INTERNAL_URL`. The frontend currently has no committed lockfile, so CI and Docker use `npm install`; commit a lockfile before external Alpha to make dependency resolution reproducible.
 
+The `Frontend Quality Gate` also runs Playwright route-confidence checks through `npm run test:e2e:notifications` and `npm run test:e2e`. These tests use explicit demo mode and cover protected routing, Today, Daily Decisions availability states, Notifications entry, and labelled login controls. They do not replace live Postgres/API verification.
+
 Against a configured backend:
 
 1. Authenticate through the BFF.

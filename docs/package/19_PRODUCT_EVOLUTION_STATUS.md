@@ -258,6 +258,7 @@ The project is not misaligned with its long-term vision. It is simply still in t
 - stronger retention analytics
 - UI polish for mobile-first clarity and story-first hierarchy
 - final alpha guardrails for mutation safety and worker health
+- route-level frontend confidence checks for auth, Today, Notifications, and Daily Decisions
 
 ### Next 90 days
 

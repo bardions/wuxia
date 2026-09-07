@@ -82,6 +82,7 @@ AZURE_OPENAI_DEPLOYMENT="${AZURE_OPENAI_DEPLOYMENT:-test}" \
 "$VENV_PY" -m pytest \
   tests/integration/test_postgres_event_store.py \
   tests/integration/test_relationship_system_postgres.py \
+  tests/integration/test_story_chain_sect_evolution_replay_postgres.py \
   tests/unit/application/test_simulation_memory_capture_consumer.py \
   tests/unit/application/test_story_chain_engine.py \
   -q

@@ -47,6 +47,7 @@ Task routing defaults:
 - Frontend-backend integration: read `docs/architecture/frontend-backend-integration-handoff.md` before changing frontend adapters, authentication, action mutations, or endpoint paths
 - Auth reliability and Notifications: read the integration handoff first; preserve the one-refresh-only BFF behavior and use `/api/backend` for browser mutations.
 - Frontend hooks: use centralized query keys and domain hooks; do not duplicate `useQuery` key literals in page components.
+- Frontend route changes: add or update a focused Playwright smoke test under `frontend/tests/e2e/` and keep demo-mode checks distinct from live API tests.
 
 If the task includes deployment, staging dry-runs, or cloud checks, run:
 - `./scripts/setup_dev.sh --with-azure --skip-migrations --skip-smoke-tests`
