@@ -1,8 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, CircleHelp, Heart, History, Link2, Sparkles, Users } from "lucide-react";
-import { getAgents, getChronicles, getEvents, getPlayer, getRelationshipHistory } from "@/lib/api";
+import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 
 const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -27,12 +26,12 @@ function RelationshipsPanel({ agent, agents, relationships }: { agent: Agent; ag
 }
 
 export function AgentProfileScreen({ agentId }: { agentId: string }) {
-  const player = useQuery({ queryKey: ["player"], queryFn: getPlayer });
+  const player = usePlayer();
   const sect = player.data?.sects[0];
-  const agentsQuery = useQuery({ queryKey: ["agents", sect?.id], queryFn: () => getAgents(sect?.id), enabled: Boolean(sect) });
-  const eventsQuery = useQuery({ queryKey: ["events", sect?.id], queryFn: () => getEvents(sect?.id), enabled: Boolean(sect) });
-  const chroniclesQuery = useQuery({ queryKey: ["chronicles", sect?.id], queryFn: () => getChronicles(sect?.id), enabled: Boolean(sect) });
-  const relationshipsQuery = useQuery({ queryKey: ["relationships", sect?.id], queryFn: () => getRelationshipHistory(sect?.id), enabled: Boolean(sect) });
+  const agentsQuery = useAgents(sect?.id);
+  const eventsQuery = useEvents(sect?.id);
+  const chroniclesQuery = useChronicles(sect?.id);
+  const relationshipsQuery = useRelationshipHistory(sect?.id);
   const agent = agentsQuery.data?.find((candidate) => candidate.id === agentId);
   const events = (eventsQuery.data || []).filter((event) => event.participants?.some((participant) => participant.agent_id === agentId));
   const chronicle = chroniclesQuery.data?.[0];

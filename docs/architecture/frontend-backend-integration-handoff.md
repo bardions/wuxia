@@ -131,7 +131,7 @@ Suggested response:
 
 Preview and execution must call the same domain rules. Do not duplicate cost, eligibility, relationship, or faction logic in TypeScript.
 
-The backend also needs idempotency support for player mutations. The request should accept an idempotency key or deterministic action identity so retries cannot spend Momentum twice or create duplicate canonical events.
+The backend now includes durable idempotency support for sect-action mutations. Client retries should continue sending a stable idempotency key so replays return the original result without duplicate Momentum spend or duplicate canonical events.
 
 ## Authentication integration
 
@@ -201,11 +201,20 @@ npm run typecheck
 npm run build
 ```
 
-CI runs the same commands in the `Frontend Production Gate` job with `NEXT_PUBLIC_DEMO_MODE=false` and a non-empty build-time `FASTAPI_INTERNAL_URL`. The frontend currently has no committed lockfile, so CI and Docker use `npm install`; commit a lockfile before external Alpha to make dependency resolution reproducible.
+CI runs the same commands in the `Frontend Production Gate` job with `NEXT_PUBLIC_DEMO_MODE=false` and a non-empty build-time `FASTAPI_INTERNAL_URL`. The frontend now has a committed lockfile (`frontend/package-lock.json`) and should keep lockfile-based installs in CI/container paths for reproducible dependency resolution.
 
 The `Frontend Quality Gate` also runs Playwright route-confidence checks through `npm run test:e2e:notifications` and `npm run test:e2e`. These tests use explicit demo mode and cover protected routing, Today, Daily Decisions availability states, Notifications entry, and labelled login controls. They do not replace live Postgres/API verification.
 
+For admin/internal route hardening, run `npm run test:e2e:admin-auth` or `scripts/frontend_admin_authorization_e2e.sh` to prove the BFF denies missing-session access and forwards both bearer token and admin key only for approved-principal flows.
+
 The internal `/operations` route consumes the admin-only `GET /api/v1/admin/events/metrics/operational-dashboard` contract through a server-side BFF route. It is not a player-facing route and requires the BFF `ADMIN_API_KEY` plus an authenticated principal. It surfaces queue health, Chronicle delivery, retention signals, and threshold alerts for release/runbook review.
+
+The BFF must reject this route locally before backend fetch when either requirement is missing:
+
+- no authenticated session cookie -> `401 AUTH_MISSING_TOKEN`
+- no configured `ADMIN_API_KEY` -> `503 ADMIN_NOT_CONFIGURED`
+
+Do not proxy anonymous requests to the backend admin surface.
 
 The Operations route uses the centralized `queryKeys.operations(metricDate)` key and a production-shaped replacement component. The former malformed duplicate source is excluded from TypeScript until it can be removed safely; it must not be re-imported.
 
@@ -227,7 +236,7 @@ Against a configured backend:
 - **Silent demo fallback:** hides backend/auth/CORS failures. Fixed for configured API mode; keep preview mode explicit.
 - **Cross-origin JWT mismatch:** reads fail after login. Use the BFF path before production.
 - **Hardcoded sect size and efficiency:** displayed costs can diverge from server costs. Resolve canonical configuration or use server preview.
-- **No idempotency key:** retries can duplicate actions and spend Momentum twice. No-go for production mutations.
+- **Missing or unstable idempotency key usage:** retries can still duplicate intent if clients do not reuse the same key correctly. No-go for production mutations.
 - **Missing action preview:** player cannot understand risks or faction impacts. Keep unsupported decisions disabled.
 - **Partial projection refresh:** action succeeds but UI tells an incomplete story. Add event, Chronicle, evolution, and notification convergence checks.
 - **Client-generated outcomes:** violates deterministic simulation and narrative safety. Keep outcome text server-backed or clearly directional.
@@ -244,4 +253,4 @@ Against a configured backend:
 
 The preview contract is implemented at `POST /api/v1/sects/{sect_id}/actions/preview` and exposed through `previewSectAction()` in the frontend adapter. It is read-only and uses the same Momentum cost calculation as execution.
 
-Durable mutation idempotency is not implemented yet. Before enabling additional Daily Decisions or automatic mutation retries, add a PostgreSQL-backed request record keyed by `(player_id, idempotency_key)`, require an `Idempotency-Key` header, and return the original response on replay without spending Momentum twice.
+Durable mutation idempotency is implemented for the sect-action path. Before enabling additional Daily Decisions families or automatic mutation retries on new endpoints, apply the same PostgreSQL-backed request-record pattern, require `Idempotency-Key`, and return the original response on replay without duplicate side effects.

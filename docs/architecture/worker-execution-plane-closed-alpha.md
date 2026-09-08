@@ -51,6 +51,10 @@ Closed alpha topology:
 - `wuxia-worker` (Container App, always-on, min replicas: 1)
 - `wuxia-migrate` (Container Apps Job, run on deploy)
 
+Deployment contract:
+- set `SIMULATION_SCHEDULER_MODE=job` on both `wuxia-api` and `wuxia-worker`
+- keep `WORKER_SHADOW_MODE=true` in staging burn-in and `false` in production active mode
+
 `wuxia-worker` runtime loops:
 - loop A: claim and finalize simulation runs
 - loop B: process outbox rows

@@ -8,7 +8,7 @@ This roadmap defines the path from closed alpha to long-term product vision. The
 
 Wuxia is a story-first sect simulation where players return to discover what changed in their world: rivalries sharpened, disciples rose or fell, traditions emerged, and the sect's identity crystallized around moments that mattered. Momentum is the engine, but the product is the living chronicle: a cultivation world that feels active even when the player is away. It is not a spreadsheet, not a fitness tracker, and not a pure resource loop.
 
-## Current Delivery State (2026-09-07)
+## Current Delivery State (2026-09-08)
 
 Minimum closed-alpha execution scope is now captured in:
 
@@ -44,12 +44,16 @@ Recently completed milestones:
 - targeted frontend notifications Playwright validation via `npm run test:e2e:notifications` and `scripts/frontend_notifications_e2e.sh`
 - retention telemetry instrumentation via canonical engagement events (chronicle opens and notification interactions) feeding daily metrics
 - operational dashboard and threshold-based alert API for outbox lag, chronicle latency/failure, and retention signals
+- full Postgres replay/idempotency release gate now includes event-store, relationship replay, sect-action idempotency persistence, and story-chain/sect-evolution replay coverage in one command (`scripts/replay_idempotency_gate.sh`)
+- alpha feature-freeze stop-building policy is now operationalized as a CI gate with explicit allowlist and blocklist controls, plus temporary exception support for narrow approvals (`scripts/check_feature_freeze.sh`, `.github/alpha-feature-freeze-allowlist.txt`, `.github/alpha-feature-freeze-blocklist.txt`, `.github/alpha-feature-freeze-temp-allowlist.txt`)
+- scheduler/runtime mode confidence is now backed by API dependency selection tests, deploy-contract checks, and explicit `SIMULATION_SCHEDULER_MODE=job` workflow wiring for API and worker revisions
+- the 50-100 user rehearsal gate now has a concrete staging command and threshold report artifact via `scripts/staging_alpha_rehearsal_report.sh`
 
 Next roadmap milestones:
 
 - hold the current alpha gate and keep the product story grounded in the actual evidence captured in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
-- run full Postgres replay verification for identity discovery/drift idempotency as a release gate
-- enforce a feature-freeze stop-building point once alpha gate items are complete
+- hold a two-week stability and telemetry cycle with no non-allowlisted expansion work while alpha gate evidence matures
+- execute the 50-100 user staging rehearsal, archive the threshold report, and tune alert thresholds from the observed data
 
 ## Assumptions
 

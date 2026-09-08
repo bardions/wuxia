@@ -8,6 +8,12 @@ test("login route loads", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
 });
 
+test("protected route redirects to login when no auth cookie exists", async ({ page }) => {
+  await page.goto("/notifications");
+  await expect(page).toHaveURL(/\/login\?next=%2Fnotifications$/);
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+});
+
 test("login route has no critical accessibility violations", async ({ page }) => {
   await page.goto("/login");
   const accessibilityScanResults = await new AxeBuilder({ page }).analyze();
@@ -386,6 +392,41 @@ test("dashboard notification entry opens the notifications inbox", async ({
   await expect(page.getByText("1 new")).toBeVisible();
 
   await page.getByRole("link", { name: /Open notifications/ }).click();
-  await expect(page).toHaveURL(/\/notifications$/);
+  await expect(page).toHaveURL(/\/notifications(\?event=.*)?$/);
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+});
+
+test("session expiry redirects to session-expired with return path", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      {
+        name: "wuxia_access_token",
+        value: "expired-access-token",
+        url,
+      },
+      {
+        name: "wuxia_csrf_token",
+        value: "csrf-expired-token",
+        url,
+      },
+    ])
+  );
+
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "token expired" }),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/session-expired\?next=%2F$/);
+  await expect(page.getByText("Your session expired. Sign in again to return to your sect.")).toBeVisible();
+
+  const loginLink = page.getByRole("link", { name: "Sign in" });
+  await expect(loginLink).toHaveAttribute("href", /\/login\?next=%2F$/);
 });

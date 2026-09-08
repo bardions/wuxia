@@ -7,11 +7,12 @@ from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from wuxia.application.sect_evolution_service import SectEvolutionDiscovery
-from wuxia.application.simulation_service import DailySimulationWorker
+from wuxia.application.simulation_service import DailySimulationWorker, _story_chain_step_id
+from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.events.models import EventType
 from wuxia.domain.events.story_chain_rules import StoryChainStepKind
 from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectMasteryKind
@@ -39,7 +40,8 @@ async def session_factory():
 
 
 async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
-    now = datetime.now(tz=UTC)
+    now_aware = datetime.now(tz=UTC)
+    now_naive = now_aware.replace(tzinfo=None)
     player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     initiator_id = uuid.uuid4()
@@ -49,8 +51,8 @@ async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uu
             id=player_id,
             username=f"replay-{player_id}",
             email=f"{player_id}@example.test",
-            created_at=now,
-            last_active_at=now,
+            created_at=now_aware,
+            last_active_at=now_aware,
         )
     )
     session.add(
@@ -61,8 +63,8 @@ async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uu
             tier="mortal",
             qi_current=0.0,
             qi_lifetime_total=0.0,
-            qi_last_updated=now,
-            created_at=now,
+            qi_last_updated=now_aware,
+            created_at=now_aware,
             momentum_current=72.0,
             momentum_cap=100.0,
             specialization="balanced",
@@ -73,8 +75,8 @@ async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uu
     )
     session.add_all(
         [
-            AgentORM(id=initiator_id, sect_id=sect_id, name="Initiator", cultivation_stage="qi_gathering", qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now),
-            AgentORM(id=target_id, sect_id=sect_id, name="Target", cultivation_stage="qi_gathering", qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now),
+            AgentORM(id=initiator_id, sect_id=sect_id, name="Initiator", cultivation_stage=CultivationStage.QI_CONDENSATION, qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now_naive),
+            AgentORM(id=target_id, sect_id=sect_id, name="Target", cultivation_stage=CultivationStage.QI_CONDENSATION, qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now_naive),
         ]
     )
     await session.flush()
@@ -86,8 +88,9 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
     async with session_factory() as session:
         _, sect_id, initiator_id, target_id = await _seed_session(session)
         source_event_id = uuid.uuid4()
-        now = datetime.now(tz=UTC)
-        session.add(EventORM(id=source_event_id, sect_id=sect_id, event_type=EventType.CONFLICT, severity=0.8, context={"system": "integration"}, occurred_at=now))
+        now_aware = datetime.now(tz=UTC)
+        now_naive = now_aware.replace(tzinfo=None)
+        session.add(EventORM(id=source_event_id, sect_id=sect_id, event_type=EventType.CONFLICT, severity=0.8, context={"system": "integration"}, occurred_at=now_naive))
         await session.flush()
 
         worker = DailySimulationWorker(session)
@@ -102,11 +105,16 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
                     "delta": -10,
                 }
             ],
-            occurred_at=now,
+            occurred_at=now_naive,
         )
         assert len(steps) == 3
         step = next(item for item in steps if item.step_kind == StoryChainStepKind.CHALLENGE)
-        step_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{source_event_id}:{initiator_id}:{target_id}:{step.step_kind.value}")
+        step_id = _story_chain_step_id(
+            root_event_id=source_event_id,
+            initiator_agent_id=initiator_id,
+            target_agent_id=target_id,
+            step_kind=step.step_kind.value,
+        )
         await session.flush()
         first_chain_count = await session.scalar(select(func.count()).select_from(StoryEventChainORM).where(StoryEventChainORM.id == step_id))
         assert first_chain_count == 1
@@ -123,14 +131,19 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
             sect_id=sect_id,
             source_event_id=source_event_id,
             discoveries=(discovery,),
-            occurred_at=now,
+            occurred_at=now_naive,
         )
         await session.flush()
         first_discovery_count = await session.scalar(
-            select(func.count()).select_from(EventORM).where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DISCOVERY,
-            )
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                  AND event_type = :event_type
+                """
+            ),
+            {"sect_id": sect_id, "event_type": EventType.DISCOVERY.value},
         )
         assert first_discovery_count == 1
 
@@ -146,7 +159,7 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
                     "delta": -10,
                 }
             ],
-            occurred_at=now,
+            occurred_at=now_naive,
         )
         assert len(replayed_steps) == 3
         existing_chain = await session.get(StoryEventChainORM, step_id)
@@ -155,15 +168,20 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
             sect_id=sect_id,
             source_event_id=source_event_id,
             discoveries=(discovery,),
-            occurred_at=now,
+            occurred_at=now_naive,
         )
         await session.flush()
         second_chain_count = await session.scalar(select(func.count()).select_from(StoryEventChainORM).where(StoryEventChainORM.id == step_id))
         second_discovery_count = await session.scalar(
-            select(func.count()).select_from(EventORM).where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DISCOVERY,
-            )
+            text(
+                """
+                SELECT COUNT(*)
+                FROM events
+                WHERE sect_id = :sect_id
+                  AND event_type = :event_type
+                """
+            ),
+            {"sect_id": sect_id, "event_type": EventType.DISCOVERY.value},
         )
         assert second_chain_count == first_chain_count == 1
         assert second_discovery_count == first_discovery_count == 1

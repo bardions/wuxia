@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
-import { setCsrfCookie } from "@/lib/server-csrf";
+import { setCsrfCookie, validateMutationCsrf } from "@/lib/server-csrf";
 
 const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export async function POST(request: Request) {
+  const csrfFailure = await validateMutationCsrf(request);
+  if (csrfFailure) {
+    return csrfFailure;
+  }
+
   const response = await fetch(`${backendUrl}/api/v1/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },

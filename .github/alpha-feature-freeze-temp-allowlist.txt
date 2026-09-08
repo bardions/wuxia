@@ -1,0 +1,4 @@
+# Temporary allowlist overrides for closed alpha feature freeze.
+# Keep this file short-lived and review each entry.
+# Example:
+# src/wuxia/application/simulation_service.py

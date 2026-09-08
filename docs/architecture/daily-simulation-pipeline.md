@@ -5,8 +5,8 @@
 Run one deterministic sect-day as a stable pipeline:
 
 Player Activity
--> Qi Generated
--> Qi Allocation
+-> Momentum Generated
+-> Momentum Allocation
 -> Agent Decisions
 -> Events
 -> Chronicle
@@ -19,11 +19,26 @@ The pipeline must preserve three existing project rules:
 - event persistence is durable before downstream side effects
 - Azure OpenAI is used only for chronicle text, never for simulation outcomes
 
+Resource naming rule:
+
+- Momentum is the canonical runtime resource for current gameplay state.
+- Qi references in this document describe legacy compatibility context or conceptual lineage only.
+
 And one post-alpha rule:
 
 - player-to-player interaction, including PvP-flavored conflict, is resolved through the same canonical event and simulation layers rather than a detached multiplayer subsystem
 
 ## Current Implementation Snapshot
+
+Implemented now (as-is):
+
+- Runtime is centered in `SimulationService` with deterministic commit and retryable completion.
+- Run status lifecycle includes `queued`, `running`, `chronicle_pending`, `completed`, and `failed`.
+- Chronicle completion is decoupled and retryable through completion processing and outbox semantics.
+
+Target architecture (next-phase direction):
+
+- `DailySimulationOrchestrator` and explicit step services remain the desired decomposition for clearer scaling, ownership, and testability.
 
 Current runtime is centered in `SimulationService` and uses a two-phase completion:
 
@@ -40,7 +55,7 @@ This keeps deterministic state commits independent from narrative generation suc
 
 ## Architecture
 
-### Control Flow
+### Control Flow (Target Architecture)
 
 The daily pipeline is orchestrated by one application service:
 
@@ -57,7 +72,7 @@ It coordinates six step services in a fixed order:
 
 Each step writes its durable result before the next step begins. That gives replayability, auditability, and partial rerun control.
 
-### Recommended Module Layout
+### Recommended Module Layout (Target Architecture)
 
 Add an application layer for orchestration-only code:
 
@@ -78,7 +93,7 @@ Layer boundaries:
 - `infrastructure/`: database repositories, outbox dispatch, storyteller client, scheduler entrypoints
 - `api/`: admin or observability endpoints only
 
-### Core Runtime Components
+### Core Runtime Components (Target Architecture)
 
 #### 1. Activity Settlement
 

@@ -1,2 +1,5 @@
-import { SectionPage } from "@/components/section-page";
-export default function StoryChainsPage() { return <SectionPage kind="stories" eyebrow="Unfinished threads" title="Story chains" description="Follow the pressure that moves from an event into relationships, memories, goals, and the next day." items={[{ label: "Active thread", value: "The archive question", detail: "A discovery is beginning to change the way three disciples interpret an old teaching." }, { label: "Causal record", value: "Canonical events first", detail: "Every thread is grounded in persisted simulation events." }]} />; }
+import { StoryChainsIndexScreen } from "@/components/story-chains/story-chain-screens";
+
+export default function StoryChainsPage() {
+	return <StoryChainsIndexScreen />;
+}

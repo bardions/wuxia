@@ -1,0 +1,11 @@
+# Closed-alpha temporary blocklist.
+# These patterns are blocked even when also covered by the allowlist.
+
+# Block shared-world and expansion-facing paths during alpha stability window.
+src/wuxia/api/world/**
+src/wuxia/api/pvp/**
+src/wuxia/application/world_*.py
+src/wuxia/application/*world*.py
+src/wuxia/application/*diplomacy*.py
+src/wuxia/application/*realm*.py
+src/wuxia/domain/**

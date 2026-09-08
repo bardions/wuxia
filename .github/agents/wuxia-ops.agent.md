@@ -25,7 +25,9 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 ## High-value workflows
 - migration ordering and upgrade verification
 - scheduler mode and stale lease recovery
+- scheduler mode selection, dependency wiring, and deploy-contract verification across API and worker revisions
 - auth and ownership checks
+- admin/internal route authorization closure across backend guards and frontend BFF boundaries
 - local Postgres connectivity and async URL validation
 - Azure Container Apps deployment safety checks
 - API router composition and compatibility redirection
@@ -41,8 +43,10 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - inter-player and sect-to-sect simulation interaction review: diplomacy, prestige contests, espionage, and trade should remain canonical event-driven surfaces rendered through culture-aware presentation layers
 - design review of story-driven feature changes against the canonical event-first rule set
 - worker execution plane rollout for closed alpha: simulation claim/finalization, outbox drain, chronicle completion, retry/dead-letter, stale lease recovery
+- 50-100 user rehearsal gate execution and threshold-report review using live operational dashboard samples
 - PostgreSQL leasing verification using `FOR UPDATE SKIP LOCKED` plus advisory-lock singleton guards for global loops
 - idempotency validation across replay and crash recovery using deterministic identities and duplicate suppression
+- approved-principal vs unauthorized-path validation for admin metrics routes with both FastAPI and BFF test coverage
 
 ## Output expectations
 - State the root cause briefly.
@@ -53,3 +57,6 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - If confidence remains low, report Unknown plus exact follow-up verification commands.
 - For any task that changes runtime behavior, configuration, deployment assumptions, or operational workflow, update the relevant docs and the repo agent/skill metadata in `.github/agents/` and `.github/skills/` so future work inherits the same guardrails.
 - For worker-plane tasks, cite `docs/architecture/worker-execution-plane-closed-alpha.md` and report queue lag, retry, and dead-letter telemetry evidence.
+- For scheduler/runtime mode work, include the exact commands for `tests/unit/application/test_simulation_scheduler_job.py`, `tests/unit/api/test_simulation_scheduler_dependency.py`, and `bash ./scripts/check_deploy_hardening.sh`, plus whether staging/prod declare `SIMULATION_SCHEDULER_MODE=job` explicitly.
+- For rehearsal-gate work, include the exact command for `bash ./scripts/staging_alpha_rehearsal_report.sh`, the output report path, the raw sample path, and whether the report passed or failed each threshold line.
+- For admin/internal authorization work, report both the backend guard result and the BFF route result, and include the exact commands for `tests/unit/api/test_admin_authorization_guards.py`, `tests/integration/test_admin_metrics_postgres.py`, and `frontend/tests/e2e/admin-authorization.spec.ts` when those paths are touched.

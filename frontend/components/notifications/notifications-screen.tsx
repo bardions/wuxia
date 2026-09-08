@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, X } from "lucide-react";
-import { getNotificationSummary, getNotificationsPage, setNotificationsBatchState, setNotificationState } from "@/lib/api";
-import { queryKeys } from "@/lib/query-keys";
+import { mutationMessage, useNotificationSummary, useNotificationsPage, useSetNotificationsBatchState, useSetNotificationState } from "@/lib/hooks";
 import type { Notification } from "@/lib/types";
 
 const PAGE_SIZE = 25;
@@ -13,14 +12,20 @@ function NotificationItem({
   notification,
   onAction,
   pending,
+  deepLinked,
 }: {
   notification: Notification;
   onAction: (eventId: string, action: "acknowledge" | "dismiss", idempotencyKey: string) => void;
   pending: boolean;
+  deepLinked?: boolean;
 }) {
   return (
     <article
+      id={`notification-${notification.event_id}`}
       className={`rounded-panel border p-5 ${
+        deepLinked
+          ? "border-[var(--jade)] bg-[rgba(61,118,104,0.12)]"
+          :
         notification.unread
           ? "border-[rgba(210,170,98,0.35)] bg-[rgba(210,170,98,0.06)]"
           : "border-[var(--border-subtle)] bg-[var(--surface)]"
@@ -65,24 +70,14 @@ function NotificationItem({
 }
 
 export function NotificationsScreen() {
+  const searchParams = useSearchParams();
   const [page, setPage] = useState(1);
   const [includeDismissed, setIncludeDismissed] = useState(false);
-  const queryClient = useQueryClient();
-  const notifications = useQuery({
-    queryKey: queryKeys.notificationsList(page, PAGE_SIZE, includeDismissed),
-    queryFn: () => getNotificationsPage({ page, pageSize: PAGE_SIZE, includeDismissed }),
-  });
-  const summary = useQuery({ queryKey: queryKeys.notificationsSummary, queryFn: getNotificationSummary });
-  const mutation = useMutation({
-    mutationFn: ({ eventId, action, idempotencyKey }: { eventId: string; action: "acknowledge" | "dismiss"; idempotencyKey: string }) =>
-      setNotificationState({ eventId, action, idempotencyKey }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
-  });
-  const batchMutation = useMutation({
-    mutationFn: ({ eventIds, action, idempotencyKey }: { eventIds: string[]; action: "acknowledge" | "dismiss"; idempotencyKey: string }) =>
-      setNotificationsBatchState({ eventIds, action, idempotencyKey }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
-  });
+  const deepLinkedEventId = searchParams.get("event");
+  const notifications = useNotificationsPage({ page, pageSize: PAGE_SIZE, includeDismissed });
+  const summary = useNotificationSummary();
+  const mutation = useSetNotificationState();
+  const batchMutation = useSetNotificationsBatchState();
   const items = notifications.data || [];
   const unreadOnPage = items.filter((notification) => notification.unread).length;
   const canGoNext = items.length === PAGE_SIZE;
@@ -103,7 +98,8 @@ export function NotificationsScreen() {
 
         <header className="mb-8">
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Chronicles of the Unknown</p>
-          <h1 className="mt-2 font-serif text-3xl">What changed while you were away</h1>
+          <h1 className="mt-2 font-serif text-3xl">Notifications</h1>
+          <p className="mt-2 font-serif text-xl text-[var(--text-primary)]">What changed while you were away</p>
           <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">
             Canonical discoveries and identity changes that give the next Chronicle its shape.
           </p>
@@ -117,9 +113,9 @@ export function NotificationsScreen() {
         {(mutation.isError || batchMutation.isError) && (
           <p role="alert" className="mb-4 rounded border border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.12)] p-3 text-sm text-[var(--cinnabar)]">
             {mutation.error instanceof Error
-              ? mutation.error.message
+              ? mutationMessage(mutation.error)
               : batchMutation.error instanceof Error
-                ? batchMutation.error.message
+                ? mutationMessage(batchMutation.error)
                 : "The notification update could not be saved."}
           </p>
         )}
@@ -176,6 +172,7 @@ export function NotificationsScreen() {
               <NotificationItem
                 notification={notification}
                 pending={isPending}
+                deepLinked={Boolean(deepLinkedEventId && deepLinkedEventId === notification.event_id)}
                 onAction={(eventId, action, idempotencyKey) => mutation.mutate({ eventId, action, idempotencyKey })}
                 key={notification.event_id}
               />

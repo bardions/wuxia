@@ -1,0 +1,29 @@
+# Closed-alpha feature-freeze allowlist.
+# Only files matching one of these patterns can change while freeze is active.
+# For narrowly-approved exceptions, add patterns to:
+# .github/alpha-feature-freeze-temp-allowlist.txt
+
+# Documentation and governance
+README.md
+docs/**
+.github/**
+
+# Tooling and validation gates
+scripts/**
+
+# Test changes are allowed for reliability hardening
+tests/**
+
+# Frontend polish/reliability work for alpha legibility
+frontend/**
+
+# API/application/infrastructure hardening (no new core gameplay domains)
+src/wuxia/api/**
+src/wuxia/application/*.py
+src/wuxia/infrastructure/**
+src/wuxia/core/**
+
+# Migration and packaging paths
+alembic/**
+alembic.ini
+pyproject.toml

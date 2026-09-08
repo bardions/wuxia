@@ -6,7 +6,7 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot (2026-09-07)
+## Current Snapshot (2026-09-08)
 
 Project stage: Conditional Go for Closed Alpha
 
@@ -27,17 +27,17 @@ The main gaps are at the product-facing layer and the operational proof layer ra
 
 | Area | Score / 10 | Summary |
 |---|---:|---|
-| Product Maturity | 7.8 | Strong fantasy and retention logic; product proof still needs user-facing validation |
-| Backend Maturity | 8.4 | The strongest area in the repo; architecture, safety, and deterministic systems are mature |
-| Frontend Maturity | 6.5 | Promising alpha app shell; needs stronger product polish and UX clarity |
-| Architecture Maturity | 8.2 | Good separation of simulation, narrative, ops, and safety concerns |
+| Product Maturity | 7.9 | Strong fantasy and retention logic; player-facing proof still needs broader validation |
+| Backend Maturity | 8.5 | The strongest area in the repo; deterministic safety and replay paths are mature |
+| Frontend Maturity | 7.2 | App shell is now stable with stronger route confidence; onboarding and story hierarchy still need polish |
+| Architecture Maturity | 8.4 | Strong domain boundaries; scheduler/runtime mode drift risk remains |
 | Game Systems Maturity | 7.9 | Relationship, memory, and story systems are compelling and coherent |
-| Security Maturity | 7.6 | Good foundation with CSRF, auth, and idempotency controls; needs broader production proof |
-| Operations Maturity | 7.1 | Good readiness checks and worker pattern; release proof still depends on environment correctness |
-| Retention Maturity | 7.4 | Strong daily-return reasoning and narrative hooks; still needs observed retention proof |
-| Alpha Readiness | 7.6 | Good enough for controlled alpha with strict guardrails |
-| Beta Readiness | 6.3 | Requires stronger analytics, UX polish, and operational confidence |
-| Version 1.0 Readiness | 5.4 | Foundation is strong, but product, ops, and UX maturity still lag behind the vision |
+| Security Maturity | 7.7 | Good auth/CSRF/idempotency baseline; admin authorization boundaries still need hardening |
+| Operations Maturity | 7.4 | Runbooks and gates are stronger; scale rehearsal and threshold tuning remain |
+| Retention Maturity | 7.1 | Strong narrative hooks; cohort-level return proof is still limited |
+| Alpha Readiness | 7.8 | Conditional Go for controlled alpha with strict guardrails |
+| Beta Readiness | 6.4 | Requires stronger analytics, UX polish, and scale confidence |
+| Version 1.0 Readiness | 5.6 | Foundation is strong, but product, ops, and long-horizon depth still lag the vision |
 
 ---
 
@@ -97,7 +97,7 @@ Closed Alpha candidate
 | Phase | Assessment | Reason |
 |---|---|---|
 | Internal Testing | Go | Core systems are stable and deterministic enough for internal testing |
-| Closed Alpha | Conditional Go | Strong enough for controlled playtests if operational and UX guardrails are enforced |
+| Closed Alpha | Conditional Go | Strong enough for controlled playtests if operational, authorization, and UX guardrails are enforced |
 | Open Alpha | No-Go | Product and operational confidence are not yet broad enough for public exposure |
 | Beta | Conditional Go | Likely after retention proof, UX polish, and stronger production validation |
 | Version 1.0 | No-Go | Product and operational maturity still lag behind the long-term vision |
@@ -107,6 +107,7 @@ Closed Alpha candidate
 Proceed with a controlled alpha only if the team keeps the launch gate strict:
 
 - environment correctness is proven
+- admin and internal route authorization boundaries are enforced and verified
 - migrations and Postgres lifecycle are validated
 - idempotency and replay safety are enforced in production-like conditions
 - outbox health, dead-letter handling, and worker readiness are monitored
@@ -258,6 +259,9 @@ The project is not misaligned with its long-term vision. It is simply still in t
 - stronger retention analytics
 - UI polish for mobile-first clarity and story-first hierarchy
 - final alpha guardrails for mutation safety and worker health
+- admin/internal authorization hardening and verification
+- scheduler mode wiring verification under deployment-like conditions
+- 50-100 user rehearsal for queue-lag and chronicle-latency threshold confidence
 - route-level frontend confidence checks for auth, Today, Notifications, and Daily Decisions
 - notification-to-Chronicle return flow branded and clarified for the Chronicles of the Unknown experience
 - internal Operations route now consumes the canonical operational dashboard for release and runbook visibility

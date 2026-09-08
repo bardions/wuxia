@@ -1,13 +1,90 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { getAgents, getChronicles, getEvents, getNotifications, getPlayer, getRelationshipHistory, getSectEvolution } from "./api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	executeSectAction,
+	getAgents,
+	getChronicles,
+	getEvents,
+	getNotificationSummary,
+	getNotifications,
+	getNotificationsPage,
+	getOperationalDashboard,
+	getPlayer,
+	getRelationshipHistory,
+	getSectEvolution,
+	setNotificationsBatchState,
+	setNotificationState,
+} from "./api";
+import { mutationErrorMessage } from "./api-client";
 import { queryKeys } from "./query-keys";
+import type { NotificationsQuery, SectActionResult } from "./types";
 
 export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
 export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
 export function useAgents(sectId?: string) { return useQuery({ queryKey: queryKeys.agents(sectId), queryFn: () => getAgents(sectId), enabled: Boolean(sectId) }); }
 export function useNotifications() { return useQuery({ queryKey: queryKeys.notifications, queryFn: getNotifications }); }
+export function useNotificationsPage(query: NotificationsQuery = {}) {
+	const page = query.page ?? 1;
+	const pageSize = query.pageSize ?? 25;
+	const includeDismissed = query.includeDismissed ?? false;
+	return useQuery({
+		queryKey: queryKeys.notificationsList(page, pageSize, includeDismissed),
+		queryFn: () => getNotificationsPage({ page, pageSize, includeDismissed }),
+	});
+}
+export function useNotificationSummary() {
+	return useQuery({ queryKey: queryKeys.notificationsSummary, queryFn: getNotificationSummary });
+}
 export function useRelationshipHistory(sectId?: string) { return useQuery({ queryKey: queryKeys.relationships(sectId), queryFn: () => getRelationshipHistory(sectId), enabled: Boolean(sectId) }); }
 export function useSectEvolution(sectId?: string) { return useQuery({ queryKey: queryKeys.evolution(sectId), queryFn: () => getSectEvolution(sectId!), enabled: Boolean(sectId) }); }
+export function useOperationalDashboard(metricDate: string) {
+	return useQuery({
+		queryKey: queryKeys.operations(metricDate),
+		queryFn: () => getOperationalDashboard(metricDate),
+		staleTime: 30_000,
+	});
+}
+
+export function useSetNotificationState() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ eventId, action, idempotencyKey }: { eventId: string; action: "acknowledge" | "dismiss"; idempotencyKey: string }) =>
+			setNotificationState({ eventId, action, idempotencyKey }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+		throwOnError: false,
+	});
+}
+
+export function useSetNotificationsBatchState() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ eventIds, action, idempotencyKey }: { eventIds: string[]; action: "acknowledge" | "dismiss"; idempotencyKey: string }) =>
+			setNotificationsBatchState({ eventIds, action, idempotencyKey }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+		throwOnError: false,
+	});
+}
+
+export function useExecuteSectAction(sectId?: string) {
+	const queryClient = useQueryClient();
+	return useMutation<SectActionResult, Error, { action: string; idempotencyKey: string }>({
+		mutationFn: async ({ action, idempotencyKey }: { action: string; idempotencyKey: string }) => {
+			if (!sectId) throw new Error("A sect is required before submitting this decision.");
+			return executeSectAction({ sectId, action, idempotencyKey });
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.player });
+			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) });
+		},
+		throwOnError: false,
+	});
+}
+
+export function mutationMessage(error: unknown): string {
+	return mutationErrorMessage(error);
+}

@@ -110,7 +110,61 @@ Before Azure rollout, validate locally:
 - replay/idempotency behavior for outbox and story-chain paths
 - retry and dead-letter fields (`last_error`, `retry_count`, `dead_lettered_at`)
 
+## Staging 50-100 User Rehearsal Gate
+
+Use the staging rehearsal gate after admin authorization and scheduler-mode confidence are green.
+
+Required inputs:
+
+- Azure CLI authenticated against the staging subscription
+- staging API and worker deployed
+- `SIMULATION_SCHEDULER_MODE=job` on both API and worker
+- `WORKER_SHADOW_MODE=false` on the worker for active rehearsal
+- either `ACCESS_TOKEN` for an approved operator principal, or `OPERATOR_EMAIL` plus `OPERATOR_PASSWORD`
+
+Recommended command:
+
+```bash
+OPERATOR_EMAIL="<admin-user-email>" \
+OPERATOR_PASSWORD="<admin-user-password>" \
+TARGET_USER_RANGE=50-100 \
+DURATION_MINUTES=15 \
+POLL_SECONDS=30 \
+bash ./scripts/staging_alpha_rehearsal_report.sh
+```
+
+Report artifacts:
+
+- markdown report: `artifacts/rehearsal-reports/alpha-rehearsal-report-<date>-<time>.md`
+- raw samples: `artifacts/rehearsal-reports/alpha-rehearsal-samples.*.ndjson`
+
+The gate fails if any sampled interval breaches:
+
+- `/readyz` availability
+- outbox lag threshold
+- failed outbox message threshold
+- dead-letter threshold
+- chronicle failure-rate threshold
+- average chronicle latency threshold
+- p95 chronicle latency threshold
+- simulation failure threshold
+
 ## One-Time Prerequisites
+
+Before attempting a real staging rehearsal, verify both Azure access and staging environment existence:
+
+```bash
+bash ./scripts/check_staging_rehearsal_access.sh
+```
+
+This preflight verifies:
+
+- Azure CLI login is active
+- required providers are registered: `Microsoft.App`, `Microsoft.KeyVault`, `Microsoft.ContainerRegistry`, `Microsoft.DBforPostgreSQL`
+- the staging resource group exists in the active subscription
+- staging API app, worker app, migration job, and Key Vault are present and readable
+
+Passing Azure login alone is not enough. If this script fails on the resource-group or app checks, provision staging first before attempting `scripts/staging_alpha_rehearsal_report.sh`.
 
 Preferred bootstrap (from repo root):
 

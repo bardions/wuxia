@@ -34,6 +34,8 @@ Use this skill when the task is to operationalize simulation execution, run fina
 - lease expiry recovery verification
 - dead-letter requeue verification
 - telemetry snapshot with queue depth, lag, retries, and dead-letter counts
+- explicit deploy/runtime contract proof that API and worker revisions declare `SIMULATION_SCHEDULER_MODE=job`, with `WORKER_SHADOW_MODE=true` only for staging burn-in and `false` for active production worker mode
+- staging 50-100 user rehearsal report showing PASS/FAIL against lag, failed-message, dead-letter, chronicle failure-rate, average latency, p95 latency, and simulation-failure thresholds
 
 ## Token usage defaults
 - search first, then open only files that directly affect claim/lease/retry paths

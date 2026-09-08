@@ -1,6 +1,5 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,9 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
-import { executeSectAction } from "@/lib/api";
-import { usePlayer } from "@/lib/hooks";
-import { queryKeys } from "@/lib/query-keys";
+import { mutationMessage, useExecuteSectAction, usePlayer } from "@/lib/hooks";
 import type { SectActionResult } from "@/lib/types";
 
 const decisions = [
@@ -343,35 +340,22 @@ function DecisionSheet({
             {result ? "Close" : "Cancel"}
           </button>
           {!result && (
-            <>
-              {error ? (
-                <button
-                  type="button"
-                  onClick={onRetry}
-                  disabled={pending}
-                  className="h-11 flex-1 rounded bg-[var(--gold)] text-sm font-medium text-[var(--background)] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {pending ? "Retrying..." : "Retry action"}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onConfirm}
-                  disabled={
-                    pending ||
-                    !decision.supported ||
-                    (decision.cost !== null && currentMomentum < decision.cost)
-                  }
-                  className="h-11 flex-1 rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {pending
-                    ? "Recording..."
-                    : decision.supported
-                      ? "Confirm decision"
-                      : "Not available yet"}
-                </button>
-              )}
-            </>
+            <button
+              type="button"
+              onClick={error ? onRetry : onConfirm}
+              disabled={
+                pending ||
+                !decision.supported ||
+                (decision.cost !== null && currentMomentum < decision.cost)
+              }
+              className="h-11 flex-1 rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pending
+                ? "Recording..."
+                : decision.supported
+                  ? "Confirm decision"
+                  : "Not available yet"}
+            </button>
           )}
         </div>
       </section>
@@ -380,7 +364,6 @@ function DecisionSheet({
 }
 
 export function DailyDecisionsScreen() {
-  const queryClient = useQueryClient();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const [selected, setSelected] = useState<Decision | null>(null);
@@ -388,36 +371,31 @@ export function DailyDecisionsScreen() {
   const [result, setResult] = useState<SectActionResult>();
   const [error, setError] = useState("");
   const currentMomentum = sect?.momentum_current || 0;
+  const mutation = useExecuteSectAction(sect?.id);
 
-  const mutation = useMutation({
-    mutationFn: async ({ decision, key }: { decision: Decision; key: string }) =>
-      executeSectAction({
-        sectId: sect!.id,
-        action: decision.family,
-        idempotencyKey: key,
-      }),
-    onSuccess: (nextResult) => {
-      setResult(nextResult);
-      setError("");
-      queryClient.invalidateQueries({ queryKey: queryKeys.player });
-      queryClient.invalidateQueries({ queryKey: queryKeys.events(sect?.id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sect?.id) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
-      queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sect?.id) });
-    },
-    onError: (mutationError) => {
-      const nextError =
-        mutationError instanceof Error && mutationError.message
-          ? mutationError.message
-          : "The decision was not committed. No Momentum was spent.";
-      setError(nextError);
-      setResult(undefined);
-    },
-  });
+  const makeRequestKey = (decision: Decision) =>
+    globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
 
-  function makeRequestKey(decision: Decision) {
-    return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
-  }
+  const commitDecision = (decision: Decision) => {
+    const nextKey = requestKey || makeRequestKey(decision);
+    setRequestKey(nextKey);
+    setError("");
+    mutation.mutate(
+      { action: decision.family, idempotencyKey: nextKey },
+      {
+        onSuccess: (nextResult) => {
+          setResult(nextResult);
+          setError("");
+          setRequestKey("");
+        },
+        onError: (mutationError) => {
+          const nextError = mutationMessage(mutationError);
+          setError(nextError.startsWith("Request failed with status") ? "The decision was not committed. No Momentum was spent." : nextError);
+          setResult(undefined);
+        },
+      }
+    );
+  };
 
   function openDecision(decision: Decision) {
     setSelected(decision);
@@ -429,6 +407,7 @@ export function DailyDecisionsScreen() {
   function closeDecision() {
     if (!mutation.isPending) {
       setSelected(null);
+      setRequestKey("");
     }
   }
 
@@ -468,18 +447,8 @@ export function DailyDecisionsScreen() {
           result={result}
           error={error}
           onClose={closeDecision}
-          onConfirm={() => {
-            const nextKey = makeRequestKey(selected);
-            setRequestKey(nextKey);
-            setError("");
-            mutation.mutate({ decision: selected, key: nextKey });
-          }}
-          onRetry={() => {
-            const nextKey = makeRequestKey(selected);
-            setRequestKey(nextKey);
-            setError("");
-            mutation.mutate({ decision: selected, key: nextKey });
-          }}
+          onConfirm={() => commitDecision(selected)}
+          onRetry={() => commitDecision(selected)}
         />
       )}
     </main>

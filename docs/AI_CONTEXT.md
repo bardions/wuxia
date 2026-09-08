@@ -404,8 +404,17 @@ CI Azure prereq check:
 Local simulation scheduler mode:
 - `SIMULATION_SCHEDULER_MODE=legacy` keeps the in-process scheduler behavior
 - `SIMULATION_SCHEDULER_MODE=job` switches to the durable job-backed path
+- the API dependency layer now honors this mode through `build_simulation_scheduler(...)` rather than constructing the legacy scheduler directly
+- staging and production deploy workflows explicitly set `SIMULATION_SCHEDULER_MODE=job` on both API and worker revisions
 
 Use the scheduler mode for local verification and deployment parity checks, and keep the legacy path as a rollback fallback while the job-based execution is being validated.
+
+Staging 50-100 user rehearsal gate:
+- preflight access: `bash ./scripts/check_staging_rehearsal_access.sh`
+- command: `bash ./scripts/staging_alpha_rehearsal_report.sh`
+- auth: provide `ACCESS_TOKEN` or `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`
+- output artifacts: markdown report plus raw NDJSON samples under `artifacts/rehearsal-reports/`
+- pass criteria: `/readyz` stays green and the report passes lag, failed-message, dead-letter, chronicle failure-rate, average latency, p95 latency, and simulation-failure thresholds
 
 Checks performed by the script:
 - Azure login
@@ -416,7 +425,7 @@ Checks performed by the script:
 ## Release Readiness Checklist (Go/No-Go)
 
 Go only if all checks pass:
-- migration head check: `.venv/bin/alembic heads` returns `2026_09_04_0010` as the expected head
+- migration head check: `.venv/bin/alembic heads` returns the current branch head revision
 - replay validation check: Postgres-backed replay test path confirms discovery/drift idempotency with no duplicate identity events
 - sect identity replay check: `tests/integration/test_relationship_system_postgres.py::test_sect_identity_discoveries_replay_without_duplicate_identity_events`
 - warning check: focused ORM tests run without SQLAlchemy relationship-overlap warnings for qi allocations

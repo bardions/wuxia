@@ -8,7 +8,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 VENV_PY="${VENV_PY:-$ROOT_DIR/.venv/bin/python}"
-POSTGRES_URL="${POSTGRES_INTEGRATION_URL:-${DATABASE_URL:-}}"
+POSTGRES_URL="${POSTGRES_INTEGRATION_URL:-${DATABASE_URL:-postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia}}"
 REPLAY_GATE_RESET_SCHEMA="${REPLAY_GATE_RESET_SCHEMA:-true}"
 
 if [[ ! -x "$VENV_PY" ]]; then
@@ -22,16 +22,58 @@ if [[ ! -x "$VENV_PY" ]]; then
   fi
 fi
 
-if [[ -z "$POSTGRES_URL" ]]; then
-  echo "[replay-gate] ERROR: POSTGRES_INTEGRATION_URL (or DATABASE_URL) is required" >&2
-  echo "[replay-gate] Example: export POSTGRES_INTEGRATION_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia" >&2
+ensure_local_postgres() {
+  check_postgres_ready() {
+    "$VENV_PY" - <<'PY'
+import os
+import asyncio
+import asyncpg
+
+url = os.environ.get("POSTGRES_INTEGRATION_URL") or os.environ.get("DATABASE_URL")
+if not url:
+    raise SystemExit(0)
+
+async def main() -> None:
+    normalized = url.replace("postgresql+asyncpg://", "postgresql://")
+    normalized = normalized.replace("postgres+asyncpg://", "postgresql://")
+    try:
+        conn = await asyncpg.connect(normalized, timeout=3.0)
+    except Exception:
+        raise SystemExit(1)
+    else:
+        await conn.close()
+
+asyncio.run(main())
+PY
+  }
+
+  if check_postgres_ready; then
+    return 0
+  fi
+
+  if command -v docker >/dev/null 2>&1; then
+    echo "[replay-gate] Postgres is not reachable; bootstrapping local database via docker compose"
+    (cd "$ROOT_DIR/infra/docker" && docker compose up -d db)
+
+    for attempt in $(seq 1 30); do
+      if check_postgres_ready; then
+        return 0
+      fi
+      sleep 2
+    done
+  fi
+
+  echo "[replay-gate] ERROR: Postgres is unavailable at $POSTGRES_URL" >&2
+  echo "[replay-gate] Start it with: docker compose up -d db (from infra/docker) or point POSTGRES_INTEGRATION_URL to a reachable instance." >&2
   exit 1
-fi
+}
 
 echo "[replay-gate] Running replay/idempotency verification suites"
 
 export DATABASE_URL="${DATABASE_URL:-$POSTGRES_URL}"
 export POSTGRES_INTEGRATION_URL="$POSTGRES_URL"
+
+ensure_local_postgres
 
 if [[ "$REPLAY_GATE_RESET_SCHEMA" == "true" ]]; then
   echo "[replay-gate] Resetting local public schema"
@@ -85,6 +127,7 @@ AZURE_OPENAI_DEPLOYMENT="${AZURE_OPENAI_DEPLOYMENT:-test}" \
   tests/integration/test_story_chain_sect_evolution_replay_postgres.py \
   tests/unit/application/test_simulation_memory_capture_consumer.py \
   tests/unit/application/test_story_chain_engine.py \
+  tests/integration/test_sect_action_idempotency_postgres.py \
   -q
 
 echo "[replay-gate] PASS"

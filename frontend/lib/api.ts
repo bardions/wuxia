@@ -1,9 +1,11 @@
 import { demoAgents, demoChronicles, demoEvents, demoEvolution, demoNotifications, demoPlayer, demoRelationships } from "./demo-data";
+import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
 import { getCsrfToken } from "./csrf";
 import type {
   Agent,
   Chronicle,
   Event,
+  OperationalDashboard,
   Notification,
   NotificationSummary,
   NotificationsQuery,
@@ -20,21 +22,8 @@ const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 async function request<T>(path: string): Promise<T> {
   if (demoMode) throw new Error("API_NOT_CONFIGURED");
   const response = await fetch(`/api/backend${path}`, { credentials: "include" });
-  if (response.status === 401) {
-    window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
-    throw new Error("AUTH_REQUIRED");
-  }
   if (!response.ok) {
-    let message = `API_${response.status}`;
-    try {
-      const payload = await response.json();
-      if (typeof payload?.detail === "string") message = payload.detail;
-      else if (typeof payload?.message === "string") message = payload.message;
-      else if (typeof payload?.error === "string") message = payload.error;
-    } catch {
-      // Fall back to the HTTP status code when the server returns a non-JSON payload.
-    }
-    throw new Error(message);
+    throw await toApiClientError(response);
   }
   return response.json() as Promise<T>;
 }
@@ -50,17 +39,7 @@ function withQuery(path: string, params: Record<string, string | number | boolea
 }
 
 export function mutationErrorFromResponse(response: Response): string {
-  if (response.status === 401) {
-    window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
-    return "Your session expired. Please sign in again.";
-  }
-  if (response.status === 409) {
-    return "This action was already recorded. Please retry with a fresh decision or refresh the page.";
-  }
-  if (response.status === 422) {
-    return "The action could not be validated for the current sect state. Review the decision and try again.";
-  }
-  return `The action could not be completed (${response.status}). Please try again.`;
+  return mutationErrorMessage(new ApiClientError(response.status, `HTTP_${response.status}`, ""));
 }
 
 function mutationHeaders(): Record<string, string> {
@@ -70,6 +49,40 @@ function mutationHeaders(): Record<string, string> {
     headers["x-csrf-token"] = csrfToken;
   }
   return headers;
+}
+
+async function requestMutation<T>({
+  path,
+  method = "POST",
+  body,
+  idempotencyKey,
+}: {
+  path: string;
+  method?: "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  idempotencyKey?: string;
+}): Promise<T> {
+  const headers: Record<string, string> = mutationHeaders();
+  if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+
+  const response = await fetch(`/api/backend${path}`, {
+    method,
+    credentials: "include",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    throw await toApiClientError(response);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return response.json() as Promise<T>;
 }
 
 export async function getPlayer(): Promise<Player> {
@@ -116,15 +129,10 @@ export async function setNotificationState({
   action: "acknowledge" | "dismiss";
   idempotencyKey: string;
 }): Promise<void> {
-  const response = await fetch(`/api/backend/api/v1/notifications/${eventId}/${action}`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      ...mutationHeaders(),
-      "Idempotency-Key": idempotencyKey,
-    },
+  await requestMutation<void>({
+    path: `/api/v1/notifications/${eventId}/${action}`,
+    idempotencyKey,
   });
-  if (!response.ok) throw new Error(mutationErrorFromResponse(response));
 }
 
 export async function setNotificationsBatchState({
@@ -136,16 +144,11 @@ export async function setNotificationsBatchState({
   action: "acknowledge" | "dismiss";
   idempotencyKey: string;
 }): Promise<void> {
-  const response = await fetch(`/api/backend/api/v1/notifications/${action}/batch`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      ...mutationHeaders(),
-      "Idempotency-Key": idempotencyKey,
-    },
-    body: JSON.stringify({ event_ids: eventIds }),
+  await requestMutation<void>({
+    path: `/api/v1/notifications/${action}/batch`,
+    body: { event_ids: eventIds },
+    idempotencyKey,
   });
-  if (!response.ok) throw new Error(mutationErrorFromResponse(response));
 }
 
 export async function getRelationshipHistory(sectId?: string): Promise<RelationshipHistoryEntry[]> {
@@ -161,53 +164,21 @@ export async function executeSectAction({ sectId, action, idempotencyKey }: { se
   if (demoMode) {
     return { sect_id: sectId, player_id: "demo-player", action, cost: action === "research" ? 20 : action === "expedition" ? 15 : 10, momentum_before: 72, momentum_after: action === "research" ? 52 : action === "expedition" ? 57 : 62, qi_current: 0, momentum_current: action === "research" ? 52 : action === "expedition" ? 57 : 62, occurred_at: new Date().toISOString() };
   }
-  const response = await fetch("/api/backend/api/v1/sect-actions", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      ...mutationHeaders(),
-      "Idempotency-Key": idempotencyKey,
-    },
-    body: JSON.stringify({ sect_id: sectId, action, sect_size: 1, efficiency_bonus: 0 }),
+  return requestMutation<SectActionResult>({
+    path: "/api/v1/sect-actions",
+    body: { sect_id: sectId, action, sect_size: 1, efficiency_bonus: 0 },
+    idempotencyKey,
   });
-  if (response.status === 401) {
-    window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
-    throw new Error("AUTH_REQUIRED");
-  }
-  if (!response.ok) {
-    let message = mutationErrorFromResponse(response);
-    try {
-      const payload = await response.json();
-      if (typeof payload?.detail === "string") message = payload.detail;
-      else if (typeof payload?.message === "string") message = payload.message;
-      else if (typeof payload?.error === "string") message = payload.error;
-    } catch {
-      // Ignore non-JSON errors and keep the friendly fallback message.
-    }
-    throw new Error(message);
-  }
-  return response.json() as Promise<SectActionResult>;
 }
 
 export async function previewSectAction({ sectId, action, sectSize = 1, efficiencyBonus = 0 }: { sectId: string; action: string; sectSize?: number; efficiencyBonus?: number }): Promise<SectActionPreview> {
   if (demoMode) return { sect_id: sectId, action, cost: action === "research" ? 20 : action === "expedition" ? 15 : 10, momentum_before: 72, momentum_after: 62, can_execute: true, expected_outcomes: ["A canonical sect action will be recorded."], risks: ["Other priorities receive less relative attention."], impacted_factions: [] };
-  const response = await fetch(`/api/backend/api/v1/sects/${sectId}/actions/preview`, {
-    method: "POST",
-    credentials: "include",
-    headers: mutationHeaders(),
-    body: JSON.stringify({ action, sect_size: sectSize, efficiency_bonus: efficiencyBonus }),
+  return requestMutation<SectActionPreview>({
+    path: `/api/v1/sects/${sectId}/actions/preview`,
+    body: { action, sect_size: sectSize, efficiency_bonus: efficiencyBonus },
   });
-  if (!response.ok) {
-    let message = `API_${response.status}`;
-    try {
-      const payload = await response.json();
-      if (typeof payload?.detail === "string") message = payload.detail;
-      else if (typeof payload?.message === "string") message = payload.message;
-      else if (typeof payload?.error === "string") message = payload.error;
-    } catch {
-      // Ignore non-JSON errors.
-    }
-    throw new Error(message);
-  }
-  return response.json() as Promise<SectActionPreview>;
+}
+
+export async function getOperationalDashboard(metricDate: string): Promise<OperationalDashboard> {
+  return request<OperationalDashboard>(withQuery("/api/v1/admin/events/metrics/operational-dashboard", { metric_date: metricDate }));
 }

@@ -152,6 +152,7 @@ jobs:
               AZURE_OPENAI_API_VERSION=2024-02-01 \
               JWT_ACCESS_TTL_MINUTES=15 \
               JWT_REFRESH_TTL_DAYS=14 \
+              SIMULATION_SCHEDULER_MODE=job \
               READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS=180 \
               READINESS_OUTBOX_LAG_SECONDS=120 \
               READINESS_OUTBOX_FAILED_MESSAGES=10 \
@@ -179,6 +180,7 @@ jobs:
               WORKER_COMPLETION_LIMIT=25 \
               WORKER_OUTBOX_STALE_SECONDS=300 \
               WORKER_INSTANCE_ID="$WORKER_CONTAINER_APP_NAME" \
+              SIMULATION_SCHEDULER_MODE=job \
               WORKER_SHADOW_MODE=true
 
       - name: Smoke test endpoints
@@ -205,6 +207,14 @@ jobs:
       - name: Verify worker shadow mode config
         run: |
           set -euo pipefail
+          MODE_VALUE=$(az containerapp show \
+            --name "$WORKER_CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "properties.template.containers[0].env[?name=='SIMULATION_SCHEDULER_MODE'].value | [0]" -o tsv)
+          if [ "$MODE_VALUE" != "job" ]; then
+            echo "Expected SIMULATION_SCHEDULER_MODE=job, got: ${MODE_VALUE:-<empty>}"
+            exit 1
+          fi
           SHADOW_VALUE=$(az containerapp show \
             --name "$WORKER_CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \

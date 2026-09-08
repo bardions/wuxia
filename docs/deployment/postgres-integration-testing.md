@@ -154,7 +154,7 @@ Use module invocation so PATH does not need an `alembic` binary:
 Expected:
 
 - `current` matches `heads`
-- includes `2026_09_02_0006_story_chain_engine`
+- includes the current top migration in this chain (currently `2026_09_07_0014_metrics_table_backfill`)
 
 ## Step 6: Run Integration Tests
 

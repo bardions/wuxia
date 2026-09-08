@@ -32,7 +32,7 @@ jobs:
           cache-dependency-path: frontend/package.json
 
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
 
       - name: Typecheck frontend
         run: npm run typecheck
@@ -90,6 +90,11 @@ jobs:
       AZURE_OPENAI_ENDPOINT: https://example.openai.azure.com
       AZURE_OPENAI_API_KEY: test
       AZURE_OPENAI_DEPLOYMENT: test
+      GITHUB_EVENT_PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+      ALPHA_FEATURE_FREEZE_ALLOWLIST: .github/alpha-feature-freeze-allowlist.txt
+      ALPHA_FEATURE_FREEZE_BLOCKLIST: .github/alpha-feature-freeze-blocklist.txt
+      ALPHA_FEATURE_FREEZE_TEMP_ALLOWLIST: .github/alpha-feature-freeze-temp-allowlist.txt
 
     steps:
       - name: Checkout
@@ -133,6 +138,9 @@ jobs:
 
       - name: Enforce deployment hardening policy
         run: bash ./scripts/check_deploy_hardening.sh
+
+      - name: Enforce alpha feature-freeze policy
+        run: bash ./scripts/check_feature_freeze.sh
 
       - name: Validate single Alembic head
         run: |
@@ -332,7 +340,7 @@ jobs:
           node-version: "22"
 
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
 
       - name: Typecheck frontend
         run: npm run typecheck

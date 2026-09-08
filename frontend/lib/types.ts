@@ -128,6 +128,28 @@ export type NotificationSummary = {
   unread_count: number;
 };
 
+export type OperationalAlert = {
+  code: string;
+  severity: string;
+  triggered: boolean;
+  value: number;
+  threshold: number;
+  message: string;
+};
+
+export type OperationalDashboard = {
+  metric_date: string;
+  queue_pending: number;
+  queue_oldest_pending_age_seconds: number;
+  chronicle_success_rate: number;
+  simulation_failures: number;
+  p95_chronicle_latency_seconds: number;
+  chronicle_open_rate: number;
+  notification_interaction_rate: number;
+  daily_return_rate: number;
+  alerts: OperationalAlert[];
+};
+
 export type SectActionResult = {
   sect_id: string;
   player_id: string;

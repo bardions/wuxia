@@ -50,6 +50,8 @@ main() {
   # Mode safety must be explicit and environment-specific.
   require_line "$STAGING_WF" "WORKER_SHADOW_MODE=true"
   require_line "$PRODUCTION_WF" "WORKER_SHADOW_MODE=false"
+  require_line "$STAGING_WF" "SIMULATION_SCHEDULER_MODE=job"
+  require_line "$PRODUCTION_WF" "SIMULATION_SCHEDULER_MODE=job"
 
   # API smoke checks must include readiness checks in both envs.
   require_line "$STAGING_WF" "/healthz"

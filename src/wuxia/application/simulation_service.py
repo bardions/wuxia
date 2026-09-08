@@ -816,6 +816,9 @@ class DailySimulationWorker:
             if existing is not None:
                 continue
 
+            scheduled_for = _naive_utc(step.scheduled_for)
+            created_at = _naive_utc(datetime.now(tz=UTC))
+
             self._session.add(
                 StoryEventChainORM(
                     id=step_id,
@@ -826,7 +829,7 @@ class DailySimulationWorker:
                     target_agent_id=step.target_agent_id,
                     step_kind=step.step_kind.value,
                     event_type=step.event_type,
-                    scheduled_for=step.scheduled_for,
+                    scheduled_for=scheduled_for,
                     status="pending",
                     produced_event_id=None,
                     payload={
@@ -836,7 +839,7 @@ class DailySimulationWorker:
                     },
                     retry_count=0,
                     max_retries=5,
-                    created_at=datetime.now(tz=UTC),
+                    created_at=created_at,
                     processed_at=None,
                     last_error=None,
                 )
@@ -975,6 +978,12 @@ def _day_bounds_utc(simulation_day: date) -> tuple[datetime, datetime]:
     start = datetime.combine(simulation_day, time.min, tzinfo=UTC)
     end = start + timedelta(days=1)
     return start, end
+
+
+def _naive_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
 
 
 def _deterministic_seed(*, sect_id: uuid.UUID, simulation_date: date, ruleset_version: str) -> int:

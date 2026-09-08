@@ -16,6 +16,7 @@ import wuxia.main as main_module
 import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.api import dependencies
 from wuxia.application.auth_service import Principal
+from wuxia.core.config import settings
 from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
@@ -255,5 +256,93 @@ async def test_admin_daily_metrics_endpoint_uses_real_postgres_data(
         assert body["sect_evolution_discoveries"] == 1
         assert body["sect_evolution_drifts"] == 0
         assert body["sect_evolution_composite_reveals"] == 1
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_admin_operational_dashboard_rejects_missing_admin_key_with_real_postgres(
+    session_factory,
+    clean_metrics_tables,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner_player_id = uuid.uuid4()
+    monkeypatch.setattr(settings, "admin_api_key", "integration-admin-key")
+
+    async def _session_override() -> AsyncSession:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    app = main_module.app
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/admin/events/metrics/operational-dashboard?metric_date=2026-09-07"
+            )
+
+        assert response.status_code == 403, response.text
+        body = response.json()
+        assert body["error"]["code"] == "AUTH_FORBIDDEN"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_admin_operational_dashboard_allows_approved_principal_with_real_postgres(
+    session_factory,
+    clean_metrics_tables,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    owner_player_id = uuid.uuid4()
+    monkeypatch.setattr(settings, "admin_api_key", "integration-admin-key")
+
+    async def _session_override() -> AsyncSession:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    app = main_module.app
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/admin/events/metrics/operational-dashboard?metric_date=2026-09-07",
+                headers={"x-admin-key": "integration-admin-key"},
+            )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["metric_date"] == "2026-09-07"
+        assert "alerts" in body
     finally:
         app.dependency_overrides.clear()

@@ -1,18 +1,17 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { BookOpen, ChevronLeft, ChevronRight, History, Sparkles } from "lucide-react";
-import { getAgents, getChronicles, getEvents, getPlayer } from "@/lib/api";
+import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
 
 const formatDate = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" }).format(new Date(value));
 const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function ChroniclesPage() {
-	const player = useQuery({ queryKey: ["player"], queryFn: getPlayer });
+	const player = usePlayer();
 	const sect = player.data?.sects[0];
-	const chronicles = useQuery({ queryKey: ["chronicles", sect?.id], queryFn: () => getChronicles(sect?.id), enabled: Boolean(sect) });
-	const events = useQuery({ queryKey: ["events", sect?.id], queryFn: () => getEvents(sect?.id), enabled: Boolean(sect) });
-	const agents = useQuery({ queryKey: ["agents", sect?.id], queryFn: () => getAgents(sect?.id), enabled: Boolean(sect) });
+	const chronicles = useChronicles(sect?.id);
+	const events = useEvents(sect?.id);
+	const agents = useAgents(sect?.id);
 	const chronicle = chronicles.data?.[0];
 	const discovery = events.data?.find((event) => event.event_type === "discovery");
 

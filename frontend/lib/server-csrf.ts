@@ -86,12 +86,6 @@ export async function validateMutationCsrf(request: Request): Promise<NextRespon
     return undefined;
   }
 
-  const cookieStore = await cookies();
-  const hasSession = Boolean(cookieStore.get(ACCESS_COOKIE)?.value || cookieStore.get(REFRESH_COOKIE)?.value);
-  if (!hasSession) {
-    return undefined;
-  }
-
   if (!isSafeOrigin(request)) {
     return NextResponse.json(
       {
@@ -100,6 +94,12 @@ export async function validateMutationCsrf(request: Request): Promise<NextRespon
       },
       { status: 403 }
     );
+  }
+
+  const cookieStore = await cookies();
+  const hasSession = Boolean(cookieStore.get(ACCESS_COOKIE)?.value || cookieStore.get(REFRESH_COOKIE)?.value);
+  if (!hasSession) {
+    return undefined;
   }
 
   const cookieToken = cookieStore.get(CSRF_COOKIE)?.value;

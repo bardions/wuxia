@@ -16,6 +16,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
 - Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
 - Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
+- Principal project review (2026-09-08): `docs/package/20_PRINCIPAL_PROJECT_REVIEW_2026-09-08.md`
 - Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - API contract: `docs/package/09_API_SPECIFICATION.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
@@ -74,17 +75,21 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - Frontend-backend integration handoff: `docs/architecture/frontend-backend-integration-handoff.md`
 - Notifications UX and BFF mutation flow: `frontend/app/notifications/` and `frontend/components/notifications/`
 
-## Current project status (2026-09-07)
+## Current project status (2026-09-08)
 
 - Project stage: Conditional Go for Closed Alpha.
 - Product maturity is now tracked in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`, which summarizes the current roadmap posture, key strengths, and stage-specific risks.
 - Backend safety path is in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
 - Frontend compile path is healthy in the project Node environment: `npm run typecheck` passes, and the main CSRF/idempotency contract is in place for server-mutating routes.
 - Frontend notifications path is now covered by a targeted Playwright slice: paged inbox reads, batch acknowledge semantics, unread summary consumption, and dashboard entry routing are verified via `scripts/frontend_notifications_e2e.sh`.
+- Admin operational dashboard authorization is now covered in both backend and BFF paths: backend FastAPI admin metrics guards are validated with real Postgres, and frontend BFF enforcement is validated via `scripts/frontend_admin_authorization_e2e.sh`.
+- Scheduler/runtime mode confidence is now covered by API dependency selection tests plus deploy-hardening checks that require explicit `SIMULATION_SCHEDULER_MODE=job` wiring in staging and production workflows.
+- The 50-100 user alpha rehearsal now has a dedicated staging gate that authenticates an operator, polls live operational metrics, and emits a markdown threshold report artifact via `scripts/staging_alpha_rehearsal_report.sh`.
 - Admin operational dashboard now exposes threshold-based alerts for queue lag, chronicle reliability, and retention-signal drift through `/api/v1/admin/events/metrics/operational-dashboard`.
 - Production build gate remains environment-sensitive: `FASTAPI_INTERNAL_URL` must be configured before Next.js production builds pass.
+- Frontend dependency lockfile is now committed (`frontend/package-lock.json`) to improve reproducible install behavior across CI and containerized builds.
 - Local Docker Postgres validation uses the repo contract `postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia` to avoid collisions with any host-level Postgres service already bound to 5432.
-- Current highest-risk work remains operational: environment correctness, staged deployment validation, route-level confidence for Daily Decisions retries, and production alert-threshold tuning from live alpha data.
+- Current highest-risk work remains operational and authorization-focused: admin/internal route boundary hardening, scheduler/runtime mode validation, staged deployment correctness, and production alert-threshold tuning from live alpha data.
 
 ## Governance
 
@@ -95,10 +100,15 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 ## Operational Verification
 
 - Azure prerequisite check: `scripts/check_azure_prereqs.sh`
+- staging rehearsal access preflight: `scripts/check_staging_rehearsal_access.sh`
 - staging dry-run script: `scripts/staging_dry_run.sh`
 - staging worker shadow burn-in script: `scripts/staging_worker_shadow_burn_in.sh`
 - replay/idempotency release-gate script: `scripts/replay_idempotency_gate.sh`
+- deploy scheduler-mode contract gate: `bash ./scripts/check_deploy_hardening.sh`
+- staging 50-100 user rehearsal gate: `bash ./scripts/staging_alpha_rehearsal_report.sh`
 - Postgres migration + real metrics endpoint validation: `bash ./scripts/postgres_integration_gate.sh tests/integration/test_admin_metrics_postgres.py`
+- Frontend admin authorization Playwright wrapper: `scripts/frontend_admin_authorization_e2e.sh`
+- Targeted frontend admin authorization npm command: `frontend/package.json -> npm run test:e2e:admin-auth`
 - Deploy smoke checks now include `/api/v1/admin/events/metrics/operational-dashboard` with the admin API key from Key Vault.
 - frontend notifications Playwright wrapper: `scripts/frontend_notifications_e2e.sh`
 - targeted frontend notifications npm command: `frontend/package.json -> npm run test:e2e:notifications`

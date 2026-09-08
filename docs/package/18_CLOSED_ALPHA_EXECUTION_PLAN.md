@@ -35,14 +35,17 @@ Scope policy:
 | ALPHA-09 UTC datetime deprecation cleanup | Low | S | Low | P2 |
 | ALPHA-10 Public alpha scale/load rehearsal beyond closed-alpha targets | Medium | L | Medium | P2 |
 
-## Status as of 2026-09-07
+## Status as of 2026-09-08
 
 - Backend P0 safety: green for the current validation set. Durable sect-action idempotency, request-hash conflict detection, and Postgres-backed replay behavior have passed targeted API and integration checks.
 - Frontend P0 safety: green for TypeScript compilation in the project Node environment. CSRF and idempotency headers are enforced on the mutation route path and the logout flow is hardened against same-origin mismatch.
-- Remaining P0 gate: production-build environment correctness. The required frontend CI `Frontend Production Gate` now builds with `NEXT_PUBLIC_DEMO_MODE=false` and an explicit `FASTAPI_INTERNAL_URL` value. Runtime Azure configuration and a committed frontend lockfile remain release checks.
+- Frontend/BFF admin safety: green for targeted authorization coverage. Missing-session admin dashboard requests now fail locally in the BFF, missing admin-key configuration returns an explicit service error, and approved-principal forwarding is verified in Playwright.
+- Scheduler mode wiring safety: green for code and deploy-contract validation. API wiring now honors `SIMULATION_SCHEDULER_MODE`, and staging/production workflows explicitly set `SIMULATION_SCHEDULER_MODE=job` for both API and worker revisions.
+- Remaining P0 gate: execute the staging 50-100 user rehearsal and archive its threshold report. The required frontend CI `Frontend Production Gate` now builds with `NEXT_PUBLIC_DEMO_MODE=false` and an explicit `FASTAPI_INTERNAL_URL` value. Runtime Azure configuration remains a release check; frontend lockfile is now present.
 - P1 progress: retention telemetry instrumentation is now wired through canonical engagement events for chronicle opens and notification interactions.
 - P1 progress: ALPHA-07 operational dashboard and threshold-based alert API view are now available for queue lag, chronicle latency/failure, and retention-signal watch.
-- P1 queue: operational dashboard consumption is wired into deploy/runbook checks; broaden route-level confidence for remaining high-risk player flows and tune live alert thresholds from alpha data.
+- P1 queue: operational dashboard consumption is wired into deploy/runbook checks; broaden route-level confidence for remaining high-risk player flows, tune live alert thresholds from alpha data, and complete a 50-100 user rehearsal with explicit lag/latency/error targets.
+- P1 queue: operational dashboard consumption is wired into deploy/runbook checks; broaden route-level confidence for remaining high-risk player flows, tune live alert thresholds from alpha data, and execute `scripts/staging_alpha_rehearsal_report.sh` to produce the threshold report artifact for review.
 - P2 queue: continue timezone cleanup and low-risk maintenance after the launch gate is stable.
 
 ## 2. Next Sprint (Sprint Alpha-1)
@@ -65,6 +68,8 @@ Exit criteria:
 - outbox backlog and retry growth are visible and alertable
 - auth endpoints have practical brute-force friction
 - production deployment cannot pass when ready checks fail
+- admin/internal route authorization boundaries are enforced in backend and BFF checks
+- scheduler mode behavior is verified in deployment-like topology
 
 ## 3. Next 3 Sprints
 
@@ -241,6 +246,7 @@ The following are the exact backlog items for minimum closed-alpha launch.
 - deployment smoke checks include health and readiness gates
 - dead-letter requeue procedure is documented and tested
 - dashboard and alert thresholds are configured for queue lag, retry growth, and chronicle failure
+- staging rehearsal report exists for the 50-100 user window with explicit PASS/FAIL output for outbox lag, failed messages, dead-letter count, chronicle failure rate, average latency, p95 latency, and simulation failures
 - backup and restore/PITR plan validated for PostgreSQL
 - rollback procedure for bad revision is documented
 
@@ -266,9 +272,12 @@ At that point, switch to:
 - two-week stability and telemetry cycle
 - bug fixing, balance tuning, and chronicle quality calibration only
 - no new mechanics unless they directly improve daily return for the core loop
+- enforce the CI feature-freeze gate with allowlist, temporary blocklist, and narrow exception file support (`scripts/check_feature_freeze.sh`) for non-expansion focus during the stability cycle
 
 Closed alpha go threshold:
 - stable chronicle delivery for at least 7 consecutive simulated days
 - no unresolved critical reliability or auth abuse issues
 - operational dashboards and alerts active with owners assigned
+- authorization and scheduler-mode verification checks remain green after one full rehearsal cycle
+- 50-100 user rehearsal report passes via `scripts/staging_alpha_rehearsal_report.sh`
 - player sessions can answer "what happened today?" with concrete social or institutional changes

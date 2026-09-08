@@ -11,6 +11,8 @@ This skill is for operational work on the Wuxia codebase.
 - the task involves local setup and integration verification
 - a migration or schema change may affect Postgres behavior
 - the scheduler or run ledger is being refactored
+- scheduler/runtime mode confidence must be proven across dependency wiring and deployment configuration
+- 50-100 user rehearsal evidence must be captured as a threshold report before closed-alpha go/no-go
 - deployment plumbing or Azure Container Apps instructions need review
 - the repo needs a low-risk, evidence-driven workflow for bug investigation
 - memory retention, relationship event hooks, or future-story influence regressions need validation
@@ -19,6 +21,7 @@ This skill is for operational work on the Wuxia codebase.
 - a design change adds a new culture pack or locale data and must verify that the config changes remain presentation-only and do not alter game rules or outcomes
 - a design change introduces player-vs-player or sect-vs-sect interaction and must preserve the canonical event model while making the interaction legible through culture-aware rendering and diplomacy/trade/escalation events
 - simulation execution, run finalization, outbox processing, and chronicle completion need dedicated worker-plane operationalization
+- admin/internal routes need authorization closure across FastAPI guards, BFF forwarding behavior, and approved-principal test coverage
 
 ## Required workflow
 1. Gather a minimal, root-cause-oriented read of the affected area.
@@ -31,6 +34,9 @@ This skill is for operational work on the Wuxia codebase.
 8. For worker-plane work, follow `docs/architecture/worker-execution-plane-closed-alpha.md` and prove lease, retry, dead-letter, and crash recovery behavior.
 9. Use token-budget rounds: search first, then open only evidence-bearing files; expand by at most 3 files per round unless escalation is necessary.
 10. Keep completion notes delta-only and include unknowns with exact commands when evidence is incomplete.
+11. For admin/internal route work, verify both unauthorized red paths and approved-principal green paths in backend and frontend BFF tests before claiming closure.
+12. For scheduler/runtime mode work, verify both mode selection in code and explicit `SIMULATION_SCHEDULER_MODE` wiring in deploy workflows before claiming closure.
+13. For rehearsal-gate work, produce and review the markdown threshold report artifact plus raw samples before claiming readiness.
 
 ## Safety rules
 - Keep AI in storytelling layers, not gameplay state transitions.
@@ -47,3 +53,9 @@ This skill is for operational work on the Wuxia codebase.
 - Unit/scheduler checks: `.venv/bin/python -m pytest tests/unit/application -q`
 - Local Postgres integration: `.venv/bin/python -m pytest tests/integration/test_relationship_system_postgres.py -q`
 - Migration validation: `.venv/bin/python -m alembic upgrade head`
+- Backend admin authorization unit checks: `.venv/bin/python -m pytest tests/unit/api/test_admin_authorization_guards.py tests/unit/api/test_admin_metrics_api.py -q`
+- Backend admin authorization Postgres checks: `bash ./scripts/postgres_integration_gate.sh tests/integration/test_admin_metrics_postgres.py`
+- Frontend admin authorization checks: `bash ./scripts/frontend_admin_authorization_e2e.sh`
+- Scheduler mode confidence gate: `bash ./scripts/scheduler_mode_confidence_gate.sh`
+- Staging rehearsal gate: `bash ./scripts/staging_alpha_rehearsal_report.sh`
+- Staging rehearsal access preflight: `bash ./scripts/check_staging_rehearsal_access.sh`

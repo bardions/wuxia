@@ -1,4 +1,5 @@
 """Shared FastAPI dependencies."""
+import secrets
 import uuid
 from typing import Annotated
 
@@ -19,7 +20,7 @@ from wuxia.application.backend_services import (
 from wuxia.application.event_admin_service import EventAdminService
 from wuxia.application.metrics_service import MetricsService
 from wuxia.application.relationship_service import RelationshipService
-from wuxia.application.simulation_service import DailySimulationScheduler, DailySimulationWorker
+from wuxia.application.simulation_service import DailySimulationScheduler, DailySimulationWorker, build_simulation_scheduler
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
 from wuxia.domain.event_sourcing.engine import EventSourcingEngine
@@ -99,7 +100,7 @@ async def get_current_principal(
 
 
 def get_simulation_scheduler(session: DB) -> DailySimulationScheduler:
-	return DailySimulationScheduler(session)
+	return build_simulation_scheduler(session)
 
 
 def get_simulation_worker(session: DB) -> DailySimulationWorker:
@@ -145,7 +146,7 @@ def require_admin(x_admin_key: Annotated[str | None, Header()] = None) -> None:
 			message="Admin API key is not configured.",
 			status=503,
 		)
-	if x_admin_key != settings.admin_api_key:
+	if x_admin_key is None or not secrets.compare_digest(x_admin_key, settings.admin_api_key):
 		raise ApiError(
 			code="AUTH_FORBIDDEN",
 			message="Admin privileges required.",
