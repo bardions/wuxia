@@ -6,7 +6,8 @@ This runbook is the deployment source of truth for Chronicles of the Unknown on 
 
 Use these names unless intentionally migrating:
 
-- Region: eastus
+- Staging region: eastus
+- Production region: northeurope
 - Shared ACR: wuxiaplatformacr
 - Shared Azure OpenAI endpoint: https://wuxia-aoai.openai.azure.com/
 - Shared Azure OpenAI deployment: gpt-storyteller
@@ -22,7 +23,7 @@ Staging:
 - PostgreSQL DB: wuxia_steps
 
 Production:
-- Resource Group: wuxia-prod-rg
+- Resource Group: wuxia-prod-northeurope-rg
 - Container Apps Environment: wuxia-prod-aca-env
 - API Container App: wuxia-api-prod
 - Worker Container App: wuxia-worker-prod
@@ -46,6 +47,12 @@ API and worker share core settings:
 - AZURE_OPENAI_API_VERSION
 - JWT_ACCESS_TTL_MINUTES
 - JWT_REFRESH_TTL_DAYS
+
+Database connectivity note:
+
+- Azure Database for PostgreSQL Flexible Server requires the live DSN to include `?ssl=require` when using `asyncpg`.
+- If the PostgreSQL admin password is rotated, the Key Vault entry, all Container App secret refs, and the active app/job revisions must be refreshed together.
+- A stale password or stale DSN will keep `/readyz` in HTTP 503 even when `/healthz` is green.
 
 Worker-specific settings:
 
@@ -267,7 +274,7 @@ az keyvault secret set --vault-name "$KV_NAME" --name AOAI-API-KEY --value "<AZU
 az keyvault secret set \
   --vault-name "$KV_NAME" \
   --name DB-URL \
-  --value "postgresql+asyncpg://$PG_ADMIN:<STRONG_DB_PASSWORD>@$PG_SERVER.postgres.database.azure.com/$PG_DB"
+  --value "postgresql+asyncpg://$PG_ADMIN:<STRONG_DB_PASSWORD>@$PG_SERVER.postgres.database.azure.com/$PG_DB?ssl=require"
 
 az acr build \
   --registry "$ACR_NAME" \
@@ -502,4 +509,6 @@ Production:
 - Keep migration execution separate from API and worker startup.
 - Keep AI usage in storytelling boundary only.
 - Rotate secrets in Key Vault and redeploy revisions to refresh values.
+- Azure PostgreSQL Flexible Server requires a valid `?ssl=require` DSN; any password rotation must be reflected in the Key Vault `DB-URL` secret and all dependent Container App secrets before migration or readiness checks are trusted.
+- If `/healthz` stays green while `/readyz` remains 503, inspect the DB URL, admin password, and migration job logs before assuming the app is healthy.
 - Worker rollback is safe by scaling worker replicas to zero, fixing code/config, then requeueing dead-letter rows.

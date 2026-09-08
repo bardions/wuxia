@@ -48,6 +48,7 @@ Recently completed milestones:
 - alpha feature-freeze stop-building policy is now operationalized as a CI gate with explicit allowlist and blocklist controls, plus temporary exception support for narrow approvals (`scripts/check_feature_freeze.sh`, `.github/alpha-feature-freeze-allowlist.txt`, `.github/alpha-feature-freeze-blocklist.txt`, `.github/alpha-feature-freeze-temp-allowlist.txt`)
 - scheduler/runtime mode confidence is now backed by API dependency selection tests, deploy-contract checks, and explicit `SIMULATION_SCHEDULER_MODE=job` workflow wiring for API and worker revisions
 - the 50-100 user rehearsal gate now has a concrete staging command and threshold report artifact via `scripts/staging_alpha_rehearsal_report.sh`
+- production North Europe bootstrap is now grounded in the live fix path: Azure PostgreSQL password + DSN alignment, `?ssl=require` compatibility, migration rerun, and final readiness validation via `/readyz` and `/healthz`
 
 Next roadmap milestones:
 

@@ -8,9 +8,9 @@ permissions:
   contents: read
 
 env:
-  LOCATION: eastus
+  LOCATION: northeurope
   IMAGE_REPO: wuxia-api
-  RESOURCE_GROUP: wuxia-prod-rg
+  RESOURCE_GROUP: wuxia-prod-northeurope-rg
   ACR_NAME: wuxiaplatformacr
   CONTAINER_APP_NAME: wuxia-api-prod
   WORKER_CONTAINER_APP_NAME: wuxia-worker-prod
