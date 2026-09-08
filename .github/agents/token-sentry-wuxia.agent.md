@@ -31,4 +31,5 @@ You are the token-budget enforcement agent for Chronicles of the Unknown.
 - repeated context-window overflows during implementation
 - tasks where verification is cheap but codebase context is large
 - migration or replay fixes requiring precise, low-noise evidence
+- live deployment drift, Azure secret sync, or `/readyz` failures that require a minimal, evidence-first repair path
 - review requests that need findings-first compression

@@ -12,6 +12,7 @@ Use this skill to reduce token usage while preserving deterministic correctness.
 - previous attempts consumed too many tokens without converging
 - the user asks for low-token execution or compact handoffs
 - you need migration/replay/API fixes with evidence-first discipline
+- production readiness is blocked by Azure secret drift, stale DB URL values, or a failed migration path that requires a tight context budget
 
 ## Required workflow
 1. Load only: QUICKSTART_AI.md, docs/AI_CONTEXT.md, docs/README.md, and one owning file.

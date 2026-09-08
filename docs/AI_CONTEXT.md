@@ -2,7 +2,7 @@
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
-## Current State Snapshot (2026-09-07)
+## Current State Snapshot (2026-09-08)
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence
@@ -22,6 +22,7 @@ Completed and verified in the current branch:
 - staging/production deploy workflows now include dedicated worker app update/deploy steps
 - staging worker deploy defaults to shadow mode (`WORKER_SHADOW_MODE=true`) for burn-in safety
 - staging burn-in helper script added: `scripts/staging_worker_shadow_burn_in.sh`
+- production North Europe repair is now validated live: PostgreSQL password drift and stale `DB-URL` values were corrected, the Key Vault secret was synchronized across API/worker/migration job, the latest revisions were restarted, and `/readyz` is currently returning `status: ready` with all dependency checks green
 
 Closed alpha execution plan (minimum scope):
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`

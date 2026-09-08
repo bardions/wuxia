@@ -9,6 +9,7 @@ This skill is for operational work on the Wuxia codebase.
 
 ## Use this skill when
 - the task involves local setup and integration verification
+- live deployment drift, Azure secret rotation, or Postgres DSN mismatch is blocking readiness
 - a migration or schema change may affect Postgres behavior
 - the scheduler or run ledger is being refactored
 - scheduler/runtime mode confidence must be proven across dependency wiring and deployment configuration

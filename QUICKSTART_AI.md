@@ -67,6 +67,15 @@ git status --short
 .venv/bin/alembic heads
 ```
 
+For live deployment drift or production readiness checks, validate the exact Azure sync path before claiming success:
+
+```bash
+az keyvault secret show --vault-name wuxia-prod-kv --name DB-URL --query value -o tsv
+az containerapp secret list -g wuxia-prod-northeurope-rg --name wuxia-api-prod -o table
+az containerapp job start --name wuxia-migrate-prod --resource-group wuxia-prod-northeurope-rg
+curl -sS https://$(az containerapp show -g wuxia-prod-northeurope-rg --name wuxia-api-prod --query properties.configuration.ingress.fqdn -o tsv)/readyz
+```
+
 If the task touches staging/production deployment or Azure validation, run:
 
 ```bash

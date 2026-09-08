@@ -24,6 +24,7 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 
 ## High-value workflows
 - migration ordering and upgrade verification
+- live Azure PostgreSQL drift diagnosis, Key Vault `DB-URL` synchronization, and secret propagation across API/worker/job revisions before readiness claims
 - scheduler mode and stale lease recovery
 - scheduler mode selection, dependency wiring, and deploy-contract verification across API and worker revisions
 - auth and ownership checks

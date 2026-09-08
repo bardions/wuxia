@@ -34,6 +34,7 @@
 - For scheduling changes, verify both the legacy path and the job-backed path when applicable.
 - For worker-plane operationalization, follow `docs/architecture/worker-execution-plane-closed-alpha.md` and preserve the lease+idempotency model (`FOR UPDATE SKIP LOCKED` row claims, advisory locks for singleton loops only).
 - For deployment-sensitive changes, cross-check the runbook in `docs/deployment/azure-container-apps-runbook.md`.
+- For live Azure drift or secret rotation work, follow the repair sequence exactly: rotate the PostgreSQL admin password, sync the Key Vault `DB-URL` with the definitive `?ssl=require` DSN, propagate the secret to API/worker/job container apps, restart the active revisions, and run the migration job before trusting `/readyz`.
 - Before any cloud promotion, validate local Postgres-backed replay of outbox and story-chain materialization to confirm retry/dead-letter behavior and idempotent writes.
 - Treat replay safety as a release gate: a repeated due step or outbox payload must not create duplicate world events or duplicate chain rows.
 - Story-chain and outbox retries must never be silent: persist `last_error`, `retry_count`, and `dead_lettered_at` and escalate only after `max_retries` is reached.

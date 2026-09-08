@@ -35,6 +35,18 @@ Preferred helper surfaces:
 - `.github/agents/token-sentry-wuxia.agent.md`
 - `.github/skills/token-sentry-wuxia/SKILL.md`
 
+## Deployment and production readiness path
+
+Use the same disciplined pattern for Azure or deployment drift:
+
+1. Verify the live secret and app binding first.
+2. Confirm the actual database DSN and password are synchronized between PostgreSQL, Key Vault, and Container App secret refs.
+3. Restart only the affected revisions after config sync.
+4. Run the migration job explicitly before trusting `/readyz`.
+5. Re-check `/healthz` and `/readyz` and record the result before claiming readiness.
+
+For Azure PostgreSQL, the accepted pattern is the live DSN with `?ssl=require` and no stale `sslmode` argument at the application layer.
+
 ## Escalation rules
 
 Escalate from low-token mode only when one of these is true:

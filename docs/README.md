@@ -78,6 +78,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 ## Current project status (2026-09-08)
 
 - Project stage: Conditional Go for Closed Alpha.
+- Principal review snapshot: overall project score 8.0/10; backend 8.5/10; frontend 7.2/10; alpha readiness 7.8/10; final recommendation is Conditional Go for Closed Alpha with No-Go for Open Alpha and V1 until product clarity, retention proof, and live operational rehearsal thresholds are stronger.
 - Product maturity is now tracked in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`, which summarizes the current roadmap posture, key strengths, and stage-specific risks.
 - Backend safety path is in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
 - Frontend compile path is healthy in the project Node environment: `npm run typecheck` passes, and the main CSRF/idempotency contract is in place for server-mutating routes.
