@@ -40,6 +40,7 @@ class _MetricsStub:
             queue_dead_letter=0,
             queue_published=0,
             queue_oldest_pending_age_seconds=0,
+            chronicle_attempts=1,
             chronicle_success_rate=1.0,
             simulation_failures=0,
             avg_chronicle_latency_seconds=0.0,
@@ -161,3 +162,45 @@ async def test_admin_operational_dashboard_allows_approved_principal(monkeypatch
     body = response.json()
     assert body["metric_date"] == "2026-09-08"
     assert body["chronicle_success_rate"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_admin_seed_sects_rejects_missing_bearer_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
+    app.dependency_overrides[dependencies.get_auth_service] = lambda: _NoopAuthService()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/admin/events/rehearsal/seed-sects",
+            headers={"x-admin-key": "test-admin-key"},
+            json={"player_ids": [str(uuid.uuid4())]},
+        )
+
+    assert response.status_code == 401
+    body = response.json()
+    assert body["error"]["code"] == "AUTH_MISSING_TOKEN"
+
+
+@pytest.mark.asyncio
+async def test_admin_seed_sects_rejects_missing_admin_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=uuid.uuid4(),
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/admin/events/rehearsal/seed-sects",
+            json={"player_ids": [str(uuid.uuid4())]},
+        )
+
+    assert response.status_code == 403
+    body = response.json()
+    assert body["error"]["code"] == "AUTH_FORBIDDEN"

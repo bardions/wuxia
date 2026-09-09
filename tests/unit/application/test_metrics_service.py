@@ -134,6 +134,7 @@ async def test_daily_metrics_computes_kpis() -> None:
     metrics = await service.daily_metrics(metric_date=date(2026, 9, 2))
 
     assert metrics.daily_active_sects == 3
+    assert metrics.chronicle_attempts == 4
     assert metrics.chronicle_success_rate == 0.75
     assert metrics.qi_generated == 120.0
     assert metrics.qi_spent == 80.0
@@ -313,6 +314,7 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
             "DailyMetrics",
             (),
             {
+                "chronicle_attempts": 5,
                 "chronicle_success_rate": 0.8,
                 "simulation_failures": 2,
                 "chronicle_open_rate": 0.1,
@@ -335,6 +337,7 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
     )
 
     assert dashboard.queue_pending == 2
+    assert dashboard.chronicle_attempts == 5
     assert dashboard.queue_failed == 4
     assert dashboard.queue_dead_letter == 1
     assert dashboard.avg_chronicle_latency_seconds == 1200.0
@@ -345,3 +348,42 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
     assert any(alert.code == "CHRONICLE_FAILURE_RATE" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "CHRONICLE_LATENCY" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "CHRONICLE_OPEN_RATE" and alert.triggered for alert in dashboard.alerts)
+
+
+@pytest.mark.asyncio
+async def test_operational_dashboard_ignores_chronicle_failure_alert_when_no_attempts() -> None:
+    session = _OpsDashboardSession()
+    service = MetricsService(session)  # type: ignore[arg-type]
+
+    async def _daily_metrics_stub(*, metric_date: date):
+        assert metric_date == date(2026, 9, 4)
+        return type(
+            "DailyMetrics",
+            (),
+            {
+                "chronicle_attempts": 0,
+                "chronicle_success_rate": 0.0,
+                "simulation_failures": 0,
+                "chronicle_open_rate": 0.0,
+                "notification_interaction_rate": 0.0,
+                "daily_return_rate": 0.0,
+            },
+        )()
+
+    service.daily_metrics = _daily_metrics_stub  # type: ignore[method-assign]
+    dashboard = await service.operational_dashboard(
+        metric_date=date(2026, 9, 4),
+        outbox_lag_seconds=60,
+        outbox_failed_messages=3,
+        outbox_dead_letter_messages=0,
+        max_chronicle_failure_rate=0.1,
+        max_chronicle_latency_seconds=900.0,
+        min_chronicle_open_rate=0.0,
+        min_notification_interaction_rate=0.0,
+        min_daily_return_rate=0.0,
+    )
+
+    failure_alert = next(alert for alert in dashboard.alerts if alert.code == "CHRONICLE_FAILURE_RATE")
+    assert dashboard.chronicle_attempts == 0
+    assert failure_alert.triggered is False
+    assert failure_alert.value == 0.0

@@ -16,6 +16,7 @@ def _sample(
     avg_latency: float = 400.0,
     p95_latency: float = 700.0,
     simulation_failures: int = 0,
+    chronicle_attempts: int = 12,
 ) -> dict:
     return {
         "sampled_at": "2026-09-08T00:00:00Z",
@@ -28,6 +29,7 @@ def _sample(
             "queue_dead_letter": queue_dead_letter,
             "queue_published": 12,
             "queue_oldest_pending_age_seconds": lag_seconds,
+            "chronicle_attempts": chronicle_attempts,
             "chronicle_success_rate": success_rate,
             "simulation_failures": simulation_failures,
             "avg_chronicle_latency_seconds": avg_latency,
@@ -146,3 +148,53 @@ def test_render_alpha_rehearsal_report_fails_when_thresholds_are_breached(tmp_pa
     report = report_path.read_text(encoding="utf-8")
     assert "Overall result: FAIL" in report
     assert "Dead-letter messages" in report
+
+
+def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempts(tmp_path: Path) -> None:
+    sample_path = tmp_path / "samples.ndjson"
+    report_path = tmp_path / "report.md"
+    sample_path.write_text(
+        json.dumps(
+            _sample(
+                success_rate=0.0,
+                chronicle_attempts=0,
+            )
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/render_alpha_rehearsal_report.py",
+            "--samples",
+            str(sample_path),
+            "--report",
+            str(report_path),
+            "--environment",
+            "staging",
+            "--resource-group",
+            "wuxia-staging-rg",
+            "--api-app",
+            "wuxia-api-staging",
+            "--worker-app",
+            "wuxia-worker-staging",
+            "--target-user-range",
+            "50-100",
+            "--metric-date",
+            "2026-09-08",
+            "--duration-minutes",
+            "15",
+        ],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    report = report_path.read_text(encoding="utf-8")
+    assert "Overall result: PASS" in report
+    assert "Chronicle failure rate | n/a (0 attempts)" in report
+    assert "CHRONICLE_FAILURE_RATE" not in report

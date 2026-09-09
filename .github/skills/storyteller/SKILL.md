@@ -26,6 +26,7 @@ Use this skill when the task is to generate or review daily chronicle prose from
 - No hidden motives, invented secret causes, or unlogged events.
 - No direct writes to game state or world state.
 - If confidence is low, prefer brevity over creativity.
+- Empty or malformed Azure OpenAI responses must trigger a fallback chronicle instead of hard-failing the simulation or dead-lettering the run.
 
 ## Validation checklist
 - Are all facts present in the input?

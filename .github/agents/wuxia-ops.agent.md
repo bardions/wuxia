@@ -45,6 +45,7 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - design review of story-driven feature changes against the canonical event-first rule set
 - worker execution plane rollout for closed alpha: simulation claim/finalization, outbox drain, chronicle completion, retry/dead-letter, stale lease recovery
 - 50-100 user rehearsal gate execution and threshold-report review using live operational dashboard samples
+- admin-only rehearsal sect bootstrap for synthetic cohorts via `/api/v1/admin/events/rehearsal/seed-sects` before enqueue attempts
 - PostgreSQL leasing verification using `FOR UPDATE SKIP LOCKED` plus advisory-lock singleton guards for global loops
 - idempotency validation across replay and crash recovery using deterministic identities and duplicate suppression
 - approved-principal vs unauthorized-path validation for admin metrics routes with both FastAPI and BFF test coverage
@@ -60,4 +61,6 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - For worker-plane tasks, cite `docs/architecture/worker-execution-plane-closed-alpha.md` and report queue lag, retry, and dead-letter telemetry evidence.
 - For scheduler/runtime mode work, include the exact commands for `tests/unit/application/test_simulation_scheduler_job.py`, `tests/unit/api/test_simulation_scheduler_dependency.py`, and `bash ./scripts/check_deploy_hardening.sh`, plus whether staging/prod declare `SIMULATION_SCHEDULER_MODE=job` explicitly.
 - For rehearsal-gate work, include the exact command for `bash ./scripts/staging_alpha_rehearsal_report.sh`, the output report path, the raw sample path, and whether the report passed or failed each threshold line.
+- For synthetic throughput-proof tasks, include the cohort size, seed response (`created_count`, `existing_count`, `missing_players`), enqueue status distribution, and whether `chronicle_attempts > 0` was observed for the metric date.
+- When rehearsal proof fails with enqueue `500`s or outbox lag, identify the exact runtime signature from logs (for example signed-int overflow or duplicate outbox idempotency key) before widening investigation.
 - For admin/internal authorization work, report both the backend guard result and the BFF route result, and include the exact commands for `tests/unit/api/test_admin_authorization_guards.py`, `tests/integration/test_admin_metrics_postgres.py`, and `frontend/tests/e2e/admin-authorization.spec.ts` when those paths are touched.

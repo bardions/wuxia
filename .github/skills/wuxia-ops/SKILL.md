@@ -14,6 +14,7 @@ This skill is for operational work on the Wuxia codebase.
 - the scheduler or run ledger is being refactored
 - scheduler/runtime mode confidence must be proven across dependency wiring and deployment configuration
 - 50-100 user rehearsal evidence must be captured as a threshold report before closed-alpha go/no-go
+- synthetic rehearsal cohorts need deterministic sect ownership bootstrap via admin API before enqueue proof
 - deployment plumbing or Azure Container Apps instructions need review
 - the repo needs a low-risk, evidence-driven workflow for bug investigation
 - memory retention, relationship event hooks, or future-story influence regressions need validation
@@ -38,6 +39,9 @@ This skill is for operational work on the Wuxia codebase.
 11. For admin/internal route work, verify both unauthorized red paths and approved-principal green paths in backend and frontend BFF tests before claiming closure.
 12. For scheduler/runtime mode work, verify both mode selection in code and explicit `SIMULATION_SCHEDULER_MODE` wiring in deploy workflows before claiming closure.
 13. For rehearsal-gate work, produce and review the markdown threshold report artifact plus raw samples before claiming readiness.
+14. For synthetic throughput proof, call `POST /api/v1/admin/events/rehearsal/seed-sects` and report `created_count`, `existing_count`, and `missing_players` before enqueueing runs.
+15. For throughput proof claims, include explicit evidence that `chronicle_attempts > 0` for the metric date.
+16. When proof fails, classify the runtime signature first: enqueue overflow, duplicate outbox idempotency key, auth contract mismatch, or stale secret/runtime drift.
 
 ## Safety rules
 - Keep AI in storytelling layers, not gameplay state transitions.
@@ -59,4 +63,7 @@ This skill is for operational work on the Wuxia codebase.
 - Frontend admin authorization checks: `bash ./scripts/frontend_admin_authorization_e2e.sh`
 - Scheduler mode confidence gate: `bash ./scripts/scheduler_mode_confidence_gate.sh`
 - Staging rehearsal gate: `bash ./scripts/staging_alpha_rehearsal_report.sh`
+- Synthetic cohort sect bootstrap: `POST /api/v1/admin/events/rehearsal/seed-sects` (bearer + `X-Admin-Key` required)
+- For rehearsal gate auth, prefer `ACCESS_TOKEN` + `REFRESH_TOKEN` so long sampling windows survive token expiry without manual interruption.
+- For chronicle failure-rate interpretation, treat `chronicle_attempts == 0` as a no-attempt window (`n/a`) instead of a hard failure.
 - Staging rehearsal access preflight: `bash ./scripts/check_staging_rehearsal_access.sh`

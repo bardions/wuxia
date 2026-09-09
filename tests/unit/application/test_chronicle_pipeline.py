@@ -339,3 +339,26 @@ async def test_pipeline_surfaces_mastery_path_discovery_moments() -> None:
     assert "deepens into tradition" in result.daily_chronicle.lower()
     assert result.journal_entries
     assert "deepens into tradition" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_falls_back_when_llm_response_is_malformed(monkeypatch) -> None:
+    event = _event(event_type=EventType.BREAKTHROUGH, severity=0.8, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+
+    async def boom(*args, **kwargs):
+        raise IndexError("Azure response had no completion choices")
+
+    monkeypatch.setattr("wuxia.application.chronicle_pipeline.generate_daily_chronicle", boom)
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lin Mei"},
+        allow_llm=True,
+    )
+
+    assert result.used_fallback is True
+    assert result.daily_chronicle
+    assert "Lin Mei" in result.daily_chronicle or "sect" in result.daily_chronicle.lower()

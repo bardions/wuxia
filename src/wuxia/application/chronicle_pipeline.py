@@ -202,11 +202,13 @@ class ChroniclePipeline:
                     style=style or self.default_style,
                     locale=effective_locale,
                 )
+                if not llm_result.narrative or not llm_result.narrative.strip():
+                    raise StorytellerError("Azure OpenAI returned empty chronicle content.")
                 daily = self._truncate_words(llm_result.narrative, self.budget.max_daily_words)
                 prompt_tokens = llm_result.prompt_tokens
                 completion_tokens = llm_result.completion_tokens
                 model_deployment = llm_result.model_deployment
-            except StorytellerError:
+            except (StorytellerError, IndexError, TypeError, ValueError):
                 used_fallback = True
                 daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
         else:

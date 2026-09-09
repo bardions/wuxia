@@ -48,6 +48,7 @@
 - Final review: use the causal-audit agent before finalizing any generated chronicle or summary.
 - Validation gate: use the simulation-reviewer agent when checking for narrative drift or presentation-only rule violations.
 - Deployment or replay work: keep it in the ops path; do not mix it into story generation.
+- Throughput rehearsal proof work (synthetic cohort bootstrap, enqueue, completion processing, and `chronicle_attempts > 0` evidence capture): use the rehearsal-throughput-proof agent/skill first, then validate with wuxia-ops checks.
 - Strict token-budget execution or repeated context overflow: use the token-sentry-wuxia agent/skill for bounded evidence rounds and compressed handoffs.
 
 ## Change hygiene

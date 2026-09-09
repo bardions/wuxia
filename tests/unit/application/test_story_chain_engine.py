@@ -242,3 +242,62 @@ async def test_due_story_chain_steps_mark_dead_letter_after_retry_budget(monkeyp
     assert chain_rows[0].status == "dead_letter"
     assert chain_rows[0].retry_count == 5
     assert chain_rows[0].last_error is not None
+
+
+@pytest.mark.asyncio
+async def test_due_story_chain_steps_accept_aware_bounds_for_naive_db_values(monkeypatch) -> None:
+    now = datetime.now(tz=UTC)
+    sect_id = uuid.uuid4()
+    initiator = uuid.uuid4()
+    target = uuid.uuid4()
+    root_event_id = uuid.uuid4()
+
+    chain_rows = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            chain_id=uuid.uuid4(),
+            root_event_id=root_event_id,
+            sect_id=sect_id,
+            initiator_agent_id=initiator,
+            target_agent_id=target,
+            step_kind="resentment",
+            event_type=EventType.DISCOVERY,
+            scheduled_for=_naive_utc(now),
+            status="pending",
+            produced_event_id=None,
+            payload={
+                "summary": "Resentment builds",
+                "severity": 0.35,
+                "interaction_kind": "humiliation",
+                "days_after": 1,
+            },
+            retry_count=0,
+            max_retries=5,
+            created_at=_naive_utc(now),
+            processed_at=None,
+            last_error=None,
+        )
+    ]
+
+    session = _SessionStub(chain_rows=chain_rows)
+    worker = DailySimulationWorker(session)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(simulation_module, "EventORM", _FakeEvent)
+    monkeypatch.setattr(simulation_module, "EventParticipantORM", _FakeParticipant)
+
+    processed = await worker.process_due_story_chain_events(
+        limit=10,
+        sect_id=sect_id,
+        start_dt=now - timedelta(minutes=1),
+        end_dt=now + timedelta(minutes=1),
+    )
+
+    assert processed == 1
+    assert chain_rows[0].status == "published"
+    assert chain_rows[0].produced_event_id is not None
+
+
+def _naive_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)

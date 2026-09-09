@@ -193,9 +193,28 @@ jobs:
             --name ADMIN-API-KEY \
             --query value -o tsv)
           METRIC_DATE=$(date -u +%F)
+          SMOKE_EMAIL="deploy-smoke-${{ github.sha }}@example.com"
+          SMOKE_USERNAME="deploy_smoke_${{ github.sha }}"
+          SMOKE_PASSWORD="DeploySmoke!2026"
+          AUTH_RESPONSE=$(curl -fsS -X POST \
+            "https://$FQDN/api/v1/auth/register" \
+            -H "content-type: application/json" \
+            --data "{\"email\":\"$SMOKE_EMAIL\",\"username\":\"$SMOKE_USERNAME\",\"password\":\"$SMOKE_PASSWORD\"}")
+          ACCESS_TOKEN=$(RESPONSE_JSON="$AUTH_RESPONSE" python - <<'PY'
+import json
+import os
+
+print(json.loads(os.environ["RESPONSE_JSON"]).get("access_token", ""))
+PY
+)
+          if [ -z "$ACCESS_TOKEN" ]; then
+            echo "Smoke auth registration did not return an access token"
+            exit 1
+          fi
           curl -fsS "https://$FQDN/healthz" >/dev/null
           curl -fsS "https://$FQDN/readyz" >/dev/null
           curl -fsS \
+            -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "X-Admin-Key: $ADMIN_API_KEY" \
             "https://$FQDN/api/v1/admin/events/metrics/operational-dashboard?metric_date=$METRIC_DATE" \
             >/dev/null

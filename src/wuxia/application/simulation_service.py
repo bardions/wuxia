@@ -229,21 +229,25 @@ class DailySimulationWorker:
         run.updated_at = now
 
         outbox_key = f"chronicle:{run.sect_id}:{run.simulation_date.isoformat()}"
-        self._session.add(
-            EventOutboxORM(
-                event_id=uuid.uuid4(),
-                kind="chronicle.generate",
-                idempotency_key=outbox_key,
-                payload={
-                    "run_id": str(run.id),
-                    "sect_id": str(run.sect_id),
-                    "simulation_date": run.simulation_date.isoformat(),
-                },
-                metadata_json={"outbox_key": outbox_key},
-                status="pending",
-                created_at=now,
-            )
+        existing_outbox = await self._session.scalar(
+            select(EventOutboxORM).where(EventOutboxORM.idempotency_key == outbox_key)
         )
+        if existing_outbox is None:
+            self._session.add(
+                EventOutboxORM(
+                    event_id=uuid.uuid4(),
+                    kind="chronicle.generate",
+                    idempotency_key=outbox_key,
+                    payload={
+                        "run_id": str(run.id),
+                        "sect_id": str(run.sect_id),
+                        "simulation_date": run.simulation_date.isoformat(),
+                    },
+                    metadata_json={"outbox_key": outbox_key},
+                    status="pending",
+                    created_at=now,
+                )
+            )
         await self._session.flush()
 
     async def commit_and_finalize(
@@ -706,9 +710,9 @@ class DailySimulationWorker:
         if sect_id is not None:
             query = query.where(StoryEventChainORM.sect_id == sect_id)
         if start_dt is not None:
-            query = query.where(StoryEventChainORM.scheduled_for >= start_dt)
+            query = query.where(StoryEventChainORM.scheduled_for >= _naive_utc(start_dt))
         if end_dt is not None:
-            query = query.where(StoryEventChainORM.scheduled_for < end_dt)
+            query = query.where(StoryEventChainORM.scheduled_for < _naive_utc(end_dt))
 
         rows = (
             await self._session.execute(
@@ -989,7 +993,7 @@ def _naive_utc(value: datetime) -> datetime:
 def _deterministic_seed(*, sect_id: uuid.UUID, simulation_date: date, ruleset_version: str) -> int:
     raw = f"{sect_id}:{simulation_date.isoformat()}:{ruleset_version}".encode()
     digest = hashlib.sha256(raw).digest()
-    return int.from_bytes(digest[:8], byteorder="big", signed=False)
+    return int.from_bytes(digest[:8], byteorder="big", signed=False) % ((1 << 63) - 1)
 
 
 def _memory_row_id(*, source_event_id: uuid.UUID, agent_id: uuid.UUID, summary: str) -> uuid.UUID:

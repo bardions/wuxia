@@ -27,6 +27,7 @@ from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 class DailyMetrics:
     metric_date: date
     daily_active_sects: int
+    chronicle_attempts: int
     chronicle_success_rate: float
     qi_generated: float
     qi_spent: float
@@ -123,6 +124,7 @@ class OperationalDashboard:
     queue_dead_letter: int
     queue_published: int
     queue_oldest_pending_age_seconds: int
+    chronicle_attempts: int
     chronicle_success_rate: float
     simulation_failures: int
     avg_chronicle_latency_seconds: float
@@ -533,6 +535,7 @@ class MetricsService:
         return DailyMetrics(
             metric_date=metric_date,
             daily_active_sects=int(daily_active_sects or 0),
+            chronicle_attempts=attempted,
             chronicle_success_rate=chronicle_success_rate,
             qi_generated=round(float(qi_generated or 0.0), 4),
             qi_spent=round(float(qi_spent or 0.0), 4),
@@ -686,7 +689,8 @@ class MetricsService:
 
         avg_latency = round(float(avg_latency_seconds or 0.0), 2)
         p95_latency = round(float(p95_latency_seconds or 0.0), 2)
-        failure_rate = round(1.0 - float(daily.chronicle_success_rate), 4)
+        has_chronicle_attempts = int(daily.chronicle_attempts) > 0
+        failure_rate = round(1.0 - float(daily.chronicle_success_rate), 4) if has_chronicle_attempts else 0.0
 
         alerts = (
             OperationalAlert(
@@ -716,7 +720,7 @@ class MetricsService:
             OperationalAlert(
                 code="CHRONICLE_FAILURE_RATE",
                 severity="warning",
-                triggered=failure_rate > thresholds.max_chronicle_failure_rate,
+                triggered=has_chronicle_attempts and (failure_rate > thresholds.max_chronicle_failure_rate),
                 value=float(failure_rate),
                 threshold=float(thresholds.max_chronicle_failure_rate),
                 message="Chronicle failure rate exceeded threshold.",
@@ -763,6 +767,7 @@ class MetricsService:
             queue_dead_letter=int(status_counts.get("dead_letter", 0)),
             queue_published=int(status_counts.get("published", 0)),
             queue_oldest_pending_age_seconds=pending_age_seconds,
+            chronicle_attempts=int(daily.chronicle_attempts),
             chronicle_success_rate=float(daily.chronicle_success_rate),
             simulation_failures=int(daily.simulation_failures),
             avg_chronicle_latency_seconds=avg_latency,

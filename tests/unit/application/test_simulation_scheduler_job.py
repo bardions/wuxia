@@ -11,6 +11,7 @@ from wuxia.application.simulation_service import (
     JobSimulationScheduler,
     LegacySimulationScheduler,
     SimulationSchedulerMode,
+    _deterministic_seed,
     build_simulation_scheduler,
 )
 from wuxia.core.config import settings
@@ -38,6 +39,24 @@ class _SessionStub:
 
     async def get(self, model, key):
         return self.candidate
+
+    async def flush(self):
+        return None
+
+
+class _CommitSessionStub:
+    def __init__(self, existing_outbox=None):
+        self.existing_outbox = existing_outbox
+        self.added: list[object] = []
+
+    async def scalar(self, statement):
+        sql = str(statement)
+        if "FROM event_outbox" in sql:
+            return self.existing_outbox
+        return None
+
+    def add(self, obj):
+        self.added.append(obj)
 
     async def flush(self):
         return None
@@ -118,3 +137,34 @@ async def test_build_simulation_scheduler_selects_job_mode(monkeypatch) -> None:
     legacy = build_simulation_scheduler(SimpleNamespace())
     assert isinstance(legacy, LegacySimulationScheduler)
     assert legacy.mode == SimulationSchedulerMode.LEGACY
+
+
+def test_deterministic_seed_fits_signed_bigint() -> None:
+    seed = _deterministic_seed(
+        sect_id=uuid.UUID("ffffffff-ffff-ffff-ffff-ffffffffffff"),
+        simulation_date=date(2099, 12, 31),
+        ruleset_version="v1",
+    )
+
+    assert 0 <= seed < (1 << 63)
+
+
+@pytest.mark.asyncio
+async def test_commit_deterministic_result_reuses_existing_chronicle_outbox() -> None:
+    existing_outbox = SimpleNamespace(id=uuid.uuid4(), idempotency_key="chronicle:key")
+    session = _CommitSessionStub(existing_outbox=existing_outbox)
+    worker = DailySimulationWorker(session)  # type: ignore[arg-type]
+    run = SimpleNamespace(
+        id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        simulation_date=date(2026, 9, 9),
+        status="running",
+        committed_at=None,
+        updated_at=None,
+    )
+
+    await worker.commit_deterministic_result(run=run)
+
+    assert run.status == "chronicle_pending"
+    assert run.committed_at is not None
+    assert session.added == []

@@ -33,11 +33,12 @@ Use this skill when the task is to assess the current state of an existing Chron
 - Does it stay grounded in the current repository state?
 - Does it avoid proposing a redesign from scratch?
 
-## Current repo status snapshot (2026-09-07)
-- The backend core safety model is green for the target path: idempotent sect actions, request-hash conflict checks, and Postgres-backed replay protection are in place and validated by focused tests.
+## Current repo status snapshot (2026-09-09)
+- The backend core safety model remains green for the target path: idempotent sect actions, request-hash conflict checks, and Postgres-backed replay protection are in place and validated by focused tests.
 - The frontend type and mutation contract checks are green in the project Node environment, and the main security hardening work for logout and same-origin CSRF handling is complete.
-- The production build still requires `FASTAPI_INTERNAL_URL` in the frontend environment; this is a deployment gate issue, not a code defect.
-- The project is now in a controlled alpha-stabilization phase: the risk is operational readiness and launch coverage, not core backend logic.
+- The production build still requires correct environment wiring, especially `FASTAPI_INTERNAL_URL`, so the release gate remains an environment correctness issue rather than a code defect.
+- The project is now in a controlled alpha-stabilization phase: the risk is operational readiness, daily-loop clarity, and launch-proof metrics, not core backend logic.
+- This sprint’s theme is "Make the world feel alive, then prove it." The scope stays narrow: story-first dashboard work, onboarding, rehearsal reporting, operational reliability tuning, retention telemetry, and admin/security boundary validation.
 
 ## Output expectations
 1. Executive Summary

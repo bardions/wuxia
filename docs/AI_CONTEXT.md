@@ -2,7 +2,10 @@
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
-## Current State Snapshot (2026-09-08)
+## Current State Snapshot (2026-09-09)
+
+Strategic documentation update:
+- comprehensive post-alpha roadmap and implementation plan added: `docs/package/22_LIVING_REALM_ROADMAP.md`
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence
@@ -13,6 +16,9 @@ Completed and verified in the current branch:
 - sect evolution read endpoints with identity history and trend summaries
 - admin sect evolution metrics (daily, trend, by-sect comparison, dashboard)
 - admin operational dashboard metrics with threshold-based alert rows for queue lag, chronicle reliability, and retention signals
+- chronicle failure-rate alert semantics hardened: no-attempt windows now report `n/a` when `chronicle_attempts == 0` instead of forcing false 100% failure interpretation
+- admin-only rehearsal bootstrap endpoint added for synthetic throughput cohorts: `POST /api/v1/admin/events/rehearsal/seed-sects`
+- production throughput proof root causes identified and fixed in branch: enqueue overflow from unsigned 64-bit deterministic seeds exceeding Postgres `BIGINT`, plus duplicate chronicle outbox insertion on worker retry causing failed rows to age into readiness lag
 - player notification inbox with persisted per-player read-state (`acknowledged_at`, `dismissed_at`)
 - notification ergonomics layer with batch acknowledge/dismiss endpoints and page/page_size defaults
 - canonical engagement telemetry events for chronicle opens and notification interactions (`player_engagement_events`)
@@ -34,6 +40,49 @@ Closed alpha worker execution architecture:
 
 Resolved in this branch:
 - SQLAlchemy overlap warning for `SectORM.qi_allocations` and `QiAllocationORM.sect` was closed by explicit bidirectional `back_populates` mapping
+
+## Sprint in Progress: "Make the world feel alive, then prove it"
+
+### Operational proof path and AI workflow translation
+The live rehearsal and throughput proof workflow is now defined as repo-native AI guidance, not just shell commands:
+
+- agent: `.github/agents/rehearsal-throughput-proof.agent.md`
+- skill: `.github/skills/rehearsal-throughput-proof/SKILL.md`
+- shell runner: `scripts/staging_alpha_rehearsal_report.sh`
+- report renderer: `scripts/render_alpha_rehearsal_report.py`
+
+The current production-facing next step is to redeploy the worker timezone normalization fix and rerun the same proof gate. The operational success criteria are: `/readyz` green, outbox lag within threshold, no dead-letter backlog, and `chronicle_attempts > 0` on the metric date.
+
+The auth inputs for the proof run are:
+
+```bash
+export ACCESS_TOKEN="<from /api/v1/auth/login or /api/v1/auth/refresh>"
+export REFRESH_TOKEN="<from the same auth flow>"
+export ADMIN_API_KEY="$(az keyvault secret show --vault-name <staging-kv> --name ADMIN-API-KEY --query value -o tsv)"
+```
+
+This keeps the live proof workflow reproducible and ensures the repo keeps a single operational source of truth.
+
+Current staging deployment blocker for continuation:
+- `scripts/check_staging_rehearsal_access.sh` fails because `wuxia-api-staging` is not present in the staging resource group
+- attempted Container App creation failed with ACR image pull `UNAUTHORIZED`
+- remediation is documented in `docs/deployment/azure-container-apps-runbook.md` using `az containerapp registry set --identity system` plus `AcrPull` role assignment for API and worker identities
+
+This sprint stays inside the closed-alpha scope guardrail:
+- story-first dashboard and landing-state refresh: daily life should open with the question "What happened today?"
+- first-session onboarding: explain the daily emotional loop in 60 seconds, not as a feature list
+- rehearsal report and threshold review: validate lag, chronicle latency, dead-letter pressure, and daily return behavior against alpha gates
+- operational health tuning: outbox, worker, and chronicle reliability remain the core proof target
+- retention telemetry pass: track chronicle opens, notification interactions, and return behavior with canonical engagement events
+- admin/security boundary validation: keep admin and internal routes protected and confirm deployment drift checks remain green
+
+Scope guardrail:
+- no major gameplay systems
+- no broad diplomacy or PvP work
+- no large world expansion
+- no deep economy redesign
+- no substantive new content breadth
+- add only features that clearly improve story value, retention, or operational trust
 
 ## Project Summary
 
@@ -136,6 +185,7 @@ Planned additive activity-ingestion direction:
   - `/api/v1/admin/events/replay`
   - `/api/v1/admin/events/outbox/health`
   - `/api/v1/admin/events/outbox/dead-letter/{outbox_id}/requeue`
+  - `/api/v1/admin/events/rehearsal/seed-sects`
   - `/api/v1/admin/events/metrics/daily`
   - `/api/v1/admin/events/metrics/operational-dashboard`
   - `/api/v1/admin/events/metrics/sect-evolution-trend`
@@ -255,6 +305,7 @@ Primary guidance files:
 - `.github/agents/project-health-review.agent.md`
 - `.github/skills/project-health-review/SKILL.md`
 - `.github/agents/wuxia-ops.agent.md`
+- `.github/agents/rehearsal-throughput-proof.agent.md`
 - `.github/agents/sect-specialization.agent.md`
 - `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
@@ -263,6 +314,7 @@ Primary guidance files:
 - `.github/skills/post-alpha-shared-world/SKILL.md`
 - `.github/skills/sect-evolution/SKILL.md`
 - `.github/skills/worker-plane-alpha/SKILL.md`
+- `.github/skills/rehearsal-throughput-proof/SKILL.md`
 - `.github/agents/causal-audit.agent.md`
 - `.github/agents/simulation-reviewer.agent.md`
 - `.github/skills/simulation-reviewer/SKILL.md`
@@ -271,6 +323,8 @@ Recommended agent routing:
 - minimal-context coding or debugging: `low-token-wuxia`
 - current-state and risk review: `project-health-review`
 - deployment, migrations, Postgres replay, scheduler checks: `wuxia-ops`
+- synthetic cohort rehearsal throughput proof and `chronicle_attempts > 0` evidence capture: `rehearsal-throughput-proof`
+- live enqueue `500` or readiness lag after a proof run: start with `wuxia-ops`, then reuse `rehearsal-throughput-proof` once the root cause is fixed
 - worker execution-plane implementation and rollout: `wuxia-ops` + `.github/skills/worker-plane-alpha/SKILL.md`
 - sect evolution tuning and threshold design: `sect-evolution`
 - emergent sect identity tuning and public naming rules: `sect-evolution`
@@ -413,9 +467,10 @@ Use the scheduler mode for local verification and deployment parity checks, and 
 Staging 50-100 user rehearsal gate:
 - preflight access: `bash ./scripts/check_staging_rehearsal_access.sh`
 - command: `bash ./scripts/staging_alpha_rehearsal_report.sh`
-- auth: provide `ACCESS_TOKEN` or `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`
+- auth: provide `ACCESS_TOKEN` plus `REFRESH_TOKEN`, or `OPERATOR_EMAIL` and `OPERATOR_PASSWORD`
 - output artifacts: markdown report plus raw NDJSON samples under `artifacts/rehearsal-reports/`
 - pass criteria: `/readyz` stays green and the report passes lag, failed-message, dead-letter, chronicle failure-rate, average latency, p95 latency, and simulation-failure thresholds
+- chronicle failure-rate semantics: only evaluated when `chronicle_attempts > 0`; zero-attempt windows are reported as `n/a (0 attempts)` and must not trigger a failure-rate alert
 
 Checks performed by the script:
 - Azure login

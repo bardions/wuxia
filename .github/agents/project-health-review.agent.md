@@ -25,11 +25,12 @@ You are the project-wide review agent for Chronicles of the Unknown.
 8. Use low-token evidence rounds: start from bootstrap docs and expand by at most 3 files per round.
 9. Publish initial findings once critical evidence is sufficient; avoid whole-repo reads by default.
 
-## Current repo status snapshot (2026-09-07)
+## Current repo status snapshot (2026-09-09)
 - Backend: durable sect-action idempotency, replay conflict handling, and request-hash enforcement are implemented and validated in targeted API/Postgres tests.
 - Frontend: the Next.js app passes TypeScript checks in the project Node environment, and the CSRF + idempotency contract is enforced in the BFF and mutation paths.
-- Production build gate: the Next app still fails in production build mode without `FASTAPI_INTERNAL_URL` configured, so this is an environment gating issue rather than a TypeScript bug.
-- Operational risk: the repo is close to alpha-ready on core safety flows, but deployment and environment validation are still the main blockers to a clean launch path.
+- Production build gate: the Next app still requires correct environment wiring, especially `FASTAPI_INTERNAL_URL`, so the release gate remains an environment correctness issue rather than a code defect.
+- Operational risk: the repo is in closed-alpha stabilization. The current sprint focuses on story-first landing and daily-loop clarity, live rehearsal confidence, outbox/worker health, and retention proof rather than feature expansion.
+- Sprint theme: "Make the world feel alive, then prove it."
 
 ## Review dimensions
 - technical debt

@@ -29,6 +29,7 @@ Implemented behavior:
 - budget fitting by max selected events and fact-character limits
 - strict output truncation for chronicle and per-agent journals
 - automatic fallback renderer when LLM fails or returns invalid output
+- malformed or empty Azure responses are treated as recoverable storyteller failures and must not dead-letter the simulation run
 - token usage metadata persisted for downstream cost metrics
 
 ## Cheap Execution Strategy

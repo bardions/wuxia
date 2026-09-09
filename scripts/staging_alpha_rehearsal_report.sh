@@ -15,6 +15,7 @@ METRIC_DATE="${METRIC_DATE:-$(date -u +%F)}"
 DURATION_MINUTES="${DURATION_MINUTES:-15}"
 POLL_SECONDS="${POLL_SECONDS:-30}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/artifacts/rehearsal-reports}"
+REPORT_ENVIRONMENT="${REPORT_ENVIRONMENT:-staging}"
 OUTBOX_LAG_SECONDS="${OUTBOX_LAG_SECONDS:-120}"
 OUTBOX_FAILED_MESSAGES="${OUTBOX_FAILED_MESSAGES:-10}"
 OUTBOX_DEAD_LETTER_MESSAGES="${OUTBOX_DEAD_LETTER_MESSAGES:-0}"
@@ -26,6 +27,7 @@ MIN_CHRONICLE_OPEN_RATE="${MIN_CHRONICLE_OPEN_RATE:-0}"
 MIN_NOTIFICATION_INTERACTION_RATE="${MIN_NOTIFICATION_INTERACTION_RATE:-0}"
 MIN_DAILY_RETURN_RATE="${MIN_DAILY_RETURN_RATE:-0}"
 ACCESS_TOKEN="${ACCESS_TOKEN:-}"
+REFRESH_TOKEN="${REFRESH_TOKEN:-}"
 OPERATOR_EMAIL="${OPERATOR_EMAIL:-}"
 OPERATOR_PASSWORD="${OPERATOR_PASSWORD:-}"
 
@@ -118,6 +120,44 @@ resolve_admin_api_key() {
     --query value -o tsv
 }
 
+extract_token_field() {
+  local response_json="$1"
+  local field_name="$2"
+  RESPONSE_JSON="$response_json" TOKEN_FIELD_NAME="$field_name" "$VENV_PY" - <<'PY'
+import json
+import os
+
+payload = json.loads(os.environ["RESPONSE_JSON"])
+value = payload.get(os.environ["TOKEN_FIELD_NAME"], "")
+print(value if isinstance(value, str) else "")
+PY
+}
+
+refresh_access_token() {
+  if [[ -z "$REFRESH_TOKEN" ]]; then
+    fail "Access token expired and REFRESH_TOKEN is not set"
+  fi
+
+  local refresh_url refresh_status body
+  refresh_url="https://$FQDN/api/v1/auth/refresh"
+  refresh_status="$(http_status "$refresh_url" \
+    -H "content-type: application/json" \
+    --data "{\"refresh_token\":\"$REFRESH_TOKEN\"}")"
+  body="$(read_response_body)"
+
+  if [[ "$refresh_status" != "200" ]]; then
+    fail "Token refresh failed with status $refresh_status: $body"
+  fi
+
+  ACCESS_TOKEN="$(extract_token_field "$body" "access_token")"
+  REFRESH_TOKEN="$(extract_token_field "$body" "refresh_token")"
+  if [[ -z "$ACCESS_TOKEN" || -z "$REFRESH_TOKEN" ]]; then
+    fail "Token refresh succeeded but access_token or refresh_token was empty"
+  fi
+
+  log "Refreshed access token after authentication expiry"
+}
+
 login_operator() {
   if [[ -n "$ACCESS_TOKEN" ]]; then
     return 0
@@ -137,15 +177,11 @@ login_operator() {
     fail "Operator login failed with status $login_status: $body"
   fi
 
-  ACCESS_TOKEN="$(RESPONSE_JSON="$body" "$VENV_PY" - <<'PY'
-import json
-import os
-print(json.loads(os.environ["RESPONSE_JSON"])["access_token"])
-PY
-)"
+  ACCESS_TOKEN="$(extract_token_field "$body" "access_token")"
+  REFRESH_TOKEN="$(extract_token_field "$body" "refresh_token")"
 
-  if [[ -z "$ACCESS_TOKEN" ]]; then
-    fail "Operator login succeeded but access token was empty"
+  if [[ -z "$ACCESS_TOKEN" || -z "$REFRESH_TOKEN" ]]; then
+    fail "Operator login succeeded but access token or refresh token was empty"
   fi
 
   log "Operator login succeeded"
@@ -168,6 +204,13 @@ sample_dashboard() {
     -H "Authorization: Bearer $ACCESS_TOKEN" \
     -H "X-Admin-Key: $ADMIN_API_KEY")"
   dashboard_body="$(read_response_body)"
+  if [[ "$dashboard_status" == "401" ]]; then
+    refresh_access_token
+    dashboard_status="$(http_status "$dashboard_url" \
+      -H "Authorization: Bearer $ACCESS_TOKEN" \
+      -H "X-Admin-Key: $ADMIN_API_KEY")"
+    dashboard_body="$(read_response_body)"
+  fi
   if [[ "$dashboard_status" != "200" ]]; then
     fail "Operational dashboard request failed with status $dashboard_status: $dashboard_body"
   fi
@@ -224,7 +267,7 @@ main() {
   "$VENV_PY" ./scripts/render_alpha_rehearsal_report.py \
     --samples "$SAMPLES_FILE" \
     --report "$REPORT_FILE" \
-    --environment staging \
+    --environment "$REPORT_ENVIRONMENT" \
     --resource-group "$RESOURCE_GROUP" \
     --api-app "$CONTAINER_APP_NAME" \
     --worker-app "$WORKER_CONTAINER_APP_NAME" \

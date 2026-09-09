@@ -171,6 +171,7 @@ class _MetricsServiceStub:
                 "queue_dead_letter": 0,
                 "queue_published": 18,
                 "queue_oldest_pending_age_seconds": 90,
+                "chronicle_attempts": 7,
                 "chronicle_success_rate": 0.88,
                 "simulation_failures": 2,
                 "avg_chronicle_latency_seconds": 410.5,
@@ -391,6 +392,7 @@ async def test_admin_operational_dashboard_endpoint_returns_threshold_alert_view
         assert response.status_code == 200
         body = response.json()
         assert body["queue_pending"] == 4
+        assert body["chronicle_attempts"] == 7
         assert body["thresholds"]["outbox_lag_seconds"] == 60
         assert body["alerts"][0]["code"] == "OUTBOX_LAG"
         assert body["alerts"][0]["triggered"] is True

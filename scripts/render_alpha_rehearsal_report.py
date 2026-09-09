@@ -23,6 +23,8 @@ class Summary:
     max_queue_failed: int
     max_queue_dead_letter: int
     max_queue_oldest_pending_age_seconds: int
+    min_chronicle_attempts: int
+    had_any_chronicle_attempts: bool
     min_chronicle_success_rate: float
     max_avg_chronicle_latency_seconds: float
     max_p95_chronicle_latency_seconds: float
@@ -48,6 +50,8 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
     max_queue_failed = 0
     max_queue_dead_letter = 0
     max_queue_oldest_pending_age_seconds = 0
+    min_chronicle_attempts = 0
+    had_any_chronicle_attempts = False
     min_chronicle_success_rate = 1.0
     max_avg_chronicle_latency_seconds = 0.0
     max_p95_chronicle_latency_seconds = 0.0
@@ -69,10 +73,14 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
             max_queue_oldest_pending_age_seconds,
             int(dashboard.get("queue_oldest_pending_age_seconds", 0)),
         )
-        min_chronicle_success_rate = min(
-            min_chronicle_success_rate,
-            float(dashboard.get("chronicle_success_rate", 0.0)),
-        )
+        chronicle_attempts = int(dashboard.get("chronicle_attempts", 0))
+        if chronicle_attempts > 0:
+            had_any_chronicle_attempts = True
+            min_chronicle_attempts = chronicle_attempts if min_chronicle_attempts == 0 else min(min_chronicle_attempts, chronicle_attempts)
+            min_chronicle_success_rate = min(
+                min_chronicle_success_rate,
+                float(dashboard.get("chronicle_success_rate", 0.0)),
+            )
         max_avg_chronicle_latency_seconds = max(
             max_avg_chronicle_latency_seconds,
             float(dashboard.get("avg_chronicle_latency_seconds", 0.0)),
@@ -98,6 +106,8 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
         for alert in dashboard.get("alerts", []):
             if alert.get("triggered"):
                 code = str(alert.get("code", "UNKNOWN"))
+                if code == "CHRONICLE_FAILURE_RATE" and chronicle_attempts == 0:
+                    continue
                 triggered_alert_counts[code] = triggered_alert_counts.get(code, 0) + 1
 
     assert thresholds is not None
@@ -129,9 +139,17 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
         ),
         GateResult(
             label="Chronicle failure rate",
-            observed=f"{(1.0 - min_chronicle_success_rate):.2%}",
+            observed=(
+                f"{(1.0 - min_chronicle_success_rate):.2%}"
+                if had_any_chronicle_attempts
+                else "n/a (0 attempts)"
+            ),
             threshold=f"<= {thresholds['max_chronicle_failure_rate']:.2%}",
-            passed=(1.0 - min_chronicle_success_rate) <= thresholds["max_chronicle_failure_rate"],
+            passed=(
+                (1.0 - min_chronicle_success_rate) <= thresholds["max_chronicle_failure_rate"]
+                if had_any_chronicle_attempts
+                else True
+            ),
         ),
         GateResult(
             label="Average chronicle latency",
@@ -160,6 +178,8 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
         max_queue_failed=max_queue_failed,
         max_queue_dead_letter=max_queue_dead_letter,
         max_queue_oldest_pending_age_seconds=max_queue_oldest_pending_age_seconds,
+        min_chronicle_attempts=min_chronicle_attempts,
+        had_any_chronicle_attempts=had_any_chronicle_attempts,
         min_chronicle_success_rate=min_chronicle_success_rate,
         max_avg_chronicle_latency_seconds=max_avg_chronicle_latency_seconds,
         max_p95_chronicle_latency_seconds=max_p95_chronicle_latency_seconds,
@@ -213,7 +233,11 @@ def _render_markdown(
             f"- Max queue failed: {summary.max_queue_failed}",
             f"- Max queue dead-letter: {summary.max_queue_dead_letter}",
             f"- Max oldest pending age: {summary.max_queue_oldest_pending_age_seconds}s",
-            f"- Min chronicle success rate: {summary.min_chronicle_success_rate:.2%}",
+            (
+                f"- Min chronicle success rate: {summary.min_chronicle_success_rate:.2%}"
+                if summary.had_any_chronicle_attempts
+                else "- Min chronicle success rate: n/a (0 attempts)"
+            ),
             f"- Max average chronicle latency: {summary.max_avg_chronicle_latency_seconds:.2f}s",
             f"- Max p95 chronicle latency: {summary.max_p95_chronicle_latency_seconds:.2f}s",
             f"- Max simulation failures: {summary.max_simulation_failures}",

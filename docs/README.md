@@ -11,8 +11,11 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
 - AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
+- AI rehearsal throughput workflow surfaces: `.github/agents/rehearsal-throughput-proof.agent.md`, `.github/skills/rehearsal-throughput-proof/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`
+- Living realm product brief: `docs/package/21_LIVING_REALM_PRODUCT_BRIEF.md`
+- Living realm roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
 - Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
 - Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
@@ -33,6 +36,8 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - `.github/copilot-instructions.md`
 - `.github/agents/token-sentry-wuxia.agent.md`
 - `.github/skills/token-sentry-wuxia/SKILL.md`
+- `.github/agents/rehearsal-throughput-proof.agent.md`
+- `.github/skills/rehearsal-throughput-proof/SKILL.md`
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - `docs/architecture/worker-execution-plane-closed-alpha.md`
 

@@ -6,7 +6,7 @@ This runbook is the deployment source of truth for Chronicles of the Unknown on 
 
 Use these names unless intentionally migrating:
 
-- Staging region: eastus
+- Staging region default: eastus
 - Production region: northeurope
 - Shared ACR: wuxiaplatformacr
 - Shared Azure OpenAI endpoint: https://wuxia-aoai.openai.azure.com/
@@ -31,6 +31,17 @@ Production:
 - Key Vault: wuxia-prod-kv
 - PostgreSQL Server: wuxia-prod-pg
 - PostgreSQL DB: wuxia_steps
+
+## Region override policy
+
+- The canonical names above remain fixed, but the effective region must match the location of the active resource group.
+- Before running create or update commands, resolve region from Azure:
+
+```bash
+az group show --name wuxia-staging-rg --query location -o tsv
+```
+
+- If staging is hosted in North Europe, use `LOCATION=northeurope` consistently for environment and resource provisioning commands.
 
 ## Required Environment Variables
 
@@ -127,7 +138,7 @@ Required inputs:
 - staging API and worker deployed
 - `SIMULATION_SCHEDULER_MODE=job` on both API and worker
 - `WORKER_SHADOW_MODE=false` on the worker for active rehearsal
-- either `ACCESS_TOKEN` for an approved operator principal, or `OPERATOR_EMAIL` plus `OPERATOR_PASSWORD`
+- either `ACCESS_TOKEN` and `REFRESH_TOKEN` for an approved operator principal, or `OPERATOR_EMAIL` plus `OPERATOR_PASSWORD`
 
 Recommended command:
 
@@ -156,6 +167,42 @@ The gate fails if any sampled interval breaches:
 - p95 chronicle latency threshold
 - simulation failure threshold
 
+Chronicle failure-rate interpretation:
+
+- evaluate chronicle failure-rate only when sampled `chronicle_attempts > 0`
+- if `chronicle_attempts == 0` for the full window, report `n/a (0 attempts)` instead of forcing a failure-rate breach
+
+Rehearsal sect bootstrap (admin-only):
+
+- if synthetic rehearsal users register without owned sects, create deterministic owned sects before enqueueing runs
+- endpoint: `POST /api/v1/admin/events/rehearsal/seed-sects`
+- auth requirements: valid bearer token for an approved principal plus `X-Admin-Key`
+
+Request body example:
+
+```json
+{
+  "player_ids": ["11111111-1111-1111-1111-111111111111"],
+  "sect_name_prefix": "Staging Rehearsal"
+}
+```
+
+Response notes:
+
+- `created_count`: newly seeded sects
+- `existing_count`: players that already had a sect and were reused idempotently
+- `missing_players`: player IDs not found and therefore not seeded
+
+Common throughput-proof failure signatures:
+
+- `POST /api/v1/simulation/daily/enqueue` returns `500` with `value out of int64 range`:
+  deterministic simulation seeds exceeded signed Postgres `BIGINT`; keep `_deterministic_seed` bounded to signed int64 before rollout
+- worker logs show `uq_event_outbox_idempotency_key` on `chronicle:<sect_id>:<date>`:
+  the finalization path retried a run but attempted to insert a duplicate chronicle outbox row instead of reusing the existing idempotency key
+- `/readyz` degrades on outbox lag while queue counts stay small:
+  inspect failed chronicle outbox rows first; repeated failed rows can age past the readiness threshold without producing queue backlog growth
+- deploy smoke tests for admin metrics must use both a bearer token and `X-Admin-Key`; key-only smoke checks no longer match the API auth contract
+
 ## One-Time Prerequisites
 
 Before attempting a real staging rehearsal, verify both Azure access and staging environment existence:
@@ -172,6 +219,28 @@ This preflight verifies:
 - staging API app, worker app, migration job, and Key Vault are present and readable
 
 Passing Azure login alone is not enough. If this script fails on the resource-group or app checks, provision staging first before attempting `scripts/staging_alpha_rehearsal_report.sh`.
+
+Common bootstrap failure and remediation:
+
+- symptom: `Failed to provision revision ... image ... UNAUTHORIZED: authentication required` when creating `wuxia-api-staging` or `wuxia-worker-staging`
+- cause: Container App managed identities are not yet bound to ACR pull permissions
+- remediation:
+
+```bash
+ACR_ID=$(az acr show --name "$ACR_NAME" --query id -o tsv)
+ACR_LOGIN_SERVER=$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)
+
+az containerapp registry set --name "$APP_NAME" --resource-group "$RG" --server "$ACR_LOGIN_SERVER" --identity system
+az containerapp registry set --name "$WORKER_APP_NAME" --resource-group "$RG" --server "$ACR_LOGIN_SERVER" --identity system
+
+APP_PRINCIPAL_ID=$(az containerapp show --name "$APP_NAME" --resource-group "$RG" --query identity.principalId -o tsv)
+WORKER_PRINCIPAL_ID=$(az containerapp show --name "$WORKER_APP_NAME" --resource-group "$RG" --query identity.principalId -o tsv)
+
+az role assignment create --assignee-object-id "$APP_PRINCIPAL_ID" --assignee-principal-type ServicePrincipal --role AcrPull --scope "$ACR_ID"
+az role assignment create --assignee-object-id "$WORKER_PRINCIPAL_ID" --assignee-principal-type ServicePrincipal --role AcrPull --scope "$ACR_ID"
+```
+
+- after remediation, rerun Container App update or revision deployment, then rerun `scripts/check_staging_rehearsal_access.sh`
 
 Preferred bootstrap (from repo root):
 

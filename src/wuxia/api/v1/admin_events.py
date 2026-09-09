@@ -5,10 +5,14 @@ import uuid
 from datetime import date, datetime
 
 from fastapi import APIRouter, Query, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 
-from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, EventAdminSvc, MetricsSvc
+from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, DB, EventAdminSvc, MetricsSvc
 from wuxia.core.api_errors import ApiError
+from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
+from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class ReplayResponse(BaseModel):
@@ -31,6 +35,7 @@ class RequeueResponse(BaseModel):
 class DailyMetricsResponse(BaseModel):
     metric_date: date
     daily_active_sects: int
+    chronicle_attempts: int
     chronicle_success_rate: float
     qi_generated: float
     qi_spent: float
@@ -130,6 +135,7 @@ class OperationalDashboardResponse(BaseModel):
     queue_dead_letter: int
     queue_published: int
     queue_oldest_pending_age_seconds: int
+    chronicle_attempts: int
     chronicle_success_rate: float
     simulation_failures: int
     avg_chronicle_latency_seconds: float
@@ -139,6 +145,24 @@ class OperationalDashboardResponse(BaseModel):
     daily_return_rate: float
     thresholds: AlertThresholdsResponse
     alerts: list[OperationalAlertResponse]
+
+
+class RehearsalSeedSectsRequest(BaseModel):
+    player_ids: list[uuid.UUID] = Field(min_length=1, max_length=200)
+    sect_name_prefix: str = Field(default="Rehearsal Sect", min_length=3, max_length=100)
+
+
+class RehearsalSeedSectsItem(BaseModel):
+    player_id: uuid.UUID
+    sect_id: uuid.UUID
+    created: bool
+
+
+class RehearsalSeedSectsResponse(BaseModel):
+    seeded: list[RehearsalSeedSectsItem]
+    created_count: int
+    existing_count: int
+    missing_players: list[uuid.UUID]
 
 
 router = APIRouter(prefix="/admin/events", tags=["admin-events"])
@@ -181,6 +205,77 @@ async def requeue_dead_letter(
             details={"outbox_id": str(outbox_id)},
         )
     return RequeueResponse(outbox_id=outbox_id, requeued=True)
+
+
+@router.post("/rehearsal/seed-sects", response_model=RehearsalSeedSectsResponse)
+async def seed_rehearsal_sects(
+    payload: RehearsalSeedSectsRequest,
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    session: DB,
+) -> RehearsalSeedSectsResponse:
+    now = datetime.now()
+    seeded: list[RehearsalSeedSectsItem] = []
+    missing_players: list[uuid.UUID] = []
+    created_count = 0
+    existing_count = 0
+
+    for player_id in payload.player_ids:
+        player = await session.get(PlayerORM, player_id)
+        if player is None:
+            missing_players.append(player_id)
+            continue
+
+        existing = await session.scalar(
+            select(SectORM)
+            .where(SectORM.player_id == player_id)
+            .order_by(SectORM.created_at.asc(), SectORM.id.asc())
+            .limit(1)
+        )
+        if existing is not None:
+            existing_count += 1
+            seeded.append(
+                RehearsalSeedSectsItem(
+                    player_id=player_id,
+                    sect_id=existing.id,
+                    created=False,
+                )
+            )
+            continue
+
+        sect = SectORM(
+            player_id=player_id,
+            name=f"{payload.sect_name_prefix} {str(player_id)[:8]}",
+            tier=SectTier.MORTAL,
+            qi_current=1000.0,
+            qi_lifetime_total=1000.0,
+            qi_last_updated=now,
+            created_at=now,
+            momentum_current=100.0,
+            momentum_cap=100.0,
+            momentum_last_updated=now,
+            specialization=SectSpecialization.BALANCED,
+            specialization_tier=SectSpecializationTier.FOUNDER,
+            evolution_mastery_states={},
+            evolution_identity_summary={},
+        )
+        session.add(sect)
+        await session.flush()
+        created_count += 1
+        seeded.append(
+            RehearsalSeedSectsItem(
+                player_id=player_id,
+                sect_id=sect.id,
+                created=True,
+            )
+        )
+
+    return RehearsalSeedSectsResponse(
+        seeded=seeded,
+        created_count=created_count,
+        existing_count=existing_count,
+        missing_players=missing_players,
+    )
 
 
 @router.get("/metrics/daily", response_model=DailyMetricsResponse)
@@ -301,6 +396,7 @@ async def operational_dashboard(
         queue_dead_letter=dashboard.queue_dead_letter,
         queue_published=dashboard.queue_published,
         queue_oldest_pending_age_seconds=dashboard.queue_oldest_pending_age_seconds,
+        chronicle_attempts=dashboard.chronicle_attempts,
         chronicle_success_rate=dashboard.chronicle_success_rate,
         simulation_failures=dashboard.simulation_failures,
         avg_chronicle_latency_seconds=dashboard.avg_chronicle_latency_seconds,

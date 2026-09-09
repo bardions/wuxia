@@ -82,6 +82,28 @@ If the task touches staging/production deployment or Azure validation, run:
 ./scripts/setup_dev.sh --with-azure
 ```
 
+If deployment commands require an explicit region, use the real location of the target resource group. Do not assume `eastus` if the environment has been created in another region.
+
+```bash
+az group show --name wuxia-staging-rg --query location -o tsv
+```
+
+If staging is operating in North Europe, export:
+
+```bash
+export LOCATION=northeurope
+```
+
+If Container App create or update fails with ACR `UNAUTHORIZED`, bind registry access to managed identity before retrying revisions:
+
+```bash
+export ACR_NAME=wuxiaplatformacr
+export ACR_ID=$(az acr show --name "$ACR_NAME" --query id -o tsv)
+export ACR_LOGIN_SERVER=$(az acr show --name "$ACR_NAME" --query loginServer -o tsv)
+```
+
+Then set `az containerapp registry set --identity system` for API and worker and assign the `AcrPull` role to each Container App principal.
+
 Then run one focused test suite for the area you changed.
 
 ## 5) Worker-Plane Safety Rules
@@ -112,6 +134,26 @@ The workflow provisions an internal PostgreSQL service for this gate; no externa
 Workflow file:
 
 - `.github/workflows/ci.yml` (`Replay Idempotency Gate` job)
+
+## 6.2) Rehearsal proof workflow as AI-agent path
+
+The operational proof flow used for live and staging throughput validation is now represented as a repo-native agent/skill workflow, not only a shell script:
+
+- agent: `.github/agents/rehearsal-throughput-proof.agent.md`
+- skill: `.github/skills/rehearsal-throughput-proof/SKILL.md`
+- live runner: `scripts/staging_alpha_rehearsal_report.sh`
+- summary renderer: `scripts/render_alpha_rehearsal_report.py`
+
+Required auth inputs for that workflow:
+
+```bash
+export ACCESS_TOKEN="<bearer access token from /api/v1/auth/login or /api/v1/auth/refresh>"
+export REFRESH_TOKEN="<refresh token from the same auth flow>"
+export ADMIN_API_KEY="$(az keyvault secret show --vault-name <staging-kv> --name ADMIN-API-KEY --query value -o tsv)"
+export METRIC_DATE="$(date -u +%F)"
+```
+
+Use the same workflow after any production or worker fix. The next deployment gate is to validate the story-chain timezone patch, re-enable the worker, and rerun the rehearsal report until the dashboard shows real throughput and no blocking operational alerts.
 
 ## 7) Handoff Format (Required)
 

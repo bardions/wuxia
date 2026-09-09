@@ -17,11 +17,25 @@ It is written so a new engineer, designer, product manager, or autonomous coding
 
 ## Vision
 
-Chronicles of the Unknown is an AI-powered sect management simulator where the player shapes a living organization of disciples, elders, schools, traditions, and rivalries rather than piloting every action directly. The core promise is not efficient accumulation. The core promise is that something emotionally meaningful may have happened while the player was away.
+Chronicles of the Unknown is a living sect-simulation and historical storytelling game. The player shapes a sect that exists inside a world of other sects, rivalries, alliances, traditions, discoveries, and changing historical memory.
 
-Real-world activity exists to catalyze progression, not to define the product. Activity gives the player influence. Player decisions steer that influence. Agent simulation, relationships, memories, goals, events, story chains, gossip, and chronicles turn that influence into sect history.
+The core promise is not efficient accumulation or raw resource optimization. The core promise is that the player is shaping the history of a living sect and the realm around it.
 
-The long-term fantasy is ownership through emergent history: the player should eventually feel that the sect belongs to them because of who rose, who failed, what schools formed, what traditions survived, and what chronicles were written.
+Real-world activity exists to catalyze progression, not to define the product. Activity gives the player influence. Player decisions steer that influence. Agent simulation, relationships, memories, goals, events, story chains, gossip, discoveries, diplomacy, and chronicles turn that influence into sect history and realm-scale consequence.
+
+The long-term fantasy is ownership through emergent history: the player should eventually feel that the sect belongs to them because of who rose, who failed, what schools formed, what traditions survived, what rivalries grew, and what discoveries changed the world.
+
+## Product Truth
+
+The primary retention question is:
+
+- What happened today?
+
+Not:
+
+- How much did I gain?
+
+The game should make the player feel the sect is alive and that their choices changed the emotional and political texture of the world.
 
 ## Core Product Philosophy
 
