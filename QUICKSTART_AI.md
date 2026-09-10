@@ -19,6 +19,9 @@ Read this file before touching code. Then follow the exact sequence below.
   - one owning implementation file chosen by path-scoped search
 6. If task is release-scope related, read:
    - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+7. If task is product/roadmap/balance related, read:
+  - `docs/package/22_LIVING_REALM_ROADMAP.md`
+  - `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
 
 Token-efficiency default:
 - do not read more than one additional task file until search evidence points to it

@@ -6,6 +6,7 @@ This document is the fastest context handoff for AI tools operating on this repo
 
 Strategic documentation update:
 - comprehensive post-alpha roadmap and implementation plan added: `docs/package/22_LIVING_REALM_ROADMAP.md`
+- momentum, session, and retention vision update added: `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence
@@ -75,6 +76,11 @@ This sprint stays inside the closed-alpha scope guardrail:
 - operational health tuning: outbox, worker, and chronicle reliability remain the core proof target
 - retention telemetry pass: track chronicle opens, notification interactions, and return behavior with canonical engagement events
 - admin/security boundary validation: keep admin and internal routes protected and confirm deployment drift checks remain green
+
+Product balancing direction update:
+- Momentum 2.0 design is now documented as optional leverage with baseline daily completion not requiring step input
+- target session envelope remains 10 to 30 minutes for meaningful daily play, with 30 to 90 minute engaged sessions focused on understanding and flexibility rather than dominant power gain
+- roadmap and backlog now include explicit no-wait and casual-versus-engaged fairness requirements
 
 Scope guardrail:
 - no major gameplay systems

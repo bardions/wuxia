@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This backlog contains 120 user stories organized by epic, priority, effort, and value.
+This backlog contains 140 user stories organized by epic, priority, effort, and value.
 
 ## Scale
 
@@ -28,6 +28,9 @@ Long-term product framing:
 - Real-world activity is a progression catalyst only.
 - The primary retention question is "What happened today?"
 - Sect identity must emerge naturally from people, institutions, and history rather than direct class selection.
+- Momentum must remain optional leverage and must never become a hard energy gate.
+- Daily meaningful play must remain possible in 10 to 30 minutes without mandatory walking.
+- Longer sessions should increase understanding and strategic flexibility, not overwhelming power.
 
 Top remaining closed-alpha execution gap:
 
@@ -172,3 +175,67 @@ That plan defines:
 | 122 | Mobile Activity Integration | As a player, I want bounded historical step imports so reconnecting a device does not miss recent activity. | P2 | M | 3 |
 | 123 | Mobile Activity Integration | As an operator, I want fraud signals and quarantine review for suspicious health imports so Momentum remains trustworthy. | P0 | L | 5 |
 | 124 | Mobile Activity Integration | As a player, I want offline sync recovery and device-switch continuity so changing phones does not double-credit or lose activity. | P1 | L | 4 |
+| 125 | Momentum Economy | As a player, I want a baseline daily Momentum grant so I can complete core daily play without walking. | P0 | S | 5 |
+| 126 | Momentum Economy | As a player, I want activity Momentum to use soft caps so active play helps without creating runaway advantage. | P0 | M | 5 |
+| 127 | Momentum Economy | As a player, I want overflow Momentum to convert into side-value flexibility tokens so extra activity stays meaningful without becoming mandatory power. | P1 | M | 4 |
+| 128 | Momentum Economy | As a player, I want reserve and active Momentum pools so one bad day does not block my daily loop. | P1 | M | 4 |
+| 129 | Session Design | As a casual player, I want a 5 to 15 minute quick session path so I can leave satisfied after core decisions. | P0 | M | 5 |
+| 130 | Session Design | As an average player, I want a 20 to 30 minute standard session path so I can engage strategy without overload. | P0 | M | 5 |
+| 131 | Session Design | As an engaged player, I want deeper optional actions that improve planning and context rather than direct power spikes. | P1 | M | 4 |
+| 132 | Session Design | As a player, I want always-available meaningful actions so I never feel forced to wait to play. | P0 | M | 5 |
+| 133 | Retention Analytics | As a product owner, I want D1, D7, D30, and D90 retention sliced by session style so balancing decisions are evidence-driven. | P1 | M | 4 |
+| 134 | Retention Analytics | As a liveops owner, I want no-wait telemetry that tracks available meaningful actions after primary spend so session dead-ends are detectable. | P1 | M | 4 |
+| 135 | Mobile Activity Integration | As an operator, I want suspicious step spikes quarantined for delayed settlement so anti-cheat review does not punish normal users. | P0 | M | 5 |
+| 136 | Mobile Activity Integration | As a player, I want transparent activity trust status so I understand when submitted steps are provisional versus settled. | P1 | M | 4 |
+| 137 | Diplomacy and Social | As a player, I want social and diplomatic participation bonuses that improve opportunity breadth without raw power inflation. | P2 | M | 3 |
+| 138 | Narrative AI | As a player, I want high-signal daily summaries tailored to session length so short sessions remain satisfying. | P1 | M | 4 |
+| 139 | Frontend UX | As a player, I want clear baseline-versus-activity Momentum breakdowns so fairness is visible and trusted. | P1 | S | 4 |
+| 140 | World Interaction | As a player, I want discovery and rivalry loops to remain accessible even with low activity days so I stay connected to world history. | P1 | M | 4 |
+
+## Sprint Slice: Stories 125-140 (Momentum 2.0, no-wait session design, and trust controls)
+
+This slice is sized for a single two-week implementation sprint. It closes the gap between the current resource model and the no-wait, optional-Momentum, living-realm retention target.
+
+### Delivery goal
+
+- guarantee a complete daily loop without requiring walking or a long session
+- preserve fairness by separating baseline Momentum from activity-derived leverage
+- keep active players rewarded with flexibility and strategic depth rather than raw power spikes
+- make trust, anti-cheat, and retention telemetry visible to product and ops
+
+### Implementation slice plan
+
+| Story IDs | Scope | Owner | Estimate | Notes |
+|---|---|---|---|---|
+| 125, 128, 139 | Baseline grant, reserve/active buckets, and UI clarity | PM + Backend + Frontend | 5d | The contract for daily baseline Momentum and user-facing split between activity and safety margins is defined here. |
+| 126, 127 | Soft-cap activity yields and overflow conversion tokens | Backend + Product | 4d | Keeps activity leverage optional and avoids runaway power normalization. |
+| 129, 130, 131, 132 | Casual, standard, and deep-session flows | Product + Frontend + Backend | 6d | Defines the no-wait action surfaces and session-length-aware experience. |
+| 133, 134 | D1/D7/D30/D90 retention and no-wait telemetry | Product + Analytics + Backend | 3d | Enables evidence-based tuning of daily loop quality and dead-end detection. |
+| 123, 135, 136 | Trust signals, quarantine, and settled/provisional states | Mobile Integration + Ops + Backend | 4d | Prevents suspicious spikes and improves player transparency. |
+| 137 | Social and diplomatic participation bonus | Product + Backend | 2d | Keeps social interaction meaningful without inflating direct power. |
+| 138 | Session-length-aware daily summary | Narrative AI + Frontend | 3d | Makes short sessions satisfying while preserving the same canonical truth. |
+| 140 | Low-activity discovery and rivalry access | World Systems + Backend + Frontend | 3d | Ensures realm continuity remains visible even on quiet days. |
+
+### Owner map
+
+- Product owner: product and design leads define fairness and no-wait policy
+- Backend owner: simulation and momentum economy service owners own canonical accounting, soft caps, trust state, and event emission
+- Frontend owner: dashboard and session UX owners deliver baseline-vs-activity clarity and no-wait actions
+- Mobile ops owner: health import trust and quarantine path for suspicious activity
+- Narrative AI owner: short-form, session-length-aware daily summary and signal prioritization
+
+### Execution sequence
+
+1. Land the canonical momentum contracts and baseline grant logic first, because everything else depends on trustable active/reserve semantics.
+2. Ship the session path and UI clarity second so players can see the fairness story and complete a daily loop without waiting.
+3. Deliver telemetry and trust corrections third so the sprint closes with measurable retention and safe anti-fraud coverage.
+4. Finish with narrative and world discovery polish to keep low-activity players emotionally connected to the realm and to their sect history.
+
+### Definition of done for the slice
+
+- baseline daily Momentum is granted even when no walking activity is recorded
+- soft caps and overflow conversion are deterministic and replay-safe
+- 5-to-15-minute, 20-to-30-minute, and 30-to-90-minute session paths all feel meaningful
+- D1/D7/D30/D90 retention metrics are captured by session style and no-wait signal quality
+- suspicious activity is quarantined and shown as provisional to players
+- discoverability and rivalry loops remain available on low-activity days without bypassing fairness

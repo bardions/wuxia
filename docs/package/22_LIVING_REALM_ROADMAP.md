@@ -2,6 +2,10 @@
 
 ## Section 1: Executive Summary
 
+Companion design reference:
+
+- Momentum, session, progression pacing, and retention fairness details are defined in `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`.
+
 ### Overall vision
 
 Chronicles of the Unknown evolves from a single-sect daily loop into a living realm where sects become historical actors across years of simulated time.

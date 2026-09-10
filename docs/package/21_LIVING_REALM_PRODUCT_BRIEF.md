@@ -12,6 +12,12 @@ The primary retention question is:
 
 The world is the real product. The sect is the player’s emotional anchor. History is the reward loop.
 
+Session and economy policy:
+
+- meaningful daily play should fit 10 to 30 minutes without punishment
+- Momentum must remain optional leverage, not a hard energy gate
+- additional session time should increase understanding and flexibility, not overwhelming power
+
 ## Core Fantasy
 
 The fantasy is not resource optimization or combat dominance.

@@ -49,6 +49,12 @@ Not:
 
 - "How much Momentum did I earn?"
 
+Session fairness policy:
+
+- players should always have meaningful actions and never hit a hard wait-to-play wall
+- Momentum should increase options, not unlock permission to participate
+- the ideal daily play envelope is 10 to 30 minutes, while longer sessions should provide deeper context rather than runaway power
+
 Momentum matters, but only as one input into the next story-bearing state change.
 
 ## Golden Rule #1: Every important system must eventually become a story

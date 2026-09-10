@@ -4,6 +4,12 @@
 
 This roadmap defines the path from closed alpha to long-term product vision. The product is not trying to prove that players will optimize Momentum efficiently. It is trying to prove that players return because they care about what happened in their sect.
 
+Roadmap refactor note:
+
+- this document remains the execution-facing index for near-term delivery
+- phase-by-phase product design and implementation depth now lives in `docs/package/22_LIVING_REALM_ROADMAP.md`
+- Momentum, session fairness, progression pacing, and retention design now live in `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
+
 ## Product positioning
 
 Wuxia is a story-first sect simulation where players return to discover what changed in their world: rivalries sharpened, disciples rose or fell, traditions emerged, and the sect's identity crystallized around moments that mattered. Momentum is the engine, but the product is the living chronicle: a cultivation world that feels active even when the player is away. It is not a spreadsheet, not a fitness tracker, and not a pure resource loop.
@@ -56,6 +62,15 @@ Next roadmap milestones:
 - hold a two-week stability and telemetry cycle with no non-allowlisted expansion work while alpha gate evidence matures
 - execute the 50-100 user staging rehearsal, archive the threshold report, and tune alert thresholds from the observed data
 
+Release ladder after closed-alpha stabilization:
+
+1. Closed Alpha: alpha hardening and reliability proof
+2. Open Alpha: identity update and realm discovery
+3. Beta: NPC sect expansion, player sect discovery, social systems
+4. Social Beta: ruins and expeditions with cross-sect pressure
+5. PvP Foundations: tournaments, prestige circuits, doctrine competition
+6. Version 1.0: influence, diplomacy, realm politics, and legacy continuity
+
 ## Assumptions
 
 - sprint length is two weeks
@@ -79,6 +94,12 @@ Alpha success questions:
 - Do players feel attachment to disciples, elders, rivalries, and emerging traditions?
 
 Alpha should not try to prove fitness retention or deep economy mastery first.
+
+Momentum and session policy for alpha:
+
+- Momentum is optional leverage, not a hard play gate
+- baseline daily completion must be possible without step input
+- 20 to 30 minutes is the target session envelope; longer sessions should increase understanding and flexibility, not permanent power
 
 ## Beta Vision
 

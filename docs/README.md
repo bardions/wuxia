@@ -16,6 +16,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Product vision: `docs/package/01_PROJECT_VISION.md`
 - Living realm product brief: `docs/package/21_LIVING_REALM_PRODUCT_BRIEF.md`
 - Living realm roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`
+- Momentum, session, and retention vision update: `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
 - Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
 - Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
