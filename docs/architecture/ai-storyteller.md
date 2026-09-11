@@ -94,23 +94,44 @@ Style: classical
 Length: 4 short paragraphs maximum
 
 Facts:
-1. [timestamp] training | severity 0.40 | participants: Wei Xiu | context: gained Iron Palm insight
-2. [timestamp] conflict | severity 0.82 | participants: Wei Xiu, Han Zhen | context: duel in the training yard
-3. [timestamp] breakthrough | severity 0.93 | participants: Lin Mei | context: advanced to Foundation stage
+1. | [timestamp] | training | severity=0.40 | participants=Wei Xiu | context=gained Iron Palm insight
+2. | [timestamp] | conflict | severity=0.82 | participants=Wei Xiu, Han Zhen | context=duel in the training yard
+3. | [timestamp] | breakthrough | severity=0.93 | participants=Lin Mei | context=advanced to Foundation stage
 
 Requirements:
 - Keep all facts consistent with the input.
-- Mention the most severe event first or second.
-- Maintain the requested tone.
+- Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input.
+- Mention the most severe event early in the chronicle.
+- Preserve names as given unless transliteration is explicitly required by the locale.
 - Output only the chronicle text.
 ```
 
-### Cost Controls In Prompting
+### Prompt Engineering & Token Optimization Standards
 
-- compact facts into one line each
-- forbid explanatory preambles and bullet output
-- cap paragraphs and sentence count
-- do not ask for alternative versions in the same call
+- **Single Model Call per Sect-Day**: Never make per-event LLM calls; batch all prioritized daily events into a single consolidated daily chronicle generation request.
+- **Compact Pipe-Delimited Fact Lines**: Format each event into a dense single-line fact: `idx. | timestamp | event_type | severity=X.XX | participants=... | context=...`.
+- **Anti-Hallucination Negative Constraints**: Enforce strict fact fidelity in both system and user prompts to prevent the model from inventing mechanics, stat bonuses, or unrecorded motivations.
+- **Prompt Prefix Caching Alignment**: Keep the system prompt static and invariant across requests so Azure OpenAI / OpenAI prompt prefix caching reduces token costs by up to 50% on repeated calls.
+- **Token Budget Ceilings**:
+  - Prompt tokens: $\approx 250 - 450 \text{ tokens}$ per daily chronicle.
+  - Completion tokens: capped at $360 \text{ tokens}$ (average output $\approx 180 - 220 \text{ tokens}$ across 2–3 paragraphs).
+  - Cost per chronicle: $\approx \$0.0008 - \$0.0015 \text{ USD}$ on GPT-4o-mini tier.
+
+## Structured Event-RAG (Retrieval Architecture)
+
+The project avoids heavy vector databases in favor of **Deterministic Structured Retrieval (Event-RAG)**:
+
+```mermaid
+flowchart TD
+    Events[Append-Only World Events for Sect-Day] --> Filter[Filter: Discard Severity < 0.2]
+    Filter --> Scorer[ChroniclePipeline Scorer<br/>Severity * 100 + Type Weight + Memory Bonus + Relationship Bonus + Specialization Bonus]
+    Scorer --> BudgetFit[Budget Fitter<br/>Max 10 Events / Max 1,800 Chars]
+    BudgetFit --> LLM[Azure OpenAI / Template Fallback]
+```
+
+1. **Atomic Chunks**: Chunks are individual structured event objects ($\approx 30 - 60 \text{ tokens}$ each).
+2. **Context Enrichment**: Disciples' memory signals and relationship changes are joined by foreign key rather than fuzzy vector proximity.
+3. **Resilience**: On LLM timeout, rate limit, or network failure, the pipeline seamlessly renders through the deterministic culture-pack fallback (`_render_fallback_daily`), guaranteeing zero broken user requests.
 
 ## Service Architecture
 

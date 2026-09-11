@@ -126,10 +126,10 @@ def _compact_context(context: dict, max_length: int = 180) -> str:
 def _build_daily_system_prompt(style: ChronicleStyle, locale: str) -> str:
     return " ".join(
         [
-            "You are the official chronicler of a cultivation sect.",
-            "You write narrative prose only from provided structured events.",
+            "You are the official chronicler of a xianxia cultivation sect.",
+            "Write narrative prose only from the provided structured event facts.",
             "Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input.",
-            "If the input is sparse, stay brief instead of filling gaps.",
+            "If input is sparse, stay brief instead of filling gaps.",
             STYLE_INSTRUCTIONS[style],
             f"Write entirely in locale {locale}.",
             "Output only the chronicle text.",
@@ -222,7 +222,10 @@ def build_rival_sect_chronicle_prompt(
 
 async def generate_story(event: Event, participant_names: list[str]) -> tuple[str, int, int]:
     """
-    Generate narrative text for a sect event.
+    Generate narrative text for a single sect event.
+
+    DEPRECATED: Prefer `generate_daily_chronicle` for consolidated, token-efficient
+    daily chronicle batches rather than per-event LLM invocations.
 
     Returns:
         (narrative, prompt_tokens, completion_tokens)
@@ -246,8 +249,8 @@ async def generate_story(event: Event, participant_names: list[str]) -> tuple[st
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
-            max_tokens=300,
-            temperature=0.8,
+            max_tokens=250,
+            temperature=0.7,
         )
     except Exception as exc:
         raise StorytellerError(f"Azure OpenAI call failed: {exc}") from exc
@@ -262,7 +265,12 @@ async def generate_story(event: Event, participant_names: list[str]) -> tuple[st
 
 
 async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult:
-    """Generate one localized chronicle for a sect-day from a list of events."""
+    """
+    Generate one localized chronicle for a sect-day from structured events.
+
+    Optimized for prompt prefix caching and low token overhead (~400 prompt tokens,
+    capped completion tokens).
+    """
     if not request.events:
         raise StorytellerError("Cannot generate chronicle from an empty event list.")
 
@@ -287,7 +295,7 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            max_tokens=420,
+            max_tokens=360,
             temperature=0.35,
         )
     except Exception as exc:

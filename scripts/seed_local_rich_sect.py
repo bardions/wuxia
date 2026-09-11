@@ -357,7 +357,7 @@ async def seed() -> None:
                     RelationshipChangeORM.sect_id == sect.id
                 )
             )
-            hist = hist_res.scalar_one_or_none()
+            hist = hist_res.scalars().first()
             if not hist:
                 hist1 = RelationshipChangeORM(
                     id=uuid.uuid4(),

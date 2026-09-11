@@ -7,6 +7,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI quickstart (single-file bootstrap): `QUICKSTART_AI.md`
 - AI context handoff: `docs/AI_CONTEXT.md`
 - AI token usage playbook: `docs/ai/token-usage-playbook.md`
+- Universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
