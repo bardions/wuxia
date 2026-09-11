@@ -60,11 +60,11 @@ The current preview shell does not claim to be authenticated and must not be use
 Authentication routes are intentionally short and chronicle-oriented:
 
 - `/login`: email and password, one primary action, preserved `next` route.
-- `/register`: keeper name, email, password, and terms consent. Sect identity is not selected during onboarding.
+- `/register`: keeper name, email, password, optional custom sect name, and terms consent. The sect name can be chosen at registration or renamed anytime in the Sect Overview screen.
 - `/forgot-password`: validation and privacy-safe confirmation UI only. It does not call a backend reset endpoint until FastAPI exposes one.
 - `/session-expired`: explicit recovery route that preserves the requested destination.
 
-Shared components live in `frontend/components/auth/`. Client validation covers email, username, password length, and terms consent. Server errors are mapped to readable states for invalid credentials, conflicts, rate limits, unavailable services, and network failures. Password and access tokens never enter client state beyond the form submission request; the BFF stores returned tokens in HttpOnly cookies.
+Shared components live in `frontend/components/auth/`. Client validation covers email, username, sect name length, password length, and terms consent. Server errors are mapped to readable states for invalid credentials, conflicts, rate limits, unavailable services, and network failures. Password and access tokens never enter client state beyond the form submission request; the BFF stores returned tokens in HttpOnly cookies.
 
 The current Alpha production gate for auth is CSRF protection on cookie-authenticated mutations plus one-refresh-only retry behavior for expired access tokens. Until that work is complete, the session-expired page is a supported UI destination but not a complete refresh interceptor.
 
@@ -85,17 +85,25 @@ Mobile navigation is `Today`, `Chronicles`, `Sect`, `People`, and `More`. Deskto
 
 Loading states preserve final layout with skeletons. Empty states describe the archive as waiting for events. Motion is limited to short reveals, sheet transitions, and meaningful status changes; reduced motion removes shimmer and transitions.
 
-## PWA and Offline Plan
+## AppShell and Mobile-First Architecture
 
-The manifest, standalone shell, and production-only service-worker registration are included in Alpha. Service-worker caching should follow the authenticated read path:
+The application layout is consolidated in `frontend/components/layout/app-shell.tsx`:
+- **Desktop (>= lg / 1024px)**: Persistent left sidebar containing the Sect brand header, live Momentum gauge, full navigation links (`Today`, `Chronicles`, `Decisions`, `Sect & Traditions`, `Mastery Evolution`, `Disciples & Elders`, `Story Threads`, `Social & Gossip`, `Notifications`), settings, and operations gate.
+- **Mobile (< 1024px)**: Sticky top header with brand icon, active sect name, Momentum badge, and notification alert bell; bottom fixed navigation bar with thumb-accessible 44px tap targets (`Today`, `Chronicle`, `Decisions`, `Sect`, `People`) and safe-area padding.
 
-- cache-first for static assets
-- stale-while-revalidate for recent read projections
-- network-only for auth and gameplay mutations
-- no JWT storage in IndexedDB
-- cache only the current sect, recent chronicles, notifications, and recent people summaries
+## New Player Orientation
 
-Offline gameplay mutations are not queued until the backend exposes explicit idempotency contracts. The initial offline experience is read-only and clearly labeled.
+A dismissible/restorable orientation guide lives in `frontend/components/onboarding/new-player-guide.tsx`. It introduces new players to the core 3-step daily cultivation loop:
+1. **Read Today's Chronicle**: The living narrative of what happened while away.
+2. **Discover Sect Mastery & Evolution**: Emergent mastery tracks deepening from Individual to Lineage, School, and Sect Traditions without manual class locks.
+3. **Direct Today's Momentum**: The daily percentage-based sect energy budget allocated in Daily Decisions.
+
+Players can dismiss the guide at any time (persisted via `localStorage`), or restore it via Settings.
+
+## PWA and Manifest Policy
+
+- Manifest file lives at `frontend/public/manifest.webmanifest` with icons, standalone display mode, theme colors, and PWA metadata.
+- Never place a duplicate manifest file under `frontend/app/manifest.webmanifest` to avoid Next.js App Router routing conflicts.
 
 ## Verification and Deployment
 

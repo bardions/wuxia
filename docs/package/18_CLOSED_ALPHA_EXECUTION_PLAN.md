@@ -35,7 +35,17 @@ Scope policy:
 | ALPHA-09 UTC datetime deprecation cleanup | Low | S | Low | P2 |
 | ALPHA-10 Public alpha scale/load rehearsal beyond closed-alpha targets | Medium | L | Medium | P2 |
 
-## Status as of 2026-09-08
+## Status as of 2026-09-11
+
+- Backend P0 safety: complete and verified. Durable sect-action idempotency, request-hash conflict detection, Postgres-backed replay behavior, and 267 unit tests are passing.
+- Frontend P0 & Mobile overhaul: complete. All primary screens use the unified `AppShell` with mobile bottom tabs, safe-area padding, and 44px tap targets. Playwright E2E smoke tests pass 8/8.
+- Onboarding & Orientation: complete. `NewPlayerGuide` interactive 3-step loop guide added and verified.
+- Custom Sect Naming: complete. Registration allows optional custom sect name; in-game renaming is available via `PATCH /api/v1/sects/{sect_id}/name`.
+- FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.
+- Local Runner & Seeder: complete. `scripts/start_local_game.sh` and `scripts/seed_local_rich_sect.py` enable one-command mobile and desktop local playtesting.
+- Overall Alpha Assessment: **GO for Closed Alpha (20–50 players)**.
+
+## Status as of 2026-09-08 (Historical)
 
 - Backend P0 safety: green for the current validation set. Durable sect-action idempotency, request-hash conflict detection, and Postgres-backed replay behavior have passed targeted API and integration checks.
 - Frontend P0 safety: green for TypeScript compilation in the project Node environment. CSRF and idempotency headers are enforced on the mutation route path and the logout flow is hardened against same-origin mismatch.

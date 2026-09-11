@@ -1,0 +1,287 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Bell,
+  BookOpen,
+  CircleHelp,
+  Compass,
+  History,
+  Home,
+  MessageSquare,
+  Mountain,
+  ScrollText,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Users,
+} from "lucide-react";
+import { useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
+
+interface AppShellProps {
+  children: React.ReactNode;
+  headerTitle?: string;
+  headerSubtitle?: string;
+  action?: React.ReactNode;
+}
+
+interface NavItemConfig {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number | string;
+  highlight?: boolean;
+}
+
+export function AppShell({
+  children,
+  headerTitle,
+  headerSubtitle,
+  action,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const player = usePlayer();
+  const sect = player.data?.sects[0];
+  const notifications = useNotifications();
+  const notificationSummary = useNotificationSummary();
+
+  const unreadCount =
+    notificationSummary.data?.unread_count ??
+    notifications.data?.filter((n) => n.unread).length ??
+    0;
+
+  const momentumPercentage =
+    sect && sect.momentum_cap > 0
+      ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
+      : 0;
+
+  const desktopNavItems: NavItemConfig[] = [
+    { href: "/", label: "Today", icon: Home },
+    { href: "/chronicles", label: "Chronicles", icon: BookOpen },
+    { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
+    { href: "/sect", label: "Sect & Traditions", icon: Mountain },
+    { href: "/sect/evolution", label: "Mastery Evolution", icon: Sparkles },
+    { href: "/agents", label: "Disciples & Elders", icon: Users },
+    { href: "/story-chains", label: "Story Threads", icon: Compass },
+    { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
+    {
+      href: "/notifications",
+      label: "Notifications",
+      icon: Bell,
+      badge: unreadCount > 0 ? unreadCount : undefined,
+    },
+  ];
+
+  const mobileBottomNavItems = [
+    { href: "/", label: "Today", icon: Home },
+    { href: "/chronicles", label: "Chronicle", icon: BookOpen },
+    { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
+    { href: "/sect", label: "Sect", icon: Mountain },
+    { href: "/agents", label: "People", icon: Users },
+  ];
+
+  const isRouteActive = (href: string) => {
+    if (href === "/") {
+      return pathname === "/";
+    }
+    return pathname.startsWith(href);
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)]">
+      {/* Desktop Sidebar (lg and up) */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--surface)] lg:flex">
+        {/* Brand Header */}
+        <div className="flex h-20 items-center gap-3 border-b border-[var(--border-subtle)] px-6">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--gold)] bg-[var(--surface-selected)] text-[var(--gold)] shadow-sm">
+            <Mountain className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-serif text-sm font-medium text-[var(--text-primary)]">
+              Chronicles
+            </p>
+            <p className="truncate text-[10px] uppercase tracking-[0.2em] text-[var(--gold)]">
+              {sect?.name || "Living Sect"}
+            </p>
+          </div>
+        </div>
+
+        {/* Momentum Quick Banner in Sidebar */}
+        <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              Momentum
+            </span>
+            <span className="font-mono font-semibold text-[var(--jade)]">
+              {momentumPercentage}%
+            </span>
+          </div>
+          <div className="mt-2 meter-track h-1.5 w-full">
+            <div
+              className="meter-fill"
+              style={{ width: `${Math.min(100, Math.max(0, momentumPercentage))}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Nav Links */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {desktopNavItems.map((item) => {
+            const active = isRouteActive(item.href);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href as never}
+                className={`group flex items-center justify-between rounded-md px-3 py-2.5 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-inner"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 transition-colors ${
+                      active
+                        ? "text-[var(--jade)]"
+                        : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </div>
+                {item.badge !== undefined && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[var(--cinnabar)] px-1.5 font-mono text-[10px] font-bold text-white">
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Sidebar Footer */}
+        <div className="border-t border-[var(--border-subtle)] p-3 space-y-1">
+          <Link
+            href={"/settings" as never}
+            className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+              pathname === "/settings"
+                ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
+                : "text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+            <span>Settings</span>
+          </Link>
+          <Link
+            href={"/operations" as never}
+            className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+              pathname === "/operations"
+                ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
+                : "text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <ShieldAlert className="h-4 w-4" />
+            <span>Operations Gate</span>
+          </Link>
+        </div>
+      </aside>
+
+      {/* Main Column Wrapper */}
+      <div className="flex flex-1 flex-col lg:pl-64">
+        {/* Sticky Top Header */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(13,17,19,0.92)] px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href={"/" as never}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)] lg:hidden active:scale-95 transition-transform"
+              aria-label="Home"
+            >
+              <Mountain className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0">
+              <p className="truncate font-serif text-base font-semibold text-[var(--text-primary)] sm:text-lg">
+                {headerTitle || sect?.name || "Chronicles of the Unknown"}
+              </p>
+              {headerSubtitle && (
+                <p className="truncate text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                  {headerSubtitle}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Momentum Indicator Pill (Mobile & Desktop) */}
+            <Link
+              href={"/decisions" as never}
+              className="flex items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)]"
+              title="Daily Sect Momentum"
+            >
+              <span className="font-mono font-medium">{momentumPercentage}%</span>
+              <span className="hidden sm:inline text-[10px] uppercase tracking-wider opacity-80">
+                Momentum
+              </span>
+            </Link>
+
+            {/* Notification Bell */}
+            <Link
+              href={"/notifications" as never}
+              className="relative grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+              aria-label="Notifications"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute top-2 right-2 flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--cinnabar)] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--cinnabar)]" />
+                </span>
+              )}
+            </Link>
+
+            {/* Custom Screen Action */}
+            {action}
+          </div>
+        </header>
+
+        {/* Content Area */}
+        <main className="flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8 lg:px-8 lg:pb-12">
+          <div className="mx-auto max-w-5xl">{children}</div>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar (below lg) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[rgba(20,26,28,0.96)] px-2 backdrop-blur-lg lg:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
+        {mobileBottomNavItems.map((item) => {
+          const active = isRouteActive(item.href);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href as never}
+              className={`flex flex-col items-center justify-center gap-1 px-3 py-1.5 text-[10px] font-medium transition-colors active:scale-95 ${
+                active
+                  ? "text-[var(--jade)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <div className="relative">
+                <Icon className={`h-5 w-5 ${active ? "text-[var(--jade)]" : ""}`} />
+                {item.href === "/sect" && unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[var(--cinnabar)]" />
+                )}
+              </div>
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

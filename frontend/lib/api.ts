@@ -179,6 +179,15 @@ export async function previewSectAction({ sectId, action, sectSize = 1, efficien
   });
 }
 
+export async function updateSectName({ sectId, name }: { sectId: string; name: string }): Promise<void> {
+  if (demoMode) return;
+  await requestMutation<void>({
+    path: `/api/v1/sects/${sectId}/name`,
+    method: "PATCH",
+    body: { name },
+  });
+}
+
 export async function getOperationalDashboard(metricDate: string): Promise<OperationalDashboard> {
   return request<OperationalDashboard>(withQuery("/api/v1/admin/events/metrics/operational-dashboard", { metric_date: metricDate }));
 }

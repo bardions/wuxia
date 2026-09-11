@@ -183,6 +183,25 @@ Canonical client target:
 }
 ```
 
+### RegisterRequest
+
+```json
+{
+  "email": "player@example.com",
+  "username": "wei_xiu",
+  "password": "StrongPassword!123",
+  "sect_name": "Azure Cloud Mist Sect"
+}
+```
+
+### SectNameUpdateRequest
+
+```json
+{
+  "name": "Celestial Phoenix Sect"
+}
+```
+
 ### AuthTokenResponse
 
 ```json

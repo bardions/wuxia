@@ -4,7 +4,7 @@ import { setCsrfCookie, validateMutationCsrf } from "@/lib/server-csrf";
 const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export async function POST(request: Request) {
-  const csrfFailure = await validateMutationCsrf(request);
+  const csrfFailure = await validateMutationCsrf(request, { requireSession: false });
   if (csrfFailure) {
     return csrfFailure;
   }

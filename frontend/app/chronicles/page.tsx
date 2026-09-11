@@ -1,19 +1,213 @@
 "use client";
 
-import { BookOpen, ChevronLeft, ChevronRight, History, Sparkles } from "lucide-react";
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  Mountain,
+  Share2,
+  Sparkles,
+  Type,
+  Users,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
 
-const formatDate = (value: string) => new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" }).format(new Date(value));
-const titleCase = (value: string) => value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const formatDate = (value: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+
+const titleCase = (value: string) =>
+  value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export default function ChroniclesPage() {
-	const player = usePlayer();
-	const sect = player.data?.sects[0];
-	const chronicles = useChronicles(sect?.id);
-	const events = useEvents(sect?.id);
-	const agents = useAgents(sect?.id);
-	const chronicle = chronicles.data?.[0];
-	const discovery = events.data?.find((event) => event.event_type === "discovery");
+  const player = usePlayer();
+  const sect = player.data?.sects[0];
+  const chronicles = useChronicles(sect?.id);
+  const events = useEvents(sect?.id);
+  const agents = useAgents(sect?.id);
 
-	return <main className="min-h-screen bg-[var(--background)] pb-16 text-[var(--text-primary)]"><header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(13,17,19,0.94)] px-5 backdrop-blur"><a href="/" className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"><ChevronLeft className="h-4 w-4" /> Today</a><p className="font-serif text-lg">The Chronicle</p><button aria-label="Reading options" title="Reading options" className="grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"><BookOpen className="h-4 w-4" /></button></header><div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:grid lg:grid-cols-[minmax(0,680px)_280px] lg:gap-16 lg:px-12 lg:py-14"><article><header className="mb-10"><p className="text-xs uppercase tracking-[0.2em] text-[var(--gold)]">Daily chronicle</p><h1 className="mt-3 font-serif text-4xl leading-tight sm:text-5xl">A question worth carrying</h1><p className="mt-4 font-mono text-xs text-[var(--text-muted)]">{chronicle ? formatDate(chronicle.generated_at) : "The archive is gathering"}</p></header>{chronicle ? <div className="chronicle-copy space-y-6">{chronicle.narrative.split(/\n+/).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}</div> : <div className="space-y-4"><div className="h-5 animate-pulse rounded bg-[var(--surface-selected)]" /><div className="h-5 animate-pulse rounded bg-[var(--surface-selected)]" /><div className="h-5 w-4/5 animate-pulse rounded bg-[var(--surface-selected)]" /></div>}<div className="mt-10 flex flex-wrap items-center gap-3 border-t border-[var(--border-subtle)] pt-5"><span className="inline-flex items-center gap-2 rounded-full border border-[rgba(210,170,98,0.35)] px-3 py-1.5 text-xs text-[var(--gold)]"><Sparkles className="h-3.5 w-3.5" /> {chronicle?.event ? titleCase(chronicle.event.event_type) : "Daily account"}</span><a href="#events" className="inline-flex items-center gap-1 text-xs text-[var(--jade)]">Source events <ChevronRight className="h-3 w-3" /></a></div><section className="mt-16 border-t border-[var(--border-subtle)] pt-8"><p className="text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]">Character highlights</p><h2 className="mt-2 font-serif text-2xl">Who carried the day</h2><div className="mt-6 space-y-5">{agents.data?.slice(0, 2).map((agent) => <div className="flex gap-4" key={agent.id}><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--surface-selected)] font-serif text-[var(--jade)]">{agent.name.slice(0, 1)}</div><div><p className="font-serif text-lg">{agent.name}</p><p className="mt-1 text-sm leading-6 text-[var(--text-secondary)]">{agent.name} remains part of the day&apos;s recorded story as a {agent.cultivation_stage.toLowerCase()} cultivator.</p></div></div>)}</div></section></article><aside className="mt-14 space-y-8 lg:mt-0"><section className="border-t border-[var(--border-subtle)] pt-5"><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Story chain highlights</p><p className="mt-3 font-serif text-lg">Canonical thread view pending</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">Story-chain projections are not yet exposed by the API. Follow the source events while the thread remains active.</p></section><section className="border-t border-[var(--border-subtle)] pt-5"><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Major discoveries</p><p className="mt-3 font-serif text-lg">{discovery ? titleCase(discovery.event_type) : "No discovery surfaced"}</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{discovery ? "A canonical discovery event is part of the recent record." : "The archive has not recorded a major discovery in this view."}</p></section><section className="border-t border-[var(--border-subtle)] pt-5"><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Tradition growth</p><p className="mt-3 font-serif text-lg">{sect?.identity_summary?.identity_name || "A pattern is forming"}</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{sect?.identity_trend?.headline || "Identity history will become clearer as reinforcement accumulates."}</p></section><section className="border-t border-[var(--border-subtle)] pt-5"><p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">Weekly chronicle</p><p className="mt-3 font-serif text-lg">The week is still unfolding</p><p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">A weekly synthesis endpoint is planned so the player can revisit the shape of the sect&apos;s recent history.</p></section></aside></div><nav className="fixed inset-x-0 bottom-0 z-20 flex h-16 items-center justify-between border-t border-[var(--border-subtle)] bg-[rgba(20,26,28,0.97)] px-5 backdrop-blur"><a href="/" className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]"><ChevronLeft className="h-4 w-4" /> Dashboard</a><span className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)]"><History className="h-3.5 w-3.5" /> {events.data?.length || 0} events</span></nav></main>;
+  const [fontSize, setFontSize] = useState<"normal" | "large">("normal");
+
+  const chronicle = chronicles.data?.[0];
+  const discovery = events.data?.find((event) => event.event_type === "discovery");
+
+  return (
+    <AppShell
+      headerTitle="The Daily Chronicle"
+      headerSubtitle={sect?.name || "Chronicle of the Sect"}
+      action={
+        <button
+          type="button"
+          onClick={() => setFontSize(fontSize === "normal" ? "large" : "normal")}
+          className="grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+          title="Toggle font size"
+          aria-label="Toggle font size"
+        >
+          <Type className="h-4 w-4" />
+        </button>
+      }
+    >
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+        {/* Main Chronicle Article */}
+        <article className="min-w-0">
+          <header className="mb-8">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.08)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
+              <BookOpen className="h-3 w-3" /> Daily Account
+            </span>
+            <h1 className="mt-3 font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
+              {chronicle ? "What the Day Gathered" : "A Question Worth Carrying"}
+            </h1>
+            <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">
+              {chronicle ? formatDate(chronicle.generated_at) : "The archive is gathering record"}
+            </p>
+          </header>
+
+          {/* Narrative Prose */}
+          <div
+            className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:p-8 shadow-sm ${
+              fontSize === "large" ? "text-base sm:text-lg leading-relaxed" : "text-sm sm:text-base leading-relaxed"
+            }`}
+          >
+            {chronicle ? (
+              <div className="chronicle-copy space-y-6 text-[var(--text-primary)]">
+                {chronicle.narrative.split(/\n+/).map((paragraph, index) => (
+                  <p key={index} className="leading-relaxed font-serif">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                <Sparkles className="mx-auto h-6 w-6 text-[var(--gold)]" />
+                <p className="font-serif text-base text-[var(--text-primary)]">
+                  The chronicle is gathering...
+                </p>
+                <p className="max-w-md mx-auto text-xs leading-relaxed text-[var(--text-muted)]">
+                  Disciples are currently acting in the daily simulation. When today resolves, the AI storyteller will translate canonical event facts into prose.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Footnote / Event Tag */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--gold)]" />
+              <span className="text-xs text-[var(--text-secondary)]">
+                Root: {chronicle?.event ? titleCase(chronicle.event.event_type) : "Daily Cycle"}
+              </span>
+            </div>
+            <Link
+              href={"/story-chains" as never}
+              className="text-xs font-medium text-[var(--jade)] hover:underline"
+            >
+              Inspect Story Threads →
+            </Link>
+          </div>
+        </article>
+
+        {/* Sidebar Highlights */}
+        <aside className="space-y-6">
+          {/* Character Highlights */}
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+            <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">
+              Who Carried the Day
+            </h3>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Disciples prominently involved in recent events.
+            </p>
+
+            <div className="mt-4 space-y-2.5">
+              {agents.data && agents.data.length > 0 ? (
+                agents.data.slice(0, 3).map((agent) => (
+                  <Link
+                    key={agent.id}
+                    href={`/agents/${agent.id}` as never}
+                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 transition-colors hover:border-[var(--jade)]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--surface-selected)] font-serif text-xs text-[var(--jade)]">
+                        {agent.name.slice(0, 1)}
+                      </div>
+                      <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                        {agent.name}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  </Link>
+                ))
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">No disciples recorded.</p>
+              )}
+            </div>
+          </section>
+
+          {/* Major Discovery */}
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--gold)]" />
+              <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">
+                Major Discoveries
+              </h3>
+            </div>
+            {discovery ? (
+              <div className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+                <p className="font-medium text-[var(--text-primary)]">
+                  {(discovery.context?.summary as string) || "A new technique or truth surfaced."}
+                </p>
+                <time className="mt-1 block text-[10px] text-[var(--text-muted)]">
+                  {formatDate(discovery.occurred_at)}
+                </time>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-[var(--text-muted)]">
+                No major revelation in this view yet.
+              </p>
+            )}
+          </section>
+
+          {/* Recent Source Events List */}
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">
+                Source Events
+              </h3>
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                {events.data?.length || 0}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {events.data && events.data.length > 0 ? (
+                events.data.slice(0, 4).map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="flex items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs"
+                  >
+                    <span className="text-[var(--text-secondary)]">
+                      {titleCase(evt.event_type)}
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                      {new Date(evt.occurred_at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-[var(--text-muted)]">No source events yet.</p>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
+    </AppShell>
+  );
 }

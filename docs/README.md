@@ -11,6 +11,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
 - AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
+- AI frontend UI/UX design workflow surfaces: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`
 - AI rehearsal throughput workflow surfaces: `.github/agents/rehearsal-throughput-proof.agent.md`, `.github/skills/rehearsal-throughput-proof/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`
@@ -20,8 +21,10 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Game design document: `docs/package/02_GAME_DESIGN_DOCUMENT.md`
 - Product and feature roadmap: `docs/package/13_MVP_ROADMAP.md`
 - Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
-- Principal project review (2026-09-08): `docs/package/20_PRINCIPAL_PROJECT_REVIEW_2026-09-08.md`
+- Principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
+- Principal project review (2026-09-08 historical): `docs/package/20_PRINCIPAL_PROJECT_REVIEW_2026-09-08.md`
 - Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
+- Cost-minimization roadmap (alpha to 1.0): `docs/architecture/cost-minimization-roadmap.md`
 - API contract: `docs/package/09_API_SPECIFICATION.md`
 - Local Postgres integration URL + test runbook: `docs/deployment/postgres-integration-testing.md`
 - Deployment runbook: `docs/deployment/azure-container-apps-runbook.md`
@@ -59,6 +62,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - memory engine: `docs/architecture/memory-engine.md`
 - story chain engine: `docs/architecture/story-chain-engine.md`
 - worker execution plane (closed alpha): `docs/architecture/worker-execution-plane-closed-alpha.md`
+- cost minimization roadmap (alpha to 1.0): `docs/architecture/cost-minimization-roadmap.md`
 - auth abuse protection (closed alpha): `docs/architecture/auth-abuse-protection-closed-alpha.md`
 - mobile health platform integration: `docs/architecture/mobile-health-platform-integration.md`
 - sect specialization system: `docs/architecture/sect-specialization-system.md`

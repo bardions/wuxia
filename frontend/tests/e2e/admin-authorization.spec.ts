@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { expect, test } from "@playwright/test";
 
-const localOrigins = ["http://127.0.0.1:3000", "http://localhost:3000"];
+const localOrigins = [
+  "http://127.0.0.1:3000",
+  "http://localhost:3000",
+  "http://127.0.0.1:13000",
+  "http://localhost:13000",
+];
 const backendHost = "127.0.0.1";
 const backendPort = 18000;
 

@@ -16,6 +16,24 @@ The design must preserve current project constraints:
 - Azure OpenAI is used only for storytelling
 - deterministic gameplay and daily simulation remain pure application logic
 
+## Cost-First Deployment Posture (Until Beta)
+
+Before retention and engagement are proven, Azure is a validation target, not the default runtime.
+
+Default posture:
+- run frontend, API, worker, and PostgreSQL locally for daily development
+- use Azure only for short-lived rehearsal windows, migration checks, and deployment contract verification
+- avoid always-on staging and nonessential telemetry ingestion
+
+Defer these until measured demand justifies them:
+- multi-region topology
+- Redis/distributed cache tiers
+- high-retention observability stacks
+- permanent production-like staging
+
+Reference:
+- `docs/architecture/cost-minimization-roadmap.md`
+
 ## Architecture Diagram
 
 ```mermaid

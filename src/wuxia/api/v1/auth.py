@@ -16,6 +16,7 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     username: str = Field(min_length=3, max_length=80)
     password: str = Field(min_length=10)
+    sect_name: str | None = Field(default=None, min_length=2, max_length=120)
 
 
 class LoginRequest(BaseModel):
@@ -67,6 +68,7 @@ async def register(payload: RegisterRequest, service: AuthSvc, request: Request)
             email=payload.email,
             username=payload.username,
             password=payload.password,
+            sect_name=payload.sect_name,
             metadata=metadata,
         )
     except ApiError:

@@ -30,7 +30,7 @@ class _SessionStub:
     async def execute(self, _query):
         return _Result(self._outbox_rows)
 
-    async def get(self, _model, _id):
+    async def get(self, _model, _id, *args, **kwargs):
         if _id == self._event.id:
             return self._event
         return None

@@ -11,7 +11,13 @@ const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function normalizeHost(hostname: string): string {
   const value = hostname.toLowerCase();
-  if (value === "localhost" || value === "127.0.0.1" || value === "::1" || value === "[::1]") {
+  if (
+    value === "localhost" ||
+    value === "127.0.0.1" ||
+    value === "0.0.0.0" ||
+    value === "::1" ||
+    value === "[::1]"
+  ) {
     return "127.0.0.1";
   }
   return value;
@@ -32,8 +38,21 @@ function normalizeOrigin(value: string | null): string | null {
   }
 }
 
+function getExpectedOrigin(request: Request): string | null {
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (host) {
+    const proto = request.headers.get("x-forwarded-proto") || (request.url.startsWith("https") ? "https" : "http");
+    const parsedProto = proto.includes("https") ? "https:" : "http:";
+    const [h, p] = host.split(":");
+    const normalizedH = normalizeHost(h);
+    const port = p && !["80", "443"].includes(p) ? `:${p}` : "";
+    return `${parsedProto}//${normalizedH}${port}`.toLowerCase();
+  }
+  return normalizeOrigin(request.url);
+}
+
 function isSafeOrigin(request: Request): boolean {
-  const expectedOrigin = normalizeOrigin(request.url);
+  const expectedOrigin = getExpectedOrigin(request);
   const origin = normalizeOrigin(request.headers.get("origin"));
   const referer = request.headers.get("referer");
   const fetchSite = request.headers.get("sec-fetch-site");
@@ -81,7 +100,10 @@ export function setCsrfCookie(response: NextResponse, token?: string): string {
   return csrfToken;
 }
 
-export async function validateMutationCsrf(request: Request): Promise<NextResponse | undefined> {
+export async function validateMutationCsrf(
+  request: Request,
+  options?: { requireSession?: boolean }
+): Promise<NextResponse | undefined> {
   if (!MUTATION_METHODS.has(request.method.toUpperCase())) {
     return undefined;
   }
@@ -94,6 +116,10 @@ export async function validateMutationCsrf(request: Request): Promise<NextRespon
       },
       { status: 403 }
     );
+  }
+
+  if (options?.requireSession === false) {
+    return undefined;
   }
 
   const cookieStore = await cookies();

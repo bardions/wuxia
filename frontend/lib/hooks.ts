@@ -15,6 +15,7 @@ import {
 	getSectEvolution,
 	setNotificationsBatchState,
 	setNotificationState,
+	updateSectName,
 } from "./api";
 import { mutationErrorMessage } from "./api-client";
 import { queryKeys } from "./query-keys";
@@ -63,6 +64,19 @@ export function useSetNotificationsBatchState() {
 		mutationFn: ({ eventIds, action, idempotencyKey }: { eventIds: string[]; action: "acknowledge" | "dismiss"; idempotencyKey: string }) =>
 			setNotificationsBatchState({ eventIds, action, idempotencyKey }),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+		throwOnError: false,
+	});
+}
+
+export function useUpdateSectName() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ sectId, name }: { sectId: string; name: string }) =>
+			updateSectName({ sectId, name }),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.player });
+			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+		},
 		throwOnError: false,
 	});
 }

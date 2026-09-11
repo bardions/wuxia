@@ -23,12 +23,14 @@ export function RegisterForm() {
     const form = new FormData(event.currentTarget);
     const username = String(form.get("username") || "");
     const email = String(form.get("email") || "");
+    const sectName = String(form.get("sect_name") || "").trim();
     const password = String(form.get("password") || "");
     const accepted = form.get("terms") === "on";
 
     const nextErrors = {
       username: validateUsername(username),
       email: validateEmail(email),
+      sect_name: sectName && (sectName.length < 2 || sectName.length > 120) ? "Sect name must be between 2 and 120 characters." : undefined,
       password: validatePassword(password),
       terms: accepted ? undefined : "Accept the terms to continue.",
     };
@@ -48,10 +50,12 @@ export function RegisterForm() {
       const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username, email, password }),
+        body: JSON.stringify({ username, email, password, sect_name: sectName || undefined }),
       });
       if (!response.ok) {
-        setServerError(authErrorMessage(response.status));
+        const payload = await response.json().catch(() => ({}));
+        const customMsg = payload?.message || payload?.error?.message;
+        setServerError(customMsg || authErrorMessage(response.status));
         return;
       }
       window.location.href = new URLSearchParams(window.location.search).get("next") || "/";
@@ -65,7 +69,7 @@ export function RegisterForm() {
   return (
     <AuthShell>
       <AuthCard>
-        <AuthHeader title="Begin your chronicle" description="Give the keeper of this sect a name." />
+        <AuthHeader title="Begin your chronicle" description="Give the keeper and your sect a name." />
         <form onSubmit={submit} noValidate>
           <label className="mb-4 block text-sm text-[var(--text-secondary)]">
             Keeper name
@@ -76,6 +80,17 @@ export function RegisterForm() {
               aria-invalid={Boolean(errors.username)}
             />
             {errors.username && <FieldError id="username-error">{errors.username}</FieldError>}
+          </label>
+
+          <label className="mb-4 block text-sm text-[var(--text-secondary)]">
+            Sect name <span className="text-xs text-[var(--text-muted)]">(optional)</span>
+            <input
+              name="sect_name"
+              placeholder="e.g. Azure Cloud Mist Sect"
+              className={fieldClass}
+              aria-invalid={Boolean(errors.sect_name)}
+            />
+            {errors.sect_name && <FieldError id="sect-name-error">{errors.sect_name}</FieldError>}
           </label>
 
           <label className="mb-4 block text-sm text-[var(--text-secondary)]">

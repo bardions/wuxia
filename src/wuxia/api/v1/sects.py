@@ -4,11 +4,17 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Query, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from wuxia.api.dependencies import AuthSvc, CurrentPrincipal, DB, enforce_sect_ownership
-from wuxia.api.schemas import SectEvolutionDiscoveryRead, SectEvolutionRead, build_sect_evolution_read
+from wuxia.api.schemas import (
+    SectEvolutionDiscoveryRead,
+    SectEvolutionRead,
+    SectSummary,
+    build_sect_evolution_read,
+    build_sect_summary,
+)
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
 from wuxia.domain.events.models import EventType
@@ -34,6 +40,49 @@ class SectCultureSelectionRequest(BaseModel):
     sect_id: uuid.UUID
     culture_slug: str
     locale: str | None = None
+
+
+class SectNameUpdateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+@router.patch("/{sect_id}/name", response_model=SectSummary)
+async def update_sect_name(
+    sect_id: uuid.UUID,
+    payload: SectNameUpdateRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectSummary:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    sect = await session.get(SectORM, sect_id)
+    if sect is None:
+        raise ApiError(
+            code="SECT_NOT_FOUND",
+            message=f"Sect '{sect_id}' was not found",
+            status=404,
+        )
+
+    clean_name = payload.name.strip()
+    if not clean_name or len(clean_name) < 2:
+        raise ApiError(
+            code="INVALID_SECT_NAME",
+            message="Sect name must be at least 2 characters.",
+            status=422,
+        )
+
+    if clean_name != sect.name:
+        existing = await session.scalar(select(SectORM.id).where(SectORM.name == clean_name))
+        if existing is not None:
+            raise ApiError(
+                code="SECT_NAME_EXISTS",
+                message=f"A sect named '{clean_name}' already exists. Please choose a different name.",
+                status=409,
+            )
+        sect.name = clean_name
+        await session.flush()
+
+    return build_sect_summary(sect)
 
 
 @router.get("/{sect_id}/evolution", response_model=SectEvolutionRead)

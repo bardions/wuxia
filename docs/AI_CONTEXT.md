@@ -2,11 +2,15 @@
 
 This document is the fastest context handoff for AI tools operating on this repository.
 
-## Current State Snapshot (2026-09-09)
+## Current State Snapshot (2026-09-11)
 
 Strategic documentation update:
-- comprehensive post-alpha roadmap and implementation plan added: `docs/package/22_LIVING_REALM_ROADMAP.md`
-- momentum, session, and retention vision update added: `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
+- principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
+- comprehensive post-alpha roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`
+- momentum, session, and retention vision update: `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
+- cost-minimization roadmap for alpha through 1.0: `docs/architecture/cost-minimization-roadmap.md`
+- frontend UI & UX mobile-first architecture and new player orientation guide: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`, `frontend/components/layout/app-shell.tsx`, `frontend/components/onboarding/new-player-guide.tsx`
+- custom sect naming on registration and in-game renaming endpoint (`PATCH /api/v1/sects/{sect_id}/name`) implemented and verified across backend and UI
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence

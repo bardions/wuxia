@@ -12,6 +12,26 @@ Use these names unless intentionally migrating:
 - Shared Azure OpenAI endpoint: https://wuxia-aoai.openai.azure.com/
 - Shared Azure OpenAI deployment: gpt-storyteller
 
+## Cost-Minimization Profile (Pre-Beta)
+
+Use this profile whenever retention and engagement are not yet proven.
+
+Rules:
+- keep staging ephemeral: create -> validate -> destroy
+- avoid always-on cloud runtime for daily development
+- keep log ingestion quotas at minimum unless an incident requires temporary expansion
+- keep AI generation to chronicle and summary paths only
+- never use AI for deterministic simulation outcomes
+
+Budget intent by phase:
+- solo development: EUR 0-20/month
+- closed alpha (20-50 users): EUR 20-50/month
+- closed beta (50-200 users): EUR 50-150/month
+- open beta (200-1000 users): EUR 150-500/month
+
+Reference architecture and gating policy:
+- `docs/architecture/cost-minimization-roadmap.md`
+
 Staging:
 - Resource Group: wuxia-staging-rg
 - Container Apps Environment: wuxia-staging-aca-env
@@ -119,6 +139,38 @@ Minimum routing:
 
 - Pager/on-call destination for `Sev2`.
 - Team channel notification for `Sev3`.
+
+## FinOps Emergency Brake
+
+If cost spikes unexpectedly:
+
+1. Disable high-volume diagnostic settings on API/worker apps.
+2. Reduce Log Analytics quota to minimum allowed.
+3. Temporarily disable workspace ingestion/query access if spend is critical.
+4. Keep only readiness-critical checks and short retention.
+
+Cost inspection query (billable GB by data type, last 2 days):
+
+```kusto
+Usage
+| where TimeGenerated > ago(2d)
+| where IsBillable == true
+| summarize GB=sum(Quantity)/1024 by DataType
+| order by GB desc
+```
+
+CLI example:
+
+```bash
+az monitor log-analytics query \
+  --workspace <WORKSPACE_CUSTOMER_ID_OR_NAME> \
+  --analytics-query "Usage | where TimeGenerated > ago(2d) | where IsBillable == true | summarize GB=sum(Quantity)/1024 by DataType | order by GB desc" \
+  --timespan P2D
+```
+
+Notes:
+- `--workspace` expects workspace name or customer ID; ARM resource path usage can fail with `PathNotFoundError`.
+- if query access is disabled for emergency spend control, this query will fail until query access is re-enabled.
 
 ## Local Verification First
 

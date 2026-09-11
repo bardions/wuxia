@@ -1,7 +1,12 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const localOrigins = ["http://127.0.0.1:3000", "http://localhost:3000"];
+const localOrigins = [
+  "http://127.0.0.1:3000",
+  "http://localhost:3000",
+  "http://127.0.0.1:13000",
+  "http://localhost:13000",
+];
 
 test("login route loads", async ({ page }) => {
   await page.goto("/login");
@@ -175,6 +180,37 @@ test("logout mutation route rejects missing CSRF and accepts matching token", as
     ])
   );
 
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "player-1",
+        username: "keeper",
+        email: "keeper@example.com",
+        sects: [
+          {
+            id: "sect-1",
+            name: "Iron Fist Sect",
+            tier: "mortal",
+            momentum_current: 80,
+            momentum_cap: 100,
+          },
+        ],
+      }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ unread_count: 0 }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+
   await page.goto("/settings");
   const missingCsrfStatus = await page.evaluate(async () => {
     const response = await fetch("/api/auth/logout", {
@@ -256,6 +292,27 @@ test("notifications page uses paging defaults and batch acknowledge mutation", a
     ],
     ["1:true", []],
   ]);
+
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "player-1",
+        username: "keeper",
+        email: "keeper@example.com",
+        sects: [
+          {
+            id: "sect-1",
+            name: "Iron Fist Sect",
+            tier: "mortal",
+            momentum_current: 80,
+            momentum_cap: 100,
+          },
+        ],
+      }),
+    });
+  });
 
   await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
     await route.fulfill({
@@ -361,6 +418,33 @@ test("dashboard notification entry opens the notifications inbox", async ({
   });
   await page.route("**/api/backend/api/v1/agents**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/sects/**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sect_id: "sect-1",
+        mastery_states: [],
+        identity_summary: {
+          dominant_masteries: [],
+          stage: "unknown",
+          tradition_score: 0,
+          support_masteries: [],
+          tradition_scores: {},
+          mastery_focus_tier: "individual",
+        },
+        identity_trend: {
+          direction: "stable",
+          headline: "",
+          source: "summary",
+          stage: "unknown",
+          latest_event_at: null,
+        },
+        recent_discoveries: [],
+        recent_identity_events: [],
+      }),
+    });
   });
   await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
     await route.fulfill({

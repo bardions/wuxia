@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AuthCard, AuthHeader, AuthLinks, AuthShell, FieldError, fieldClass } from "./auth-shell";
 import { authErrorMessage } from "@/lib/auth/auth-errors";
 import { validateEmail, validatePassword } from "@/lib/auth/auth-schema";
+import { getCsrfToken } from "@/lib/csrf";
 
 export function LoginForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -23,7 +24,15 @@ export function LoginForm() {
     if (Object.keys(cleanErrors).length) return;
     setPending(true);
     try {
-      const response = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const csrfToken = getCsrfToken();
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
+        },
+        body: JSON.stringify({ email, password }),
+      });
       if (!response.ok) { setServerError(authErrorMessage(response.status)); return; }
       window.location.href = new URLSearchParams(window.location.search).get("next") || "/";
     } catch { setServerError("The gate cannot be reached right now. Check your connection and try again."); }

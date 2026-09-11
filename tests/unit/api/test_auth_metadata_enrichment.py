@@ -14,7 +14,15 @@ class _AuthServiceMetadataStub:
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
 
-    async def register(self, *, email: str, username: str, password: str, metadata=None) -> AuthTokens:
+    async def register(
+        self,
+        *,
+        email: str,
+        username: str,
+        password: str,
+        sect_name: str | None = None,
+        metadata=None,
+    ) -> AuthTokens:
         self.calls.append(("register", metadata))
         return AuthTokens(access_token="access", refresh_token="refresh")
 

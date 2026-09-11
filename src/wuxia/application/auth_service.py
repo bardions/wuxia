@@ -19,6 +19,11 @@ from wuxia.core.security import (
     issue_refresh_token,
     verify_password,
 )
+from wuxia.domain.sect.models import (
+    SectSpecialization,
+    SectSpecializationTier,
+    SectTier,
+)
 from wuxia.infrastructure.database.orm.auth import (
     AuthAuditEventORM,
     AuthRateLimitBucketORM,
@@ -67,6 +72,7 @@ class AuthService:
         email: str,
         username: str,
         password: str,
+        sect_name: str | None = None,
         metadata: AuthRequestMetadata | None = None,
     ) -> AuthTokens:
         try:
@@ -113,6 +119,35 @@ class AuthService:
             )
             raise ApiError(code="AUTH_USERNAME_EXISTS", message="Username is already registered.", status=409)
 
+        # Validate sect name if provided
+        chosen_sect_name = (sect_name or "").strip()
+        if chosen_sect_name:
+            existing_sect = await self._session.scalar(
+                select(SectORM.id).where(SectORM.name == chosen_sect_name)
+            )
+            if existing_sect is not None:
+                await self._log_audit(
+                    user_id=None,
+                    event_type="register_failed",
+                    metadata=metadata,
+                    event_details={"reason": "sect_name_exists"},
+                )
+                raise ApiError(
+                    code="SECT_NAME_EXISTS",
+                    message=f"A sect named '{chosen_sect_name}' already exists. Please choose a different name.",
+                    status=409,
+                )
+            final_sect_name = chosen_sect_name
+        else:
+            default_name = f"{username}'s Sect"
+            existing_sect = await self._session.scalar(
+                select(SectORM.id).where(SectORM.name == default_name)
+            )
+            if existing_sect is not None:
+                final_sect_name = f"{username}'s Sect {str(uuid.uuid4())[:4]}"
+            else:
+                final_sect_name = default_name
+
         now = datetime.now(tz=timezone.utc)
         player_now = now.replace(tzinfo=None)
         player = PlayerORM(
@@ -136,6 +171,26 @@ class AuthService:
         await self._session.flush()
 
         self._session.add(PlayerAccountORM(player_id=player.id, user_id=user.id, created_at=now))
+
+        sect = SectORM(
+            player_id=player.id,
+            name=final_sect_name,
+            tier=SectTier.MORTAL,
+            qi_current=0.0,
+            qi_lifetime_total=0.0,
+            qi_last_updated=now,
+            created_at=now,
+            momentum_current=100.0,
+            momentum_cap=100.0,
+            momentum_last_updated=now,
+            specialization=SectSpecialization.BALANCED,
+            specialization_tier=SectSpecializationTier.FOUNDER,
+            evolution_mastery_states={},
+            evolution_identity_summary={},
+        )
+        self._session.add(sect)
+        await self._session.flush()
+
         tokens = await self._issue_session_tokens(
             user_id=user.id,
             player_id=player.id,

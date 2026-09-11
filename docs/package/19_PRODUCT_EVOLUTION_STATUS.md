@@ -6,22 +6,19 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot (2026-09-08)
+## Current Snapshot (2026-09-11)
 
-Project stage: Conditional Go for Closed Alpha
+Project stage: Go for Closed Alpha (20–50 players)
 
-Principal review summary (2026-09-08): the project is architecture-healthy and product-coherent, with a strong backend and a differentiated narrative fantasy. The current highest-value work is not a rewrite; it is product clarity, retention proof, and operational rehearsal discipline. The recommended decision is Conditional Go for Closed Alpha, with No-Go for Open Alpha and V1 until story-first onboarding, daily narrative clarity, and alpha-scale retention/ops proof are stronger.
+Principal review summary (2026-09-11): the project is architecture-healthy, technically verified, and product-coherent, with a strong backend (8.8/10), greatly improved mobile-first frontend (8.4/10), and strict FinOps cost containment (€0–20/mo solo dev, €20–50/mo alpha). The decision is Go for Closed Alpha, with No-Go for Open Alpha and V1 until retention is empirically measured in user return behavior. See `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`.
 
-This is not a rewrite phase. The project is continuing to evolve on its existing architecture and is currently strongest in:
-
-- deterministic simulation and event-first domain design
-- agent relationship and memory systems
-- daily-story framing and chronicle generation
-- replay-safe mutation safety and idempotency
-- sect evolution identity logic
-- operational readiness planning and worker-plane design
-
-The main gaps are at the product-facing layer and the operational proof layer rather than the game-system foundation itself.
+Recent major capabilities delivered:
+- unified mobile-first `AppShell` with 44px touch targets and bottom navigation bar
+- interactive 3-step New Player Orientation guide (`NewPlayerGuide`) with Settings restore capability
+- custom sect naming at registration (`/register`) and in-game renaming (`PATCH /api/v1/sects/{sect_id}/name`)
+- FinOps emergency brake in Azure (Log Analytics capped to minimum quota, staging Postgres stopped when idle)
+- local one-command runner (`scripts/start_local_game.sh`) and rich sect seeder (`scripts/seed_local_rich_sect.py`)
+- full Playwright e2e test suite (8/8 passing) and 267 backend unit tests passing
 
 ---
 
@@ -29,17 +26,17 @@ The main gaps are at the product-facing layer and the operational proof layer ra
 
 | Area | Score / 10 | Summary |
 |---|---:|---|
-| Product Maturity | 7.9 | Strong fantasy and retention logic; player-facing proof still needs broader validation |
-| Backend Maturity | 8.5 | The strongest area in the repo; deterministic safety and replay paths are mature |
-| Frontend Maturity | 7.2 | App shell is now stable with stronger route confidence; onboarding and story hierarchy still need polish |
-| Architecture Maturity | 8.4 | Strong domain boundaries; scheduler/runtime mode drift risk remains |
-| Game Systems Maturity | 7.9 | Relationship, memory, and story systems are compelling and coherent |
-| Security Maturity | 7.7 | Good auth/CSRF/idempotency baseline; admin authorization boundaries still need hardening |
-| Operations Maturity | 7.4 | Runbooks and gates are stronger; scale rehearsal and threshold tuning remain |
-| Retention Maturity | 7.1 | Strong narrative hooks; cohort-level return proof is still limited |
-| Alpha Readiness | 7.8 | Conditional Go for controlled alpha with strict guardrails |
-| Beta Readiness | 6.4 | Requires stronger analytics, UX polish, and scale confidence |
-| Version 1.0 Readiness | 5.6 | Foundation is strong, but product, ops, and long-horizon depth still lag the vision |
+| Product Maturity | 8.2 | Strong fantasy and retention logic; 3-step daily loop clearly framed in UI and onboarding |
+| Backend Maturity | 8.8 | Strongest area in the repo; deterministic safety, outbox leasing, and replay paths are mature |
+| Frontend Maturity | 8.4 | Mobile-first AppShell, zero manifest conflicts, responsive layout, dark-palette consistency |
+| Architecture Maturity | 8.7 | Strong domain boundaries; strict narrative AI isolation (AI never decides simulation state) |
+| Game Systems Maturity | 8.1 | Relationship, memory, story-chain, and emergent sect evolution systems operating coherently |
+| Security Maturity | 8.2 | JWT family rotation, CSRF origin/token validation, constant-time comparisons, rate limiters |
+| Operations Maturity | 7.8 | Runbooks and gates in place; FinOps cost lock active; ephemeral staging strategy documented |
+| Retention Maturity | 7.6 | Strong narrative hooks; daily loop verified; cohort-level return telemetry to follow in alpha |
+| Alpha Readiness | 8.5 | Go for controlled Closed Alpha (20–50 players) |
+| Beta Readiness | 6.8 | Conditional Go; requires 2–4 weeks of alpha telemetry and balance tuning |
+| Version 1.0 Readiness | 5.8 | Foundation is solid; long-horizon depth (ruin expeditions, diplomacy) planned post-beta |
 
 ---
 

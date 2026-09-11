@@ -1,5 +1,7 @@
 "use client";
 
+import React, { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,8 +14,9 @@ import {
   Swords,
   Users,
   X,
+  Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { AppShell } from "@/components/layout/app-shell";
 import { mutationMessage, useExecuteSectAction, usePlayer } from "@/lib/hooks";
 import type { SectActionResult } from "@/lib/types";
 
@@ -24,11 +27,11 @@ const decisions = [
     family: "train_disciple",
     cost: 10,
     icon: Swords,
-    summary: "Strengthens martial training and sword-focused practice.",
+    summary: "Strengthens martial training and sword-focused forms.",
     outcomes: [
       "Creates a canonical training action",
       "Supports sword mastery signals",
-      "Gives training-focused agents more attention",
+      "Gives training-focused disciples more attention",
     ],
     risks: ["Other traditions receive less relative attention today"],
     factions: ["Sword Hall", "Training disciples"],
@@ -40,14 +43,30 @@ const decisions = [
     family: "expedition",
     cost: 15,
     icon: Compass,
-    summary: "Sends the sect's attention toward field practice and wild terrain.",
+    summary: "Sends the sect's attention toward wild expeditions and beast taming.",
     outcomes: [
       "Creates a canonical expedition action",
       "Supports expedition and survival signals",
-      "May surface field-related events",
+      "May surface field-related discovery events",
     ],
     risks: ["Indoor research receives less relative attention today"],
-    factions: ["Beast Pavilion", "Expedition agents"],
+    factions: ["Beast Pavilion", "Expedition disciples"],
+    supported: true,
+  },
+  {
+    id: "support-research",
+    title: "Support Archive Research",
+    family: "research",
+    cost: 20,
+    icon: BookOpen,
+    summary: "Strengthens archive work, scripture doctrine, and discovery pressure.",
+    outcomes: [
+      "Creates a canonical research action",
+      "Supports scholarly and alchemy mastery signals",
+      "May create future discovery events",
+    ],
+    risks: ["Research consumes a meaningful share of today's Momentum"],
+    factions: ["Archive", "Research scholars"],
     supported: true,
   },
   {
@@ -56,7 +75,7 @@ const decisions = [
     family: "promotion",
     cost: null,
     icon: Users,
-    summary: "Changes an agent's standing and future influence.",
+    summary: "Changes a disciple's standing and future influence.",
     outcomes: ["Candidate selection and outcome preview are required"],
     risks: ["Promotion can alter goals, loyalties, and expectations"],
     factions: ["Candidate's school", "Mentors", "Elders"],
@@ -75,31 +94,15 @@ const decisions = [
     supported: false,
   },
   {
-    id: "support-research",
-    title: "Support Research",
-    family: "research",
-    cost: 20,
-    icon: BookOpen,
-    summary: "Strengthens archive work, doctrine, and discovery pressure.",
-    outcomes: [
-      "Creates a canonical research action",
-      "Supports scholarly mastery signals",
-      "May create future discovery events",
-    ],
-    risks: ["Research consumes a meaningful share of today's Momentum"],
-    factions: ["Archive", "Research agents"],
-    supported: true,
-  },
-  {
     id: "conduct-diplomacy",
     title: "Conduct Diplomacy",
     family: "diplomacy",
     cost: null,
     icon: Handshake,
-    summary: "Changes an existing relationship or external counterpart pressure.",
+    summary: "Changes an existing relationship or external sect counterpart pressure.",
     outcomes: ["Counterpart selection and relationship preview are required"],
     risks: ["An exchange can strengthen or strain a relationship"],
-    factions: ["Selected counterpart", "Diplomacy agents"],
+    factions: ["Selected counterpart", "Diplomacy emissaries"],
     supported: false,
   },
   {
@@ -111,7 +114,7 @@ const decisions = [
     summary: "Directs attention toward an unresolved conflict and its consequences.",
     outcomes: ["Conflict selection and investigation preview are required"],
     risks: ["Investigation may deepen faction tension"],
-    factions: ["Conflicting agents", "Witnesses"],
+    factions: ["Conflicting disciples", "Witnesses"],
     supported: false,
   },
 ] as const;
@@ -120,23 +123,23 @@ type Decision = (typeof decisions)[number];
 
 function MomentumHeader({ current }: { current: number }) {
   return (
-    <section className="rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:p-6">
+    <section className="rounded-xl border border-[rgba(118,170,152,0.3)] bg-[var(--surface)] p-5 sm:p-6 shadow-sm">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">
-            Momentum available
+          <p className="text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
+            Momentum Available
           </p>
-          <p className="mt-1 font-mono text-3xl text-[var(--text-primary)]">
+          <p className="mt-1 font-mono text-3xl font-bold text-[var(--text-primary)]">
             {Math.round(current)}
-            <span className="text-sm text-[var(--text-muted)]">%</span>
+            <span className="text-sm font-normal text-[var(--text-muted)]">%</span>
           </p>
         </div>
-        <span className="rounded-full border border-[rgba(118,170,152,0.35)] px-3 py-1.5 text-xs text-[var(--jade)]">
-          Daily budget
+        <span className="rounded-full border border-[rgba(118,170,152,0.4)] bg-[rgba(118,170,152,0.1)] px-3 py-1 text-xs font-semibold text-[var(--jade)]">
+          Daily Energy Budget
         </span>
       </div>
       <div
-        className="mt-4 meter-track"
+        className="mt-4 meter-track h-2"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -148,8 +151,8 @@ function MomentumHeader({ current }: { current: number }) {
           style={{ width: `${Math.max(0, Math.min(100, current))}%` }}
         />
       </div>
-      <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">
-        Choose which part of the sect receives its attention today.
+      <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+        Choose which traditions and endeavors receive the sect&apos;s attention today.
       </p>
     </section>
   );
@@ -167,29 +170,35 @@ function DecisionCard({
     <button
       type="button"
       onClick={() => onSelect(decision)}
-      className="group w-full rounded-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5 text-left transition-colors hover:border-[var(--jade)] focus-visible:border-[var(--jade)]"
+      className="group flex w-full flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 text-left transition-all hover:border-[var(--jade)] hover:bg-[var(--surface-raised)] active:scale-[0.99] focus-visible:border-[var(--jade)]"
     >
       <div className="flex items-start gap-4">
-        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] text-[var(--gold)]">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] text-[var(--gold)]">
           <Icon className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <h2 className="font-serif text-lg text-[var(--text-primary)]">{decision.title}</h2>
+            <h3 className="font-serif text-lg font-semibold text-[var(--text-primary)] group-hover:text-[var(--jade)] transition-colors">
+              {decision.title}
+            </h3>
             {decision.cost ? (
-              <span className="font-mono text-xs text-[var(--jade)]">{decision.cost}% Momentum</span>
+              <span className="font-mono text-xs font-bold text-[var(--jade)]">
+                {decision.cost}% Momentum
+              </span>
             ) : (
-              <span className="text-xs text-[var(--text-muted)]">Review required</span>
+              <span className="text-[11px] text-[var(--text-muted)]">Target required</span>
             )}
           </div>
-          <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{decision.summary}</p>
-          <div className="mt-4 flex items-center justify-between">
+          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            {decision.summary}
+          </p>
+          <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
             <span
-              className={`text-xs ${
+              className={`text-[11px] font-medium ${
                 decision.supported ? "text-[var(--jade)]" : "text-[var(--text-muted)]"
               }`}
             >
-              {decision.supported ? "Available to review" : "Action contract pending"}
+              {decision.supported ? "Available to commit" : "Specialized preview required"}
             </span>
             <ArrowRight className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--jade)]" />
           </div>
@@ -222,17 +231,19 @@ function DecisionSheet({
     decision.cost === null ? null : Math.max(0, currentMomentum - decision.cost);
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="decision-title"
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-panel border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:rounded-panel sm:p-7"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:rounded-2xl sm:p-7 shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
           <div>
-            <p className="text-xs uppercase tracking-[0.16em] text-[var(--gold)]">Decision review</p>
-            <h2 id="decision-title" className="mt-2 font-serif text-2xl">
+            <p className="text-[10px] uppercase tracking-widest text-[var(--gold)]">
+              Decision Review
+            </p>
+            <h2 id="decision-title" className="mt-1 font-serif text-2xl font-bold">
               {decision.title}
             </h2>
           </div>
@@ -241,65 +252,73 @@ function DecisionSheet({
             onClick={onClose}
             aria-label="Close decision review"
             title="Close decision review"
-            className="grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
+            className="grid h-9 w-9 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <div className="rounded border border-[var(--border-strong)] p-4">
-            <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">Momentum cost</p>
-            <p className="mt-2 font-mono text-xl text-[var(--jade)]">
-              {decision.cost === null ? "Not calculated" : `${decision.cost}%`}
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
+            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Momentum Cost
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold text-[var(--jade)]">
+              {decision.cost === null ? "Target dependent" : `${decision.cost}%`}
             </p>
             {remaining !== null && (
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                {Math.round(currentMomentum)}% to {Math.round(remaining)}% remaining
+              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                {Math.round(currentMomentum)}% → {Math.round(remaining)}% remaining
               </p>
             )}
           </div>
-          <div className="rounded border border-[var(--border-strong)] p-4">
-            <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">State</p>
-            <p className="mt-2 text-sm text-[var(--text-primary)]">
-              {decision.supported
-                ? "Canonical action available"
-                : "Review projection unavailable"}
+          <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
+            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Action Status
+            </p>
+            <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">
+              {decision.supported ? "Canonical action ready" : "Review projection unavailable"}
             </p>
           </div>
         </div>
 
-        <div className="mt-7 space-y-6">
+        <div className="mt-6 space-y-5 text-xs">
           <div>
-            <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">Expected outcomes</p>
-            <ul className="mt-3 space-y-2">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
+              Expected Outcomes
+            </p>
+            <ul className="mt-2.5 space-y-2">
               {decision.outcomes.map((outcome) => (
-                <li className="flex gap-2 text-sm leading-6 text-[var(--text-secondary)]" key={outcome}>
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-[var(--jade)]" />
-                  {outcome}
+                <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={outcome}>
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--jade)]" />
+                  <span>{outcome}</span>
                 </li>
               ))}
             </ul>
           </div>
 
           <div>
-            <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">Risks and tradeoffs</p>
-            <ul className="mt-3 space-y-2">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
+              Risks & Tradeoffs
+            </p>
+            <ul className="mt-2.5 space-y-2">
               {decision.risks.map((risk) => (
-                <li className="flex gap-2 text-sm leading-6 text-[var(--text-secondary)]" key={risk}>
-                  <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-[var(--gold)]" />
-                  {risk}
+                <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={risk}>
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                  <span>{risk}</span>
                 </li>
               ))}
             </ul>
           </div>
 
           <div>
-            <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">Existing factions impacted</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
+              Impacted Factions & Groups
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
               {decision.factions.map((faction) => (
                 <span
-                  className="rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs text-[var(--text-secondary)]"
+                  className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
                   key={faction}
                 >
                   {faction}
@@ -312,7 +331,7 @@ function DecisionSheet({
         {error && (
           <p
             role="alert"
-            className="mt-6 rounded border border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.12)] p-3 text-sm leading-5 text-[var(--cinnabar)]"
+            className="mt-5 rounded-lg border border-[rgba(207,106,93,0.35)] bg-[rgba(145,69,63,0.12)] p-3 text-xs leading-5 text-[var(--cinnabar)]"
           >
             {error}
           </p>
@@ -321,21 +340,23 @@ function DecisionSheet({
         {result && (
           <div
             role="status"
-            className="mt-6 rounded border border-[rgba(118,170,152,0.35)] bg-[rgba(61,118,104,0.12)] p-4"
+            className="mt-5 rounded-lg border border-[rgba(118,170,152,0.35)] bg-[rgba(61,118,104,0.12)] p-4"
           >
-            <p className="text-sm text-[var(--text-primary)]">Decision recorded.</p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            <p className="text-xs font-semibold text-[var(--text-primary)]">
+              Decision recorded.
+            </p>
+            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
               Momentum {Math.round(result.momentum_before)}% to {Math.round(result.momentum_after)}%.
               The Chronicle will reflect committed results when available.
             </p>
           </div>
         )}
 
-        <div className="mt-7 flex gap-3">
+        <div className="mt-6 flex gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-11 flex-1 rounded border border-[var(--border-strong)] text-sm text-[var(--text-secondary)] hover:border-[var(--jade)]"
+            className="h-11 flex-1 rounded-md border border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all"
           >
             {result ? "Close" : "Cancel"}
           </button>
@@ -348,7 +369,7 @@ function DecisionSheet({
                 !decision.supported ||
                 (decision.cost !== null && currentMomentum < decision.cost)
               }
-              className="h-11 flex-1 rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-11 flex-1 rounded-md bg-[var(--jade-deep)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending
                 ? "Recording..."
@@ -390,7 +411,11 @@ export function DailyDecisionsScreen() {
         },
         onError: (mutationError) => {
           const nextError = mutationMessage(mutationError);
-          setError(nextError.startsWith("Request failed with status") ? "The decision was not committed. No Momentum was spent." : nextError);
+          setError(
+            nextError.startsWith("Request failed with status")
+              ? "The decision was not committed. No Momentum was spent."
+              : nextError
+          );
           setResult(undefined);
         },
       }
@@ -412,32 +437,29 @@ export function DailyDecisionsScreen() {
   }
 
   return (
-    <main className="min-h-screen bg-[var(--background)] px-5 py-8 pb-20 text-[var(--text-primary)] lg:ml-60 lg:px-12 lg:py-12">
-      <div className="mx-auto max-w-5xl">
-        <a
-          href="/"
-          className="mb-8 inline-flex items-center gap-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <ChevronLeft className="h-4 w-4" /> Today
-        </a>
+    <AppShell headerTitle="Daily Decisions" headerSubtitle="Direct the Sect's Attention">
+      <Link
+        href={"/" as never}
+        className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      >
+        <ChevronLeft className="h-4 w-4" /> Back to Today
+      </Link>
 
-        <header className="mb-8">
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Sect attention</p>
-          <h1 className="mt-2 font-serif text-3xl sm:text-4xl">Daily Decisions</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-            Every decision gives one part of the sect more attention. Review the tradeoff before
-            you commit its history.
-          </p>
-        </header>
+      <header className="mb-8">
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Sect Attention</p>
+        <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Daily Decisions</h1>
+        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+          Every decision gives one part of the sect more attention. Review the tradeoffs and spend your Momentum thoughtfully.
+        </p>
+      </header>
 
-        <MomentumHeader current={currentMomentum} />
+      <MomentumHeader current={currentMomentum} />
 
-        <section className="mt-8 grid gap-4 md:grid-cols-2">
-          {decisions.map((decision) => (
-            <DecisionCard decision={decision} onSelect={openDecision} key={decision.id} />
-          ))}
-        </section>
-      </div>
+      <section className="mt-8 grid gap-4 md:grid-cols-2">
+        {decisions.map((decision) => (
+          <DecisionCard decision={decision} onSelect={openDecision} key={decision.id} />
+        ))}
+      </section>
 
       {selected && (
         <DecisionSheet
@@ -451,6 +473,6 @@ export function DailyDecisionsScreen() {
           onRetry={() => commitDecision(selected)}
         />
       )}
-    </main>
+    </AppShell>
   );
 }
