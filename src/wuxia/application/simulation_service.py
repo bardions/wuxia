@@ -660,6 +660,7 @@ class DailySimulationWorker:
                 )
                 evolution_result = await self._apply_sect_evolution_from_signals(
                     sect_id=event.sect_id,
+                    event=event,
                     memory_hooks=memory_hooks,
                     story_chain_steps=story_chain_steps,
                     occurred_at=event.occurred_at,
@@ -855,6 +856,7 @@ class DailySimulationWorker:
         self,
         *,
         sect_id: uuid.UUID,
+        event: object,
         memory_hooks: list[MemoryHook],
         story_chain_steps: list[StoryChainStep],
         occurred_at: datetime,
@@ -864,12 +866,18 @@ class DailySimulationWorker:
             return SectEvolutionApplyResult(updated_states={}, discoveries=())
 
         goal_rows = await self._load_sect_goal_rows(sect_id)
+        raw_event_type = getattr(event, "event_type", None)
+        agent_rows = await self._load_sect_agent_rows(sect_id) if raw_event_type is not None else []
         sect = _sect_from_orm(sect_row)
         result = self._sect_evolution_service.apply_signals(
             sect,
             memory_hooks=memory_hooks,
             story_chain_steps=story_chain_steps,
             goal_rows=goal_rows,
+            agent_rows=agent_rows,
+            event_type=getattr(raw_event_type, "value", None),
+            event_context=getattr(event, "context", None),
+            event_severity=float(getattr(event, "severity", 0.0) or 0.0),
             now=occurred_at,
         )
         _apply_sect_to_orm(sect, sect_row)
@@ -891,6 +899,16 @@ class DailySimulationWorker:
                 if isinstance(goal, dict):
                     goal_rows.append(goal)
         return goal_rows
+
+    async def _load_sect_agent_rows(self, sect_id: uuid.UUID) -> list[dict[str, object]]:
+        rows = (
+            await self._session.execute(
+                select(AgentORM.traits)
+                .where(AgentORM.sect_id == sect_id)
+                .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            )
+        ).scalars().all()
+        return [{"traits": traits} for traits in rows if isinstance(traits, list)]
 
     async def _materialize_sect_evolution_discoveries(
         self,
@@ -934,6 +952,13 @@ class DailySimulationWorker:
                     "identity_name": discovery.identity_name,
                     "tradition_score": discovery.tradition_score,
                     "support_masteries": [mastery.value for mastery in discovery.support_masteries],
+                    "hall_key": discovery.hall_key,
+                    "hall_name": discovery.hall_name,
+                    "milestone_event": discovery.milestone_event,
+                    "school_key": discovery.school_key,
+                    "school_name": discovery.school_name,
+                    "tradition_key": discovery.tradition_key,
+                    "tradition_name": discovery.tradition_name,
                     "summary": self._sect_evolution_discovery_summary(discovery),
                 },
                 occurred_at=occurred_at,
@@ -942,6 +967,12 @@ class DailySimulationWorker:
             self._session.add(event)
 
     def _sect_evolution_discovery_summary(self, discovery: SectEvolutionDiscovery) -> str:
+        if discovery.discovery_type == "tradition" and discovery.tradition_name is not None:
+            return f"{discovery.tradition_name} crystallized from sustained school history."
+        if discovery.discovery_type == "school" and discovery.school_name is not None:
+            return f"{discovery.school_name} emerged from sustained {discovery.hall_name or discovery.hall_key or 'hall'} history."
+        if discovery.discovery_type == "hall" and discovery.hall_name is not None:
+            return f"{discovery.hall_name} discovered through {discovery.milestone_event or 'recorded achievement'}."
         if discovery.discovery_type == "mastery_path_drift" and discovery.mastery is not None:
             return (
                 f"Sect {discovery.mastery.value} mastery recedes from "

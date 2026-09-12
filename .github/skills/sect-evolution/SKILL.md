@@ -24,6 +24,11 @@ Use this skill when the task is to define or review emergent sect masteries.
 7. Use low-token investigation rounds: read the architecture note plus one owning implementation file before widening.
 8. For emergent identity work, prefer `sect_evolution_service.py` and `domain/sect/models.py` before API or UI surfaces.
 9. For frontend evolution work, read `docs/architecture/frontend-sect-evolution-ux.md` and use `frontend/components/sect-evolution/` as the owning surface.
+10. Treat `SECT_DNA_DIMENSIONS` as the canonical 21-dimension vector: 7 weapons, 8 elements, and 6 disciplines. Preserve legacy compatibility tracks without counting them as DNA dimensions.
+11. Feed daily latent-affinity evidence through the existing simulation-to-`SectEvolutionScoringService` path; do not create a parallel persistence or scheduler loop.
+12. For hall discovery, require both the configured DNA threshold and a canonical milestone event; persist the hall projection and suppress duplicate discoveries by stable hall key.
+13. Form schools only from sustained history of an already discovered hall; require the configured repeated-event threshold and preserve hall provenance.
+14. Form traditions only from sustained school history; preserve both school and hall provenance and suppress duplicate tradition keys.
 
 ## Guardrails
 - No explicit class selection.
@@ -39,3 +44,7 @@ Use this skill when the task is to define or review emergent sect masteries.
 - Is the effect expressed through existing events, memories, relationships, or chronicles?
 - Does the system stay deterministic and auditable?
 - Does the UI link visible identity claims to canonical discovery events or clearly show the projection as unavailable?
+- Does the daily simulation consume deterministic agent affinity evidence and persist it through `evolution_mastery_states`?
+- Does each hall unlock have canonical milestone provenance and remain unavailable to manual selection?
+- Does each school emerge from repeated hall history rather than a player-selected school option?
+- Does each tradition emerge from repeated school history with canonical provenance?

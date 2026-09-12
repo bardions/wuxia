@@ -95,6 +95,25 @@ Good:
 
 This is the product rule that keeps Wuxia from becoming a raw management dashboard. The game should always be able to narrate why the sect changed and why it matters.
 
+## Emergent Early-Game Progression & Identity Vision
+
+A core pillar of the product vision is that **sect identity is never selected from a menu or character creation screen**:
+
+1. **Zero Upfront Hall Selection**: The sect begins as a humble, unspecialized mortal compound without pre-built weapon or elemental halls.
+2. **Founding Cast of 5**:
+   - 1 Sect Master (Founder / Steward)
+   - 1 Founding Elder (Experienced mentor with established techniques)
+   - 3 Novice Disciples (Clean slates with latent martial, elemental, and discipline seeds)
+3. **Emergence-Based Identity**:
+   - The sect's identity is the historical record of what disciples practice, discover, and survive.
+   - Affinities across 21 dimensions (**7 Weapons**, **8 Elements**, **6 Disciplines**) accumulate beneath the simulation via the **Hidden Sect DNA Engine**.
+   - As thresholds are crossed ($100+$ points $+$ milestone achievements), specialized halls (e.g. *Sword Pavilion*, *Spear Sanctum*, *Crimson Flame Shrine*, *Spirit Beast Pavilion*) unlock dynamically through canonical `discovery` events.
+4. **Natural Player Sentiment Goal**:
+   - After several weeks of play, a player should proudly state: *"We became a Fire-Spear Sect"* or *"We became a Beast-Scholar Sect"*, knowing this identity was forged entirely by their daily steering and their disciples' emergent achievements.
+
+Reference Master Specification:
+- `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
+
 ## The biggest product risk
 
 The biggest product risk is not Azure, scaling, architecture, or AI. The biggest product risk is that players will perceive the game as a management dashboard instead of a living world.

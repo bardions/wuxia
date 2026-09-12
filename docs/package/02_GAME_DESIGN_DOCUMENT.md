@@ -103,6 +103,52 @@ Retention surfaces:
 - prestige and reputation
 - emergent masteries, lineages, schools, traditions, and eventual sect identity
 
+## Emergent Early-Game Architecture
+
+### 1. Founding Cast (5 Members)
+The game begins with a fixed founding cast rather than generic population numbers:
+- **1 Sect Master**: The founder/steward; high leadership and balanced cultivation (Foundation Stage).
+- **1 Founding Elder**: The veteran mentor; provides baseline training bonuses and technique transmission (Foundation Stage).
+- **3 Novice Disciples**: Clean slates with latent martial, elemental, and discipline seeds (Qi Condensation Stage).
+
+### 2. The 21 Affinity Dimensions
+Affinities accumulate across three distinct categories:
+- **7 Weapon Affinities**: Sword, Spear, Bow, Blade (Saber), Hammer, Staff, Dagger.
+- **8 Elemental Affinities**: Fire, Water, Earth, Wind, Lightning, Ice, Wood, Metal.
+- **6 Discipline Affinities**: Beast, Scholar, Alchemy, Formation, Shadow, Spirit.
+
+### 3. The 21 Unlockable Emergent Halls
+No halls exist at start. Halls unlock dynamically through accumulated affinity points ($100+$ pts) and milestone breakthroughs:
+- **Weapon Halls (7)**: Sword Pavilion, Spear Sanctum, Gale Archery Range, Tiger Blade Courtyard, Mountain Hammer Forge, White Cloud Cloister, Shadow Dagger Den.
+- **Elemental Halls (8)**: Crimson Flame Shrine, Tide & Stream Sanctum, Iron Mountain Pillar, Gale Spire, Thunder Peak Altar, Frost Jade Pavilion, Verdant Grove, Refined Metal Bastion.
+- **Special Discipline Halls (6)**: Spirit Beast Pavilion, Grand Scripture Archive, Nine Cauldron Chamber, Eight Trigram Array Hall, Nightfall Enclave, Soul Spring Sanctum.
+
+### 4. Hidden Sect DNA Engine
+Tracks player decisions, expedition outcomes, and disciple breakthroughs over time:
+$$\Delta \text{Affinity}(k) = \text{BaseGain} \times (1 + \text{DiscipleLoyalty}) \times \text{DecisionMultiplier} \times \text{EventSeverity}$$
+- *Decay*: $2.5\%$ daily decay if a dimension receives zero reinforcement over 7 consecutive days.
+- *Opposition Pressure*: Gaining heavy Fire affinity exerts natural counter-pressure ($15\%$ ratio) on conflicting Water/Ice affinity unless balanced by dual-tradition cultivation.
+
+### 5. Disciple Combat Model
+Combat is deterministic and resolved via a 6-layer formulation:
+$$\text{Power} = \text{RealmBase} \times \left(1 + \sum \frac{\text{Attr}_i}{100}\right) \times (1 + M_{\text{weapon}} + M_{\text{elem}}) \times (1 + T_{\text{trait}}) \times (1 + R_{\text{rel}}) \times (1 + \text{Roll})$$
+- **Realm Base**: Mortal ($10$), Qi Condensation ($50$), Foundation ($200$), Core Formation ($800$), Nascent Soul ($3,200$).
+- **Attributes**: Physique (damage/mitigation), Qi Spirit (elemental potency), Agility (initiative/evasion), Perception (crit/detection), Willpower (trauma resistance).
+- **Relationship Morale**: Mentors/Friends provide $+10\text{--}15\%$ effectiveness and sacrifice protection; Grudges give $-10\%$ coordination but $+15\%$ competitive breakthrough chance.
+- **Bounded PRNG Roll**: Deterministic seed variance within $[-0.05, +0.05]$.
+
+### 6. Expedition Strategy: Split vs. Grouped Teams
+- **Split Teams (2–3 Exploration Pairs)**: High discovery rate, $3\times$ wider territory coverage, more opportunity hooks, but higher risk of disciple injury and ambush.
+- **Grouped Cohort (All 5 Together)**: Overwhelming combat power, high boss/ruin clearance rate, deep camaraderie bonding, but single-target geographic coverage.
+
+### 7. Early-Game Pacing Curve
+- **Days 1–7 (Foundation & Spark)**: Rapid individual breakthroughs (Mortal $\rightarrow$ Qi Condensation), initial affinity emergence, first hall discovery trigger.
+- **Days 7–30 (Identity Discovery & Lineages)**: First Lineages form via Elder mentorship, 2–3 specialized halls constructed, composite identity declared (e.g. *Fire-Spear* or *Beast-Scholar*).
+- **Days 30+ (Sect Tradition & Specialization)**: Renowned tradition recognition across the realm, rival sect diplomatic adaptation, legendary technique synthesis.
+
+Reference Master Specification:
+- `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
+
 ## Sect Evolution
 
 Sect evolution is a long-term identity layer built from repeated decisions, people, schools, and event history. It does not ask the player to pick a class or mastery at creation time. Instead, the simulation records what individuals achieve, what knowledge propagates, which institutions reinforce it, and what the sect repeatedly preserves.
@@ -174,15 +220,45 @@ Current implementation boundary:
 
 ## Cultivation Realms
 
-Initial cultivation realms:
+The complete 26-tier cultivation ladder spanning Mortal to Supreme:
 
-1. Momentum Condensation
-2. Foundation
-3. Core Formation
-4. Nascent Soul
-5. Void Refinement
-6. Body Integration
-7. Mahayana
+1. **Mortal** ($10$ base)
+2. **Body Tempering** ($25$ base)
+3. **Qi Gathering** ($40$ base)
+4. **Qi Condensation** ($50$ base)
+5. **Foundation Establishment** ($200$ base)
+6. **Core Formation** ($800$ base)
+7. **Golden Core** ($1,600$ base)
+8. **Nascent Soul** ($3,200$ base)
+9. **Soul Transformation** ($6,000$ base)
+10. **Spirit Lord** ($12,000$ base)
+11. **Void Walker** ($25,000$ base)
+12. **Domain Master** ($50,000$ base)
+13. **Heavenly Ascendant** ($100,000$ base)
+14. **Saint** ($200,000$ base)
+15. **Great Saint** ($400,000$ base)
+16. **Dao Lord** ($800,000$ base)
+17. **Dao King** ($1.6\text{M}$ base)
+18. **Dao Emperor** ($3.5\text{M}$ base)
+19. **True Immortal** ($7.5\text{M}$ base)
+20. **Earth Immortal** ($15\text{M}$ base)
+21. **Heavenly Immortal** ($30\text{M}$ base)
+22. **Golden Immortal** ($60\text{M}$ base)
+23. **Immortal King** ($120\text{M}$ base)
+24. **Immortal Emperor** ($250\text{M}$ base)
+25. **Celestial Sovereign** ($500\text{M}$ base)
+26. **Eternal Sovereign** ($1\text{B}$ base)
+
+### Prestige & Recruitment Dynamics
+- **Prestige Sources**: Constructed Emergent Halls, School lineages, recognized traditions, historic discoveries, ruin exploration, tournament victories, alliance leadership, and sect age.
+- **Cultivation Prestige Multiplier**: Breakthroughs scale by the actor's realm and status (Master $5.0\times$, Elder $3.0\times$, Disciple $1.0\text{--}1.5\times$, Legendary $10.0\times$).
+- **Recruitment Tiers**:
+    - *Unknown Sect* ($0\text{--}100$ Prestige): $3\text{--}8$ disciples capacity.
+    - *Local Sect* ($101\text{--}500$ Prestige): $10\text{--}20$ disciples capacity.
+    - *Established Sect* ($501\text{--}2,500$ Prestige): $20\text{--}40$ disciples capacity.
+    - *Renowned Sect* ($2,501\text{--}10,000$ Prestige): $40\text{--}80$ disciples capacity.
+    - *Legendary Sect* ($10,000+$ Prestige): $80\text{--}150+$ disciples capacity.
+- **Recruit Potential & Talent Alignment**: Candidates possess potential ratings (Common, Promising, Talented, Exceptional, Legendary) and actively gravitate toward sects matching their affinity inclinations (Fire recruits to Fire sects, Beast talents to Beast sects).
 
 ### Realm Design Principles
 

@@ -190,6 +190,7 @@ class AuthService:
         )
         self._session.add(sect)
         await self._session.flush()
+        await self._provision_founder_roster(sect_id=sect.id, created_at=now)
 
         tokens = await self._issue_session_tokens(
             user_id=user.id,
@@ -198,6 +199,71 @@ class AuthService:
         )
         await self._log_audit(user_id=user.id, event_type="register_success", metadata=metadata)
         return tokens
+
+    async def _provision_founder_roster(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        created_at: datetime,
+    ) -> None:
+        """Create the deterministic five-member cast for a new sect."""
+        from wuxia.domain.agents.models import CultivationStage
+
+        roster = (
+            (
+                "Sect Master",
+                CultivationStage.FOUNDATION,
+                {"role": "sect_master", "temperament": "balanced", "leadership": "high"},
+            ),
+            (
+                "Founding Elder",
+                CultivationStage.FOUNDATION,
+                {
+                    "role": "founding_elder",
+                    "temperament": "mentor",
+                    "cultivation_rank": "high",
+                    "latent_discipline": "alchemy",
+                },
+            ),
+            (
+                "Martial Seed Disciple",
+                CultivationStage.QI_CONDENSATION,
+                {"role": "disciple", "latent_affinity": {"category": "weapon", "value": "spear"}},
+            ),
+            (
+                "Elemental Seed Disciple",
+                CultivationStage.QI_CONDENSATION,
+                {"role": "disciple", "latent_affinity": {"category": "element", "value": "fire"}},
+            ),
+            (
+                "Discipline Seed Disciple",
+                CultivationStage.QI_CONDENSATION,
+                {"role": "disciple", "latent_affinity": {"category": "discipline", "value": "scholar"}},
+            ),
+        )
+        existing_names = set(
+            (
+                await self._session.scalars(
+                    select(AgentORM.name).where(AgentORM.sect_id == sect_id)
+                )
+            ).all()
+        )
+        agents = [
+            AgentORM(
+                sect_id=sect_id,
+                name=name,
+                cultivation_stage=stage,
+                qi_affinity=1.0,
+                loyalty=0.8 if role_metadata["role"] != "sect_master" else 1.0,
+                traits=[role_metadata],
+                goals=[],
+                created_at=created_at,
+            )
+            for name, stage, role_metadata in roster
+            if name not in existing_names
+        ]
+        if agents:
+            self._session.add_all(agents)
 
     async def login(
         self,

@@ -144,6 +144,17 @@ def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
         tradition_score=float(event.context.get("tradition_score", 0.0) or 0.0),
         mastery_tier=_parse_mastery_tier(event.context.get("mastery_tier")),
         prior_mastery_tier=_parse_optional_mastery_tier(event.context.get("prior_mastery_tier")),
+        hall_key=event.context.get("hall_key") if isinstance(event.context.get("hall_key"), str) else None,
+        hall_name=event.context.get("hall_name") if isinstance(event.context.get("hall_name"), str) else None,
+        milestone_event=(
+            event.context.get("milestone_event")
+            if isinstance(event.context.get("milestone_event"), str)
+            else None
+        ),
+        school_key=event.context.get("school_key") if isinstance(event.context.get("school_key"), str) else None,
+        school_name=event.context.get("school_name") if isinstance(event.context.get("school_name"), str) else None,
+        tradition_key=event.context.get("tradition_key") if isinstance(event.context.get("tradition_key"), str) else None,
+        tradition_name=event.context.get("tradition_name") if isinstance(event.context.get("tradition_name"), str) else None,
         summary=str(event.context.get("summary", "Sect evolution discovery recorded.")),
     )
 

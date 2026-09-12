@@ -5,6 +5,7 @@ This document is the fastest context handoff for AI tools operating on this repo
 ## Current State Snapshot (2026-09-11)
 
 Strategic documentation update:
+- early-game emergent progression & systems specification (21 affinities, 21 unlockable halls, 5-member founding roster, combat model, split vs grouped expeditions): `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
 - universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
 - comprehensive post-alpha roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`
@@ -13,6 +14,14 @@ Strategic documentation update:
 - AI storyteller prompt engineering & token efficiency optimization: `docs/architecture/ai-storyteller.md`
 - frontend UI & UX mobile-first architecture and new player orientation guide: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`, `frontend/components/layout/app-shell.tsx`, `frontend/components/onboarding/new-player-guide.tsx`
 - custom sect naming on registration and in-game renaming endpoint (`PATCH /api/v1/sects/{sect_id}/name`) implemented and verified across backend and UI
+- ALPHA-11 founding roster provisioning is implemented in `src/wuxia/application/auth_service.py`: new registration creates exactly 1 Sect Master, 1 Founding Elder, and 3 Qi Condensation Disciples; role and latent-affinity metadata live in `agents.traits`, and provisioning is idempotent
+- founding roster guidance: `.github/agents/founding-roster-provisioning.agent.md`, `.github/skills/founding-roster-provisioning/SKILL.md`
+- ALPHA-12 core wiring is implemented: `SECT_DNA_DIMENSIONS` defines exactly 21 canonical weapon, elemental, and discipline dimensions; `SectEvolutionScoringService` accepts deterministic `agent_rows`; daily simulation loads agent traits before applying evolution state. Legacy `diplomacy` and `defense` tracks remain compatible but are outside the canonical 21-vector.
+- ALPHA-12 event/action mappings are implemented in `SectEvolutionScoringService`: existing canonical training, breakthrough, discovery, diplomacy, espionage, competition, and agent action values reinforce DNA with bounded deterministic weights through the current simulation event path.
+- ALPHA-13 dynamic hall discovery is implemented in the same service: `HALL_RULES` requires a DNA score of 100 plus a matching canonical milestone event, persists hall keys in `SectIdentitySummary.discovered_halls`, and materializes idempotent `discovery` events. There is no manual hall selector or construction action.
+- Emergent school formation is implemented in the same projection: each discovered hall counts matching milestone history, and the third matching event emits an idempotent school discovery with `hall_key` provenance. Tradition formation remains the next progression layer.
+- Emergent tradition formation is now implemented in the same projection: three matching school-era milestones persist `school_history` and emit an idempotent tradition discovery with hall and school provenance. Composite identity refinement remains the next progression layer.
+- Local Postgres verification is currently blocked when Docker is unavailable in WSL; use `infra/docker/docker-compose.yml` and port `5433` before rerunning the seeder and Postgres registration integration test.
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence

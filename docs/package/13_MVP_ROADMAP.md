@@ -55,17 +55,26 @@ Recently completed milestones:
 - scheduler/runtime mode confidence is now backed by API dependency selection tests, deploy-contract checks, and explicit `SIMULATION_SCHEDULER_MODE=job` workflow wiring for API and worker revisions
 - the 50-100 user rehearsal gate now has a concrete staging command and threshold report artifact via `scripts/staging_alpha_rehearsal_report.sh`
 - production North Europe bootstrap is now grounded in the live fix path: Azure PostgreSQL password + DSN alignment, `?ssl=require` compatibility, migration rerun, and final readiness validation via `/readyz` and `/healthz`
+- early-game emergent progression redesign specified: 5-member starting cast (1 Master, 1 Elder, 3 Disciples), zero upfront hall selection, 21 affinity dimensions (7 Weapons, 8 Elements, 6 Disciplines), 21 emergent unlockable halls, 6-layer disciple combat model, split vs. grouped expedition strategy, and 3-phase early pacing curve (`docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`)
+- comprehensive 26-realm cultivation ladder (Mortal to Eternal Sovereign) and cultivation prestige multipliers defined
+- prestige-driven recruitment system specified across 5 sect renown tiers ($3\text{--}8$ to $150+$ disciples) with 5 recruit potential tiers and talent affinity preferences
+- ALPHA-12 core DNA wiring implemented: the existing `evolution_mastery_states` JSON vector now supports 21 canonical dimensions, and daily sect-evolution processing consumes deterministic latent-affinity signals from agent traits
+- ALPHA-12 event/action mapping implemented: canonical training, breakthrough, discovery, diplomacy, espionage, competition, and existing agent actions now reinforce DNA through the current simulation event path
+- ALPHA-13 dynamic hall discovery implemented: DNA threshold plus canonical milestone event emits an idempotent hall discovery and persists the discovered hall projection
+- Emergent school formation implemented: three matching milestone events after hall discovery persist hall history and emit an idempotent school discovery with provenance
+- Emergent tradition formation implemented: three matching school-era milestones persist school history and emit an idempotent tradition discovery with hall and school provenance
 
 Next roadmap milestones:
 
-- hold the current alpha gate and keep the product story grounded in the actual evidence captured in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
-- hold a two-week stability and telemetry cycle with no non-allowlisted expansion work while alpha gate evidence matures
+- verify ALPHA-11 roster provisioning through a Postgres-backed registration integration test and local rich-sect seed path
+- complete ALPHA-12/13 integration evidence against Postgres, then refine composite sect identity from competing traditions
+- incorporate Split vs. Grouped expedition strategy cards into Daily Decisions
 - execute the 50-100 user staging rehearsal, archive the threshold report, and tune alert thresholds from the observed data
 
 Release ladder after closed-alpha stabilization:
 
-1. Closed Alpha: alpha hardening and reliability proof
-2. Open Alpha: identity update and realm discovery
+1. Closed Alpha: alpha hardening, 5-member founding roster, emergent 21-affinity DNA tracking, and reliability proof
+2. Open Alpha: identity update, dynamic hall unlocks, split/grouped expeditions, and realm discovery
 3. Beta: NPC sect expansion, player sect discovery, social systems
 4. Social Beta: ruins and expeditions with cross-sect pressure
 5. PvP Foundations: tournaments, prestige circuits, doctrine competition

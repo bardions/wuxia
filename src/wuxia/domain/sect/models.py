@@ -72,13 +72,54 @@ class MasteryEvolutionTier(StrEnum):
 
 class SectMasteryKind(StrEnum):
     SWORD = "sword"
+    SPEAR = "spear"
+    BOW = "bow"
+    BLADE = "blade"
+    HAMMER = "hammer"
+    STAFF = "staff"
+    DAGGER = "dagger"
     FIRE = "fire"
+    WATER = "water"
+    EARTH = "earth"
+    WIND = "wind"
+    LIGHTNING = "lightning"
+    ICE = "ice"
+    WOOD = "wood"
+    METAL = "metal"
     BEAST = "beast"
     SHADOW = "shadow"
     SCHOLAR = "scholar"
-    DIPLOMACY = "diplomacy"
     ALCHEMY = "alchemy"
+    FORMATION = "formation"
+    SPIRIT = "spirit"
+    # Compatibility tracks retained outside the canonical 21-dimension DNA vector.
+    DIPLOMACY = "diplomacy"
     DEFENSE = "defense"
+
+
+SECT_DNA_DIMENSIONS: tuple[SectMasteryKind, ...] = (
+    SectMasteryKind.SWORD,
+    SectMasteryKind.SPEAR,
+    SectMasteryKind.BOW,
+    SectMasteryKind.BLADE,
+    SectMasteryKind.HAMMER,
+    SectMasteryKind.STAFF,
+    SectMasteryKind.DAGGER,
+    SectMasteryKind.FIRE,
+    SectMasteryKind.WATER,
+    SectMasteryKind.EARTH,
+    SectMasteryKind.WIND,
+    SectMasteryKind.LIGHTNING,
+    SectMasteryKind.ICE,
+    SectMasteryKind.WOOD,
+    SectMasteryKind.METAL,
+    SectMasteryKind.BEAST,
+    SectMasteryKind.SCHOLAR,
+    SectMasteryKind.ALCHEMY,
+    SectMasteryKind.FORMATION,
+    SectMasteryKind.SHADOW,
+    SectMasteryKind.SPIRIT,
+)
 
 
 @dataclass(frozen=True)
@@ -102,6 +143,11 @@ class SectIdentitySummary:
     support_masteries: tuple[SectMasteryKind, ...] = ()
     tradition_scores: dict[SectMasteryKind, float] = field(default_factory=dict)
     mastery_focus_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
+    discovered_halls: tuple[str, ...] = ()
+    hall_history: dict[str, int] = field(default_factory=dict)
+    discovered_schools: tuple[str, ...] = ()
+    school_history: dict[str, int] = field(default_factory=dict)
+    discovered_traditions: tuple[str, ...] = ()
 
 
 class BuildingType(StrEnum):

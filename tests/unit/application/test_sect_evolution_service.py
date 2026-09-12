@@ -8,7 +8,15 @@ from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
 from wuxia.domain.agents.models import MemoryType
 from wuxia.domain.events.models import EventType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
-from wuxia.domain.sect.models import MasteryEvolutionTier, Sect, SectEvolutionStage, SectIdentityKind, SectMasteryKind, SectTier
+from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
+    SECT_DNA_DIMENSIONS,
+    Sect,
+    SectEvolutionStage,
+    SectIdentityKind,
+    SectMasteryKind,
+    SectTier,
+)
 
 
 def _sect() -> Sect:
@@ -138,6 +146,157 @@ def test_sect_evolution_service_scores_story_memory_and_goal_signals() -> None:
         and item.mastery in {SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY}
         for item in result.discoveries
     )
+
+
+def test_sect_dna_has_21_dimensions_and_reinforces_latent_agent_seeds() -> None:
+    assert len(SECT_DNA_DIMENSIONS) == 21
+    assert len(set(SECT_DNA_DIMENSIONS)) == 21
+    service = SectEvolutionScoringService()
+
+    deltas = service.score_signals(
+        agent_rows=[
+            {"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]},
+            {"traits": [{"latent_affinity": {"category": "element", "value": "fire"}}]},
+            {"traits": [{"latent_affinity": {"category": "discipline", "value": "scholar"}}]},
+        ]
+    )
+
+    assert deltas == {
+        SectMasteryKind.SPEAR: 0.75,
+        SectMasteryKind.FIRE: 0.75,
+        SectMasteryKind.SCHOLAR: 0.75,
+    }
+
+
+def test_sect_dna_maps_existing_actions_and_events_deterministically() -> None:
+    service = SectEvolutionScoringService()
+
+    deltas = service.score_signals(
+        event_type="training",
+        event_context={"action_type": "mentor"},
+        event_severity=0.5,
+    )
+
+    assert deltas == {
+        SectMasteryKind.SCHOLAR: 1.2,
+        SectMasteryKind.DIPLOMACY: 0.45,
+    }
+
+
+def test_hall_discovery_requires_dna_threshold_and_milestone_and_is_idempotent() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    sect.record_mastery_progress(
+        SectMasteryKind.SPEAR,
+        delta=99.5,
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+    )
+
+    first = service.apply_signals(
+        sect,
+        agent_rows=[
+            {"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}
+        ],
+        event_type="competition",
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+    )
+
+    hall_discoveries = [item for item in first.discoveries if item.discovery_type == "hall"]
+    assert len(hall_discoveries) == 1
+    assert hall_discoveries[0].hall_key == "spear_hall"
+    assert hall_discoveries[0].hall_name == "Spear Hall"
+    assert hall_discoveries[0].milestone_event == "competition"
+    assert sect.identity_summary.discovered_halls == ("spear_hall",)
+
+    second = service.apply_signals(
+        sect,
+        agent_rows=[
+            {"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}
+        ],
+        event_type="competition",
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+    )
+    assert not [item for item in second.discoveries if item.discovery_type == "hall"]
+
+
+def test_school_emerges_after_sustained_hall_history() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    sect.record_mastery_progress(
+        SectMasteryKind.SPEAR,
+        delta=99.5,
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+    )
+    seed = [{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}]
+
+    for day in (5, 6):
+        service.apply_signals(
+            sect,
+            agent_rows=seed,
+            event_type="competition",
+            now=datetime(2026, 9, day, 12, 0, tzinfo=timezone.utc),
+        )
+
+    result = service.apply_signals(
+        sect,
+        agent_rows=seed,
+        event_type="competition",
+        now=datetime(2026, 9, 7, 12, 0, tzinfo=timezone.utc),
+    )
+
+    school_discoveries = [item for item in result.discoveries if item.discovery_type == "school"]
+    assert len(school_discoveries) == 1
+    assert school_discoveries[0].school_key == "blazing_lance_school"
+    assert school_discoveries[0].school_name == "Blazing Lance School"
+    assert school_discoveries[0].hall_key == "spear_hall"
+    assert sect.identity_summary.hall_history["spear_hall"] == 3
+    assert sect.identity_summary.discovered_schools == ("blazing_lance_school",)
+
+    repeat = service.apply_signals(
+        sect,
+        agent_rows=seed,
+        event_type="competition",
+        now=datetime(2026, 9, 8, 12, 0, tzinfo=timezone.utc),
+    )
+    assert not [item for item in repeat.discoveries if item.discovery_type == "school"]
+
+
+def test_tradition_emerges_after_sustained_school_history() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    sect.record_mastery_progress(
+        SectMasteryKind.SPEAR,
+        delta=99.5,
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+    )
+    seed = [{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}]
+
+    tradition_result = None
+    for day in range(5, 10):
+        tradition_result = service.apply_signals(
+            sect,
+            agent_rows=seed,
+            event_type="competition",
+            now=datetime(2026, 9, day, 12, 0, tzinfo=timezone.utc),
+        )
+
+    assert tradition_result is not None
+    tradition_discoveries = [item for item in tradition_result.discoveries if item.discovery_type == "tradition"]
+    assert len(tradition_discoveries) == 1
+    assert tradition_discoveries[0].tradition_key == "blazing_lance_school_tradition"
+    assert tradition_discoveries[0].tradition_name == "Blazing Lance School Tradition"
+    assert tradition_discoveries[0].school_key == "blazing_lance_school"
+    assert tradition_discoveries[0].hall_key == "spear_hall"
+    assert sect.identity_summary.school_history["blazing_lance_school"] == 3
+    assert sect.identity_summary.discovered_traditions == ("blazing_lance_school_tradition",)
+
+    repeat = service.apply_signals(
+        sect,
+        agent_rows=seed,
+        event_type="competition",
+        now=datetime(2026, 9, 10, 12, 0, tzinfo=timezone.utc),
+    )
+    assert not [item for item in repeat.discoveries if item.discovery_type == "tradition"]
 
 
 def test_sect_evolution_service_emits_discovery_transition_events() -> None:

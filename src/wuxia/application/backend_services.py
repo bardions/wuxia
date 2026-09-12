@@ -478,6 +478,11 @@ def _serialize_identity_summary(summary: SectIdentitySummary) -> dict[str, objec
             mastery.value: score for mastery, score in summary.tradition_scores.items()
         },
         "mastery_focus_tier": summary.mastery_focus_tier.value,
+        "discovered_halls": list(summary.discovered_halls),
+        "hall_history": summary.hall_history,
+        "discovered_schools": list(summary.discovered_schools),
+        "school_history": summary.school_history,
+        "discovered_traditions": list(summary.discovered_traditions),
     }
 
 
@@ -492,6 +497,11 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
     support_raw = raw_summary.get("support_masteries", [])
     tradition_scores_raw = raw_summary.get("tradition_scores", {})
     mastery_focus_tier_raw = raw_summary.get("mastery_focus_tier")
+    discovered_halls_raw = raw_summary.get("discovered_halls", [])
+    hall_history_raw = raw_summary.get("hall_history", {})
+    discovered_schools_raw = raw_summary.get("discovered_schools", [])
+    school_history_raw = raw_summary.get("school_history", {})
+    discovered_traditions_raw = raw_summary.get("discovered_traditions", [])
     stage_value = raw_summary.get("stage", SectEvolutionStage.LATENT.value)
     try:
         stage = SectEvolutionStage(stage_value)
@@ -532,6 +542,29 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
         support_masteries=tuple(support_masteries),
         tradition_scores=tradition_scores,
         mastery_focus_tier=_parse_mastery_evolution_tier(mastery_focus_tier_raw),
+        discovered_halls=tuple(item for item in discovered_halls_raw if isinstance(item, str))
+        if isinstance(discovered_halls_raw, list)
+        else (),
+        hall_history={
+            str(key): int(value)
+            for key, value in hall_history_raw.items()
+            if isinstance(key, str) and isinstance(value, int) and value >= 0
+        }
+        if isinstance(hall_history_raw, dict)
+        else {},
+        discovered_schools=tuple(item for item in discovered_schools_raw if isinstance(item, str))
+        if isinstance(discovered_schools_raw, list)
+        else (),
+        school_history={
+            str(key): int(value)
+            for key, value in school_history_raw.items()
+            if isinstance(key, str) and isinstance(value, int) and value >= 0
+        }
+        if isinstance(school_history_raw, dict)
+        else {},
+        discovered_traditions=tuple(item for item in discovered_traditions_raw if isinstance(item, str))
+        if isinstance(discovered_traditions_raw, list)
+        else (),
     )
 
 

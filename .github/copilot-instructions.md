@@ -44,6 +44,7 @@
 - Narrative work: use the storyteller agent to render canonical events into chronicle prose.
 - Sect identity and specialization work: use the sect-specialization agent to review identity, story bias, and non-loop design.
 - Sect evolution work: use the sect-evolution agent to review mastery emergence, threshold tuning, and reversible progression design.
+- Founding roster work: use the founding-roster-provisioning agent and skill for deterministic 1 Master + 1 Elder + 3 Disciples onboarding, idempotency, and registration transaction checks.
 - Sect evolution UI work: use the sect-evolution agent and `docs/architecture/frontend-sect-evolution-ux.md`; keep identity screens provenance-first and never infer unavailable school, lineage, or elder-contribution state.
 - Final review: use the causal-audit agent before finalizing any generated chronicle or summary.
 - Validation gate: use the simulation-reviewer agent when checking for narrative drift or presentation-only rule violations.

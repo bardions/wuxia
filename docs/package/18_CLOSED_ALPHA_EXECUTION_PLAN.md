@@ -34,16 +34,36 @@ Scope policy:
 | ALPHA-08 Notification UX guidance and paging defaults adoption | Medium | S | Medium | P1 |
 | ALPHA-09 UTC datetime deprecation cleanup | Low | S | Low | P2 |
 | ALPHA-10 Public alpha scale/load rehearsal beyond closed-alpha targets | Medium | L | Medium | P2 |
+| ALPHA-11 Emergent founding cast initialization (1 Master, 1 Elder, 3 Disciples) | High | S | High | P1 |
+| ALPHA-12 Hidden Sect DNA 21-dimension affinity accumulator & decay engine | High | M | High | P1 |
+| ALPHA-13 Dynamic 21-Hall unlock evaluation in daily simulation cycle | High | M | High | P1 |
+| ALPHA-14 Split vs Grouped team expedition decision execution | High | M | Medium | P1 |
+| ALPHA-15 26-Realm Cultivation Ladder and deterministic combat power curve | High | S | High | P1 |
+| ALPHA-16 Cultivation prestige multiplier and prestige-driven recruitment tiers | High | M | High | P1 |
 
-## Status as of 2026-09-11
+## Status as of 2026-09-12
 
-- Backend P0 safety: complete and verified. Durable sect-action idempotency, request-hash conflict detection, Postgres-backed replay behavior, and 267 unit tests are passing.
+- Backend P0 safety: complete and verified. Durable sect-action idempotency, request-hash conflict detection, Postgres-backed replay behavior, and 268 unit tests are passing.
 - Frontend P0 & Mobile overhaul: complete. All primary screens use the unified `AppShell` with mobile bottom tabs, safe-area padding, and 44px tap targets. Playwright E2E smoke tests pass 8/8.
 - Onboarding & Orientation: complete. `NewPlayerGuide` interactive 3-step loop guide added and verified.
 - Custom Sect Naming: complete. Registration allows optional custom sect name; in-game renaming is available via `PATCH /api/v1/sects/{sect_id}/name`.
+- ALPHA-11 Founding Cast: complete for new registration. Each new sect receives exactly 1 Sect Master, 1 Founding Elder, and 3 Disciples; role and latent-affinity provenance is stored in agent traits, and repeated provisioning is idempotent.
+- ALPHA-13 Dynamic Halls: core discovery projection complete. A canonical DNA dimension must reach 100 and receive a matching milestone event before its hall discovery event is emitted; discovered halls persist in the identity summary and duplicate unlocks are suppressed.
 - FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.
 - Local Runner & Seeder: complete. `scripts/start_local_game.sh` and `scripts/seed_local_rich_sect.py` enable one-command mobile and desktop local playtesting.
 - Overall Alpha Assessment: **GO for Closed Alpha (20–50 players)**.
+
+ALPHA-11 acceptance evidence:
+
+- `tests/unit/application/test_auth_founder_roster.py` verifies the five roles, Foundation/Qi Condensation stages, latent seeds, and idempotent repeat behavior.
+- The registration transaction flushes the sect before provisioning agents, so the cast is committed or rolled back with the account and sect.
+- No schema migration is required: the existing `agents.traits` JSON field carries role and latent-seed metadata.
+
+ALPHA-13 acceptance evidence:
+
+- `tests/unit/application/test_sect_evolution_service.py` verifies DNA threshold plus milestone gating, hall persistence, and idempotent repeat behavior.
+- Hall discoveries are materialized through the existing canonical `EventType.DISCOVERY` path and exposed through the existing sect evolution read model.
+- No manual hall selection or construction action was added.
 
 ## Status as of 2026-09-08 (Historical)
 

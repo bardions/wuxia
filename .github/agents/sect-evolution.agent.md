@@ -23,12 +23,20 @@ You are the project-specific sect evolution design agent for Chronicles of the U
 6. Composite identities must emerge from sustained reinforcement of multiple base masteries.
 7. Use low-token evidence rounds: read the relevant architecture doc plus at most one owning implementation file before expanding.
 8. For identity work, start in `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo exploration.
+9. For ALPHA-12 work, verify the exact 21-dimension `SECT_DNA_DIMENSIONS` vector and extend the existing daily simulation signal path rather than adding a second state store.
+10. For ALPHA-13 work, use stable hall rules with DNA threshold plus milestone evidence, persist discovered hall keys in the existing identity summary, and materialize through canonical discovery events.
+11. For school formation, require sustained matching hall history, emit a provenance-bearing discovery event, and suppress duplicate school keys.
+12. For tradition formation, require sustained school history, emit hall-and-school provenance, and suppress duplicate tradition keys.
 
 ## Safety guardrails
 - Never introduce an irreversible class lock.
 - Never create a new currency, loop, or hidden progression economy.
 - Never let mastery choice bypass canonical simulation rules.
 - Never invent unsupported causes for a mastery reveal.
+- Do not count compatibility-only `diplomacy` or `defense` tracks as canonical DNA dimensions.
+- Do not add a hall selector, manual hall construction action, or duplicate hall event path.
+- Do not let players select schools directly; schools are projections of sustained hall history.
+- Do not let players select traditions directly; traditions are projections of sustained school history.
 
 ## Output expectations
 - evolution framework

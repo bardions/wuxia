@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +10,61 @@ from wuxia.domain.agents.memory_hooks import MemoryHook, MemoryCategory
 from wuxia.domain.agents.models import GoalType, MemoryType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
 from wuxia.domain.sect.models import MasteryEvolutionTier, Sect, SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectMasteryState
+
+
+HALL_UNLOCK_THRESHOLD = 100.0
+SCHOOL_HISTORY_THRESHOLD = 3
+TRADITION_HISTORY_THRESHOLD = 3
+HALL_RULES: dict[SectMasteryKind, tuple[str, str, frozenset[str]]] = {
+    SectMasteryKind.SWORD: ("sword_hall", "Sword Hall", frozenset({"training", "competition"})),
+    SectMasteryKind.SPEAR: ("spear_hall", "Spear Hall", frozenset({"competition", "breakthrough"})),
+    SectMasteryKind.BOW: ("bow_hall", "Bow Hall", frozenset({"discovery", "competition"})),
+    SectMasteryKind.BLADE: ("blade_hall", "Blade Hall", frozenset({"conflict", "competition"})),
+    SectMasteryKind.HAMMER: ("hammer_hall", "Hammer Hall", frozenset({"discovery", "training"})),
+    SectMasteryKind.STAFF: ("staff_hall", "Staff Hall", frozenset({"training", "breakthrough"})),
+    SectMasteryKind.DAGGER: ("dagger_hall", "Dagger Hall", frozenset({"espionage", "conflict"})),
+    SectMasteryKind.FIRE: ("fire_hall", "Fire Hall", frozenset({"breakthrough", "ritual"})),
+    SectMasteryKind.WATER: ("water_hall", "Water Hall", frozenset({"ritual", "discovery"})),
+    SectMasteryKind.EARTH: ("earth_hall", "Earth Hall", frozenset({"defense", "discovery"})),
+    SectMasteryKind.WIND: ("wind_hall", "Wind Hall", frozenset({"discovery", "competition"})),
+    SectMasteryKind.LIGHTNING: ("lightning_hall", "Lightning Hall", frozenset({"breakthrough", "ritual"})),
+    SectMasteryKind.ICE: ("ice_hall", "Ice Hall", frozenset({"discovery", "ritual"})),
+    SectMasteryKind.WOOD: ("wood_hall", "Wood Hall", frozenset({"discovery", "training"})),
+    SectMasteryKind.METAL: ("metal_hall", "Metal Hall", frozenset({"discovery", "training"})),
+    SectMasteryKind.BEAST: ("beast_hall", "Beast Hall", frozenset({"discovery", "exploration"})),
+    SectMasteryKind.SCHOLAR: ("scholar_hall", "Scholar Hall", frozenset({"discovery", "training"})),
+    SectMasteryKind.ALCHEMY: ("alchemy_hall", "Alchemy Hall", frozenset({"ritual", "breakthrough"})),
+    SectMasteryKind.FORMATION: ("formation_hall", "Formation Hall", frozenset({"defense", "upgrade_building"})),
+    SectMasteryKind.SHADOW: ("shadow_hall", "Shadow Hall", frozenset({"espionage", "betrayal"})),
+    SectMasteryKind.SPIRIT: ("spirit_hall", "Spirit Hall", frozenset({"ritual", "breakthrough"})),
+}
+SCHOOL_RULES: dict[SectMasteryKind, tuple[str, str]] = {
+    SectMasteryKind.SWORD: ("azure_edge_school", "Azure Edge School"),
+    SectMasteryKind.SPEAR: ("blazing_lance_school", "Blazing Lance School"),
+    SectMasteryKind.BOW: ("cloudpiercer_school", "Cloudpiercer School"),
+    SectMasteryKind.BLADE: ("tiger_blade_school", "Tiger Blade School"),
+    SectMasteryKind.HAMMER: ("mountain_hammer_school", "Mountain Hammer School"),
+    SectMasteryKind.STAFF: ("white_cloud_school", "White Cloud School"),
+    SectMasteryKind.DAGGER: ("night_edge_school", "Night Edge School"),
+    SectMasteryKind.FIRE: ("burning_sun_school", "Burning Sun School"),
+    SectMasteryKind.WATER: ("tide_and_stream_school", "Tide and Stream School"),
+    SectMasteryKind.EARTH: ("iron_mountain_school", "Iron Mountain School"),
+    SectMasteryKind.WIND: ("gale_spire_school", "Gale Spire School"),
+    SectMasteryKind.LIGHTNING: ("thunder_peak_school", "Thunder Peak School"),
+    SectMasteryKind.ICE: ("frost_jade_school", "Frost Jade School"),
+    SectMasteryKind.WOOD: ("verdant_grove_school", "Verdant Grove School"),
+    SectMasteryKind.METAL: ("refined_metal_school", "Refined Metal School"),
+    SectMasteryKind.BEAST: ("spirit_beast_school", "Spirit Beast School"),
+    SectMasteryKind.SCHOLAR: ("grand_scripture_school", "Grand Scripture School"),
+    SectMasteryKind.ALCHEMY: ("nine_cauldron_school", "Nine Cauldron School"),
+    SectMasteryKind.FORMATION: ("eight_trigram_school", "Eight Trigram School"),
+    SectMasteryKind.SHADOW: ("nightfall_school", "Nightfall School"),
+    SectMasteryKind.SPIRIT: ("soul_spring_school", "Soul Spring School"),
+}
+TRADITION_RULES: dict[SectMasteryKind, tuple[str, str]] = {
+    mastery: (f"{school_key}_tradition", f"{school_name} Tradition")
+    for mastery, (school_key, school_name) in SCHOOL_RULES.items()
+}
 
 
 @dataclass(frozen=True)
@@ -27,6 +82,13 @@ class SectEvolutionDiscovery:
     support_masteries: tuple[SectMasteryKind, ...] = ()
     mastery_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     prior_mastery_tier: MasteryEvolutionTier | None = None
+    hall_key: str | None = None
+    hall_name: str | None = None
+    milestone_event: str | None = None
+    school_key: str | None = None
+    school_name: str | None = None
+    tradition_key: str | None = None
+    tradition_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +107,10 @@ class SectEvolutionScoringService:
         memory_hooks: Sequence[MemoryHook] = (),
         story_chain_steps: Sequence[StoryChainStep] = (),
         goal_rows: Sequence[dict[str, Any] | Any] = (),
+        agent_rows: Sequence[dict[str, Any] | Any] = (),
+        event_type: str | None = None,
+        event_context: dict[str, Any] | None = None,
+        event_severity: float = 0.0,
         now: datetime | None = None,
     ) -> SectEvolutionApplyResult:
         timestamp = now or datetime.now(UTC)
@@ -54,6 +120,10 @@ class SectEvolutionScoringService:
             memory_hooks=memory_hooks,
             story_chain_steps=story_chain_steps,
             goal_rows=goal_rows,
+            agent_rows=agent_rows,
+            event_type=event_type,
+            event_context=event_context,
+            event_severity=event_severity,
         )
         decay_deltas = self.score_decay(
             sect,
@@ -70,12 +140,77 @@ class SectEvolutionScoringService:
             timestamp,
             reinforcement_deltas=reinforcement_deltas,
         )
+        sect.identity_summary = replace(
+            sect.identity_summary,
+            discovered_halls=previous_summary.discovered_halls,
+            hall_history=dict(previous_summary.hall_history),
+            discovered_schools=previous_summary.discovered_schools,
+            school_history=dict(previous_summary.school_history),
+            discovered_traditions=previous_summary.discovered_traditions,
+        )
         discoveries = self._discoveries_for_transition(
             previous_states=previous_states,
             previous_summary=previous_summary,
             current_states=sect.mastery_states,
             current_summary=sect.identity_summary,
         )
+        hall_discoveries = self._hall_discoveries_for_transition(
+            previous_summary=previous_summary,
+            current_states=sect.mastery_states,
+            event_type=event_type,
+            event_context=event_context,
+        )
+        if hall_discoveries:
+            discovered_halls = tuple(
+                sorted(
+                    set(sect.identity_summary.discovered_halls)
+                    | {discovery.hall_key for discovery in hall_discoveries if discovery.hall_key is not None}
+                )
+            )
+            sect.identity_summary = replace(
+                sect.identity_summary,
+                discovered_halls=discovered_halls,
+            )
+        hall_history = dict(sect.identity_summary.hall_history)
+        for mastery, (hall_key, _hall_name, milestone_events) in HALL_RULES.items():
+            if hall_key not in sect.identity_summary.discovered_halls:
+                continue
+            if event_type in milestone_events or str((event_context or {}).get("hall_milestone", "")).strip().lower() == mastery.value:
+                hall_history[hall_key] = hall_history.get(hall_key, 0) + 1
+        sect.identity_summary = replace(sect.identity_summary, hall_history=hall_history)
+        school_discoveries = self._school_discoveries_for_transition(
+            previous_summary=previous_summary,
+            current_summary=sect.identity_summary,
+        )
+        if school_discoveries:
+            discovered_schools = tuple(
+                sorted(
+                    set(sect.identity_summary.discovered_schools)
+                    | {discovery.school_key for discovery in school_discoveries if discovery.school_key is not None}
+                )
+            )
+            sect.identity_summary = replace(sect.identity_summary, discovered_schools=discovered_schools)
+        school_history = dict(sect.identity_summary.school_history)
+        for mastery, (school_key, _school_name) in SCHOOL_RULES.items():
+            if school_key not in sect.identity_summary.discovered_schools:
+                continue
+            hall_key, _hall_name, milestone_events = HALL_RULES[mastery]
+            if event_type in milestone_events or str((event_context or {}).get("school_milestone", "")).strip().lower() == mastery.value:
+                school_history[school_key] = school_history.get(school_key, 0) + 1
+        sect.identity_summary = replace(sect.identity_summary, school_history=school_history)
+        tradition_discoveries = self._tradition_discoveries_for_transition(
+            previous_summary=previous_summary,
+            current_summary=sect.identity_summary,
+        )
+        if tradition_discoveries:
+            discovered_traditions = tuple(
+                sorted(
+                    set(sect.identity_summary.discovered_traditions)
+                    | {discovery.tradition_key for discovery in tradition_discoveries if discovery.tradition_key is not None}
+                )
+            )
+            sect.identity_summary = replace(sect.identity_summary, discovered_traditions=discovered_traditions)
+        discoveries = tuple((*discoveries, *hall_discoveries, *school_discoveries, *tradition_discoveries))
         return SectEvolutionApplyResult(updated_states=updated, discoveries=discoveries)
 
     def score_signals(
@@ -84,12 +219,182 @@ class SectEvolutionScoringService:
         memory_hooks: Sequence[MemoryHook] = (),
         story_chain_steps: Sequence[StoryChainStep] = (),
         goal_rows: Sequence[dict[str, Any] | Any] = (),
+        agent_rows: Sequence[dict[str, Any] | Any] = (),
+        event_type: str | None = None,
+        event_context: dict[str, Any] | None = None,
+        event_severity: float = 0.0,
     ) -> dict[SectMasteryKind, float]:
         deltas: dict[SectMasteryKind, float] = {}
         self._accumulate_story_chain_deltas(deltas, story_chain_steps)
         self._accumulate_memory_deltas(deltas, memory_hooks)
         self._accumulate_goal_deltas(deltas, goal_rows)
+        self._accumulate_agent_affinity_deltas(deltas, agent_rows)
+        self._accumulate_event_deltas(
+            deltas,
+            event_type=event_type,
+            event_context=event_context,
+            event_severity=event_severity,
+        )
         return {mastery: round(delta, 4) for mastery, delta in deltas.items() if delta > 0.0}
+
+    def _accumulate_event_deltas(
+        self,
+        deltas: dict[SectMasteryKind, float],
+        *,
+        event_type: str | None,
+        event_context: dict[str, Any] | None,
+        event_severity: float,
+    ) -> None:
+        """Map existing canonical event/action values to small DNA signals."""
+        normalized_event = (event_type or "").strip().lower()
+        context = event_context or {}
+        action_type = str(context.get("action_type", "")).strip().lower()
+        signal_key = action_type or normalized_event
+        base = 1.0 + max(0.0, min(1.0, float(event_severity)))
+        mappings: dict[str, tuple[tuple[SectMasteryKind, float], ...]] = {
+            "meditate": ((SectMasteryKind.SPIRIT, 0.9),),
+            "train": ((SectMasteryKind.SWORD, 0.8), (SectMasteryKind.SCHOLAR, 0.35)),
+            "seek_breakthrough": ((SectMasteryKind.SPIRIT, 0.7), (SectMasteryKind.ALCHEMY, 0.35)),
+            "forge_alliance": ((SectMasteryKind.DIPLOMACY, 0.9),),
+            "challenge": ((SectMasteryKind.SWORD, 0.9),),
+            "mentor": ((SectMasteryKind.SCHOLAR, 0.8), (SectMasteryKind.DIPLOMACY, 0.3)),
+            "betray": ((SectMasteryKind.SHADOW, 1.0),),
+            "upgrade_building": ((SectMasteryKind.FORMATION, 0.7),),
+            "patrol": ((SectMasteryKind.DEFENSE, 0.8),),
+            "training": ((SectMasteryKind.SWORD, 0.8), (SectMasteryKind.SCHOLAR, 0.3)),
+            "breakthrough": ((SectMasteryKind.SPIRIT, 0.8), (SectMasteryKind.ALCHEMY, 0.4)),
+            "discovery": ((SectMasteryKind.SCHOLAR, 0.7), (SectMasteryKind.SPIRIT, 0.35)),
+            "diplomacy": ((SectMasteryKind.DIPLOMACY, 0.9),),
+            "trade": ((SectMasteryKind.DIPLOMACY, 0.5), (SectMasteryKind.ALCHEMY, 0.35)),
+            "espionage": ((SectMasteryKind.SHADOW, 0.9),),
+            "competition": ((SectMasteryKind.SWORD, 0.7),),
+        }
+        for mastery, weight in mappings.get(signal_key, ()):
+            self._add_delta(deltas, mastery, base * weight)
+
+    def _hall_discoveries_for_transition(
+        self,
+        *,
+        previous_summary: SectIdentitySummary,
+        current_states: dict[SectMasteryKind, SectMasteryState],
+        event_type: str | None,
+        event_context: dict[str, Any] | None,
+    ) -> tuple[SectEvolutionDiscovery, ...]:
+        normalized_event = (event_type or "").strip().lower()
+        context = event_context or {}
+        milestone = str(context.get("hall_milestone", "")).strip().lower()
+        discovered = set(previous_summary.discovered_halls)
+        results: list[SectEvolutionDiscovery] = []
+        for mastery, (hall_key, hall_name, milestone_events) in HALL_RULES.items():
+            state = current_states.get(mastery)
+            if state is None or state.score < HALL_UNLOCK_THRESHOLD or hall_key in discovered:
+                continue
+            if normalized_event not in milestone_events and milestone != mastery.value:
+                continue
+            results.append(
+                SectEvolutionDiscovery(
+                    discovery_type="hall",
+                    stage=state.stage,
+                    mastery=mastery,
+                    dominant_masteries=(mastery,),
+                    mastery_tier=state.evolution_tier,
+                    hall_key=hall_key,
+                    hall_name=hall_name,
+                    milestone_event=milestone or normalized_event,
+                )
+            )
+        return tuple(results)
+
+    def _school_discoveries_for_transition(
+        self,
+        *,
+        previous_summary: SectIdentitySummary,
+        current_summary: SectIdentitySummary,
+    ) -> tuple[SectEvolutionDiscovery, ...]:
+        previous_schools = set(previous_summary.discovered_schools)
+        results: list[SectEvolutionDiscovery] = []
+        for mastery, (hall_key, hall_name, _milestone_events) in HALL_RULES.items():
+            school_key, school_name = SCHOOL_RULES[mastery]
+            if (
+                hall_key not in current_summary.discovered_halls
+                or current_summary.hall_history.get(hall_key, 0) < SCHOOL_HISTORY_THRESHOLD
+                or school_key in previous_schools
+            ):
+                continue
+            results.append(
+                SectEvolutionDiscovery(
+                    discovery_type="school",
+                    stage=SectEvolutionStage.ESTABLISHED,
+                    mastery=mastery,
+                    dominant_masteries=(mastery,),
+                    mastery_tier=MasteryEvolutionTier.SCHOOL,
+                    hall_key=hall_key,
+                    hall_name=hall_name,
+                    school_key=school_key,
+                    school_name=school_name,
+                )
+            )
+        return tuple(results)
+
+    def _tradition_discoveries_for_transition(
+        self,
+        *,
+        previous_summary: SectIdentitySummary,
+        current_summary: SectIdentitySummary,
+    ) -> tuple[SectEvolutionDiscovery, ...]:
+        previous_traditions = set(previous_summary.discovered_traditions)
+        results: list[SectEvolutionDiscovery] = []
+        for mastery, (school_key, school_name) in SCHOOL_RULES.items():
+            tradition_key, tradition_name = TRADITION_RULES[mastery]
+            if (
+                school_key not in current_summary.discovered_schools
+                or current_summary.school_history.get(school_key, 0) < TRADITION_HISTORY_THRESHOLD
+                or tradition_key in previous_traditions
+            ):
+                continue
+            hall_key, hall_name, _milestone_events = HALL_RULES[mastery]
+            results.append(
+                SectEvolutionDiscovery(
+                    discovery_type="tradition",
+                    stage=SectEvolutionStage.ESTABLISHED,
+                    mastery=mastery,
+                    dominant_masteries=(mastery,),
+                    mastery_tier=MasteryEvolutionTier.TRADITION,
+                    hall_key=hall_key,
+                    hall_name=hall_name,
+                    school_key=school_key,
+                    school_name=school_name,
+                    tradition_key=tradition_key,
+                    tradition_name=tradition_name,
+                )
+            )
+        return tuple(results)
+
+    def _accumulate_agent_affinity_deltas(
+        self,
+        deltas: dict[SectMasteryKind, float],
+        agent_rows: Sequence[dict[str, Any] | Any],
+    ) -> None:
+        """Reinforce founding latent seeds as small daily DNA signals."""
+        for agent in agent_rows:
+            traits = agent.get("traits") if isinstance(agent, dict) else getattr(agent, "traits", None)
+            if not isinstance(traits, list):
+                continue
+            for trait in traits:
+                if not isinstance(trait, dict):
+                    continue
+                affinity = trait.get("latent_affinity")
+                if not isinstance(affinity, dict):
+                    continue
+                category = str(affinity.get("category", "")).strip().lower()
+                value = str(affinity.get("value", "")).strip().lower()
+                if category not in {"weapon", "element", "discipline"}:
+                    continue
+                try:
+                    mastery = SectMasteryKind(value)
+                except ValueError:
+                    continue
+                self._add_delta(deltas, mastery, 0.75)
 
     def score_decay(
         self,

@@ -29,6 +29,11 @@ class SectIdentitySummaryRead(BaseModel):
     support_masteries: list[SectMasteryKind] = Field(default_factory=list)
     tradition_scores: dict[str, float] = Field(default_factory=dict)
     mastery_focus_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
+    discovered_halls: list[str] = Field(default_factory=list)
+    hall_history: dict[str, int] = Field(default_factory=dict)
+    discovered_schools: list[str] = Field(default_factory=list)
+    school_history: dict[str, int] = Field(default_factory=dict)
+    discovered_traditions: list[str] = Field(default_factory=list)
 
 
 class SectIdentityTrendRead(BaseModel):
@@ -68,6 +73,13 @@ class SectEvolutionDiscoveryRead(BaseModel):
     tradition_score: float = 0.0
     mastery_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     prior_mastery_tier: MasteryEvolutionTier | None = None
+    hall_key: str | None = None
+    hall_name: str | None = None
+    milestone_event: str | None = None
+    school_key: str | None = None
+    school_name: str | None = None
+    tradition_key: str | None = None
+    tradition_name: str | None = None
     summary: str
 
 
@@ -463,6 +475,29 @@ def build_sect_identity_summary(raw_summary: object) -> SectIdentitySummaryRead:
         support_masteries=support_masteries,
         tradition_scores=tradition_scores,
         mastery_focus_tier=_parse_mastery_evolution_tier(raw_summary.get("mastery_focus_tier")),
+        discovered_halls=[item for item in raw_summary.get("discovered_halls", []) if isinstance(item, str)]
+        if isinstance(raw_summary.get("discovered_halls", []), list)
+        else [],
+        hall_history={
+            str(key): int(value)
+            for key, value in (raw_summary.get("hall_history", {}) or {}).items()
+            if isinstance(key, str) and isinstance(value, int) and value >= 0
+        }
+        if isinstance(raw_summary.get("hall_history", {}), dict)
+        else {},
+        discovered_schools=[item for item in raw_summary.get("discovered_schools", []) if isinstance(item, str)]
+        if isinstance(raw_summary.get("discovered_schools", []), list)
+        else [],
+        school_history={
+            str(key): int(value)
+            for key, value in (raw_summary.get("school_history", {}) or {}).items()
+            if isinstance(key, str) and isinstance(value, int) and value >= 0
+        }
+        if isinstance(raw_summary.get("school_history", {}), dict)
+        else {},
+        discovered_traditions=[item for item in raw_summary.get("discovered_traditions", []) if isinstance(item, str)]
+        if isinstance(raw_summary.get("discovered_traditions", []), list)
+        else [],
     )
 
 
