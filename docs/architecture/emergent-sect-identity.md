@@ -50,6 +50,9 @@ This design extends the existing sect evolution system instead of adding a separ
 - Dominant traditions are ranked from derived tradition scores.
 - Composite identity can become active only when the top two traditions are both at least strong.
 - Composite identity wins only when it meaningfully exceeds the best single-tradition identity.
+- While the composite remains active, it reinforces the supporting school signal so the identity feels historically sticky rather than purely cosmetic.
+- If the support pattern fades or a newer identity emerges, the system emits canonical `composite_drift` events and the public label recedes without creating a separate progression loop.
+- Long-term public recognition now reinforces school and tradition persistence through repeated recognition-oriented events, while routine simulation passes apply a slow historical drift that erodes the same signal when attention fades.
 - Mastery identity remains reversible and can be displaced by later history.
 - Public naming requires discovered or established stage.
 

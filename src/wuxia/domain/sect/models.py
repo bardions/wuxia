@@ -607,10 +607,14 @@ class Sect:
         pair = tuple(masteries[:2])
         combo_names: dict[tuple[SectMasteryKind, SectMasteryKind], str] = {
             (SectMasteryKind.SWORD, SectMasteryKind.FIRE): "Blazing Blade Sect",
+            (SectMasteryKind.SPEAR, SectMasteryKind.FIRE): "Blazing Lance Sect",
+            (SectMasteryKind.SPEAR, SectMasteryKind.LIGHTNING): "Thunder Piercer Sect",
             (SectMasteryKind.SWORD, SectMasteryKind.BEAST): "Beast Riders",
+            (SectMasteryKind.BOW, SectMasteryKind.WIND): "Tempest Archers",
             (SectMasteryKind.FIRE, SectMasteryKind.ALCHEMY): "Flame Forgers",
             (SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY): "Imperial Advisors",
             (SectMasteryKind.SHADOW, SectMasteryKind.BEAST): "Night Hunt Masters",
+            (SectMasteryKind.SHADOW, SectMasteryKind.FIRE): "Ashen Veil Sect",
         }
         return combo_names.get(pair) or combo_names.get((pair[1], pair[0]))
 

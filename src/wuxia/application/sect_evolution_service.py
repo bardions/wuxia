@@ -9,12 +9,21 @@ from typing import Any
 from wuxia.domain.agents.memory_hooks import MemoryHook, MemoryCategory
 from wuxia.domain.agents.models import GoalType, MemoryType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
-from wuxia.domain.sect.models import MasteryEvolutionTier, Sect, SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectMasteryState
+from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
+    Sect,
+    SectEvolutionStage,
+    SectIdentityKind,
+    SectIdentitySummary,
+    SectMasteryKind,
+    SectMasteryState,
+)
 
 
 HALL_UNLOCK_THRESHOLD = 100.0
 SCHOOL_HISTORY_THRESHOLD = 3
 TRADITION_HISTORY_THRESHOLD = 3
+PUBLIC_RECOGNITION_EVENTS = frozenset({"festival", "publicity", "parade", "victory", "celebration", "recognition", "court"})
 HALL_RULES: dict[SectMasteryKind, tuple[str, str, frozenset[str]]] = {
     SectMasteryKind.SWORD: ("sword_hall", "Sword Hall", frozenset({"training", "competition"})),
     SectMasteryKind.SPEAR: ("spear_hall", "Spear Hall", frozenset({"competition", "breakthrough"})),
@@ -191,13 +200,42 @@ class SectEvolutionScoringService:
             )
             sect.identity_summary = replace(sect.identity_summary, discovered_schools=discovered_schools)
         school_history = dict(sect.identity_summary.school_history)
+        recognized = bool((event_context or {}).get("public_recognition") is True)
+        recognition_event = (event_type or "").strip().lower() in PUBLIC_RECOGNITION_EVENTS
+        boosted_school_keys: set[str] = set()
         for mastery, (school_key, _school_name) in SCHOOL_RULES.items():
             if school_key not in sect.identity_summary.discovered_schools:
                 continue
-            hall_key, _hall_name, milestone_events = HALL_RULES[mastery]
-            if event_type in milestone_events or str((event_context or {}).get("school_milestone", "")).strip().lower() == mastery.value:
+            _hall_key, _hall_name, milestone_events = HALL_RULES[mastery]
+            match_by_event = event_type in milestone_events
+            match_by_context = str((event_context or {}).get("school_milestone", "")).strip().lower() == mastery.value
+            match_by_hall_context = str((event_context or {}).get("hall_milestone", "")).strip().lower() == mastery.value
+            if match_by_event or match_by_context or match_by_hall_context:
                 school_history[school_key] = school_history.get(school_key, 0) + 1
+                boosted_school_keys.add(school_key)
+            elif recognized and (match_by_context or match_by_hall_context):
+                school_history[school_key] = school_history.get(school_key, 0) + 1
+                boosted_school_keys.add(school_key)
+            elif recognition_event and mastery.value in {"spear", "fire", "sword", "scholar", "shadow"} and school_key not in boosted_school_keys:
+                school_history[school_key] = school_history.get(school_key, 0) + 1
+                boosted_school_keys.add(school_key)
+
+        if not (recognized or recognition_event) and not boosted_school_keys:
+            for school_key in list(school_history):
+                school_history[school_key] = max(0, school_history.get(school_key, 0) - 1)
         sect.identity_summary = replace(sect.identity_summary, school_history=school_history)
+
+        if (
+            sect.identity_summary.identity_kind == SectIdentityKind.COMPOSITE
+            and len(sect.identity_summary.support_masteries) >= 2
+        ):
+            primary_mastery = sect.identity_summary.support_masteries[0]
+            if primary_mastery in SCHOOL_RULES:
+                school_key, _school_name = SCHOOL_RULES[primary_mastery]
+                reinforced_school_history = dict(sect.identity_summary.school_history)
+                reinforced_school_history[school_key] = reinforced_school_history.get(school_key, 0) + 1
+                sect.identity_summary = replace(sect.identity_summary, school_history=reinforced_school_history)
+
         tradition_discoveries = self._tradition_discoveries_for_transition(
             previous_summary=previous_summary,
             current_summary=sect.identity_summary,
@@ -670,7 +708,8 @@ class SectEvolutionScoringService:
         if (
             previous_composite is not None
             and (
-                current_composite != previous_composite
+                current_composite is None
+                or current_composite != previous_composite
                 or self._stage_rank(current_summary.stage) < self._stage_rank(previous_summary.stage)
             )
             and self._stage_rank(previous_summary.stage) >= self._stage_rank(SectEvolutionStage.DISCOVERED)

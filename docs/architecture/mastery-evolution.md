@@ -113,7 +113,25 @@ Players influence mastery indirectly through choices already in the game:
 
 This preserves emergent authorship instead of explicit class selection.
 
-## 7. Long-Term Progression
+## 7. Public Recognition Drift
+
+Composite identities are not only named; they are also pressure-tested.
+
+- while a composite identity remains supported, it reinforces the relevant school history and strengthens the pattern in public perception
+- if one half of the pair fades, the identity loses support, or a newer dominant pattern appears, the prior composite is marked as drifting
+- the drift remains canonical and auditable through `composite_drift` events rather than silent state mutation
+- the public-recognition layer stays downstream from the same deterministic evidence that drives halls, schools, and traditions
+
+## 8. Public Recognition Reinforcement
+
+Public recognition behaves like a slow, real-world reinforcement signal.
+
+- recognition-heavy events raise the school history for the recognized lineage
+- ongoing attendance and public-facing attention make a school or tradition feel more durable over time
+- when recognition stops and the routine loop continues, the school signal fades gradually through historical drift rather than a hard reset
+- this keeps public reputation as a pressure layer on the same canonical school/tradition flow instead of creating a separate resource loop
+
+## 9. Long-Term Progression
 
 Long-term progression is reversible but sticky.
 

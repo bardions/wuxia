@@ -29,6 +29,8 @@ Use this skill when the task is to define or review emergent sect masteries.
 12. For hall discovery, require both the configured DNA threshold and a canonical milestone event; persist the hall projection and suppress duplicate discoveries by stable hall key.
 13. Form schools only from sustained history of an already discovered hall; require the configured repeated-event threshold and preserve hall provenance.
 14. Form traditions only from sustained school history; preserve both school and hall provenance and suppress duplicate tradition keys.
+15. For composite refinement, keep the identity anchored to active pair support, reinforce the relevant school history while the pair remains sustained, and materialize `composite_drift` on public fade-out rather than silently mutating the active identity.
+16. For public recognition reinforcement, treat recognition-heavy events as a long-horizon pressure layer: they increase school/tradition persistence while a routine simulation pass slowly decays the same signal when visibility fades.
 
 ## Guardrails
 - No explicit class selection.

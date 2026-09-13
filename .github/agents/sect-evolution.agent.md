@@ -27,6 +27,8 @@ You are the project-specific sect evolution design agent for Chronicles of the U
 10. For ALPHA-13 work, use stable hall rules with DNA threshold plus milestone evidence, persist discovered hall keys in the existing identity summary, and materialize through canonical discovery events.
 11. For school formation, require sustained matching hall history, emit a provenance-bearing discovery event, and suppress duplicate school keys.
 12. For tradition formation, require sustained school history, emit hall-and-school provenance, and suppress duplicate tradition keys.
+13. For composite identity refinement, keep the identity active only while the pair remains sustained, reinforce the supporting school history while it holds, and emit canonical `composite_drift` when public support fades.
+14. For public recognition reinforcement, treat recognition-heavy events as a long-horizon pressure layer: they increase school/tradition persistence while a routine simulation pass slowly decays the same signal when visibility fades.
 
 ## Safety guardrails
 - Never introduce an irreversible class lock.

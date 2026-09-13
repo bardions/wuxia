@@ -331,6 +331,157 @@ def test_sect_evolution_service_emits_discovery_transition_events() -> None:
     assert any(item.stage == SectEvolutionStage.DISCOVERED for item in result.discoveries)
 
 
+def test_composite_identity_refines_from_weapon_and_element_pairing() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    for mastery, delta in (
+        (SectMasteryKind.SPEAR, 99.5),
+        (SectMasteryKind.FIRE, 99.5),
+    ):
+        sect.record_mastery_progress(mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+
+    service.apply_signals(
+        sect,
+        event_type="competition",
+        event_context={"hall_milestone": "spear"},
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+    )
+    service.apply_signals(
+        sect,
+        event_type="breakthrough",
+        event_context={"hall_milestone": "fire"},
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+    )
+
+    summary = sect.refresh_identity_summary(datetime(2026, 9, 7, 12, 0, tzinfo=timezone.utc))
+
+    assert summary.composite_identity == "Blazing Lance Sect"
+    assert summary.identity_kind == SectIdentityKind.COMPOSITE
+    assert summary.support_masteries == (SectMasteryKind.SPEAR, SectMasteryKind.FIRE)
+
+
+def test_composite_identity_recognizes_archetypal_elemental_pairings() -> None:
+    sect = _sect()
+    for mastery, delta in (
+        (SectMasteryKind.SPEAR, 99.5),
+        (SectMasteryKind.LIGHTNING, 99.5),
+    ):
+        sect.record_mastery_progress(mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+
+    assert sect._derive_composite_identity([SectMasteryKind.SPEAR, SectMasteryKind.LIGHTNING]) == "Thunder Piercer Sect"
+
+
+def test_composite_identity_reinforces_supporting_schools_and_tracks_public_drift() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    sect.record_mastery_progress(SectMasteryKind.SPEAR, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+    sect.record_mastery_progress(SectMasteryKind.FIRE, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+
+    sect.identity_summary = sect.identity_summary.__class__(
+        dominant_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
+        composite_identity="Blazing Lance Sect",
+        stage=SectEvolutionStage.ESTABLISHED,
+        identity_key="composite:spear:fire",
+        identity_kind=SectIdentityKind.COMPOSITE,
+        identity_name="Blazing Lance Sect",
+        tradition_score=100.0,
+        support_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
+        tradition_scores={SectMasteryKind.SPEAR: 100.0, SectMasteryKind.FIRE: 100.0},
+        mastery_focus_tier=MasteryEvolutionTier.SECT_IDENTITY,
+        discovered_halls=("spear_hall",),
+        hall_history={"spear_hall": 3},
+        discovered_schools=("blazing_lance_school",),
+        school_history={"blazing_lance_school": 1},
+        discovered_traditions=("blazing_lance_school_tradition",),
+    )
+
+    result = service.apply_signals(
+        sect,
+        event_type="competition",
+        event_context={"hall_milestone": "spear"},
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+    )
+
+    assert sect.identity_summary.identity_kind == SectIdentityKind.COMPOSITE
+    assert sect.identity_summary.composite_identity == "Blazing Lance Sect"
+    assert sect.identity_summary.school_history["blazing_lance_school"] >= 2
+    assert result.discoveries == ()
+
+    sect.mastery_states[SectMasteryKind.FIRE] = sect.mastery_states[SectMasteryKind.FIRE].__class__(
+        kind=SectMasteryKind.FIRE,
+        score=5.0,
+        stage=SectEvolutionStage.LATENT,
+        evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
+        last_reinforced_at=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+    )
+    sect.identity_summary = sect.identity_summary.__class__(
+        dominant_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
+        composite_identity="Blazing Lance Sect",
+        stage=SectEvolutionStage.ESTABLISHED,
+        identity_key="composite:spear:fire",
+        identity_kind=SectIdentityKind.COMPOSITE,
+        identity_name="Blazing Lance Sect",
+        tradition_score=100.0,
+        support_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
+        tradition_scores={SectMasteryKind.SPEAR: 100.0, SectMasteryKind.FIRE: 5.0},
+        mastery_focus_tier=MasteryEvolutionTier.SECT_IDENTITY,
+        discovered_halls=("spear_hall",),
+        hall_history={"spear_hall": 3},
+        discovered_schools=("blazing_lance_school",),
+        school_history={"blazing_lance_school": 2},
+        discovered_traditions=("blazing_lance_school_tradition",),
+    )
+    drift_result = service.apply_signals(
+        sect,
+        event_type="training",
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+    )
+
+    assert sect.identity_summary.composite_identity is None
+    assert any(
+        item.discovery_type == "composite_drift"
+        and item.composite_identity == "Blazing Lance Sect"
+        for item in drift_result.discoveries
+    )
+
+
+def test_public_recognition_reinforces_school_history_and_applies_cron_drift() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    sect.identity_summary = sect.identity_summary.__class__(
+        dominant_masteries=(SectMasteryKind.SPEAR,),
+        composite_identity=None,
+        stage=SectEvolutionStage.DISCOVERED,
+        identity_key="mastery:spear",
+        identity_kind=SectIdentityKind.MASTERY,
+        identity_name="Spear Tradition",
+        tradition_score=80.0,
+        support_masteries=(SectMasteryKind.SPEAR,),
+        tradition_scores={SectMasteryKind.SPEAR: 80.0},
+        mastery_focus_tier=MasteryEvolutionTier.TRADITION,
+        discovered_halls=("spear_hall",),
+        hall_history={"spear_hall": 3},
+        discovered_schools=("blazing_lance_school",),
+        school_history={"blazing_lance_school": 3},
+        discovered_traditions=("blazing_lance_school_tradition",),
+    )
+
+    service.apply_signals(
+        sect,
+        event_type="festival",
+        event_context={"public_recognition": True, "school_milestone": "spear"},
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+    )
+    assert sect.identity_summary.school_history["blazing_lance_school"] >= 4
+
+    service.apply_signals(
+        sect,
+        event_type="routine",
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+    )
+    assert sect.identity_summary.school_history["blazing_lance_school"] < 4
+
+
 def test_sect_evolution_service_applies_decay_and_emits_drift_transition() -> None:
     sect = _sect()
     service = SectEvolutionScoringService()
