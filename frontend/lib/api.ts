@@ -1,4 +1,14 @@
-import { demoAgents, demoChronicles, demoEvents, demoEvolution, demoNotifications, demoPlayer, demoRelationships } from "./demo-data";
+import {
+  demoAgents,
+  demoChronicles,
+  demoEvents,
+  demoEvolution,
+  demoNotifications,
+  demoPlayer,
+  demoRegionalLandmarks,
+  demoRelationships,
+  demoTreaties,
+} from "./demo-data";
 import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
 import { getCsrfToken } from "./csrf";
 import type {
@@ -10,10 +20,12 @@ import type {
   NotificationSummary,
   NotificationsQuery,
   Player,
+  RegionalLandmarkInfluence,
   RelationshipHistoryEntry,
   SectActionPreview,
   SectActionResult,
   SectEvolution,
+  Treaty,
 } from "./types";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -202,6 +214,65 @@ export async function updateSectName({ sectId, name }: { sectId: string; name: s
     path: `/api/v1/sects/${sectId}/name`,
     method: "PATCH",
     body: { name },
+  });
+}
+
+export async function getTreaties(sectId?: string): Promise<Treaty[]> {
+  if (demoMode) return demoTreaties;
+  return request<Treaty[]>(`/api/v1/diplomacy/treaties${sectId ? `?sect_id=${sectId}` : ""}`);
+}
+
+export async function getRegionalLandmarks(): Promise<RegionalLandmarkInfluence[]> {
+  if (demoMode) return demoRegionalLandmarks;
+  return request<RegionalLandmarkInfluence[]>("/api/v1/diplomacy/landmarks");
+}
+
+export async function proposeTreaty({
+  initiatorSectId,
+  targetSectId,
+  kind,
+  durationDays = 30,
+  sharedMastery,
+  idempotencyKey,
+}: {
+  initiatorSectId: string;
+  targetSectId: string;
+  kind: string;
+  durationDays?: number;
+  sharedMastery?: string;
+  idempotencyKey: string;
+}): Promise<Treaty> {
+  if (demoMode) {
+    const newTreaty: Treaty = {
+      id: `treaty-${Date.now()}`,
+      kind: kind as never,
+      initiator_sect_id: initiatorSectId,
+      initiator_sect_name: "The Quiet Mountain Sect",
+      target_sect_id: targetSectId,
+      target_sect_name: "Rival Sect",
+      status: "active",
+      proposed_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + durationDays * 86400000).toISOString(),
+      duration_days: durationDays,
+      days_remaining: durationDays,
+      shared_mastery: sharedMastery,
+      trade_yield_bonus: kind === "trade_agreement" ? 0.15 : 0.0,
+      breach_penalty_score: 50,
+      notes: `Newly proposed ${kind} in effect.`,
+    };
+    demoTreaties.unshift(newTreaty);
+    return newTreaty;
+  }
+  return requestMutation<Treaty>({
+    path: "/api/v1/diplomacy/treaties/propose",
+    body: {
+      initiator_sect_id: initiatorSectId,
+      target_sect_id: targetSectId,
+      kind,
+      duration_days: durationDays,
+      shared_mastery: sharedMastery,
+    },
+    idempotencyKey,
   });
 }
 

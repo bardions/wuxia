@@ -148,6 +148,7 @@ Retention questions after alpha:
 - player-to-player diplomacy and trade
 - low-stakes prestige contests
 - gossip surfaces for inter-sect tension
+- diplomatic treaties (Non-Aggression Pacts, Trade Agreements, Research Unions, Defensive Alliances) with breach penalties and regional landmark influence mapping
 
 Prestige contest consequence rule:
 

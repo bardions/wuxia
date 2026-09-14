@@ -8,6 +8,7 @@ import {
   BookOpen,
   CircleHelp,
   Compass,
+  Handshake,
   History,
   Home,
   MessageSquare,
@@ -67,6 +68,7 @@ export function AppShell({
     { href: "/agents", label: "Disciples & Elders", icon: Users },
     { href: "/story-chains", label: "Story Threads", icon: Compass },
     { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
+    { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
     {
       href: "/notifications",
       label: "Notifications",

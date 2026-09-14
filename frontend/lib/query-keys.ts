@@ -9,5 +9,7 @@ export const queryKeys = {
   notificationsSummary: ["notifications", "summary"] as const,
   relationships: (sectId?: string) => ["relationships", sectId] as const,
   evolution: (sectId?: string) => ["sect-evolution", sectId] as const,
+  treaties: (sectId?: string) => ["diplomacy", "treaties", sectId] as const,
+  landmarks: ["diplomacy", "landmarks"] as const,
   operations: (metricDate: string) => ["operations", "dashboard", metricDate] as const,
 };

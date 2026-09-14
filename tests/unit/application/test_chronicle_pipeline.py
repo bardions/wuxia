@@ -280,6 +280,39 @@ async def test_pipeline_narrates_feud_resolution_and_agent_journal() -> None:
 
 
 @pytest.mark.asyncio
+async def test_pipeline_narrates_regional_influence_dominance() -> None:
+    from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
+
+    sect_id = uuid.uuid4()
+    event = _event(event_type=EventType.TRAINING, severity=0.3, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+
+    landmark = RegionalInfluenceMap(
+        landmark_id=uuid.uuid4(),
+        landmark_name="Jade Dragon Summit",
+        sect_influence_shares={sect_id: 68.0},
+        dominant_sect_id=sect_id,
+        status="dominant",
+        calculated_at=datetime.now(UTC),
+    )
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Disciple Ming"},
+        allow_llm=False,
+        sect_id=sect_id,
+        regional_influence=[landmark],
+    )
+
+    assert "jade dragon summit" in result.daily_chronicle.lower()
+    assert "undisputed sway" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "jade dragon summit" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
 async def test_pipeline_prioritizes_canonical_sect_evolution_discovery_events() -> None:
     generic_conflict = _event(event_type=EventType.CONFLICT, severity=0.6, minutes=1)
     discovery = _sect_evolution_discovery_event(

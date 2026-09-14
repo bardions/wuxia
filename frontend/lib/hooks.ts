@@ -11,8 +11,11 @@ import {
 	getNotificationsPage,
 	getOperationalDashboard,
 	getPlayer,
+	getRegionalLandmarks,
 	getRelationshipHistory,
 	getSectEvolution,
+	getTreaties,
+	proposeTreaty,
 	setNotificationsBatchState,
 	setNotificationState,
 	updateSectName,
@@ -94,6 +97,53 @@ export function useExecuteSectAction(sectId?: string) {
 			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) });
 			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
 			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) });
+		},
+		throwOnError: false,
+	});
+}
+
+export function useTreaties(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.treaties(sectId),
+		queryFn: () => getTreaties(sectId),
+	});
+}
+
+export function useRegionalLandmarks() {
+	return useQuery({
+		queryKey: queryKeys.landmarks,
+		queryFn: () => getRegionalLandmarks(),
+	});
+}
+
+export function useProposeTreaty() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			initiatorSectId,
+			targetSectId,
+			kind,
+			durationDays,
+			sharedMastery,
+			idempotencyKey,
+		}: {
+			initiatorSectId: string;
+			targetSectId: string;
+			kind: string;
+			durationDays?: number;
+			sharedMastery?: string;
+			idempotencyKey: string;
+		}) =>
+			proposeTreaty({
+				initiatorSectId,
+				targetSectId,
+				kind,
+				durationDays,
+				sharedMastery,
+				idempotencyKey,
+			}),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ["diplomacy"] });
 		},
 		throwOnError: false,
 	});

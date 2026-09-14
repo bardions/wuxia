@@ -174,3 +174,38 @@ export type SectActionPreview = {
   risks: string[];
   impacted_factions: string[];
 };
+
+export type Treaty = {
+  id: string;
+  kind: "non_aggression_pact" | "trade_agreement" | "research_union" | "defensive_alliance";
+  initiator_sect_id: string;
+  initiator_sect_name: string;
+  target_sect_id: string;
+  target_sect_name: string;
+  status: "proposed" | "active" | "fulfilled" | "breached" | "expired";
+  proposed_at: string;
+  expires_at: string;
+  duration_days: number;
+  days_remaining: number;
+  shared_mastery?: string | null;
+  trade_yield_bonus: number;
+  breach_penalty_score: number;
+  notes: string;
+};
+
+export type RegionalLandmarkInfluence = {
+  landmark_id: string;
+  landmark_name: string;
+  region_name: string;
+  dominant_affinity: string;
+  status: "dominant" | "contested" | "unclaimed";
+  dominant_sect_name?: string | null;
+  dominant_sect_id?: string | null;
+  sect_influence_shares: {
+    sect_name: string;
+    sect_id: string;
+    share_percentage: number;
+    is_player: boolean;
+  }[];
+  prestige_gravity: number;
+};

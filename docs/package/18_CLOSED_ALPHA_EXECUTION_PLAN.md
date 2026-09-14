@@ -46,6 +46,9 @@ Scope policy:
 | ALPHA-20 Sect conflict escalation for sustained hostile rivalry | High | S | High | P1 |
 | ALPHA-21 Realm Discovery & Sect Recognition State Machine (Unknown->Rumor->Recognition->Discovery->Contact->Relationship) | High | M | High | P1 |
 | ALPHA-22 Ancient Ruins & Expedition Exploration State Machine (Discovered->Investigating->Prepared->Expedition->Resolved->Exhausted) | High | M | High | P1 |
+| ALPHA-23 Story-Driven Sect Tournaments & Deterministic Bracket Resolution (Martial Circuit & Doctrine Debate) | High | M | High | P1 |
+| ALPHA-24 Inter-Sect Diplomacy Treaties, Non-Aggression Pacts & Regional Influence Engine | High | M | High | P1 |
+| ALPHA-25 Seasonal World Snapshotting, Historical Archive & Diplomacy Console UI | High | M | High | P1 |
 
 ## Status as of 2026-09-12
 
@@ -63,6 +66,9 @@ Scope policy:
 - ALPHA-20 Sect conflict escalation: the feud can now resolve into a wider sect `conflict` event when hostility remains severe and public pressure remains high, creating the institutional rupture that becomes the next stage of shared-world retaliation and story pressure.
 - ALPHA-21 Realm Discovery & Sect Recognition: complete. Deterministic 6-stage progression state machine (`unknown` -> `rumor` -> `recognition` -> `discovery` -> `contact` -> `relationship`) with visibility accumulation, dossier evolution, and event provenance tracking in `src/wuxia/domain/sect/discovery.py`.
 - ALPHA-22 Ancient Ruins & Expedition Exploration: complete. 6-stage ruin lifecycle (`discovered` -> `investigating` -> `prepared` -> `expedition` -> `resolved` -> `exhausted`), knowledge artifact salvage, mentor protection calculations, and deterministic Split vs Grouped outcome evaluation in `src/wuxia/domain/expeditions/`.
+- ALPHA-23 Story-Driven Sect Tournaments & Bracket Engine: complete. Deterministic elimination brackets (2, 4, 8 participants) for Martial Circuits and Doctrine Debates, dynamic upset detection, scaled prestige distribution, and social consequence generation in `src/wuxia/domain/tournaments/`.
+- ALPHA-24 Inter-Sect Diplomacy Treaties & Regional Influence: complete. Contract lifecycle (`proposed` -> `active` -> `fulfilled` / `breached` / `expired`) across non-aggression pacts, trade agreements, research unions, and defensive alliances, with breach penalty enforcement and deterministic regional landmark dominance mapping in `src/wuxia/domain/diplomacy/`.
+- ALPHA-25 Historical Archive, Seasonal Snapshots & Diplomacy Console: complete. Multi-year seasonal snapshotting engine (`spring`, `summer`, `autumn`, `winter`), historical epoch summarization, regional landmark dominance chronicle overlays, and full interactive Next.js Diplomacy & Treaties console UI with live/demo data in `src/wuxia/domain/archive/` and `frontend/components/diplomacy/`.
 - Feud resolution emission: `RivalSectService` deterministically resolves feuds (`public_win`, `public_loss`, `truce`, `long_feud`), materializes canonical `EventORM` and `RivalSectDailyEventORM` rows, updates relations, and feeds the `ChroniclePipeline` narrative with dedicated priority bonuses and agent journal reflections.
 - Contest consequence layer: public recognition and rival pressure now project to bounded `local`, `regional`, or `renowned` recruitment reach plus a 1.0x-1.5x prestige multiplier; this remains a read-side consequence of canonical signals.
 - FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.

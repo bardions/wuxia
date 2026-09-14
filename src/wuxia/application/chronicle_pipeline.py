@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Sequence
 
 from wuxia.domain.culture.rendering import render_event_text
+from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
 from wuxia.domain.events.models import Event, EventType
 from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectSpecialization
 from wuxia.infrastructure.ai.storyteller import (
@@ -177,6 +178,8 @@ class ChroniclePipeline:
         culture_slug: str | None = None,
         sect_specialization: SectSpecialization | str | None = None,
         sect_evolution: SectEvolutionSignal | SectIdentitySummary | object | None = None,
+        regional_influence: Sequence[RegionalInfluenceMap] | None = None,
+        sect_id: uuid.UUID | None = None,
     ) -> ChroniclePipelineResult:
         evolution_signal = self._normalize_sect_evolution(sect_evolution)
         prioritized = self._prioritize_events(
@@ -215,6 +218,7 @@ class ChroniclePipeline:
             used_fallback = True
             daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
         daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
+        daily = self._apply_regional_influence_overlay(daily, sect_id, regional_influence)
 
         journals = self._build_agent_journals(
             events=[item.event for item in selected],
@@ -223,6 +227,8 @@ class ChroniclePipeline:
             agent_names=agent_names,
             sect_evolution=evolution_signal,
             selected_discoveries=selected_discoveries,
+            sect_id=sect_id,
+            regional_influence=regional_influence,
         )
         return ChroniclePipelineResult(
             daily_chronicle=daily,
@@ -410,6 +416,8 @@ class ChroniclePipeline:
         agent_names: dict[uuid.UUID, str],
         sect_evolution: SectEvolutionSignal | None = None,
         selected_discoveries: Sequence[SectEvolutionDiscoverySignal] = (),
+        sect_id: uuid.UUID | None = None,
+        regional_influence: Sequence[RegionalInfluenceMap] | None = None,
     ) -> list[AgentJournalEntry]:
         normalized_memories = self._normalize_memories(memories)
         normalized_relationships = self._normalize_relationships(relationships)
@@ -474,6 +482,9 @@ class ChroniclePipeline:
             evolution_clause = self._journal_evolution_clause(sect_evolution, selected_discoveries)
             if evolution_clause is not None:
                 clauses.append(evolution_clause)
+            regional_clause = self._journal_regional_clause(sect_id, regional_influence)
+            if regional_clause is not None:
+                clauses.append(regional_clause)
             entry = self._truncate_words(" ".join(clauses), self.budget.max_journal_words)
             journals.append(
                 AgentJournalEntry(
@@ -484,6 +495,36 @@ class ChroniclePipeline:
                 )
             )
         return journals
+
+    def _apply_regional_influence_overlay(
+        self,
+        narrative: str,
+        sect_id: uuid.UUID | None,
+        regional_influences: Sequence[RegionalInfluenceMap] | None,
+    ) -> str:
+        if not regional_influences or sect_id is None:
+            return self._truncate_words(narrative, self.budget.max_daily_words)
+        dominant_landmarks = [
+            m.landmark_name for m in regional_influences if m.dominant_sect_id == sect_id
+        ]
+        if dominant_landmarks:
+            clause = f"Across the provinces, the sect's authority holds undisputed sway over {', '.join(dominant_landmarks)}."
+            return self._truncate_words(f"{narrative} {clause}", self.budget.max_daily_words)
+        return self._truncate_words(narrative, self.budget.max_daily_words)
+
+    def _journal_regional_clause(
+        self,
+        sect_id: uuid.UUID | None,
+        regional_influences: Sequence[RegionalInfluenceMap] | None,
+    ) -> str | None:
+        if not regional_influences or sect_id is None:
+            return None
+        dominant_landmarks = [
+            m.landmark_name for m in regional_influences if m.dominant_sect_id == sect_id
+        ]
+        if dominant_landmarks:
+            return f"They note the sect's banner standing supreme over {dominant_landmarks[0]}."
+        return None
 
     def _apply_sect_evolution_overlay(
         self,
