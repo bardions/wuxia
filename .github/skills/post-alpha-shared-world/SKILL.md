@@ -22,6 +22,8 @@ Use this skill when the task is to design, review, or sequence Wuxia's post-alph
 5. Make retention reasoning explicit: players return because they care what happened between sects, not only inside one sect.
 6. Prefer expansions of existing systems over parallel multiplayer subsystems.
 7. Use low-token evidence rounds: start from the world-interaction architecture doc plus one owning system file before widening.
+8. Define feud outcomes deterministically through a canonical resolution model with `public_win`, `public_loss`, `truce`, and `long_feud` states, including prestige delta, public recognition delta, elder/disciple progression chance, and recruit-tier projection.
+9. Keep all win-state rewards tied to mission progression and public influence, not to deleting rival sects or inventing a separate combat ladder.
 
 ## Guardrails
 - No separate arcade PvP mode detached from sect simulation.

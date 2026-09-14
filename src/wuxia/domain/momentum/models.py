@@ -20,6 +20,7 @@ class MomentumAction(StrEnum):
     EXPEDITION = "expedition"
     SPLIT_EXPEDITION = "split_expedition"
     GROUPED_EXPEDITION = "grouped_expedition"
+    PRESTIGE_CONTEST = "prestige_contest"
     RESEARCH = "research"
     ELITE_TRAINING = "elite_training"
     MAJOR_EXPEDITION = "major_expedition"
@@ -95,6 +96,7 @@ def calculate_momentum_cost(
         MomentumAction.EXPEDITION: 15.0,
         MomentumAction.SPLIT_EXPEDITION: 18.0,
         MomentumAction.GROUPED_EXPEDITION: 12.0,
+        MomentumAction.PRESTIGE_CONTEST: 22.0,
         MomentumAction.RESEARCH: 20.0,
         MomentumAction.ELITE_TRAINING: 30.0,
         MomentumAction.MAJOR_EXPEDITION: 40.0,
@@ -111,6 +113,7 @@ def calculate_momentum_cost(
         MomentumAction.EXPEDITION,
         MomentumAction.SPLIT_EXPEDITION,
         MomentumAction.GROUPED_EXPEDITION,
+        MomentumAction.PRESTIGE_CONTEST,
         MomentumAction.RESEARCH,
     }:
         cost = max(5.0, min(60.0, cost))
@@ -128,6 +131,7 @@ def momentum_action_costs() -> dict[str, float]:
         MomentumAction.EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.EXPEDITION),
         MomentumAction.SPLIT_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.SPLIT_EXPEDITION),
         MomentumAction.GROUPED_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.GROUPED_EXPEDITION),
+        MomentumAction.PRESTIGE_CONTEST.value: calculate_momentum_cost(action=MomentumAction.PRESTIGE_CONTEST),
         MomentumAction.RESEARCH.value: calculate_momentum_cost(action=MomentumAction.RESEARCH),
         MomentumAction.ELITE_TRAINING.value: calculate_momentum_cost(action=MomentumAction.ELITE_TRAINING),
         MomentumAction.MAJOR_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.MAJOR_EXPEDITION),

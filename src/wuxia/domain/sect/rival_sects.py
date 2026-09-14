@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
+from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectTier
 
 
@@ -19,6 +20,9 @@ class RivalSectEventType(StrEnum):
     TRADE = "trade"
     ESPIONAGE = "espionage"
     COMPETITION = "competition"
+    RETALIATION = "retaliation"
+    FEUD = "feud"
+    CONFLICT = "conflict"
 
 
 class AgentInteractionType(StrEnum):
@@ -26,6 +30,18 @@ class AgentInteractionType(StrEnum):
     TRADE_ESCORT = "trade_escort"
     COUNTER_INTELLIGENCE = "counter_intelligence"
     TOURNAMENT_DUEL = "tournament_duel"
+
+
+class RecruitmentTier(StrEnum):
+    LOCAL = "local"
+    REGIONAL = "regional"
+    RENOWNED = "renowned"
+
+
+@dataclass(frozen=True)
+class PrestigeContestProfile:
+    prestige_multiplier: float
+    recruitment_tier: RecruitmentTier
 
 
 @dataclass(frozen=True)
@@ -79,6 +95,271 @@ class AgentInteraction:
     title: str
     priority: float
     details: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class FeudResolution:
+    outcome: str
+    prestige_gain: float
+    elder_progression_chance: float
+    disciple_progression_chance: float
+    recruit_tier: str
+    payload: dict
+
+
+def resolve_feud_outcome(
+    *,
+    player_recognition: float,
+    rival_recognition: float,
+    relation_score: int,
+    espionage_pressure: float,
+    competition_focus: float,
+    event_severity: float,
+    player_sect_tier: SectTier,
+    rival_sect_tier: SectTier,
+) -> FeudResolution:
+    """Resolve a feud to a canonical outcome with deterministic prestige and progression gains.
+
+    Formula summary:
+    - pressure = max(espionage_pressure, competition_focus)
+    - recognition_delta = player_recognition - rival_recognition
+    - public_win if recognition_delta >= 18 and pressure >= 0.7 and event_severity >= 0.8
+    - public_loss if recognition_delta <= -18 and pressure >= 0.7 and event_severity >= 0.75
+    - truce if abs(recognition_delta) <= 12 and pressure >= 0.6
+    - longer feud otherwise
+
+    Prestige gain is computed from recognition delta, event severity, pressure, and relative sect tier.
+    Elder and disciple progression chances are deterministic percentages tied to the same pressure/state.
+    The recruit tier reflects the public recognition and pressure signal projected through the existing prestige
+    model so new disciples inherit a more elevated status after a public win.
+    """
+    pressure = max(float(espionage_pressure), float(competition_focus))
+    recognition_delta = float(player_recognition) - float(rival_recognition)
+    tier_order = {
+        SectTier.MORTAL: 1,
+        SectTier.EARTH: 2,
+        SectTier.SKY: 3,
+        SectTier.IMMORTAL: 4,
+    }
+    tier_delta = tier_order[player_sect_tier] - tier_order[rival_sect_tier]
+    contest_profile = derive_prestige_contest_profile(
+        public_recognition=max(0.0, float(player_recognition)),
+        rival_pressure=pressure,
+    )
+
+    if recognition_delta >= 18 and pressure >= 0.7 and event_severity >= 0.8:
+        outcome = "public_win"
+        prestige_gain = round(
+            max(8.0, (recognition_delta * 0.75) + (event_severity * 18.0) + (pressure * 12.0) + (tier_delta * 2.5)),
+            2,
+        )
+    elif recognition_delta <= -18 and pressure >= 0.7 and event_severity >= 0.75:
+        outcome = "public_loss"
+        prestige_gain = round(
+            min(-8.0, -((abs(recognition_delta) * 0.65) + (event_severity * 14.0) + (pressure * 10.0) + (abs(tier_delta) * 2.0))),
+            2,
+        )
+    elif abs(recognition_delta) <= 12 and pressure >= 0.6:
+        outcome = "truce"
+        prestige_gain = round((event_severity * 8.0) + (pressure * 6.0), 2)
+    else:
+        outcome = "long_feud"
+        prestige_gain = round(max(4.0, (event_severity * 10.0) + (pressure * 8.0) + (abs(recognition_delta) * 0.2)), 2)
+
+    elder_progression_chance = min(
+        0.98,
+        max(
+            0.0,
+            0.12
+            + (pressure * 0.28)
+            + (event_severity * 0.2)
+            + (max(0.0, recognition_delta) / 100.0 * 0.18)
+            + (max(0.0, float(relation_score)) / 100.0 * 0.08),
+        ),
+    )
+    disciple_progression_chance = min(
+        0.96,
+        max(
+            0.0,
+            0.18
+            + (pressure * 0.34)
+            + (event_severity * 0.18)
+            + (max(0.0, recognition_delta) / 100.0 * 0.22)
+            + (max(0.0, float(relation_score)) / 100.0 * 0.1),
+        ),
+    )
+
+    payload = {
+        "relation_score": relation_score,
+        "espionage_pressure": round(float(espionage_pressure), 4),
+        "competition_focus": round(float(competition_focus), 4),
+        "public_recognition_delta": round(recognition_delta, 2),
+        "pressure_index": round(pressure, 4),
+        "event_severity": round(float(event_severity), 4),
+        "player_sect_tier": player_sect_tier.value,
+        "rival_sect_tier": rival_sect_tier.value,
+        "mission_progression": {
+            "elder": {
+                "chance": round(elder_progression_chance, 4),
+                "tier": "stronger" if elder_progression_chance >= 0.5 else "competitive",
+            },
+            "disciples": {
+                "chance": round(disciple_progression_chance, 4),
+                "tier": "stronger" if disciple_progression_chance >= 0.5 else "competitive",
+            },
+        },
+        "recruit_tier": contest_profile.recruitment_tier.value,
+    }
+
+    if outcome == "public_loss":
+        payload["public_recognition_delta"] = round(-abs(recognition_delta), 2)
+    elif outcome == "truce":
+        payload["public_recognition_delta"] = round(recognition_delta, 2)
+
+    return FeudResolution(
+        outcome=outcome,
+        prestige_gain=round(prestige_gain, 2),
+        elder_progression_chance=round(elder_progression_chance, 4),
+        disciple_progression_chance=round(disciple_progression_chance, 4),
+        recruit_tier=contest_profile.recruitment_tier.value,
+        payload=payload,
+    )
+
+
+def create_feud_resolution_event(
+    *,
+    player_sect_id: uuid.UUID,
+    rival_sect_id: uuid.UUID,
+    rival_sect_name: str,
+    resolution: FeudResolution,
+    occurred_at: datetime,
+    event_id: uuid.UUID | None = None,
+    initiator_agent_id: uuid.UUID | None = None,
+    target_agent_id: uuid.UUID | None = None,
+) -> Event:
+    """Construct a canonical narrative Event for feud resolution."""
+    eid = event_id or uuid.uuid4()
+    participants: list[EventParticipant] = []
+    if initiator_agent_id is not None:
+        participants.append(
+            EventParticipant(
+                event_id=eid,
+                agent_id=initiator_agent_id,
+                role=EventParticipantRole.INITIATOR,
+            )
+        )
+    if target_agent_id is not None:
+        participants.append(
+            EventParticipant(
+                event_id=eid,
+                agent_id=target_agent_id,
+                role=EventParticipantRole.TARGET,
+            )
+        )
+
+    severity = round(
+        min(
+            0.99,
+            max(
+                0.45,
+                0.55
+                + (abs(resolution.prestige_gain) / 60.0)
+                + (resolution.disciple_progression_chance * 0.15),
+            ),
+        ),
+        2,
+    )
+    outcome_label = resolution.outcome.replace("_", " ")
+    context = {
+        "system": "rival_sect_feud",
+        "rival_sect_id": str(rival_sect_id),
+        "rival_sect_name": rival_sect_name,
+        "outcome": resolution.outcome,
+        "prestige_gain": resolution.prestige_gain,
+        "elder_progression_chance": resolution.elder_progression_chance,
+        "disciple_progression_chance": resolution.disciple_progression_chance,
+        "recruit_tier": resolution.recruit_tier,
+        "headline": f"Feud with {rival_sect_name} reaches {outcome_label}",
+        "summary": (
+            f"The feud with {rival_sect_name} concluded with a {outcome_label}. "
+            f"Prestige shifted by {resolution.prestige_gain:+.1f}, "
+            f"and new disciples now enter at {resolution.recruit_tier} standing."
+        ),
+        "public_recognition_delta": resolution.payload.get("public_recognition_delta", 0.0),
+        "mission_progression": resolution.payload.get("mission_progression", {}),
+        "payload": resolution.payload,
+    }
+    return Event(
+        id=eid,
+        sect_id=player_sect_id,
+        event_type=EventType.CONFLICT,
+        severity=severity,
+        context=context,
+        occurred_at=occurred_at,
+        participants=participants,
+    )
+
+
+def create_feud_resolution_daily_event(
+    *,
+    player_sect_id: uuid.UUID,
+    rival_sect_id: uuid.UUID,
+    rival_sect_name: str,
+    resolution: FeudResolution,
+    occurred_at: datetime,
+    event_id: uuid.UUID | None = None,
+) -> RivalSectDailyEvent:
+    """Construct an inter-sect RivalSectDailyEvent record for a resolved feud."""
+    eid = event_id or uuid.uuid4()
+    severity = round(
+        min(
+            0.99,
+            max(
+                0.45,
+                0.55
+                + (abs(resolution.prestige_gain) / 60.0)
+                + (resolution.disciple_progression_chance * 0.15),
+            ),
+        ),
+        2,
+    )
+    outcome_label = resolution.outcome.replace("_", " ")
+    return RivalSectDailyEvent(
+        id=eid,
+        player_sect_id=player_sect_id,
+        rival_sect_id=rival_sect_id,
+        event_type=RivalSectEventType.FEUD,
+        severity=severity,
+        headline=f"Feud with {rival_sect_name} reaches {outcome_label}",
+        summary=(
+            f"The feud with {rival_sect_name} concluded with a {outcome_label}. "
+            f"Prestige shifted by {resolution.prestige_gain:+.1f}, "
+            f"and new disciples now enter at {resolution.recruit_tier} standing."
+        ),
+        payload=resolution.payload,
+        occurred_at=occurred_at,
+    )
+
+
+def derive_prestige_contest_profile(
+    *,
+    public_recognition: float,
+    rival_pressure: float,
+) -> PrestigeContestProfile:
+    """Project bounded public contest benefits from canonical recognition signals."""
+    recognition = max(0.0, min(float(public_recognition), 100.0))
+    pressure = max(0.0, min(float(rival_pressure), 1.0))
+    signal = recognition + (pressure * 20.0)
+    if signal >= 75.0:
+        tier = RecruitmentTier.RENOWNED
+        multiplier = 1.5
+    elif signal >= 40.0:
+        tier = RecruitmentTier.REGIONAL
+        multiplier = 1.25
+    else:
+        tier = RecruitmentTier.LOCAL
+        multiplier = 1.0
+    return PrestigeContestProfile(prestige_multiplier=multiplier, recruitment_tier=tier)
 
 
 def derive_disposition(relation_score: int) -> RivalSectDisposition:
@@ -156,6 +437,10 @@ def generate_daily_rival_events(
     competition_signal = max(relation.competition_focus, rival_sect.martial_pressure)
     if competition_signal >= 0.4:
         severity = round(min(0.28 + competition_signal * 0.5, 0.88), 2)
+        contest_profile = derive_prestige_contest_profile(
+            public_recognition=relation.relation_score,
+            rival_pressure=competition_signal,
+        )
         events.append(
             RivalSectDailyEvent(
                 id=uuid.uuid4(),
@@ -165,7 +450,75 @@ def generate_daily_rival_events(
                 severity=severity,
                 headline=f"{rival_sect.name} issues a public challenge",
                 summary="Prestige is contested through duels, recruitment pressure, and visible tests of sect discipline.",
-                payload={"martial_pressure": rival_sect.martial_pressure, "competition_focus": relation.competition_focus},
+                payload={
+                    "martial_pressure": rival_sect.martial_pressure,
+                    "competition_focus": relation.competition_focus,
+                    "prestige_multiplier": contest_profile.prestige_multiplier,
+                    "recruitment_tier": contest_profile.recruitment_tier.value,
+                },
+                occurred_at=now,
+            )
+        )
+
+    retaliation_signal = max(relation.espionage_pressure, relation.competition_focus) + (0.15 if relation.relation_score <= 0 else 0.0)
+    if relation.relation_score <= -20 and retaliation_signal >= 0.55:
+        severity = round(min(0.34 + retaliation_signal * 0.48, 0.96), 2)
+        events.append(
+            RivalSectDailyEvent(
+                id=uuid.uuid4(),
+                player_sect_id=player_sect_id,
+                rival_sect_id=rival_sect.id,
+                event_type=RivalSectEventType.RETALIATION,
+                severity=severity,
+                headline=f"{rival_sect.name} retaliates against the sect's recent pressure",
+                summary="Covert probes, retaliatory duels, and private accusations now turn rivalry into a visible counter-attack.",
+                payload={
+                    "espionage_pressure": relation.espionage_pressure,
+                    "competition_focus": relation.competition_focus,
+                    "retaliation_signal": round(retaliation_signal, 4),
+                },
+                occurred_at=now,
+            )
+        )
+
+    feud_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.8) + (abs(relation.relation_score) / 110.0)
+    if relation.relation_score <= -45 and feud_signal >= 0.8:
+        severity = round(min(0.42 + feud_signal * 0.45, 0.98), 2)
+        events.append(
+            RivalSectDailyEvent(
+                id=uuid.uuid4(),
+                player_sect_id=player_sect_id,
+                rival_sect_id=rival_sect.id,
+                event_type=RivalSectEventType.FEUD,
+                severity=severity,
+                headline=f"A public feud with {rival_sect.name} now defines the sect's daily reputation",
+                summary="The rivalry has moved beyond whispers into a public feud over standing, honor, and doctrine.",
+                payload={
+                    "relation_score": relation.relation_score,
+                    "feud_signal": round(feud_signal, 4),
+                    "retaliation_active": True,
+                },
+                occurred_at=now,
+            )
+        )
+
+    conflict_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.9) + (abs(relation.relation_score) / 90.0)
+    if relation.relation_score <= -65 and conflict_signal >= 0.9:
+        severity = round(min(0.5 + conflict_signal * 0.42, 0.99), 2)
+        events.append(
+            RivalSectDailyEvent(
+                id=uuid.uuid4(),
+                player_sect_id=player_sect_id,
+                rival_sect_id=rival_sect.id,
+                event_type=RivalSectEventType.CONFLICT,
+                severity=severity,
+                headline=f"The rivalry with {rival_sect.name} now erupts into a sect-wide conflict",
+                summary="Long-standing hostility, public embarrassment, and retaliatory pressure now push the feud into open structural conflict.",
+                payload={
+                    "relation_score": relation.relation_score,
+                    "conflict_signal": round(conflict_signal, 4),
+                    "public_friction": True,
+                },
                 occurred_at=now,
             )
         )
@@ -195,6 +548,21 @@ def generate_agent_interactions(event: RivalSectDailyEvent) -> list[AgentInterac
             AgentInteractionType.TOURNAMENT_DUEL,
             "Select champions for a prestige duel before both sects",
             0.71,
+        ),
+        RivalSectEventType.RETALIATION: (
+            AgentInteractionType.COUNTER_INTELLIGENCE,
+            "Launch a counter-intelligence sweep and close the rival's retaliation route",
+            0.9,
+        ),
+        RivalSectEventType.FEUD: (
+            AgentInteractionType.TOURNAMENT_DUEL,
+            "Prepare a public sect challenge and rally disciples to defend the feud's honor",
+            0.96,
+        ),
+        RivalSectEventType.CONFLICT: (
+            AgentInteractionType.TOURNAMENT_DUEL,
+            "Mobilize the sect's strongest champions and public leadership to contain a wider conflict",
+            1.0,
         ),
     }
     interaction_type, title, priority = mapping[event.event_type]

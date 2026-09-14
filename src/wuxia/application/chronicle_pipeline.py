@@ -282,6 +282,10 @@ class ChroniclePipeline:
             score += discovery_bonus
             reasons.append(f"sect_evolution_discovery_bonus={discovery_bonus:.2f}")
 
+            feud_bonus = self._feud_resolution_bonus(event)
+            score += feud_bonus
+            reasons.append(f"feud_resolution_bonus={feud_bonus:.2f}")
+
             specialization_bonus = self._specialization_bonus(event.event_type, sect_specialization)
             score += specialization_bonus
             reasons.append(f"specialization_bonus={specialization_bonus:.2f}")
@@ -364,6 +368,11 @@ class ChroniclePipeline:
             ),
         ]
         for event in events[: self.budget.max_events]:
+            if isinstance(event.context, dict) and event.context.get("system") == "rival_sect_feud":
+                summary = event.context.get("summary")
+                if summary:
+                    lines.append(str(summary))
+                    continue
             actor_names = [
                 agent_names.get(participant.agent_id, str(participant.agent_id)[:8])
                 for participant in event.participants
@@ -439,9 +448,21 @@ class ChroniclePipeline:
 
             clauses = [f"{agent_name} sealed today's thoughts in a narrow bamboo slip."]
             if event is not None:
-                clauses.append(
-                    f"They marked the {event.event_type} at {event.occurred_at.strftime('%H:%M')} as a turning moment."
-                )
+                if isinstance(event.context, dict) and event.context.get("system") == "rival_sect_feud":
+                    outcome = event.context.get("outcome", "feud")
+                    rival = event.context.get("rival_sect_name", "the rival sect")
+                    if outcome == "public_win":
+                        clauses.append(f"They celebrated the sect's decisive victory over {rival} in the public feud.")
+                    elif outcome == "public_loss":
+                        clauses.append(f"They bore the bitter shame of defeat against {rival}, vowing future reckoning.")
+                    elif outcome == "truce":
+                        clauses.append(f"They noted the fragile truce struck with {rival} under watchful eyes.")
+                    else:
+                        clauses.append(f"They braced for the deepening feud with {rival}.")
+                else:
+                    clauses.append(
+                        f"They marked the {event.event_type} at {event.occurred_at.strftime('%H:%M')} as a turning moment."
+                    )
             if strongest_memory is not None:
                 clauses.append(
                     f"A {strongest_memory.memory_type} memory returned: {strongest_memory.summary[:90]}."
@@ -619,6 +640,20 @@ class ChroniclePipeline:
         if discovery.stage == SectEvolutionStage.DISCOVERED:
             return 18.0
         return 10.0
+
+    def _feud_resolution_bonus(self, event: Event) -> float:
+        if not isinstance(event.context, dict):
+            return 0.0
+        if event.context.get("system") == "rival_sect_feud":
+            outcome = event.context.get("outcome")
+            if outcome == "public_win":
+                return 20.0
+            if outcome == "public_loss":
+                return 18.0
+            if outcome == "truce":
+                return 14.0
+            return 12.0
+        return 0.0
 
     def _selected_sect_evolution_discoveries(
         self,

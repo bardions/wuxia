@@ -40,6 +40,10 @@ Scope policy:
 | ALPHA-14 Split vs Grouped team expedition decision execution | High | M | Medium | P1 |
 | ALPHA-15 26-Realm Cultivation Ladder and deterministic combat power curve | High | S | High | P1 |
 | ALPHA-16 Cultivation prestige multiplier and prestige-driven recruitment tiers | High | M | High | P1 |
+| ALPHA-17 Public prestige contest as a realm-facing decision layer | High | S | High | P1 |
+| ALPHA-18 Rival retaliation and counter-intelligence escalation after public pressure | High | S | High | P1 |
+| ALPHA-19 Public feud escalation for sustained hostile rivalry | High | S | High | P1 |
+| ALPHA-20 Sect conflict escalation for sustained hostile rivalry | High | S | High | P1 |
 
 ## Status as of 2026-09-12
 
@@ -49,6 +53,12 @@ Scope policy:
 - Custom Sect Naming: complete. Registration allows optional custom sect name; in-game renaming is available via `PATCH /api/v1/sects/{sect_id}/name`.
 - ALPHA-11 Founding Cast: complete for new registration. Each new sect receives exactly 1 Sect Master, 1 Founding Elder, and 3 Disciples; role and latent-affinity provenance is stored in agent traits, and repeated provisioning is idempotent.
 - ALPHA-13 Dynamic Halls: core discovery projection complete. A canonical DNA dimension must reach 100 and receive a matching milestone event before its hall discovery event is emitted; discovered halls persist in the identity summary and duplicate unlocks are suppressed.
+- ALPHA-17 Public prestige contests: the next additive layer after split/grouped expeditions is a public contest action that drives recognition pressure, rival attention, and a clear cost/benefit decision without creating a new hidden economy.
+- ALPHA-18 Rival retaliation: after prolonged negative relations and espionage or public challenge pressure, rivalry now escalates deterministically into a `retaliation` event that induces counter-intelligence tasks and trust erosion without inventing a parallel combat loop.
+- ALPHA-19 Public feud escalation: sustained hostile rivalry now crystallizes into a public `feud` event, raising sect-level honor stakes, relationship drift, and future challenge pressure without detaching from canonical sect history.
+- ALPHA-20 Sect conflict escalation: the feud can now resolve into a wider sect `conflict` event when hostility remains severe and public pressure remains high, creating the institutional rupture that becomes the next stage of shared-world retaliation and story pressure.
+- Feud resolution emission: `RivalSectService` deterministically resolves feuds (`public_win`, `public_loss`, `truce`, `long_feud`), materializes canonical `EventORM` and `RivalSectDailyEventORM` rows, updates relations, and feeds the `ChroniclePipeline` narrative with dedicated priority bonuses and agent journal reflections.
+- Contest consequence layer: public recognition and rival pressure now project to bounded `local`, `regional`, or `renowned` recruitment reach plus a 1.0x-1.5x prestige multiplier; this remains a read-side consequence of canonical signals.
 - FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.
 - Local Runner & Seeder: complete. `scripts/start_local_game.sh` and `scripts/seed_local_rich_sect.py` enable one-command mobile and desktop local playtesting.
 - Overall Alpha Assessment: **GO for Closed Alpha (20–50 players)**.

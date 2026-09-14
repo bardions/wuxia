@@ -7,6 +7,13 @@ This document is the fastest context handoff for AI tools operating on this repo
 Strategic documentation update:
 - early-game emergent progression & systems specification (21 affinities, 21 unlockable halls, 5-member founding roster, combat model, split vs grouped expeditions): `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
 - daily decision layer now includes explicit split and grouped expedition strategy choices in the UI, with canonical Momentum costs of 18% and 12% respectively, matching the current deterministic action model
+- next additive decision layer: public prestige contests, with a canonical cost of 22% Momentum and the explicit goal of strengthening recognition pressure and rivalry signaling without introducing a new economy or hidden class system
+- prestige contest consequence projection now derives bounded recruitment reach (`local`, `regional`, `renowned`) and a 1.0x-1.5x prestige multiplier from public recognition and rival pressure; it remains deterministic and event-derived
+- immediate next escalation layer: retaliation events when negative relations persist under espionage or competition pressure; these events are deterministic and map to counter-intelligence work without creating a second combat ladder
+- the next additive escalation after retaliation is a public feud event for sustained hostile rivalry, producing public honor stakes, relationship drift, and future challenge pressure without a detached PvP loop
+- feud resolution is now deterministic and canonical: `public_win`, `public_loss`, `truce`, or `long_feud` all produce a shared payload with public-recognition delta, prestige gain, elder/disciple mission progression chance, and recruit prestige tier
+- feud resolution event emission path is implemented via `RivalSectService.resolve_and_emit_feud`, materializing canonical `EventORM` (`EventType.CONFLICT`, `system="rival_sect_feud"`), `RivalSectDailyEventORM`, and outbox entries, while `ChroniclePipeline` prioritizes and renders the resolution into daily chronicles and agent bamboo slip journals
+- the next escalation after the feud is a sect conflict event when normalized hostility stays extreme, representing the wider institutional rupture that emerges from months of public humiliation, infiltration, and retaliation
 - universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
 - comprehensive post-alpha roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`

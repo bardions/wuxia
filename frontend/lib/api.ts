@@ -162,7 +162,13 @@ export async function getSectEvolution(sectId: string): Promise<SectEvolution> {
 
 export async function executeSectAction({ sectId, action, idempotencyKey }: { sectId: string; action: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
-    const cost = action === "research" ? 20 : action === "split_expedition" ? 18 : action === "grouped_expedition" ? 12 : action === "expedition" ? 15 : 10;
+    const cost =
+      action === "research" ? 20 :
+      action === "prestige_contest" ? 22 :
+      action === "split_expedition" ? 18 :
+      action === "grouped_expedition" ? 12 :
+      action === "expedition" ? 15 :
+      10;
     const momentumAfter = Math.max(0, 72 - cost);
     return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString() };
   }
@@ -175,7 +181,13 @@ export async function executeSectAction({ sectId, action, idempotencyKey }: { se
 
 export async function previewSectAction({ sectId, action, sectSize = 1, efficiencyBonus = 0 }: { sectId: string; action: string; sectSize?: number; efficiencyBonus?: number }): Promise<SectActionPreview> {
   if (demoMode) {
-    const cost = action === "research" ? 20 : action === "split_expedition" ? 18 : action === "grouped_expedition" ? 12 : action === "expedition" ? 15 : 10;
+    const cost =
+      action === "research" ? 20 :
+      action === "prestige_contest" ? 22 :
+      action === "split_expedition" ? 18 :
+      action === "grouped_expedition" ? 12 :
+      action === "expedition" ? 15 :
+      10;
     return { sect_id: sectId, action, cost, momentum_before: 72, momentum_after: Math.max(0, 72 - cost), can_execute: true, expected_outcomes: ["A canonical sect action will be recorded."], risks: ["Other priorities receive less relative attention."], impacted_factions: [] };
   }
   return requestMutation<SectActionPreview>({

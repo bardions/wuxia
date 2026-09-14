@@ -193,6 +193,7 @@ Frontend work:
 Gameplay work:
 
 - recognition pathways through gossip, tournaments, and ruins
+- bounded prestige-contest consequences that make recognition legible as recruitment reach without adding a second economy
 
 Risks:
 

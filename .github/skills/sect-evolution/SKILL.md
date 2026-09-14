@@ -31,6 +31,8 @@ Use this skill when the task is to define or review emergent sect masteries.
 14. Form traditions only from sustained school history; preserve both school and hall provenance and suppress duplicate tradition keys.
 15. For composite refinement, keep the identity anchored to active pair support, reinforce the relevant school history while the pair remains sustained, and materialize `composite_drift` on public fade-out rather than silently mutating the active identity.
 16. For public recognition reinforcement, treat recognition-heavy events as a long-horizon pressure layer: they increase school/tradition persistence while a routine simulation pass slowly decays the same signal when visibility fades.
+17. For feud resolution, model a `public_win` as a prestige-and-mission-progression event: recognition delta rises, elder/disciple progression chances improve, and recruit prestige tier increases without inventing a manual class path or hidden economy.
+18. Treat feud losses as retaliation hooks and historical shame, not a destruction mechanic: the rival persists and the future rivalry chain continues.
 
 ## Guardrails
 - No explicit class selection.

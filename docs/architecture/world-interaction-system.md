@@ -149,11 +149,47 @@ Retention questions after alpha:
 - low-stakes prestige contests
 - gossip surfaces for inter-sect tension
 
+Prestige contest consequence rule:
+
+- public recognition and rival pressure remain canonical inputs
+- competition events expose a bounded prestige multiplier from 1.0x to 1.5x
+- recruitment reach is projected as `local`, `regional`, or `renowned`
+- the projection is read-side and deterministic; it does not create a separate resource or manual faction choice
+
 ### Beta 2
 
 - espionage and retaliation chains
 - public duels and prestige rivalry
 - tradition recognition pressure from other sects
+
+Retaliation escalation rule:
+
+- a negative relation score plus sustained espionage or public challenge pressure can trigger a deterministic `retaliation` event
+- retaliation is a counter-intelligence and public-response layer, not a separate combat system
+- the event should degrade trust, raise scrutiny, and spawn agent counter-intelligence tasks without inventing hidden state
+
+Public feud escalation rule:
+
+- sustained hostile relation pressure plus high espionage or competition focus can trigger a deterministic `feud` event
+- the feud is a public, sect-level rivalry escalation rather than a detached PvP ladder
+- the event should intensify public honor stakes, relationship drift, and future challenge chains while keeping all consequences anchored to canonical sect history
+
+Feud resolution model & emission path:
+
+- a feud resolves via a deterministic function that consumes `player_recognition`, `rival_recognition`, `relation_score`, `espionage_pressure`, `competition_focus`, `event_severity`, and relative sect tier
+- outcomes are `public_win`, `public_loss`, `truce`, or `long_feud`
+- a `public_win` grants positive prestige gain, raises the sect's public recognition delta, and increases the chance that elders and disciples improve via mission-based progression checks
+- a `public_loss` reduces prestige but preserves the story hook for retaliation and future revenge arcs rather than deleting the rival sect or creating an arcade kill state
+- the result emits a payload including `public_recognition_delta`, `pressure_index`, `mission_progression`, and `recruit_tier`
+- the `recruit_tier` is projected from the same prestige model used in contests so new disciples begin with stronger status when the sect has proven itself publicly
+- the resolution is materialized through `RivalSectService.resolve_and_emit_feud`, creating a canonical `EventORM` (`EventType.CONFLICT` with `system="rival_sect_feud"`), participant links, a `RivalSectDailyEventORM`, and an `EventOutboxORM` entry (`kind="rivalry.feud_resolved"`)
+- the chronicle pipeline consumes this canonical event, prioritizing it with a dedicated narrative weight bonus, rendering the public resolution into the daily chronicle, and generating reflective agent journal entries (celebration, shame, or vigilance)
+
+Sect conflict escalation rule:
+
+- when a feud remains severe under sustained hostile pressure, a deterministic `conflict` event can trigger as the wider sect-level institutional rupture
+- the conflict is a canonical escalation layer, not a detached duel arena or manual combat mode
+- its purpose is to raise public tension, structure retaliation, and supply future narratives without inventing a parallel economy or separate gameplay system
 
 ### Beta 3
 

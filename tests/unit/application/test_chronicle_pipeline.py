@@ -251,6 +251,35 @@ async def test_pipeline_names_discovered_composite_identity_in_chronicle() -> No
 
 
 @pytest.mark.asyncio
+async def test_pipeline_narrates_feud_resolution_and_agent_journal() -> None:
+    feud_event = _event(event_type=EventType.CONFLICT, severity=0.85, minutes=0)
+    feud_event.context = {
+        "system": "rival_sect_feud",
+        "outcome": "public_win",
+        "rival_sect_name": "Iron Lotus Sect",
+        "prestige_gain": 24.5,
+        "recruit_tier": "renowned",
+        "summary": "The feud with Iron Lotus Sect concluded with a public win, cementing the sect's martial authority.",
+    }
+
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+    agent_id = feud_event.participants[0].agent_id
+
+    result = await pipeline.generate(
+        events=[feud_event],
+        memories=[],
+        relationships=[],
+        agent_names={agent_id: "Elder Yun"},
+        allow_llm=False,
+    )
+
+    assert "iron lotus sect" in result.daily_chronicle.lower()
+    assert "public win" in result.daily_chronicle.lower()
+    assert result.journal_entries
+    assert "celebrated the sect's decisive victory over iron lotus sect" in result.journal_entries[0].text.lower()
+
+
+@pytest.mark.asyncio
 async def test_pipeline_prioritizes_canonical_sect_evolution_discovery_events() -> None:
     generic_conflict = _event(event_type=EventType.CONFLICT, severity=0.6, minutes=1)
     discovery = _sect_evolution_discovery_event(

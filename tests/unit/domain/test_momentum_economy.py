@@ -36,6 +36,7 @@ def test_action_costs_match_alpha_examples() -> None:
     assert calculate_momentum_cost(MomentumAction.EXPEDITION, sect_size=1) == 15.0
     assert calculate_momentum_cost(MomentumAction.SPLIT_EXPEDITION, sect_size=1) == 18.0
     assert calculate_momentum_cost(MomentumAction.GROUPED_EXPEDITION, sect_size=1) == 12.0
+    assert calculate_momentum_cost(MomentumAction.PRESTIGE_CONTEST, sect_size=1) == 22.0
     assert calculate_momentum_cost(MomentumAction.RESEARCH, sect_size=1) == 20.0
 
 
