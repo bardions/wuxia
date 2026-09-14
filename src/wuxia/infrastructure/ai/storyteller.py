@@ -81,11 +81,15 @@ def _get_client() -> AsyncAzureOpenAI:
     return _client
 
 
-SYSTEM_PROMPT = (
-    "You are the chronicler of a xianxia cultivation sect. "
-    "Write vivid, atmospheric narrative prose for events that occur within the sect. "
-    "Do not invent game mechanics or outcomes — only narrate what is given to you."
+# Fully static system prompt for 100% prefix caching across all chronicle generations
+STATIC_SYSTEM_PROMPT = (
+    "You are the official chronicler of a xianxia cultivation sect. "
+    "Write vivid, atmospheric narrative prose only from the provided structured event facts. "
+    "Do not invent game mechanics, numbers, causes, motivations, or outcomes not present in the input. "
+    "If input is sparse, stay brief instead of filling gaps. "
+    "Output only the chronicle text."
 )
+SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT  # backwards-compatible alias
 
 STYLE_INSTRUCTIONS: dict[ChronicleStyle, str] = {
     ChronicleStyle.CLASSICAL: "Write like a refined sect chronicle: elevated, lyrical, and restrained.",
@@ -123,20 +127,6 @@ def _compact_context(context: dict, max_length: int = 180) -> str:
     return compact[:max_length]
 
 
-def _build_daily_system_prompt(style: ChronicleStyle, locale: str) -> str:
-    return " ".join(
-        [
-            "You are the official chronicler of a xianxia cultivation sect.",
-            "Write narrative prose only from the provided structured event facts.",
-            "Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input.",
-            "If input is sparse, stay brief instead of filling gaps.",
-            STYLE_INSTRUCTIONS[style],
-            f"Write entirely in locale {locale}.",
-            "Output only the chronicle text.",
-        ]
-    )
-
-
 def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[Event]]:
     locale = _normalize_locale(request.locale)
     trimmed_events = _sorted_events(request.events)[: max(request.max_events, 1)]
@@ -155,11 +145,16 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             )
         )
 
+    style_instruction = STYLE_INSTRUCTIONS.get(
+        request.style, STYLE_INSTRUCTIONS[ChronicleStyle.CLASSICAL]
+    )
+
     user_prompt = "\n".join(
         [
             "Task: Write the daily sect chronicle.",
             f"Locale: {locale}",
-            f"Style: {request.style}",
+            f"Style: {request.style.value if isinstance(request.style, ChronicleStyle) else request.style}",
+            f"Style instruction: {style_instruction}",
             f"Length: {max(request.max_paragraphs, 1)} short paragraphs maximum.",
             "",
             "Facts:",
@@ -170,6 +165,7 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             "- Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input.",
             "- Mention the most severe event early in the chronicle.",
             "- Preserve names as given unless transliteration is explicitly required by the locale.",
+            f"- Write entirely in locale {locale}.",
             "- Output only the chronicle text.",
         ]
     )
@@ -198,11 +194,15 @@ def build_rival_sect_chronicle_prompt(
         )
         for idx, event in enumerate(trimmed_events, start=1)
     ]
+    style_instruction = STYLE_INSTRUCTIONS.get(
+        request.style, STYLE_INSTRUCTIONS[ChronicleStyle.CLASSICAL]
+    )
     prompt = "\n".join(
         [
             "Task: Write the daily inter-sect chronicle.",
             f"Locale: {locale}",
-            f"Style: {request.style}",
+            f"Style: {request.style.value if isinstance(request.style, ChronicleStyle) else request.style}",
+            f"Style instruction: {style_instruction}",
             f"Primary sect: {request.sect_name}",
             f"Rival sect: {request.rival_sect_name}",
             f"Length: {max(request.max_paragraphs, 1)} short paragraphs maximum.",
@@ -214,54 +214,11 @@ def build_rival_sect_chronicle_prompt(
             "- Preserve the rivalry dynamics exactly as provided.",
             "- Mention diplomacy, trade, espionage, or competition only when present in the facts.",
             "- Do not invent mechanics, numbers, causes, motivations, winners, losses, or strategy beyond the input.",
+            f"- Write entirely in locale {locale}.",
             "- Output only the chronicle text.",
         ]
     )
     return prompt, trimmed_events
-
-
-async def generate_story(event: Event, participant_names: list[str]) -> tuple[str, int, int]:
-    """
-    Generate narrative text for a single sect event.
-
-    DEPRECATED: Prefer `generate_daily_chronicle` for consolidated, token-efficient
-    daily chronicle batches rather than per-event LLM invocations.
-
-    Returns:
-        (narrative, prompt_tokens, completion_tokens)
-
-    Raises:
-        StorytellerError on any LLM failure.
-    """
-    user_prompt = (
-        f"Event type: {event.event_type}\n"
-        f"Severity: {event.severity:.2f}\n"
-        f"Participants: {', '.join(participant_names)}\n"
-        f"Context: {event.context}\n\n"
-        "Write a short narrative (2–4 sentences) describing this event."
-    )
-
-    try:
-        client = _get_client()
-        response = await client.chat.completions.create(
-            model=settings.azure_openai_deployment,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            max_tokens=250,
-            temperature=0.7,
-        )
-    except Exception as exc:
-        raise StorytellerError(f"Azure OpenAI call failed: {exc}") from exc
-
-    choice = response.choices[0]
-    narrative = choice.message.content or ""
-    return (
-        narrative,
-        response.usage.prompt_tokens,
-        response.usage.completion_tokens,
-    )
 
 
 async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult:
@@ -275,7 +232,6 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
         raise StorytellerError("Cannot generate chronicle from an empty event list.")
 
     locale = _normalize_locale(request.locale)
-    system_prompt = _build_daily_system_prompt(request.style, locale)
     user_prompt, trimmed_events = build_daily_chronicle_prompt(
         ChronicleRequest(
             events=request.events,
@@ -292,7 +248,7 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
         response = await client.chat.completions.create(
             model=settings.azure_openai_deployment,
             messages=[
-                {"role": "system", "content": system_prompt},
+                {"role": "system", "content": STATIC_SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
             max_tokens=360,
@@ -321,7 +277,6 @@ async def generate_rival_sect_chronicle(
         raise StorytellerError("Cannot generate rival sect chronicle from an empty event list.")
 
     locale = _normalize_locale(request.locale)
-    system_prompt = _build_daily_system_prompt(request.style, locale)
     user_prompt, trimmed_events = build_rival_sect_chronicle_prompt(
         RivalSectChronicleRequest(
             sect_name=request.sect_name,
@@ -339,7 +294,7 @@ async def generate_rival_sect_chronicle(
         response = await client.chat.completions.create(
             model=settings.azure_openai_deployment,
             messages=[
-                {"role": "system", "content": system_prompt},
+                {"role": "system", "content": STATIC_SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
             max_tokens=360,

@@ -7,6 +7,7 @@ import pytest
 from wuxia.application.chronicle_service import ChronicleService
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.infrastructure.ai.storyteller import (
+    STATIC_SYSTEM_PROMPT,
     ChronicleRequest,
     ChronicleResult,
     ChronicleStyle,
@@ -32,6 +33,14 @@ def _event(
     )
     event.add_participant(uuid.uuid4(), EventParticipantRole.INITIATOR)
     return event
+
+
+def test_static_system_prompt_is_fully_static():
+    assert "official chronicler" in STATIC_SYSTEM_PROMPT
+    assert "Do not invent" in STATIC_SYSTEM_PROMPT
+    # Verify no dynamic template placeholders are in the static system prompt
+    assert "{" not in STATIC_SYSTEM_PROMPT
+    assert "}" not in STATIC_SYSTEM_PROMPT
 
 
 def test_build_daily_chronicle_prompt_sorts_and_trims_by_severity():
