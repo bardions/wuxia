@@ -10,10 +10,10 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
-- AI low-token workflow surfaces: `.github/agents/low-token-wuxia.agent.md`, `.github/skills/low-token-wuxia/SKILL.md`
 - AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
+- AI narrative audit workflow surfaces: `.github/agents/narrative-audit.agent.md`, `.github/skills/narrative-audit/SKILL.md`
 - AI frontend UI/UX design workflow surfaces: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`
-- AI rehearsal throughput workflow surfaces: `.github/agents/rehearsal-throughput-proof.agent.md`, `.github/skills/rehearsal-throughput-proof/SKILL.md`
+- AI ops & SRE workflow surfaces: `.github/agents/wuxia-ops.agent.md`, `.github/skills/wuxia-ops/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`
 - Living realm product brief: `docs/package/21_LIVING_REALM_PRODUCT_BRIEF.md`
@@ -42,8 +42,8 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - `.github/copilot-instructions.md`
 - `.github/agents/token-sentry-wuxia.agent.md`
 - `.github/skills/token-sentry-wuxia/SKILL.md`
-- `.github/agents/rehearsal-throughput-proof.agent.md`
-- `.github/skills/rehearsal-throughput-proof/SKILL.md`
+- `.github/agents/wuxia-ops.agent.md`
+- `.github/skills/wuxia-ops/SKILL.md`
 - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - `docs/architecture/worker-execution-plane-closed-alpha.md`
 

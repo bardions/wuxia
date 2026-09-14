@@ -20,8 +20,8 @@ For worker-plane and deployment continuation, use:
 - docs/ai/token-usage-playbook.md
 
 For minimal-context coding/debugging workflow, use:
-- .github/agents/low-token-wuxia.agent.md
-- .github/skills/low-token-wuxia/SKILL.md
+- .github/agents/token-sentry-wuxia.agent.md
+- .github/skills/token-sentry-wuxia/SKILL.md
 
 Replay/idempotency gate in CI is mandatory for protected branches and uses an internal PostgreSQL service by default.
 Use `POSTGRES_INTEGRATION_URL` only for local or ad hoc integration runs.

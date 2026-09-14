@@ -27,8 +27,7 @@ Token-efficiency default:
 - do not read more than one additional task file until search evidence points to it
 - use `docs/ai/token-usage-playbook.md` as the default execution style
 - for sect identity work, start from `src/wuxia/application/sect_evolution_service.py` or `src/wuxia/domain/sect/models.py`, not broad repo scans
-- if the task is narrow and local, prefer the `low-token-wuxia` agent or skill path
-- if a task needs strict context budgeting or concise cross-tool handoffs, prefer the `token-sentry-wuxia` agent or skill path
+- if a task needs strict context budgeting, targeted debugging, or concise cross-tool handoffs, use the `token-sentry-wuxia` agent or skill path
 - for Alpha frontend work, use `docs/architecture/frontend-alpha.md` and the `frontend/` app as the owning surface
 - for Alpha auth UX work, use `docs/architecture/frontend-auth-ux.md` and `frontend/components/auth/` as the owning surface
 - for Dashboard or Chronicle UX work, use `docs/architecture/frontend-dashboard-chronicle-ux.md` and `frontend/components/dashboard/` as the owning surface
@@ -138,12 +137,12 @@ Workflow file:
 
 - `.github/workflows/ci.yml` (`Replay Idempotency Gate` job)
 
-## 6.2) Rehearsal proof workflow as AI-agent path
+## 6.2) Rehearsal proof workflow
 
-The operational proof flow used for live and staging throughput validation is now represented as a repo-native agent/skill workflow, not only a shell script:
+The operational proof flow used for live and staging throughput validation is handled through operational scripts and the `wuxia-ops` agent:
 
-- agent: `.github/agents/rehearsal-throughput-proof.agent.md`
-- skill: `.github/skills/rehearsal-throughput-proof/SKILL.md`
+- agent: `.github/agents/wuxia-ops.agent.md`
+- skill: `.github/skills/wuxia-ops/SKILL.md`
 - live runner: `scripts/staging_alpha_rehearsal_report.sh`
 - summary renderer: `scripts/render_alpha_rehearsal_report.py`
 

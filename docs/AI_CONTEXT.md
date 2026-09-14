@@ -27,7 +27,6 @@ Strategic documentation update:
 - frontend UI & UX mobile-first architecture and new player orientation guide: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`, `frontend/components/layout/app-shell.tsx`, `frontend/components/onboarding/new-player-guide.tsx`
 - custom sect naming on registration and in-game renaming endpoint (`PATCH /api/v1/sects/{sect_id}/name`) implemented and verified across backend and UI
 - ALPHA-11 founding roster provisioning is implemented in `src/wuxia/application/auth_service.py`: new registration creates exactly 1 Sect Master, 1 Founding Elder, and 3 Qi Condensation Disciples; role and latent-affinity metadata live in `agents.traits`, and provisioning is idempotent
-- founding roster guidance: `.github/agents/founding-roster-provisioning.agent.md`, `.github/skills/founding-roster-provisioning/SKILL.md`
 - ALPHA-12 core wiring is implemented: `SECT_DNA_DIMENSIONS` defines exactly 21 canonical weapon, elemental, and discipline dimensions; `SectEvolutionScoringService` accepts deterministic `agent_rows`; daily simulation loads agent traits before applying evolution state. Legacy `diplomacy` and `defense` tracks remain compatible but are outside the canonical 21-vector.
 - ALPHA-12 event/action mappings are implemented in `SectEvolutionScoringService`: existing canonical training, breakthrough, discovery, diplomacy, espionage, competition, and agent action values reinforce DNA with bounded deterministic weights through the current simulation event path.
 - ALPHA-13 dynamic hall discovery is implemented in the same service: `HALL_RULES` requires a DNA score of 100 plus a matching canonical milestone event, persists hall keys in `SectIdentitySummary.discovered_halls`, and materializes idempotent `discovery` events. There is no manual hall selector or construction action.
@@ -73,12 +72,10 @@ Resolved in this branch:
 
 ## Sprint in Progress: "Make the world feel alive, then prove it"
 
-### Operational proof path and AI workflow translation
-The live rehearsal and throughput proof workflow is now defined as repo-native AI guidance, not just shell commands:
+### Operational proof path
+The live rehearsal and throughput proof workflow is executed via operational scripts and `wuxia-ops`:
 
-- agent: `.github/agents/rehearsal-throughput-proof.agent.md`
-- skill: `.github/skills/rehearsal-throughput-proof/SKILL.md`
-- shell runner: `scripts/staging_alpha_rehearsal_report.sh`
+- runner: `scripts/staging_alpha_rehearsal_report.sh`
 - report renderer: `scripts/render_alpha_rehearsal_report.py`
 
 The current production-facing next step is to redeploy the worker timezone normalization fix and rerun the same proof gate. The operational success criteria are: `/readyz` green, outbox lag within threshold, no dead-letter backlog, and `chronicle_attempts > 0` on the metric date.
@@ -328,46 +325,38 @@ Cross-session continuity protocol:
 1. Start from `QUICKSTART_AI.md`, then read this file, `docs/README.md`, and the relevant architecture doc.
 2. Verify migration head with `.venv/bin/alembic heads` before claiming schema state.
 3. Run only focused tests for touched areas before broad suites.
-4. If producing chronicle text, run causal validation using the causal-audit path before final narrative output.
+4. If producing chronicle text, run causal validation using `narrative-audit` before final narrative output.
 5. Keep specialization, evolution, and skill systems adjacent; do not merge canonical state across those domains.
 6. For sect identity work, read `docs/architecture/emergent-sect-identity.md` and then only one owning implementation file before editing.
 7. For replay/idempotency work, start from the nearest integration test and deterministic event id helper before reading workflows or unrelated docs.
 
 Primary guidance files:
 - `.github/copilot-instructions.md`
-- `.github/agents/low-token-wuxia.agent.md`
 - `.github/agents/token-sentry-wuxia.agent.md`
 - `.github/agents/project-health-review.agent.md`
 - `.github/skills/project-health-review/SKILL.md`
 - `.github/agents/wuxia-ops.agent.md`
-- `.github/agents/rehearsal-throughput-proof.agent.md`
 - `.github/agents/sect-specialization.agent.md`
 - `.github/agents/sect-evolution.agent.md`
 - `.github/skills/sect-specialization/SKILL.md`
-- `.github/skills/low-token-wuxia/SKILL.md`
 - `.github/skills/token-sentry-wuxia/SKILL.md`
 - `.github/skills/post-alpha-shared-world/SKILL.md`
 - `.github/skills/sect-evolution/SKILL.md`
 - `.github/skills/worker-plane-alpha/SKILL.md`
-- `.github/skills/rehearsal-throughput-proof/SKILL.md`
-- `.github/agents/causal-audit.agent.md`
-- `.github/agents/simulation-reviewer.agent.md`
-- `.github/skills/simulation-reviewer/SKILL.md`
+- `.github/agents/narrative-audit.agent.md`
+- `.github/skills/narrative-audit/SKILL.md`
 
 Recommended agent routing:
-- minimal-context coding or debugging: `low-token-wuxia`
+- minimal-context coding or debugging: `token-sentry-wuxia`
 - current-state and risk review: `project-health-review`
 - deployment, migrations, Postgres replay, scheduler checks: `wuxia-ops`
-- synthetic cohort rehearsal throughput proof and `chronicle_attempts > 0` evidence capture: `rehearsal-throughput-proof`
-- live enqueue `500` or readiness lag after a proof run: start with `wuxia-ops`, then reuse `rehearsal-throughput-proof` once the root cause is fixed
 - worker execution-plane implementation and rollout: `wuxia-ops` + `.github/skills/worker-plane-alpha/SKILL.md`
 - sect evolution tuning and threshold design: `sect-evolution`
 - emergent sect identity tuning and public naming rules: `sect-evolution`
 - post-alpha inter-player expansion, PvP framing, and shared-world retention: `post-alpha-shared-world`
 - specialization identity and narrative bias tuning: `sect-specialization`
-- deterministic rule validation and drift checks: `simulation-reviewer`
 - chronicle prose generation from canonical events: `storyteller`
-- final narrative causality verification: `causal-audit`
+- narrative causality and rule drift verification: `narrative-audit`
 
 Cross-tool routing matrix (for non-Copilot and external AI assistants too):
 - architecture and tradeoff review: read `docs/package/10_BACKEND_ARCHITECTURE.md`, `docs/architecture/worker-execution-plane-closed-alpha.md`, then run focused code reads only
@@ -539,8 +528,8 @@ For new developers, AI agents, and fresh sessions, use this exact bootstrap orde
 Canonical low-token workflow source:
 
 - `docs/ai/token-usage-playbook.md`
-- `.github/agents/low-token-wuxia.agent.md`
-- `.github/skills/low-token-wuxia/SKILL.md`
+- `.github/agents/token-sentry-wuxia.agent.md`
+- `.github/skills/token-sentry-wuxia/SKILL.md`
 For alpha launch work specifically:
 - always consult `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md` first
 - consult `docs/architecture/worker-execution-plane-closed-alpha.md` before modifying worker loops, lease logic, retries, or dead-letter workflows
