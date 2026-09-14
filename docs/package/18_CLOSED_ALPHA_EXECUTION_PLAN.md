@@ -44,6 +44,8 @@ Scope policy:
 | ALPHA-18 Rival retaliation and counter-intelligence escalation after public pressure | High | S | High | P1 |
 | ALPHA-19 Public feud escalation for sustained hostile rivalry | High | S | High | P1 |
 | ALPHA-20 Sect conflict escalation for sustained hostile rivalry | High | S | High | P1 |
+| ALPHA-21 Realm Discovery & Sect Recognition State Machine (Unknown->Rumor->Recognition->Discovery->Contact->Relationship) | High | M | High | P1 |
+| ALPHA-22 Ancient Ruins & Expedition Exploration State Machine (Discovered->Investigating->Prepared->Expedition->Resolved->Exhausted) | High | M | High | P1 |
 
 ## Status as of 2026-09-12
 
@@ -59,6 +61,8 @@ Scope policy:
 - ALPHA-18 Rival retaliation: after prolonged negative relations and espionage or public challenge pressure, rivalry now escalates deterministically into a `retaliation` event that induces counter-intelligence tasks and trust erosion without inventing a parallel combat loop.
 - ALPHA-19 Public feud escalation: sustained hostile rivalry now crystallizes into a public `feud` event, raising sect-level honor stakes, relationship drift, and future challenge pressure without detaching from canonical sect history.
 - ALPHA-20 Sect conflict escalation: the feud can now resolve into a wider sect `conflict` event when hostility remains severe and public pressure remains high, creating the institutional rupture that becomes the next stage of shared-world retaliation and story pressure.
+- ALPHA-21 Realm Discovery & Sect Recognition: complete. Deterministic 6-stage progression state machine (`unknown` -> `rumor` -> `recognition` -> `discovery` -> `contact` -> `relationship`) with visibility accumulation, dossier evolution, and event provenance tracking in `src/wuxia/domain/sect/discovery.py`.
+- ALPHA-22 Ancient Ruins & Expedition Exploration: complete. 6-stage ruin lifecycle (`discovered` -> `investigating` -> `prepared` -> `expedition` -> `resolved` -> `exhausted`), knowledge artifact salvage, mentor protection calculations, and deterministic Split vs Grouped outcome evaluation in `src/wuxia/domain/expeditions/`.
 - Feud resolution emission: `RivalSectService` deterministically resolves feuds (`public_win`, `public_loss`, `truce`, `long_feud`), materializes canonical `EventORM` and `RivalSectDailyEventORM` rows, updates relations, and feeds the `ChroniclePipeline` narrative with dedicated priority bonuses and agent journal reflections.
 - Contest consequence layer: public recognition and rival pressure now project to bounded `local`, `regional`, or `renowned` recruitment reach plus a 1.0x-1.5x prestige multiplier; this remains a read-side consequence of canonical signals.
 - FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.

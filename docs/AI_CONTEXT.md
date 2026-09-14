@@ -8,6 +8,8 @@ Strategic documentation update:
 - early-game emergent progression & systems specification (21 affinities, 21 unlockable halls, 5-member founding roster, combat model, split vs grouped expeditions): `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
 - ALPHA-15 26-Realm Cultivation Ladder and deterministic combat power curve implemented in `src/wuxia/domain/cultivation/__init__.py` (Power = RealmBase * AttrMult * MasteryMult * TraitMult * RelMult * RollMult)
 - ALPHA-16 Cultivation prestige multiplier and prestige-driven recruitment tiers implemented in `src/wuxia/domain/cultivation/prestige.py` (PrestigeGain, SectRenownTiers, RecruitQualityDistribution)
+- ALPHA-21 Realm Discovery & Sect Recognition State Machine implemented in `src/wuxia/domain/sect/discovery.py` (`unknown` -> `rumor` -> `recognition` -> `discovery` -> `contact` -> `relationship`)
+- ALPHA-22 Ancient Ruins & Expedition Exploration State Machine implemented in `src/wuxia/domain/expeditions/` (Ruin lifecycle, Knowledge Artifacts, mentor protection, Split vs. Grouped deterministic outcome evaluation)
 - daily decision layer now includes explicit split and grouped expedition strategy choices in the UI, with canonical Momentum costs of 18% and 12% respectively, matching the current deterministic action model
 - next additive decision layer: public prestige contests, with a canonical cost of 22% Momentum and the explicit goal of strengthening recognition pressure and rivalry signaling without introducing a new economy or hidden class system
 - prestige contest consequence projection now derives bounded recruitment reach (`local`, `regional`, `renowned`) and a 1.0x-1.5x prestige multiplier from public recognition and rival pressure; it remains deterministic and event-derived
