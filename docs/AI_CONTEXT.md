@@ -6,6 +6,7 @@ This document is the fastest context handoff for AI tools operating on this repo
 
 Strategic documentation update:
 - early-game emergent progression & systems specification (21 affinities, 21 unlockable halls, 5-member founding roster, combat model, split vs grouped expeditions): `docs/package/25_EARLY_GAME_EMERGENT_PROGRESSION_SPECIFICATION.md`
+- daily decision layer now includes explicit split and grouped expedition strategy choices in the UI, with canonical Momentum costs of 18% and 12% respectively, matching the current deterministic action model
 - universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
 - comprehensive post-alpha roadmap and implementation plan: `docs/package/22_LIVING_REALM_ROADMAP.md`
@@ -22,8 +23,8 @@ Strategic documentation update:
 - Emergent school formation is implemented in the same projection: each discovered hall counts matching milestone history, and the third matching event emits an idempotent school discovery with `hall_key` provenance. Tradition formation remains the next progression layer.
 - Emergent tradition formation is now implemented in the same projection: three matching school-era milestones persist `school_history` and emit an idempotent tradition discovery with hall and school provenance.
 - Composite identity reinforcement is now implemented: a live composite identity increments the supporting school history while it remains sustained, and canonical `composite_drift` events fire when the public identity loses support and is displaced.
-- Public recognition reinforcement is now implemented as the next layer: repeated public-facing events reinforce the school and tradition history, while routine time passes gradually decay the same historical signal through a cron-style drift model when the sect stops receiving recognition.
-- Local Postgres verification is currently blocked when Docker is unavailable in WSL; use `infra/docker/docker-compose.yml` and port `5433` before rerunning the seeder and Postgres registration integration test.
+- Public recognition reinforcement and historical drift are now implemented: repeated public-facing events reinforce the school and tradition history, while routine time passes gradually decay the same historical signal through a cron-style drift model when the sect stops receiving recognition.
+- Local Postgres verification remains the next operational proof gate when Docker is available in WSL; use `infra/docker/docker-compose.yml` and port `5433` before rerunning the seeder and Postgres registration integration test.
 
 Completed and verified in the current branch:
 - deterministic sect evolution state, scoring, and persistence

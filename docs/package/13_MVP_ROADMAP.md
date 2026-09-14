@@ -63,12 +63,13 @@ Recently completed milestones:
 - ALPHA-13 dynamic hall discovery implemented: DNA threshold plus canonical milestone event emits an idempotent hall discovery and persists the discovered hall projection
 - Emergent school formation implemented: three matching milestone events after hall discovery persist hall history and emit an idempotent school discovery with provenance
 - Emergent tradition formation implemented: three matching school-era milestones persist school history and emit an idempotent tradition discovery with hall and school provenance
+- Public recognition reinforcement and cron-style historical drift implemented: recognition-heavy events strengthen school and tradition persistence while routine passes decay the same signal when visibility fades
 
 Next roadmap milestones:
 
 - verify ALPHA-11 roster provisioning through a Postgres-backed registration integration test and local rich-sect seed path
-- complete ALPHA-12/13 integration evidence against Postgres, then refine composite sect identity from competing traditions
-- incorporate Split vs. Grouped expedition strategy cards into Daily Decisions
+- complete ALPHA-12/13 integration evidence against Postgres, then validate composite sect identity, school drift, and public-recognition persistence in the live simulation loop
+- incorporate Split vs. Grouped expedition strategy cards into Daily Decisions (completed in the active daily decision flow)
 - execute the 50-100 user staging rehearsal, archive the threshold report, and tune alert thresholds from the observed data
 
 Release ladder after closed-alpha stabilization:

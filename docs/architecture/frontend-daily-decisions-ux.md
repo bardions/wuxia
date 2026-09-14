@@ -7,13 +7,13 @@ Daily Decisions gives the player a clear answer to: **Which part of the sect rec
 ## Implemented route
 
 - `/decisions`: seven decision cards and a responsive confirmation sheet.
-- Supported execution families: `train_disciple`, `expedition`, and `research` through the existing `POST /api/sect-actions` contract.
+- Supported execution families: `train_disciple`, `expedition`, `split_expedition`, `grouped_expedition`, and `research` through the existing `POST /api/sect-actions` contract.
 - Review-only states: Promote Disciple, Assign Mentor, Conduct Diplomacy, and Investigate Conflict until candidate/counterpart selection and deterministic preview contracts exist.
 
 ## Decision rules
 
 - Momentum is the only player-facing resource.
-- Cost values for supported families follow the canonical Momentum model: train disciple 10%, expedition 15%, research 20% at default size and efficiency.
+- Cost values for supported families follow the canonical Momentum model: train disciple 10%, expedition 15%, split expedition 18%, grouped expedition 12%, research 20% at default size and efficiency.
 - The frontend does not calculate outcomes, faction changes, relationship changes, or mastery unlocks.
 - Supported actions invalidate player, events, and Chronicle queries after the server response.
 - Pending, insufficient Momentum, unavailable-contract, failure, and successful-commit states are distinct.

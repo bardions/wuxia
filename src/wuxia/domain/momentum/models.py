@@ -18,6 +18,8 @@ class MomentumAction(StrEnum):
 
     TRAIN_DISCIPLE = "train_disciple"
     EXPEDITION = "expedition"
+    SPLIT_EXPEDITION = "split_expedition"
+    GROUPED_EXPEDITION = "grouped_expedition"
     RESEARCH = "research"
     ELITE_TRAINING = "elite_training"
     MAJOR_EXPEDITION = "major_expedition"
@@ -91,6 +93,8 @@ def calculate_momentum_cost(
     base_costs = {
         MomentumAction.TRAIN_DISCIPLE: 10.0,
         MomentumAction.EXPEDITION: 15.0,
+        MomentumAction.SPLIT_EXPEDITION: 18.0,
+        MomentumAction.GROUPED_EXPEDITION: 12.0,
         MomentumAction.RESEARCH: 20.0,
         MomentumAction.ELITE_TRAINING: 30.0,
         MomentumAction.MAJOR_EXPEDITION: 40.0,
@@ -102,7 +106,13 @@ def calculate_momentum_cost(
     efficiency_multiplier = max(0.0, 1.0 - min(efficiency_bonus, 0.35))
     cost = base * size_multiplier * efficiency_multiplier
 
-    if normalized_action in {MomentumAction.TRAIN_DISCIPLE, MomentumAction.EXPEDITION, MomentumAction.RESEARCH}:
+    if normalized_action in {
+        MomentumAction.TRAIN_DISCIPLE,
+        MomentumAction.EXPEDITION,
+        MomentumAction.SPLIT_EXPEDITION,
+        MomentumAction.GROUPED_EXPEDITION,
+        MomentumAction.RESEARCH,
+    }:
         cost = max(5.0, min(60.0, cost))
     else:
         cost = max(10.0, min(60.0, cost))
@@ -116,6 +126,8 @@ def momentum_action_costs() -> dict[str, float]:
     return {
         MomentumAction.TRAIN_DISCIPLE.value: calculate_momentum_cost(action=MomentumAction.TRAIN_DISCIPLE),
         MomentumAction.EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.EXPEDITION),
+        MomentumAction.SPLIT_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.SPLIT_EXPEDITION),
+        MomentumAction.GROUPED_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.GROUPED_EXPEDITION),
         MomentumAction.RESEARCH.value: calculate_momentum_cost(action=MomentumAction.RESEARCH),
         MomentumAction.ELITE_TRAINING.value: calculate_momentum_cost(action=MomentumAction.ELITE_TRAINING),
         MomentumAction.MAJOR_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.MAJOR_EXPEDITION),
