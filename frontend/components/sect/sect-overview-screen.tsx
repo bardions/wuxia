@@ -22,6 +22,22 @@ import { mutationMessage, useAgents, usePlayer, useSectEvolution, useUpdateSectN
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+function getReputationTier(prestige: number, tier: string): { title: string; subtitle: string; stars: number } {
+  if (prestige > 500 || tier === "immortal") {
+    return { title: "Legendary Immortal Sanctuary", subtitle: "Revered throughout the Nine Provinces", stars: 5 };
+  }
+  if (prestige > 250 || tier === "golden_core") {
+    return { title: "Renowned Regional Sect", subtitle: "Respected by all provincial lords", stars: 4 };
+  }
+  if (prestige > 100 || tier === "foundation") {
+    return { title: "Established Provincial Power", subtitle: "Feared and sought across the mountain passes", stars: 3 };
+  }
+  if (prestige > 30) {
+    return { title: "Emerging Local Sect", subtitle: "Known in nearby villages and valleys", stars: 2 };
+  }
+  return { title: "Unknown Grotto", subtitle: "A cloistered mountain hermitage", stars: 1 };
+}
+
 export function SectOverviewScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
@@ -33,6 +49,9 @@ export function SectOverviewScreen() {
   const [newSectName, setNewSectName] = useState("");
   const [nameError, setNameError] = useState("");
 
+  const rawPrestige = (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 45;
+  const reputation = getReputationTier(rawPrestige, sect?.tier || "mortal");
+
   const momentumPercentage =
     sect && sect.momentum_cap > 0
       ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
@@ -43,7 +62,7 @@ export function SectOverviewScreen() {
     identity?.identity_name ||
     identity?.composite_identity ||
     sect?.identity_summary?.identity_name ||
-    "A pattern is forming";
+    "Emergent Daoist Heritage";
 
   const specializationName = (sect as { specialization?: string })?.specialization || "Balanced";
 

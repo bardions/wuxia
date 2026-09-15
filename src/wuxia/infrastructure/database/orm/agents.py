@@ -1,7 +1,7 @@
 """Agent ORM model."""
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, ForeignKey, JSON, Enum as PgEnum
+from sqlalchemy import String, Float, ForeignKey, JSON, Enum as PgEnum, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -34,7 +34,7 @@ class AgentORM(Base):
     # JSONB: flexible sub-documents, schema-evolved without migrations
     traits: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     goals: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    created_at: Mapped[datetime] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="agents")  # noqa: F821
     agent_skills: Mapped[list["AgentSkillORM"]] = relationship(  # noqa: F821

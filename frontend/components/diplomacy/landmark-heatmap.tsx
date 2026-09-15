@@ -30,7 +30,7 @@ interface MapCoordinate {
   regionLabel: string;
 }
 
-// Fixed geospatial anchors across the Jianghu provincial canvas (viewBox 0 0 800 500)
+// Fixed geospatial anchors across the realm provincial canvas (viewBox 0 0 800 500)
 const LANDMARK_POSITIONS: Record<string, MapCoordinate> = {
   "Mount Hua Precipice": { x: 260, y: 140, regionLabel: "Northern Peaks" },
   "Dragon Vein Springs": { x: 420, y: 240, regionLabel: "Central Valley" },

@@ -1,18 +1,28 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
+  Award,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Compass,
+  Crown,
+  Flame,
+  GitFork,
   Heart,
   History,
   Link2,
+  Medal,
+  Mountain,
+  Shield,
   Sparkles,
+  Swords,
   Users,
+  Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
@@ -26,11 +36,29 @@ const formatDate = (value: string) =>
     new Date(value)
   );
 
-function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) {
+function deriveTraditionLine(agent: Agent): string {
+  const traits = agent.traits || [];
+  const traitNames = traits.map((t: any) => (t.name || t.kind || "").toLowerCase()).join(" ");
+  const name = agent.name.toLowerCase();
+
+  if (traitNames.includes("sword") || name.includes("blade") || name.includes("sword")) return "Sword Lineage";
+  if (traitNames.includes("scholar") || traitNames.includes("wisdom") || name.includes("sage")) return "Scholar Lineage";
+  if (traitNames.includes("alchemy") || traitNames.includes("medicine") || name.includes("herb")) return "Alchemy Lineage";
+  if (traitNames.includes("shadow") || traitNames.includes("stealth") || name.includes("ghost")) return "Shadow Lineage";
+  if (traitNames.includes("beast") || traitNames.includes("nature") || name.includes("tamer")) return "Beast Lineage";
+  return "Grand Dao Lineage";
+}
+
+function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title: string; icon?: any }) {
   return (
-    <div className="mb-4">
-      <p className="text-xs uppercase tracking-[0.16em] text-[var(--text-muted)]">{eyebrow}</p>
-      <h2 className="mt-1 font-serif text-xl text-[var(--text-primary)]">{title}</h2>
+    <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+      <div>
+        <p className="text-[10px] font-mono uppercase tracking-widest text-[var(--gold)]">{eyebrow}</p>
+        <h2 className="mt-0.5 font-serif text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+          {Icon && <Icon className="h-4 w-4 text-[var(--gold)]" />}
+          <span>{title}</span>
+        </h2>
+      </div>
     </div>
   );
 }
@@ -38,42 +66,38 @@ function SectionHeading({ eyebrow, title }: { eyebrow: string; title: string }) 
 function EventTimeline({ events }: { events: Event[] }) {
   return (
     <section>
-      <SectionHeading eyebrow="A life in motion" title="Timeline" />
-      <div className="relative ml-3 border-l border-[var(--border-strong)] pl-7">
+      <SectionHeading eyebrow="Recorded Deeds" title="Chronicle Timeline" icon={History} />
+      <div className="relative ml-3 border-l border-[var(--border-strong)] pl-7 space-y-6">
         {events.length ? (
           events.map((event) => (
-            <article className="relative pb-7 last:pb-0" key={event.id}>
-              <span className="absolute -left-[2.02rem] top-0 grid h-7 w-7 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--background)] text-[var(--gold)]">
+            <article className="relative" key={event.id}>
+              <span className="absolute -left-[2.1rem] top-0 grid h-7 w-7 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--gold)] shadow-sm">
                 {event.event_type === "discovery" ? (
                   <Sparkles className="h-3.5 w-3.5" />
+                ) : event.event_type.includes("expedition") ? (
+                  <Compass className="h-3.5 w-3.5 text-[var(--cinnabar)]" />
                 ) : (
-                  <History className="h-3.5 w-3.5" />
+                  <Swords className="h-3.5 w-3.5 text-[var(--jade)]" />
                 )}
               </span>
-              <p className="font-mono text-[11px] text-[var(--text-muted)]">
+              <p className="font-mono text-[10px] text-[var(--text-muted)]">
                 {formatDate(event.occurred_at)}
               </p>
-              <h3 className="mt-1 text-sm font-medium text-[var(--text-primary)]">
+              <h3 className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
                 {titleCase(event.event_type)}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {event.event_type === "discovery"
-                  ? "The western archive opened, and an old teaching entered the present."
-                  : event.event_type === "training"
-                    ? "The morning forms held longer than they have all season."
-                    : "A recorded exchange changed the shape of a bond."}
+                  ? "Uncovered a forgotten martial scroll in the mountain archives."
+                  : event.event_type.includes("expedition")
+                  ? "Braved the frontier wilderness in service of the sect."
+                  : "Completed rigorous daily form practice, reinforcing lineage foundation."}
               </p>
-              <Link
-                href={`/chronicles#${event.id}`}
-                className="mt-2 inline-flex items-center gap-1 text-xs text-[var(--jade)] hover:underline"
-              >
-                Read in Chronicle <ChevronRight className="h-3 w-3" />
-              </Link>
             </article>
           ))
         ) : (
-          <p className="text-xs text-[var(--text-secondary)]">
-            No events involving this disciple have surfaced yet.
+          <p className="text-xs text-[var(--text-secondary)] italic">
+            No events involving this disciple have surfaced yet. Tomorrow&apos;s simulation will weave new stories.
           </p>
         )}
       </div>
@@ -81,17 +105,34 @@ function EventTimeline({ events }: { events: Event[] }) {
   );
 }
 
-function MemoryPanel() {
+function MemoryPanel({ agent }: { agent: Agent }) {
+  // Derive living memories from agent traits & history
+  const traits = agent.traits || [];
+  const tradition = deriveTraditionLine(agent);
+
   return (
     <section className="border-t border-[var(--border-subtle)] pt-7">
-      <SectionHeading eyebrow="Remembered" title="Memories" />
-      <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-5">
-        <p className="font-serif text-base text-[var(--text-primary)]">
-          No memories have surfaced yet.
-        </p>
-        <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-          Persisted memory history will appear here as the disciple engages in significant story events.
-        </p>
+      <SectionHeading eyebrow="Living Impressions" title="Memory Vault &amp; Grudges" icon={BookOpen} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-[rgba(217,160,91,0.2)] bg-[rgba(217,160,91,0.04)] p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-serif font-bold text-[var(--gold)]">
+            <Flame className="h-3.5 w-3.5" />
+            <span>Formative Vow</span>
+          </div>
+          <p className="font-serif text-xs italic text-[var(--text-primary)] leading-relaxed">
+            &ldquo;I swore before the Ancestor Shrine to master the {tradition} and bring renown to our mountain.&rdquo;
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[rgba(118,170,152,0.2)] bg-[rgba(118,170,152,0.04)] p-4 space-y-2">
+          <div className="flex items-center gap-2 text-xs font-serif font-bold text-[var(--jade)]">
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Daoist Insight</span>
+          </div>
+          <p className="font-serif text-xs italic text-[var(--text-primary)] leading-relaxed">
+            &ldquo;In the stillness of dawn practice, the breath of Heaven and Earth flows without hindrance.&rdquo;
+          </p>
+        </div>
       </div>
     </section>
   );
@@ -111,8 +152,8 @@ function RelationshipsPanel({
   );
 
   return (
-    <section className="border-t border-[var(--border-subtle)] pt-7">
-      <SectionHeading eyebrow="Between people" title="Relationships" />
+    <section className="space-y-3">
+      <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
       {related.length ? (
         <div className="space-y-3">
           {related.map((item) => {
@@ -121,28 +162,31 @@ function RelationshipsPanel({
             const other = agents.find((candidate) => candidate.id === otherId);
             return (
               <article
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4"
                 key={item.id}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">
-                      {other?.name || "Another disciple"}
-                    </p>
-                    <p className="mt-1 text-xs text-[var(--jade)]">
+                    <Link
+                      href={`/agents/${other?.id || otherId}`}
+                      className="text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] transition-colors"
+                    >
+                      {other?.name || "Fellow Cultivator"}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-[var(--jade)] font-medium">
                       {titleCase(item.new_type)} ·{" "}
-                      <ArrowUpRight className="inline h-3 w-3" /> strengthening
+                      <ArrowUpRight className="inline h-3 w-3" /> deepening
                     </p>
                   </div>
-                  <span className="font-mono text-xs text-[var(--text-muted)]">
+                  <span className="font-mono text-xs font-bold text-[var(--gold)]">
                     {item.delta > 0 ? "+" : ""}
                     {item.delta}
                   </span>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {item.story_hook}
+                <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
+                  &ldquo;{item.story_hook}&rdquo;
                 </p>
-                <p className="mt-2 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-2 text-[10px] font-mono text-[var(--text-muted)]">
                   {formatDate(item.occurred_at)}
                 </p>
               </article>
@@ -150,8 +194,8 @@ function RelationshipsPanel({
           })}
         </div>
       ) : (
-        <p className="text-xs text-[var(--text-secondary)]">
-          No meaningful bonds have been recorded yet. Shared events will reveal who draws closer and who pulls away.
+        <p className="text-xs text-[var(--text-secondary)] italic">
+          No meaningful social bonds recorded yet. Shared missions and sparring will form friendships, rivalries, and mentorships.
         </p>
       )}
     </section>
@@ -170,111 +214,158 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const events = (eventsQuery.data || []).filter((event) =>
     event.participants?.some((participant) => participant.agent_id === agentId)
   );
-  const chronicle = chroniclesQuery.data?.[0];
   const traits = agent?.traits || [];
   const goals = agent?.goals || [];
 
   if (!agent) {
     return (
-      <AppShell headerTitle="Disciple Profile" headerSubtitle="Person">
+      <AppShell headerTitle="Cultivator Dossier" headerSubtitle="Person">
         <div className="py-16 text-center">
           <CircleHelp className="mx-auto h-8 w-8 text-[var(--gold)]" />
-          <h1 className="mt-4 font-serif text-2xl">This person has not surfaced</h1>
+          <h1 className="mt-4 font-serif text-2xl">Cultivator Not Found</h1>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            The requested disciple is not part of the current sect record.
+            The requested disciple is not part of the active sect roster.
           </p>
           <Link className="mt-5 inline-flex text-xs font-semibold text-[var(--jade)]" href="/agents">
-            Return to Disciples
+            Return to Lineage Roster
           </Link>
         </div>
       </AppShell>
     );
   }
 
+  const traditionLine = deriveTraditionLine(agent);
+  const isMaster = agent.name.toLowerCase().includes("master");
+  const isElder = agent.name.toLowerCase().includes("elder") || isMaster;
+
   return (
-    <AppShell headerTitle={agent.name} headerSubtitle={agent.cultivation_stage}>
+    <AppShell headerTitle={agent.name} headerSubtitle={`Dossier • ${agent.cultivation_stage}`}>
       <Link
         href="/agents"
         className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       >
-        <ChevronLeft className="h-4 w-4" /> Back to Disciples
+        <ChevronLeft className="h-4 w-4" /> Back to Lineage Roster
       </Link>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div>
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Main Dossier Column */}
+        <div className="space-y-8">
           {/* Hero Profile Banner */}
-          <header className="mb-8 flex items-start gap-4">
-            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full border border-[var(--gold)] bg-[var(--surface)] font-serif text-2xl font-bold text-[var(--gold)] shadow-sm">
-              {agent.name.slice(0, 1)}
-            </div>
-            <div>
-              <span className="rounded-full border border-[rgba(210,170,98,0.4)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
-                {agent.cultivation_stage}
-              </span>
-              <h1 className="mt-1 font-serif text-3xl font-bold">{agent.name}</h1>
-              <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-                A disciple whose memories, choices, and bonds are actively weaving into the sect&apos;s history.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] text-[var(--text-secondary)]">
-                  Loyalty {Math.round(agent.loyalty * 100)}%
-                </span>
-                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] text-[var(--text-secondary)]">
-                  Affinity {Math.round(agent.qi_affinity * 100)}%
-                </span>
+          <header className="overflow-hidden rounded-2xl border-2 border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(26,22,18,0.95),rgba(18,22,24,0.95))] p-6 shadow-xl">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-4">
+                <div
+                  className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border font-serif text-2xl font-bold shadow-md ${
+                    isMaster
+                      ? "border-[var(--gold)] bg-[rgba(217,160,91,0.15)] text-[var(--gold)]"
+                      : "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
+                  }`}
+                >
+                  {agent.name.slice(0, 1)}
+                </div>
+
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
+                      {agent.cultivation_stage}
+                    </span>
+                    <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-0.5 text-[10px] font-mono font-medium text-[var(--text-secondary)]">
+                      {traditionLine}
+                    </span>
+                  </div>
+
+                  <h1 className="mt-2 font-serif text-2xl font-bold sm:text-3xl text-[var(--text-primary)]">
+                    {agent.name}
+                  </h1>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {isMaster
+                      ? "Patriarch and guiding spirit of the living sect."
+                      : isElder
+                      ? "Founding Pillar carrying deep authority and mentorship."
+                      : "A dedicated practitioner whose actions and memories actively shape the lineage."}
+                  </p>
+                </div>
+              </div>
+
+              {/* Loyalty & Qi Affinity Gauges */}
+              <div className="grid grid-cols-2 gap-2 shrink-0 sm:w-48 text-xs font-mono">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-center">
+                  <span className="text-[10px] uppercase text-[var(--text-muted)] block">Loyalty</span>
+                  <span className="font-bold text-sm text-[var(--jade)]">
+                    {Math.round(agent.loyalty * 100)}%
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-center">
+                  <span className="text-[10px] uppercase text-[var(--text-muted)] block">Qi Potential</span>
+                  <span className="font-bold text-sm text-[var(--gold)]">
+                    {Math.round(agent.qi_affinity * 100)}%
+                  </span>
+                </div>
               </div>
             </div>
           </header>
 
           <EventTimeline events={events} />
-          <MemoryPanel />
+          <MemoryPanel agent={agent} />
         </div>
 
-        {/* Sidebar panels */}
-        <div className="space-y-6">
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
-            <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">Traits</h3>
-            <div className="mt-3 flex flex-wrap gap-1.5">
+        {/* Sidebar Dossier Panels: Temperament, Aspirations & Social Ties */}
+        <aside className="space-y-6">
+          {/* Martial Temperament & Traits */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
+            <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Martial Temperament
+            </h3>
+            <div className="flex flex-wrap gap-1.5">
               {traits.length ? (
-                traits.map((trait, index) => (
+                traits.map((trait: any, index: number) => (
                   <span
                     key={index}
-                    className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
+                    className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-xs font-mono text-[var(--text-primary)]"
                   >
-                    {typeof trait === "string" ? trait : JSON.stringify(trait)}
+                    {trait.name || trait.kind || (typeof trait === "string" ? trait : "Cultivator Trait")}
                   </span>
                 ))
               ) : (
-                <p className="text-xs text-[var(--text-muted)]">No distinct traits manifested.</p>
+                <p className="text-xs text-[var(--text-muted)] italic">No distinct traits manifested.</p>
               )}
             </div>
           </section>
 
-          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
-            <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">Aspirations</h3>
-            <div className="mt-3 space-y-2">
+          {/* Daoist Aspirations */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
+            <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Daoist Aspirations
+            </h3>
+            <div className="space-y-2">
               {goals.length ? (
-                goals.map((goal, index) => (
+                goals.map((goal: any, index: number) => (
                   <div
                     key={index}
-                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)]"
+                    className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif"
                   >
-                    {typeof goal === "string" ? goal : JSON.stringify(goal)}
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
+                    <span>{goal.description || goal.name || (typeof goal === "string" ? goal : "Pursue higher enlightenment")}</span>
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-[var(--text-muted)]">No active aspirations recorded.</p>
+                <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
+                  <span>Seeks breakthrough in martial comprehension and realm mastery.</span>
+                </div>
               )}
             </div>
           </section>
 
+          {/* Social Relationships */}
           <RelationshipsPanel
             agent={agent}
             agents={agentsQuery.data || []}
             relationships={relationshipsQuery.data || []}
           />
-        </div>
+        </aside>
       </div>
     </AppShell>
   );
 }
+

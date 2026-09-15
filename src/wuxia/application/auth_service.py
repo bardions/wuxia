@@ -150,12 +150,11 @@ class AuthService:
                 final_sect_name = default_name
 
         now = datetime.now(tz=timezone.utc)
-        player_now = now.replace(tzinfo=None)
         player = PlayerORM(
             username=username,
             email=email,
-            created_at=player_now,
-            last_active_at=player_now,
+            created_at=now,
+            last_active_at=now,
         )
         self._session.add(player)
         await self._session.flush()

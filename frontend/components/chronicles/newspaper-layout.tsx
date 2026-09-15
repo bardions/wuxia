@@ -66,13 +66,13 @@ export function ChronicleNewspaperLayout({
       {/* 1. BROADSHEET MASTHEAD */}
       <header className="border-b-4 border-double border-[var(--border-strong)] pb-4 text-center space-y-2">
         <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--border-subtle)] pb-1.5">
-          <span>Vol. IV • Jianghu Regional Annal</span>
+          <span>Vol. IV • Realm Regional Annal</span>
           <span className="hidden sm:inline">The Living Realm Record • Edition No. 108</span>
           <span>Price: Two Copper Coins</span>
         </div>
 
         <h1 className="font-serif text-3xl font-extrabold tracking-tight uppercase sm:text-5xl lg:text-6xl text-[var(--gold)]">
-          The Jianghu Chronicle
+          The Realm Chronicle
         </h1>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-1.5 text-[11px] font-mono text-[var(--text-secondary)]">
