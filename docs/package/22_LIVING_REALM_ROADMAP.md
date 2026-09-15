@@ -348,6 +348,9 @@ Backend work:
 
 - scale-safe worker partitions and observability baselines
 - archive materialization jobs and snapshotting
+- persist seasonal snapshots and epoch summaries from canonical event aggregates
+- expose authenticated archive and diplomacy read models with replay-safe writes
+- schedule snapshot generation from simulated time, not wall-clock assumptions
 
 Frontend work:
 
@@ -360,11 +363,34 @@ Gameplay work:
 Risks:
 
 - live ops burden outruns team capacity
+- archive and diplomacy projections become demo-only if ORM, migrations, API routes, and worker scheduling are incomplete
+- frontend realm surfaces can present historical claims that are not backed by persisted canonical events
+- worker throughput and snapshot aggregation can create queue lag as the active sect population grows
+- production smoke tests can pass while the register-to-chronicle player loop is broken
+- frontend BFF environment, CSRF, refresh, and live-mode contracts can drift across deployment environments
 
 Success metrics:
 
 - D180 and D365 return
 - multi-season sect legacy completion rates
+- snapshot creation success rate and duplicate-suppression rate
+- archive read correctness against canonical event replay
+- diplomacy/archive live-mode route success rate
+- deployment synthetic daily-loop success rate
+
+### Alpha Integration Rule
+
+The roadmap treats a feature as complete only when it has all of the following:
+
+- deterministic domain behavior
+- durable ORM schema and forward-only migration
+- application service and worker integration
+- authenticated API/read model
+- canonical event and outbox/replay behavior
+- frontend live-mode contract and focused browser coverage
+- operational metric and release-gate evidence
+
+Domain prototypes, demo data, or isolated unit tests may support design exploration but do not satisfy alpha completion.
 
 ## Section 3: Masteries Roadmap
 

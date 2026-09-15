@@ -75,6 +75,7 @@ class AuthService:
         sect_name: str | None = None,
         metadata: AuthRequestMetadata | None = None,
     ) -> AuthTokens:
+        email = email.strip().lower()
         try:
             await self._apply_rate_limit(
                 scope="register_ip",
@@ -295,7 +296,7 @@ class AuthService:
             )
             raise
 
-        user = await self._session.scalar(select(UserORM).where(UserORM.email == email))
+        user = await self._session.scalar(select(UserORM).where(UserORM.email == normalized_email))
 
         now = datetime.now(tz=timezone.utc)
         if user is not None and user.lockout_until is not None and user.lockout_until > now:

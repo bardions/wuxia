@@ -32,7 +32,6 @@ import type {
   Treaty,
 } from "./types";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 async function request<T>(path: string): Promise<T> {

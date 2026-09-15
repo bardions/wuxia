@@ -42,6 +42,14 @@ class _SessionStub:
         self.commit_calls += 1
 
 
+async def _false_async() -> bool:
+    return False
+
+
+async def _zero_async() -> int:
+    return 0
+
+
 @pytest.mark.asyncio
 async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.MonkeyPatch) -> None:
     plane = WorkerPlane(
@@ -62,6 +70,8 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
     monkeypatch.setattr(plane, "run_stale_recovery_once", _recover)
     monkeypatch.setattr(plane, "run_finalize_once", _finalize)
     monkeypatch.setattr(plane, "run_outbox_once", _outbox)
+    monkeypatch.setattr(plane, "run_archive_snapshot_if_due", lambda: _false_async())
+    monkeypatch.setattr(plane, "run_npc_decisions_once", lambda: _zero_async())
 
     result = await plane.run_once()
 

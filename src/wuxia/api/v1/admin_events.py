@@ -48,6 +48,8 @@ class DailyMetricsResponse(BaseModel):
     chronicle_open_rate: float
     notification_interaction_rate: float
     daily_return_rate: float
+    d1_return_rate: float
+    d7_return_rate: float
     sect_evolution_discoveries: int
     sect_evolution_drifts: int
     sect_evolution_composite_reveals: int
@@ -114,6 +116,8 @@ class AlertThresholdsResponse(BaseModel):
     min_chronicle_open_rate: float
     min_notification_interaction_rate: float
     min_daily_return_rate: float
+    min_d1_return_rate: float = 0.15
+    min_d7_return_rate: float = 0.08
 
 
 class OperationalAlertResponse(BaseModel):
@@ -143,6 +147,9 @@ class OperationalDashboardResponse(BaseModel):
     chronicle_open_rate: float
     notification_interaction_rate: float
     daily_return_rate: float
+    d1_return_rate: float = 0.0
+    d7_return_rate: float = 0.0
+    npc_events_generated: int = 0
     thresholds: AlertThresholdsResponse
     alerts: list[OperationalAlertResponse]
 
@@ -376,6 +383,8 @@ async def operational_dashboard(
     min_chronicle_open_rate: float = Query(default=0.2, ge=0.0, le=1.0),
     min_notification_interaction_rate: float = Query(default=0.2, ge=0.0, le=1.0),
     min_daily_return_rate: float = Query(default=0.2, ge=0.0, le=1.0),
+    min_d1_return_rate: float = Query(default=0.15, ge=0.0, le=1.0),
+    min_d7_return_rate: float = Query(default=0.08, ge=0.0, le=1.0),
 ) -> OperationalDashboardResponse:
     dashboard = await service.operational_dashboard(
         metric_date=metric_date,
@@ -387,6 +396,8 @@ async def operational_dashboard(
         min_chronicle_open_rate=min_chronicle_open_rate,
         min_notification_interaction_rate=min_notification_interaction_rate,
         min_daily_return_rate=min_daily_return_rate,
+        min_d1_return_rate=min_d1_return_rate,
+        min_d7_return_rate=min_d7_return_rate,
     )
     return OperationalDashboardResponse(
         metric_date=dashboard.metric_date,
@@ -404,6 +415,9 @@ async def operational_dashboard(
         chronicle_open_rate=dashboard.chronicle_open_rate,
         notification_interaction_rate=dashboard.notification_interaction_rate,
         daily_return_rate=dashboard.daily_return_rate,
+        d1_return_rate=dashboard.d1_return_rate,
+        d7_return_rate=dashboard.d7_return_rate,
+        npc_events_generated=dashboard.npc_events_generated,
         thresholds=AlertThresholdsResponse.model_validate(dashboard.thresholds),
         alerts=[OperationalAlertResponse.model_validate(alert) for alert in dashboard.alerts],
     )

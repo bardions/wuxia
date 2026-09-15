@@ -49,6 +49,12 @@ Scope policy:
 | ALPHA-23 Story-Driven Sect Tournaments & Deterministic Bracket Resolution (Martial Circuit & Doctrine Debate) | High | M | High | P1 |
 | ALPHA-24 Inter-Sect Diplomacy Treaties, Non-Aggression Pacts & Regional Influence Engine | High | M | High | P1 |
 | ALPHA-25 Seasonal World Snapshotting, Historical Archive & Diplomacy Console UI | High | M | High | P1 |
+| ALPHA-26 Live API and persistence integration for diplomacy/archive | Very High | M | Very High | P0 |
+| ALPHA-27 Scheduled seasonal snapshot materialization and replay safety | Very High | M | Very High | P0 |
+| ALPHA-28 Full daily-loop deployment proof (register->enqueue->worker->chronicle) | Very High | M | Very High | P0 |
+| ALPHA-29 Frontend live-mode contract and Playwright coverage for new realm surfaces | High | M | High | P1 |
+| ALPHA-30 Auth identity, frontend environment, and CSRF hardening | High | M | High | P1 |
+| ALPHA-31 Worker throughput and multi-user rehearsal | High | M | High | P1 |
 
 ## Status as of 2026-09-12
 
@@ -69,11 +75,52 @@ Scope policy:
 - ALPHA-23 Story-Driven Sect Tournaments & Bracket Engine: complete. Deterministic elimination brackets (2, 4, 8 participants) for Martial Circuits and Doctrine Debates, dynamic upset detection, scaled prestige distribution, and social consequence generation in `src/wuxia/domain/tournaments/`.
 - ALPHA-24 Inter-Sect Diplomacy Treaties & Regional Influence: complete. Contract lifecycle (`proposed` -> `active` -> `fulfilled` / `breached` / `expired`) across non-aggression pacts, trade agreements, research unions, and defensive alliances, with breach penalty enforcement and deterministic regional landmark dominance mapping in `src/wuxia/domain/diplomacy/`.
 - ALPHA-25 Historical Archive, Seasonal Snapshots & Diplomacy Console: complete. Multi-year seasonal snapshotting engine (`spring`, `summer`, `autumn`, `winter`), historical epoch summarization, scheduled worker plane snapshot materialization job, regional landmark dominance chronicle overlays, and full interactive Next.js Diplomacy & Treaties (`/diplomacy`) and Realm Archive (`/archive`) consoles with live/demo data in `src/wuxia/domain/archive/`, `src/wuxia/application/archive_service.py`, `frontend/components/diplomacy/`, and `frontend/components/archive/`.
+- ALPHA-26/27 implementation: durable `treaties`, `regional_landmarks`, and `seasonal_realm_snapshots` ORM tables plus forward-only migrations `2026_09_15_0015_realm_archive_diplomacy.py` and `2026_09_15_0016_treaty_idempotency.py` are implemented; authenticated read routes are available at `/api/v1/diplomacy/treaties`, `/api/v1/diplomacy/landmarks`, `/api/v1/archive/snapshots`, and `/api/v1/archive/epoch-summary`; treaty proposals require an `Idempotency-Key`, validate trust, persist a canonical diplomacy event and outbox record, and snapshot writes are idempotent by `simulation_day`; archive counters now derive from canonical events and fulfilled treaties; the worker checks the completed simulation calendar at a configurable 90-day boundary. Local Postgres migration proof is green. Remaining: staging verification and broader live deployment evidence.
+- ALPHA-28 deployment proof: production workflow now includes a disposable-account register -> player sect lookup -> simulation enqueue -> worker status polling -> operational dashboard assertion. Staging workflow now supports an explicit `active_rehearsal` dispatch input while retaining shadow-mode burn-in by default.
+- ALPHA-29 frontend live coverage: `/diplomacy` and `/archive` now have focused Playwright contract coverage with demo mode disabled at the BFF boundary; frontend typecheck and the focused browser test pass.
+- ALPHA-30 hardening: registration/login email identity is canonicalized to lowercase with forward migration `2026_09_15_0017_email_identity_normalization.py`; the frontend uses the server-only `FASTAPI_INTERNAL_URL` contract; production authenticated mutations require explicit origin evidence for CSRF; and live BFF refresh behavior remains covered by the browser regression suite.
+- ALPHA-31 persistence and rehearsal hardening: treaty mutation regression paths now have durable idempotency constraints; regional landmark influence shares persist in `regional_landmark_influence` and link to seasonal snapshots; production synthetic proof and opt-in staging active rehearsal are wired in deployment workflows. Azure/GitHub workflow execution remains an external release gate.
+- ALPHA-30/31 verification: treaty tests cover trust rejection, missing keys, same-key replay, conflicting payload reuse, canonical diplomacy event creation, and outbox creation; local migration head is `2026_09_15_0019`; backend suite is green (320 passed); frontend typecheck and all 17 Playwright browser tests pass.
+- BFF single-flight concurrency: verified via Playwright server-contract test in `frontend/tests/e2e/admin-authorization.spec.ts`, proving 5 concurrent expired-session requests trigger exactly 1 token rotation without race conditions.
+- D1/D7 alert thresholds: integrated into `AlertThresholds`, `OperationalDashboard`, and the admin metrics route with `D1_RETURN_RATE` and `D7_RETURN_RATE` alert evaluation.
+- NPC population scaling: standalone rehearsal runner `scripts/rehearse_npc_population_cohorts.py` and test suite `tests/unit/application/test_npc_population_rehearsal.py` benchmarked at 50, 100, and 500 sects (>145,000 decisions/sec, <10ms latency).
+- NPC decision persistence: `NpcSectDecisionORM` and migration `2026_09_15_0019_npc_decision_persistence.py` persist deterministic NPC decision history linked to canonical events and rival daily records.
 - Feud resolution emission: `RivalSectService` deterministically resolves feuds (`public_win`, `public_loss`, `truce`, `long_feud`), materializes canonical `EventORM` and `RivalSectDailyEventORM` rows, updates relations, and feeds the `ChroniclePipeline` narrative with dedicated priority bonuses and agent journal reflections.
 - Contest consequence layer: public recognition and rival pressure now project to bounded `local`, `regional`, or `renowned` recruitment reach plus a 1.0x-1.5x prestige multiplier; this remains a read-side consequence of canonical signals.
 - FinOps & Cost Controls: complete. Azure Log Analytics ingestion disabled and capped to minimum quota (0.023 GB/day); staging Postgres stopped when idle; ephemeral staging model documented.
 - Local Runner & Seeder: complete. `scripts/start_local_game.sh` and `scripts/seed_local_rich_sect.py` enable one-command mobile and desktop local playtesting.
-- Overall Alpha Assessment: **GO for Closed Alpha (20–50 players)**.
+- Overall Alpha Assessment: **CONDITIONAL GO for controlled internal testing; NO-GO for wider 20–50 player exposure until ALPHA-26, ALPHA-27, and ALPHA-28 pass with fresh evidence**.
+
+## 1.1 Alpha Risk Register
+
+The following risks are release-control items, not optional cleanup. New domain models and demo screens do not count as production-complete until they survive persistence, worker execution, API access, frontend live mode, and replay.
+
+| Risk | Area | Severity | Required solution | Release gate |
+|---|---|---:|---|---|
+| Diplomacy/archive UI calls have no complete verified FastAPI persistence/read path | Backend + frontend | Critical | Add ORM models, forward-only migrations, authenticated read routes, treaty mutation routes, ownership checks, and live contract tests | ALPHA-26 |
+| Seasonal snapshot helper is not part of the normal worker tick | Backend | Critical | Schedule snapshots from the simulation calendar every 90 simulated days, persist an idempotency key, and expose created/skipped/failed metrics | ALPHA-27 |
+| Archive service can construct projections without durable historical storage | Backend/data | Critical | Persist snapshots and sect records transactionally from canonical event aggregations; remove placeholder counts | ALPHA-26/27 |
+| Deployment smoke tests do not prove the player daily loop | Operations/backend | Critical | Add synthetic register -> enqueue -> worker finalize -> chronicle completion -> chronicle read transaction | ALPHA-28 |
+| Staging rehearsal/access parity is not continuously proven | Operations | High | Require fresh staging preflight, scheduler mode validation, worker active-mode validation, and threshold report before cohort expansion | ALPHA-28 |
+| Worker claims only one simulation run per tick | Backend/scalability | High | Add bounded finalize batching, preserve per-run leases, and benchmark 50/100/500/2,000 simulated sects | ALPHA-31 |
+| Mixed-case email lookup can diverge from normalized rate-limit identity | Security/backend | High | Lowercase on write and lookup, migrate existing records, add a functional unique index, and test mixed-case login | ALPHA-30 |
+| Frontend production environment contract is ambiguous | Frontend/deployment | Medium | Make `FASTAPI_INTERNAL_URL` the sole server-side BFF contract and remove production ambiguity around `NEXT_PUBLIC_API_URL` | ALPHA-30 |
+| New diplomacy/archive screens are primarily demo-backed | Frontend | High | Add live FastAPI contract tests and Playwright flows with the real local backend, not only mocked routes | ALPHA-29 |
+| CSRF origin fallback accepts requests with no origin signals | Frontend/security | Medium | Add production strict mode requiring explicit same-origin evidence for authenticated mutations, with telemetry before enforcement | ALPHA-30 |
+| Canonical event, daily-rival, tournament, ruin, treaty, and archive records can drift | Backend/data | High | Standardize causation/correlation IDs and require every derived record to reference a canonical event | ALPHA-26/27 |
+| First-week experience can expose too many systems at once | Product/frontend | Medium | Gate diplomacy, archive, and regional influence complexity behind the first-week onboarding progression | ALPHA-29 |
+
+## 1.2 Release Gates
+
+The alpha status cannot be promoted by unit tests alone. Before wider closed-alpha exposure, all gates below must be green:
+
+- Fresh staging artifact from `scripts/staging_alpha_rehearsal_report.sh` with `readyz` green, `chronicle_attempts > 0`, zero simulation failures, zero dead-letter backlog, and thresholds within limits.
+- Synthetic deployment transaction proves registration, simulation enqueue, worker completion, outbox drain, chronicle persistence, and chronicle read.
+- Diplomacy and archive endpoints exist, are authenticated, ownership-safe where applicable, migration-backed, and covered by live-mode API tests.
+- Seasonal snapshot scheduling runs from simulated time, is idempotent under worker retry, and is visible in operational metrics.
+- Frontend `/diplomacy` and `/archive` pass Playwright tests against a running local FastAPI/Postgres stack with demo mode disabled.
+- Mixed-case auth, BFF refresh, CSRF strict mode, and frontend environment contract tests pass.
+- Bounded worker throughput is measured and documented for the intended alpha cohort.
 
 ALPHA-11 acceptance evidence:
 

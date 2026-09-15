@@ -4,18 +4,27 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TypeVar
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.application.archive_service import ArchiveService
 from wuxia.application.simulation_service import DailySimulationWorker
 from wuxia.domain.archive.snapshot import Season
+from wuxia.domain.events.models import EventType
+from wuxia.domain.sect.npc_cycles import NpcDecisionKind, derive_npc_daily_decision
+from wuxia.domain.sect.models import SectTier
+from wuxia.domain.sect.rival_sects import RivalSect, RivalSectEventType
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.realm_history import NpcSectDecisionORM
+from wuxia.infrastructure.database.orm.rival_sects import InterSectRelationORM, RivalSectDailyEventORM, RivalSectORM
 
 T = TypeVar("T")
 
@@ -26,8 +35,11 @@ class WorkerPlaneConfig:
     poll_seconds: float = 2.0
     lease_seconds: int = 60
     completion_limit: int = 25
+    finalize_limit: int = 5
     outbox_stale_seconds: int = 300
     shadow_mode: bool = False
+    archive_snapshot_interval_days: int = 90
+    npc_decision_limit: int = 100
 
 
 @dataclass(slots=True)
@@ -111,33 +123,36 @@ class WorkerPlane:
         recovered = await self._with_advisory_lock("worker:outbox-recovery", _recover)
         return int(recovered or 0)
 
-    async def run_finalize_once(self) -> bool:
-        async def _finalize(session: AsyncSession) -> bool:
-            worker = DailySimulationWorker(session)
-            run = await worker.claim_next(
-                lease_owner=self._config.worker_id,
-                lease_seconds=self._config.lease_seconds,
-            )
-            if run is None:
-                return False
+    async def run_finalize_once(self, *, limit: int | None = None) -> int:
+        batch_limit = limit if limit is not None else self._config.finalize_limit
 
-            try:
-                await worker.commit_and_finalize(run=run)
-            except Exception as exc:  # noqa: BLE001
-                await worker.mark_failed(
-                    run=run,
-                    error_code="SIM_WORKER_FAILURE",
-                    error_message=str(exc),
+        async def _finalize(session: AsyncSession) -> int:
+            worker = DailySimulationWorker(session)
+            finalized_count = 0
+            for _ in range(max(1, batch_limit)):
+                run = await worker.claim_next(
+                    lease_owner=self._config.worker_id,
+                    lease_seconds=self._config.lease_seconds,
                 )
-                self._logger.exception(
-                    "worker run finalization failed",
-                    extra={"run_id": str(run.id)},
-                )
-                return False
-            return True
+                if run is None:
+                    break
+                try:
+                    await worker.commit_and_finalize(run=run)
+                    finalized_count += 1
+                except Exception as exc:  # noqa: BLE001
+                    await worker.mark_failed(
+                        run=run,
+                        error_code="SIM_WORKER_FAILURE",
+                        error_message=str(exc),
+                    )
+                    self._logger.exception(
+                        "worker run finalization failed",
+                        extra={"run_id": str(run.id)},
+                    )
+            return finalized_count
 
         finalized = await self._with_advisory_lock("worker:run-finalization", _finalize)
-        return bool(finalized)
+        return int(finalized or 0)
 
     async def run_outbox_once(self, *, limit: int | None = None) -> int:
         batch_limit = limit if limit is not None else self._config.completion_limit
@@ -158,6 +173,132 @@ class WorkerPlane:
 
         snapshot = await self._with_advisory_lock("worker:archive-snapshot", _snapshot)
         return bool(snapshot)
+
+    async def run_archive_snapshot_if_due(self) -> bool:
+        """Materialize one snapshot when the simulation calendar reaches a 90-day boundary."""
+        async def _schedule(session: AsyncSession) -> bool:
+            latest_date = await session.scalar(
+                select(func.max(DailySimulationRunORM.simulation_date)).where(
+                    DailySimulationRunORM.status == "completed"
+                )
+            )
+            if latest_date is None:
+                return False
+            simulation_day = latest_date.toordinal()
+            interval = max(1, self._config.archive_snapshot_interval_days)
+            if simulation_day % interval != 0:
+                return False
+            season_index = (simulation_day // 90) % 4
+            season = (Season.SPRING, Season.SUMMER, Season.AUTUMN, Season.WINTER)[season_index]
+            year = max(1, simulation_day // 360)
+            service = ArchiveService(session)
+            await service.materialize_seasonal_snapshot(
+                simulation_day=simulation_day,
+                year=year,
+                season=season,
+            )
+            return True
+
+        created = await self._with_advisory_lock("worker:archive-snapshot", _schedule)
+        return bool(created)
+
+    async def run_npc_decisions_once(self, *, simulation_day: int | None = None) -> int:
+        """Materialize deterministic NPC decisions for rival relations once per simulation day."""
+        day = simulation_day or datetime.now(tz=UTC).date().toordinal()
+
+        async def _decide(session: AsyncSession) -> int:
+            rows = (
+                await session.execute(
+                    select(InterSectRelationORM, RivalSectORM)
+                    .join(RivalSectORM, RivalSectORM.id == InterSectRelationORM.rival_sect_id)
+                    .order_by(InterSectRelationORM.id.asc())
+                    .limit(self._config.npc_decision_limit)
+                )
+            ).all()
+            created = 0
+            for relation, rival in rows:
+                domain_rival = RivalSect(
+                    id=rival.id,
+                    name=rival.name,
+                    tier=rival.tier if isinstance(rival.tier, SectTier) else SectTier(rival.tier),
+                    doctrine=rival.doctrine,
+                    aggression=rival.aggression,
+                    cunning=rival.cunning,
+                    commerce=rival.commerce,
+                    martial_pressure=rival.martial_pressure,
+                    qi_reserve=rival.qi_reserve,
+                    preferred_locale=rival.preferred_locale,
+                    created_at=rival.created_at,
+                )
+                decision = derive_npc_daily_decision(rival_sect=domain_rival, simulation_day=day)
+                event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"npc-decision:{rival.id}:{relation.player_sect_id}:{day}")
+                if await session.get(EventORM, event_id) is not None:
+                    continue
+                event_type = {
+                    NpcDecisionKind.DIPLOMACY: (EventType.DIPLOMACY, RivalSectEventType.DIPLOMACY),
+                    NpcDecisionKind.TRADE: (EventType.TRADE, RivalSectEventType.TRADE),
+                    NpcDecisionKind.ESPIONAGE: (EventType.ESPIONAGE, RivalSectEventType.ESPIONAGE),
+                    NpcDecisionKind.COMPETITION: (EventType.COMPETITION, RivalSectEventType.COMPETITION),
+                }[decision.decision_kind]
+                now = datetime.now(tz=UTC)
+                session.add(
+                    EventORM(
+                        id=event_id,
+                        sect_id=relation.player_sect_id,
+                        event_type=event_type[0],
+                        severity=decision.pressure_score,
+                        context={
+                            "system": "npc_decision_cycle",
+                            "npc_sect_id": str(rival.id),
+                            "decision_kind": decision.decision_kind.value,
+                            "simulation_day": day,
+                            "signals": decision.rationale_signals,
+                        },
+                        occurred_at=now,
+                    )
+                )
+                session.add(
+                    RivalSectDailyEventORM(
+                        id=uuid.uuid5(uuid.NAMESPACE_URL, f"npc-rival-event:{event_id}"),
+                        player_sect_id=relation.player_sect_id,
+                        rival_sect_id=rival.id,
+                        event_type=event_type[1],
+                        severity=decision.pressure_score,
+                        headline=f"{rival.name} pursues {decision.decision_kind.value}",
+                        summary=f"{rival.name} made a deterministic {decision.decision_kind.value} move in the realm cycle.",
+                        payload={"simulation_day": day, "signals": decision.rationale_signals},
+                        occurred_at=now,
+                    )
+                )
+                session.add(
+                    NpcSectDecisionORM(
+                        id=uuid.uuid5(uuid.NAMESPACE_URL, f"npc-history-row:{event_id}"),
+                        npc_sect_id=rival.id,
+                        target_sect_id=relation.player_sect_id,
+                        simulation_day=day,
+                        decision_kind=decision.decision_kind.value,
+                        pressure_score=decision.pressure_score,
+                        signals=decision.rationale_signals,
+                        canonical_event_id=event_id,
+                        created_at=now,
+                    )
+                )
+                relation.updated_at = now
+                relation.last_contact_at = now
+                if decision.decision_kind is NpcDecisionKind.ESPIONAGE:
+                    relation.espionage_pressure = min(1.0, relation.espionage_pressure + 0.05)
+                elif decision.decision_kind is NpcDecisionKind.COMPETITION:
+                    relation.competition_focus = min(1.0, relation.competition_focus + 0.05)
+                elif decision.decision_kind is NpcDecisionKind.DIPLOMACY:
+                    relation.trust_score = min(100, relation.trust_score + 2)
+                else:
+                    relation.trade_openness = min(1.0, relation.trade_openness + 0.05)
+                created += 1
+            await session.flush()
+            return created
+
+        created = await self._with_advisory_lock("worker:npc-decision-cycle", _decide)
+        return int(created or 0)
 
     async def run_once(self) -> WorkerTickResult:
         result = WorkerTickResult(timestamp=datetime.now(tz=UTC))
@@ -180,9 +321,8 @@ class WorkerPlane:
 
         try:
             finalized = await self.run_finalize_once()
-            if finalized:
-                result.claimed_runs = 1
-                result.finalized_runs = 1
+            result.claimed_runs = finalized
+            result.finalized_runs = finalized
         except Exception:  # noqa: BLE001
             result.failures += 1
             self._logger.exception("worker finalize loop failed")
@@ -192,6 +332,19 @@ class WorkerPlane:
         except Exception:  # noqa: BLE001
             result.failures += 1
             self._logger.exception("worker outbox loop failed")
+
+        try:
+            if await self.run_archive_snapshot_if_due():
+                result.snapshots_generated = 1
+        except Exception:  # noqa: BLE001
+            result.failures += 1
+            self._logger.exception("worker archive snapshot loop failed")
+
+        try:
+            await self.run_npc_decisions_once()
+        except Exception:  # noqa: BLE001
+            result.failures += 1
+            self._logger.exception("worker NPC decision loop failed")
 
         return result
 

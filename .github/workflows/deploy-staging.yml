@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      active_rehearsal:
+        description: "Run the active 50-100 user rehearsal gate after deployment"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   id-token: write
@@ -178,10 +184,12 @@ jobs:
               WORKER_POLL_SECONDS=2 \
               WORKER_LEASE_SECONDS=60 \
               WORKER_COMPLETION_LIMIT=25 \
+              WORKER_FINALIZE_LIMIT=5 \
+              WORKER_NPC_DECISION_LIMIT=100 \
               WORKER_OUTBOX_STALE_SECONDS=300 \
               WORKER_INSTANCE_ID="$WORKER_CONTAINER_APP_NAME" \
               SIMULATION_SCHEDULER_MODE=job \
-              WORKER_SHADOW_MODE=true
+              WORKER_SHADOW_MODE=${{ inputs.active_rehearsal && 'false' || 'true' }}
 
       - name: Smoke test endpoints
         run: |
@@ -203,12 +211,12 @@ jobs:
             -H "content-type: application/json" \
             --data "{\"email\":\"$SMOKE_EMAIL\",\"username\":\"$SMOKE_USERNAME\",\"password\":\"$SMOKE_PASSWORD\"}")
           ACCESS_TOKEN=$(RESPONSE_JSON="$AUTH_RESPONSE" python - <<'PY'
-import json
-import os
+          import json
+          import os
 
-print(json.loads(os.environ["RESPONSE_JSON"]).get("access_token", ""))
-PY
-)
+          print(json.loads(os.environ["RESPONSE_JSON"]).get("access_token", ""))
+          PY
+          )
           if [ -z "$ACCESS_TOKEN" ]; then
             echo "Smoke auth registration did not return an access token"
             exit 1
@@ -238,12 +246,14 @@ PY
             --name "$WORKER_CONTAINER_APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --query "properties.template.containers[0].env[?name=='WORKER_SHADOW_MODE'].value | [0]" -o tsv)
-          if [ "$SHADOW_VALUE" != "true" ]; then
-            echo "Expected WORKER_SHADOW_MODE=true, got: ${SHADOW_VALUE:-<empty>}"
+          EXPECTED_SHADOW="${{ inputs.active_rehearsal && 'false' || 'true' }}"
+          if [ "$SHADOW_VALUE" != "$EXPECTED_SHADOW" ]; then
+            echo "Expected WORKER_SHADOW_MODE=$EXPECTED_SHADOW, got: ${SHADOW_VALUE:-<empty>}"
             exit 1
           fi
 
       - name: Worker shadow-mode burn-in
+        if: ${{ !inputs.active_rehearsal }}
         run: |
           set -euo pipefail
           RESOURCE_GROUP="$RESOURCE_GROUP" \
@@ -251,3 +261,14 @@ PY
           BURN_IN_MINUTES=10 \
           POLL_SECONDS=30 \
           bash ./scripts/staging_worker_shadow_burn_in.sh
+
+      - name: Active staging rehearsal gate
+        if: ${{ inputs.active_rehearsal }}
+        env:
+          RESOURCE_GROUP: ${{ env.RESOURCE_GROUP }}
+          CONTAINER_APP_NAME: ${{ env.CONTAINER_APP_NAME }}
+          WORKER_CONTAINER_APP_NAME: ${{ env.WORKER_CONTAINER_APP_NAME }}
+          KEY_VAULT_NAME: ${{ env.KEY_VAULT_NAME }}
+          REPORT_ENVIRONMENT: staging
+          TARGET_USER_RANGE: 50-100
+        run: bash ./scripts/staging_alpha_rehearsal_report.sh

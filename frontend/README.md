@@ -47,7 +47,7 @@ nvm use
 
 ## Deployment
 
-The included `Dockerfile` uses Next.js standalone output and is suitable for Azure Container Apps. Configure `NEXT_PUBLIC_API_URL` at build/runtime according to the deployment topology. The frontend does not own simulation state, event materialization, chronicle generation, or authorization; those remain in FastAPI and PostgreSQL.
+The included `Dockerfile` uses Next.js standalone output and is suitable for Azure Container Apps. Configure the server-only `FASTAPI_INTERNAL_URL` at runtime; browser requests go through the same-origin Next.js BFF. The frontend does not own simulation state, event materialization, chronicle generation, or authorization; those remain in FastAPI and PostgreSQL.
 
 ## Alpha boundaries
 

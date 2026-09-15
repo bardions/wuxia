@@ -176,6 +176,8 @@ jobs:
               WORKER_POLL_SECONDS=2 \
               WORKER_LEASE_SECONDS=60 \
               WORKER_COMPLETION_LIMIT=25 \
+              WORKER_FINALIZE_LIMIT=5 \
+              WORKER_NPC_DECISION_LIMIT=100 \
               WORKER_OUTBOX_STALE_SECONDS=300 \
               WORKER_INSTANCE_ID="$WORKER_CONTAINER_APP_NAME" \
               SIMULATION_SCHEDULER_MODE=job \
@@ -201,12 +203,12 @@ jobs:
             -H "content-type: application/json" \
             --data "{\"email\":\"$SMOKE_EMAIL\",\"username\":\"$SMOKE_USERNAME\",\"password\":\"$SMOKE_PASSWORD\"}")
           ACCESS_TOKEN=$(RESPONSE_JSON="$AUTH_RESPONSE" python - <<'PY'
-import json
-import os
+          import json
+          import os
 
-print(json.loads(os.environ["RESPONSE_JSON"]).get("access_token", ""))
-PY
-)
+          print(json.loads(os.environ["RESPONSE_JSON"]).get("access_token", ""))
+          PY
+          )
           if [ -z "$ACCESS_TOKEN" ]; then
             echo "Smoke auth registration did not return an access token"
             exit 1
@@ -220,6 +222,101 @@ PY
             >/dev/null
           curl -fsS "https://$FQDN/docs" >/dev/null
           curl -fsS "https://$FQDN/openapi.json" >/dev/null
+
+      - name: Prove daily simulation-to-chronicle transaction
+        run: |
+          set -euo pipefail
+          FQDN=$(az containerapp show \
+            --name "$CONTAINER_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          ADMIN_API_KEY=$(az keyvault secret show \
+            --vault-name "$KEY_VAULT_NAME" \
+            --name ADMIN-API-KEY \
+            --query value -o tsv)
+          SYNTH_EMAIL="daily-loop-${{ github.sha }}@example.com"
+          SYNTH_USERNAME="daily_loop_${{ github.sha }}"
+          SYNTH_PASSWORD="DailyLoopSmoke!2026"
+          AUTH_RESPONSE=$(curl -fsS -X POST \
+            "https://$FQDN/api/v1/auth/register" \
+            -H "content-type: application/json" \
+            --data "{\"email\":\"$SYNTH_EMAIL\",\"username\":\"$SYNTH_USERNAME\",\"password\":\"$SYNTH_PASSWORD\"}")
+          ACCESS_TOKEN=$(RESPONSE_JSON="$AUTH_RESPONSE" python - <<'PY'
+          import json
+          import os
+          print(json.loads(os.environ["RESPONSE_JSON"])["access_token"])
+          PY
+          )
+          PLAYER_RESPONSE=$(curl -fsS \
+            "https://$FQDN/api/v1/player" \
+            -H "Authorization: Bearer $ACCESS_TOKEN")
+          SECT_ID=$(RESPONSE_JSON="$PLAYER_RESPONSE" python - <<'PY'
+          import json
+          import os
+          body = json.loads(os.environ["RESPONSE_JSON"])
+          print(body["sects"][0]["id"])
+          PY
+          )
+          METRIC_DATE=$(date -u +%F)
+          SIMULATION_DATE=$(date -u +%F)
+          RUN_RESPONSE=$(curl -fsS -X POST \
+            "https://$FQDN/api/v1/simulation/daily/enqueue" \
+            -H "content-type: application/json" \
+            -H "Authorization: Bearer $ACCESS_TOKEN" \
+            --data "{\"sect_id\":\"$SECT_ID\",\"simulation_date\":\"$SIMULATION_DATE\"}")
+          RUN_ID=$(RESPONSE_JSON="$RUN_RESPONSE" python - <<'PY'
+          import json
+          import os
+
+          body = json.loads(os.environ["RESPONSE_JSON"])
+          run_id = body.get("run_id") or body.get("id")
+          if not run_id:
+              raise SystemExit("Simulation enqueue did not return run_id")
+          print(run_id)
+          PY
+          )
+          echo "Enqueued synthetic run: $RUN_ID"
+          for attempt in $(seq 1 20); do
+            STATUS_RESPONSE=$(curl -fsS \
+              "https://$FQDN/api/v1/simulation/daily/runs/$RUN_ID" \
+              -H "Authorization: Bearer $ACCESS_TOKEN")
+            STATUS=$(RESPONSE_JSON="$STATUS_RESPONSE" python - <<'PY'
+          import json
+          import os
+          print(json.loads(os.environ["RESPONSE_JSON"]).get("status", ""))
+          PY
+          )
+            if [[ "$STATUS" == "chronicle_pending" || "$STATUS" == "completed" ]]; then
+              break
+            fi
+            if [[ "$STATUS" == "dead_letter" || "$STATUS" == "failed" ]]; then
+              echo "Synthetic simulation failed with status: $STATUS"
+              echo "$STATUS_RESPONSE"
+              exit 1
+            fi
+            sleep 15
+          done
+          if [[ "$STATUS" != "chronicle_pending" && "$STATUS" != "completed" ]]; then
+            echo "Synthetic simulation did not complete: $STATUS"
+            exit 1
+          fi
+          DASHBOARD=$(curl -fsS \
+            -H "Authorization: Bearer $ACCESS_TOKEN" \
+            -H "X-Admin-Key: $ADMIN_API_KEY" \
+            "https://$FQDN/api/v1/admin/events/metrics/operational-dashboard?metric_date=$METRIC_DATE")
+          DASHBOARD_JSON="$DASHBOARD" python - <<'PY'
+          import json
+          import os
+
+          dashboard = json.loads(os.environ["DASHBOARD_JSON"])
+          if int(dashboard.get("simulation_failures", 0)) > 0:
+              raise SystemExit("Synthetic transaction recorded simulation failures")
+          if int(dashboard.get("chronicle_attempts", 0)) <= 0:
+              raise SystemExit("Synthetic transaction recorded no chronicle attempts")
+          if int(dashboard.get("queue_dead_letter", 0)) > 0:
+              raise SystemExit("Synthetic transaction left dead-letter messages")
+          print("Daily simulation-to-chronicle transaction passed")
+          PY
 
       - name: Verify worker active mode config
         run: |

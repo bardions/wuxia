@@ -4,6 +4,12 @@ import { setCsrfCookie, validateMutationCsrf } from "@/lib/server-csrf";
 
 const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+declare global {
+  var __wuxia_refresh_in_flight: Map<string, Promise<{ access_token: string; refresh_token: string } | undefined>> | undefined;
+}
+
+const refreshMap = globalThis.__wuxia_refresh_in_flight || (globalThis.__wuxia_refresh_in_flight = new Map());
+
 async function callBackend(
   path: string,
   method: string,
@@ -24,9 +30,25 @@ async function callBackend(
 }
 
 async function refreshAccessToken(refreshToken: string) {
-  const response = await callBackend("api/v1/auth/refresh", "POST", JSON.stringify({ refresh_token: refreshToken }));
-  if (!response.ok) return undefined;
-  return response.json() as Promise<{ access_token: string; refresh_token: string }>;
+  const existing = refreshMap.get(refreshToken);
+  if (existing) {
+    return existing;
+  }
+  const promise = (async () => {
+    const response = await callBackend("api/v1/auth/refresh", "POST", JSON.stringify({ refresh_token: refreshToken }));
+    if (!response.ok) return undefined;
+    return response.json() as Promise<{ access_token: string; refresh_token: string }>;
+  })();
+  refreshMap.set(refreshToken, promise);
+  try {
+    return await promise;
+  } finally {
+    setTimeout(() => {
+      if (refreshMap.get(refreshToken) === promise) {
+        refreshMap.delete(refreshToken);
+      }
+    }, 5000);
+  }
 }
 
 async function handler(request: Request, context: { params: Promise<{ path: string[] }> }) {

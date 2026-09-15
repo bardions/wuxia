@@ -147,6 +147,8 @@ export type OperationalDashboard = {
   chronicle_open_rate: number;
   notification_interaction_rate: number;
   daily_return_rate: number;
+  d1_return_rate: number;
+  d7_return_rate: number;
   alerts: OperationalAlert[];
 };
 

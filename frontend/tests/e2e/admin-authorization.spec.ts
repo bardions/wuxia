@@ -13,17 +13,48 @@ const backendPort = 18000;
 let backendServer: Server | undefined;
 let lastAuthHeader: string | undefined;
 let lastAdminHeader: string | undefined;
+let refreshCalls = 0;
 
 function writeJson(response: ServerResponse<IncomingMessage>, status: number, payload: unknown) {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(payload));
 }
 
-test.describe("admin operational dashboard authorization", () => {
+test.describe("admin operational dashboard authorization and BFF server contracts", () => {
   test.describe.configure({ mode: "serial" });
 
   test.beforeAll(async () => {
-    backendServer = createServer((request, response) => {
+    refreshCalls = 0;
+    backendServer = createServer(async (request, response) => {
+      if (request.url === "/api/v1/auth/refresh") {
+        refreshCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        writeJson(response, 200, {
+          access_token: "rotated-access-token-99",
+          refresh_token: "rotated-refresh-token-99",
+        });
+        return;
+      }
+
+      if (request.url?.startsWith("/api/v1/player")) {
+        const auth = request.headers.authorization;
+        if (auth === "Bearer expired-token") {
+          writeJson(response, 401, { error: { code: "AUTH_EXPIRED_TOKEN" } });
+          return;
+        }
+        if (auth === "Bearer rotated-access-token-99") {
+          writeJson(response, 200, {
+            id: "player-1",
+            username: "keeper",
+            email: "keeper@example.com",
+            sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "sky", momentum_current: 72, momentum_cap: 100 }],
+          });
+          return;
+        }
+        writeJson(response, 401, { error: { code: "AUTH_INVALID_TOKEN" } });
+        return;
+      }
+
       if (!request.url?.startsWith("/api/v1/admin/events/metrics/operational-dashboard")) {
         writeJson(response, 404, { error: { code: "NOT_FOUND" } });
         return;
@@ -52,6 +83,8 @@ test.describe("admin operational dashboard authorization", () => {
         chronicle_open_rate: 1,
         notification_interaction_rate: 1,
         daily_return_rate: 1,
+        d1_return_rate: 1,
+        d7_return_rate: 1,
         thresholds: {
           outbox_lag_seconds: 60,
           outbox_failed_messages: 5,
@@ -61,6 +94,8 @@ test.describe("admin operational dashboard authorization", () => {
           min_chronicle_open_rate: 0.2,
           min_notification_interaction_rate: 0.2,
           min_daily_return_rate: 0.2,
+          min_d1_return_rate: 0.15,
+          min_d7_return_rate: 0.08,
         },
         alerts: [],
       });
@@ -121,5 +156,50 @@ test.describe("admin operational dashboard authorization", () => {
     expect(result.body.metric_date).toBe("2026-09-08");
     expect(lastAuthHeader).toBe("Bearer access-token");
     expect(lastAdminHeader).toBe("test-admin-key");
+  });
+
+  test("concurrent requests with expired access token trigger single-flight refresh and rotate cleanly", async ({
+    page,
+    context,
+  }) => {
+    refreshCalls = 0;
+    await context.addCookies(
+      localOrigins.map((url) => ({
+        name: "wuxia_access_token",
+        value: "expired-token",
+        url,
+      }))
+    );
+    await context.addCookies(
+      localOrigins.map((url) => ({
+        name: "wuxia_refresh_token",
+        value: "valid-refresh-token",
+        url,
+      }))
+    );
+
+    await page.goto("/login");
+
+    const results = await page.evaluate(async () => {
+      const promises = Array.from({ length: 5 }, () =>
+        fetch("/api/backend/api/v1/player", {
+          credentials: "include",
+        }).then(async (res) => ({
+          status: res.status,
+          body: await res.json(),
+        }))
+      );
+      return Promise.all(promises);
+    });
+
+    expect(results).toHaveLength(5);
+    for (const res of results) {
+      expect(res.status).toBe(200);
+      expect(res.body.id).toBe("player-1");
+      expect(res.body.username).toBe("keeper");
+    }
+
+    // Verify single-flight refresh coordination: only 1 call to /auth/refresh despite 5 concurrent 401s
+    expect(refreshCalls).toBe(1);
   });
 });

@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { LandmarkHeatmap } from "@/components/diplomacy/landmark-heatmap";
 import { usePlayer, useProposeTreaty, useRegionalLandmarks, useTreaties } from "@/lib/hooks";
 import type { RegionalLandmarkInfluence, Treaty } from "@/lib/types";
 
@@ -53,8 +54,19 @@ export function DiplomacyScreen() {
   const proposeMutation = useProposeTreaty();
 
   const [activeTab, setActiveTab] = useState<Tab>("treaties");
+  const [landmarkViewMode, setLandmarkViewMode] = useState<"map" | "grid">("map");
+  const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [selectedLandmark, setSelectedLandmark] = useState<RegionalLandmarkInfluence | null>(null);
   const [isProposeOpen, setIsProposeOpen] = useState(false);
+
+  const distinctRegions = Array.from(
+    new Set(landmarks.map((l) => l.region_name).filter(Boolean))
+  );
+
+  const filteredLandmarks = landmarks.filter((l) => {
+    if (selectedRegion === "all") return true;
+    return l.region_name === selectedRegion;
+  });
 
   // Proposal form state
   const [treatyKind, setTreatyKind] = useState<string>("trade_agreement");
@@ -249,114 +261,182 @@ export function DiplomacyScreen() {
         {/* TAB 2: REGIONAL LANDMARKS & INFLUENCE */}
         {activeTab === "landmarks" && (
           <div className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-3">
-              {landmarksLoading ? (
-                <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
-                  Analyzing provincial landmarks...
-                </div>
-              ) : landmarks.length === 0 ? (
-                <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
-                  No regional landmarks mapped. Discover landmarks through expeditions.
-                </div>
-              ) : (
-                landmarks.map((landmark) => {
-                  const isSelected = selectedLandmark?.landmark_id === landmark.landmark_id;
-                  const isDominant = landmark.status === "dominant";
+            {/* View Mode Toggle: SVG Provincial Atlas vs Landmark Cards */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--border-subtle)] pb-4">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-[var(--gold)]" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  Provincial Hegemony &amp; Landmarks
+                </h3>
+              </div>
 
-                  return (
-                    <div
-                      key={landmark.landmark_id}
-                      onClick={() => setSelectedLandmark(landmark)}
-                      className={`cursor-pointer rounded-xl border bg-[var(--surface)] p-5 shadow-sm transition-all hover:border-[var(--border-strong)] hover:shadow-md ${
-                        isSelected
-                          ? "border-[var(--gold)] ring-1 ring-[var(--gold)]"
-                          : "border-[var(--border-subtle)]"
+              <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-1 shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setLandmarkViewMode("map")}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    landmarkViewMode === "map"
+                      ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-sm"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>Hegemony Atlas (SVG)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLandmarkViewMode("grid")}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    landmarkViewMode === "grid"
+                      ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-sm"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Landmark className="h-3.5 w-3.5" />
+                  <span>Cards Grid</span>
+                </button>
+              </div>
+            </div>
+
+            {landmarkViewMode === "map" ? (
+              <LandmarkHeatmap
+                landmarks={landmarks}
+                selectedLandmarkId={selectedLandmark?.landmark_id}
+                onSelectLandmark={(l) => setSelectedLandmark(l)}
+                sectName={sect?.name}
+              />
+            ) : (
+              <div className="space-y-6">
+                {/* Region Filter Bar */}
+                {distinctRegions.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] shrink-0 flex items-center gap-1 mr-1">
+                      <MapPin className="h-3.5 w-3.5 text-[var(--gold)]" /> Region:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRegion("all")}
+                      className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${
+                        selectedRegion === "all"
+                          ? "border-[var(--gold)] bg-[rgba(217,160,91,0.2)] text-[var(--gold)] font-medium"
+                          : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <div className="grid h-9 w-9 place-items-center rounded-lg bg-[rgba(217,160,91,0.15)] text-[var(--gold)]">
-                            <Landmark className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <h3 className="font-serif text-sm font-semibold text-[var(--text-primary)]">
-                              {landmark.landmark_name}
-                            </h3>
-                            <p className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-                              <MapPin className="h-3 w-3" />
-                              <span>{landmark.region_name}</span>
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider ${
-                            isDominant
-                              ? "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
-                              : landmark.status === "contested"
-                              ? "border-[var(--cinnabar)] bg-[rgba(194,59,34,0.15)] text-[var(--cinnabar)]"
-                              : "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                      All Regions ({landmarks.length})
+                    </button>
+                    {distinctRegions.map((region) => {
+                      const count = landmarks.filter((l) => l.region_name === region).length;
+                      return (
+                        <button
+                          type="button"
+                          key={region}
+                          onClick={() => setSelectedRegion(region)}
+                          className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${
+                            selectedRegion === region
+                              ? "border-[var(--gold)] bg-[rgba(217,160,91,0.2)] text-[var(--gold)] font-medium"
+                              : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
                           }`}
                         >
-                          {landmark.status}
-                        </span>
-                      </div>
+                          {region} ({count})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-                      <div className="mt-4 flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Dominant Affinity:</span>
-                        <span className="font-mono font-semibold capitalize text-[var(--gold)]">
-                          {landmark.dominant_affinity}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Prestige Gravity:</span>
-                        <span className="font-mono font-semibold text-[var(--jade)]">
-                          +{landmark.prestige_gravity} pts
-                        </span>
-                      </div>
+                <div className="grid gap-6 lg:grid-cols-3">
+                  {landmarksLoading ? (
+                    <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
+                      Analyzing provincial landmarks...
+                    </div>
+                  ) : filteredLandmarks.length === 0 ? (
+                    <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
+                      No regional landmarks found for this filter.
+                    </div>
+                  ) : (
+                    filteredLandmarks.map((landmark) => {
+                      const isSelected = selectedLandmark?.landmark_id === landmark.landmark_id;
+                      const isDominant = landmark.status === "dominant";
 
-                      {/* Sect Influence Shares */}
-                      <div className="mt-5 space-y-2 border-t border-[var(--border-subtle)] pt-4">
-                        <p className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                          Control Breakdown
-                        </p>
-                        {landmark.sect_influence_shares.length === 0 ? (
-                          <p className="text-xs text-[var(--text-muted)] italic">
-                            Unclaimed wilderness; send expeditions to establish presence.
-                          </p>
-                        ) : (
-                          landmark.sect_influence_shares.map((share) => (
-                            <div key={share.sect_id} className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span
-                                  className={
-                                    share.is_player
-                                      ? "font-semibold text-[var(--jade)]"
-                                      : "text-[var(--text-secondary)]"
-                                  }
-                                >
-                                  {share.sect_name} {share.is_player && "(You)"}
-                                </span>
-                                <span className="font-mono font-medium text-[var(--text-primary)]">
-                                  {share.share_percentage}%
-                                </span>
+                      return (
+                        <div
+                          key={landmark.landmark_id}
+                          onClick={() => setSelectedLandmark(landmark)}
+                          className={`cursor-pointer rounded-xl border bg-[var(--surface)] p-5 shadow-sm transition-all hover:border-[var(--border-strong)] hover:shadow-md ${
+                            isSelected
+                              ? "border-[var(--gold)] ring-1 ring-[var(--gold)]"
+                              : "border-[var(--border-subtle)]"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <div className="grid h-9 w-9 place-items-center rounded-lg bg-[rgba(217,160,91,0.15)] text-[var(--gold)]">
+                                <Landmark className="h-5 w-5" />
                               </div>
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-raised)]">
-                                <div
-                                  className={`h-full ${
-                                    share.is_player ? "bg-[var(--jade)]" : "bg-[var(--gold)]"
-                                  }`}
-                                  style={{ width: `${share.share_percentage}%` }}
-                                />
+                              <div>
+                                <h3 className="font-serif text-sm font-semibold text-[var(--text-primary)]">
+                                  {landmark.landmark_name}
+                                </h3>
+                                <p className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                                  <MapPin className="h-3 w-3" />
+                                  <span>{landmark.region_name}</span>
+                                </p>
                               </div>
                             </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider ${
+                                isDominant
+                                  ? "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
+                                  : landmark.status === "contested"
+                                  ? "border-[var(--cinnabar)] bg-[rgba(194,59,34,0.15)] text-[var(--cinnabar)]"
+                                  : "border-[var(--border-subtle)] text-[var(--text-muted)]"
+                              }`}
+                            >
+                              {landmark.status}
+                            </span>
+                          </div>
+
+                          <div className="mt-4 flex items-center justify-between text-xs">
+                            <span className="text-[var(--text-muted)]">Dominant Affinity:</span>
+                            <span className="font-mono font-semibold capitalize text-[var(--gold)]">
+                              {landmark.dominant_affinity}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between text-xs">
+                            <span className="text-[var(--text-muted)]">Prestige Gravity:</span>
+                            <span className="font-mono font-semibold text-[var(--jade)]">
+                              +{landmark.prestige_gravity} / season
+                            </span>
+                          </div>
+
+                          {/* Top Controlling Sect */}
+                          <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-[var(--text-muted)]">Top Influence:</span>
+                              <span className="font-medium text-[var(--text-primary)]">
+                                {landmark.dominant_sect_name || "Contested Territory"}
+                              </span>
+                            </div>
+
+                            {/* Influence Breakdown Bar */}
+                            <div className="mt-2 space-y-1">
+                              {landmark.sect_influence_shares.slice(0, 2).map((share, idx) => (
+                                <div key={idx} className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                                  <span className={share.is_player ? "text-[var(--jade)] font-medium" : ""}>
+                                    {share.sect_name}
+                                  </span>
+                                  <span className="font-mono">{share.share_percentage}%</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

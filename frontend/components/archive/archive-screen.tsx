@@ -5,21 +5,26 @@ import {
   Award,
   BookOpen,
   Calendar,
+  Check,
   ChevronRight,
   Compass,
+  Copy,
   Crown,
+  Download,
   History,
   Landmark,
   MapPin,
   Mountain,
   Scroll,
   Search,
+  Share2,
   Sparkles,
   Swords,
   Trophy,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { useEpochSummary, useSnapshots } from "@/lib/hooks";
+import { MemorialHall } from "@/components/archive/memorial-hall";
+import { useEpochSummary, usePlayer, useSnapshots } from "@/lib/hooks";
 import type { SeasonalRealmSnapshot, SectHistoricalRecord } from "@/lib/types";
 
 function seasonColor(season: string): string {
@@ -38,12 +43,16 @@ function seasonColor(season: string): string {
 }
 
 export function ArchiveScreen() {
+  const player = usePlayer();
+  const sect = player.data?.sects[0];
   const { data: snapshots = [], isLoading: snapshotsLoading } = useSnapshots();
   const { data: epochSummary, isLoading: epochLoading } = useEpochSummary();
 
+  const [activeArchiveTab, setActiveArchiveTab] = useState<"chronicles" | "ancestors">("chronicles");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [selectedSeasonFilter, setSelectedSeasonFilter] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [copiedEpoch, setCopiedEpoch] = useState(false);
+  const [copiedSnapshot, setCopiedSnapshot] = useState(false);
 
   const activeSnapshot =
     snapshots.find((s) => s.id === selectedSnapshotId) || (snapshots.length > 0 ? snapshots[0] : null);
@@ -53,56 +62,177 @@ export function ArchiveScreen() {
     return true;
   });
 
+  const exportEpochText = () => {
+    if (!epochSummary) return "";
+    const lines = [
+      `==================================================`,
+      `CHRONICLES OF THE UNKNOWN — HISTORICAL EPOCH ANNAL`,
+      `==================================================`,
+      `Epoch Period: Years ${epochSummary.start_year} to ${epochSummary.end_year} (${epochSummary.total_snapshots} Seasons)`,
+      `Dominant Sects: ${epochSummary.dominant_realm_sects.join(", ") || "Emerging Sects"}`,
+      `Tournaments Concluded: ${epochSummary.total_tournaments_held}`,
+      `Ancient Ruins Conquered: ${epochSummary.total_ruins_conquered}`,
+      ``,
+      `--- Epoch Narrative ---`,
+      epochSummary.epoch_narrative,
+      ``,
+      `Exported on ${new Date().toISOString()}`,
+    ];
+    return lines.join("\n");
+  };
+
+  const exportSnapshotText = (snap: SeasonalRealmSnapshot) => {
+    const lines = [
+      `==================================================`,
+      `REALM CHRONICLE: YEAR ${snap.year}, ${snap.season.toUpperCase()} SEASON`,
+      `==================================================`,
+      `Narrative: "${snap.realm_chronicle}"`,
+      ``,
+      `--- Major Turning Points ---`,
+      ...(snap.major_milestone_headlines.map((h, i) => `${i + 1}. ${h}`) || []),
+      ``,
+      `--- Sect Renown Rankings ---`,
+      ...(snap.sect_records.map(
+        (r, i) =>
+          `#${i + 1} ${r.sect_name} (${r.historical_title}) | Prestige: ${r.accumulated_prestige.toFixed(1)} | Landmarks: ${r.landmarks_controlled} | Tourneys: ${r.tournaments_won} | Ruins: ${r.ruins_conquered} | Feuds Won: ${r.feuds_won}`
+      ) || []),
+      ``,
+      `Exported on ${new Date().toISOString()}`,
+    ];
+    return lines.join("\n");
+  };
+
+  const handleCopyEpoch = async () => {
+    const text = exportEpochText();
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      setCopiedEpoch(true);
+      setTimeout(() => setCopiedEpoch(false), 2000);
+    }
+  };
+
+  const handleDownloadSnapshot = (snap: SeasonalRealmSnapshot) => {
+    const text = exportSnapshotText(snap);
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `realm-chronicle-year-${snap.year}-${snap.season}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopySnapshot = async (snap: SeasonalRealmSnapshot) => {
+    const text = exportSnapshotText(snap);
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      setCopiedSnapshot(true);
+      setTimeout(() => setCopiedSnapshot(false), 2000);
+    }
+  };
+
   return (
     <AppShell
       headerTitle="Realm Archive"
       headerSubtitle="Multi-year seasonal chronicles and historical epoch annals"
     >
       <div className="mx-auto max-w-6xl space-y-8">
-        {/* Epoch Overview Hero Banner */}
-        {epochSummary && (
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-gradient-to-r from-[rgba(217,160,91,0.12)] via-[var(--surface)] to-[rgba(118,170,152,0.08)] p-6 shadow-md sm:p-8">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <div className="space-y-3 max-w-2xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
-                  <History className="h-3.5 w-3.5" />
-                  <span>Historical Epoch Record (Years {epochSummary.start_year}–{epochSummary.end_year})</span>
-                </div>
-                <h2 className="font-serif text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
-                  Annals of the Living Realm
-                </h2>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-                  {epochSummary.epoch_narrative}
-                </p>
-              </div>
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-4">
+          <button
+            type="button"
+            onClick={() => setActiveArchiveTab("chronicles")}
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              activeArchiveTab === "chronicles"
+                ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] border border-[var(--jade)]"
+                : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <History className="h-4 w-4" />
+            <span>Seasonal Chronicles &amp; Epochs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveArchiveTab("ancestors")}
+            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              activeArchiveTab === "ancestors"
+                ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] border border-[var(--gold)]"
+                : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Crown className="h-4 w-4" />
+            <span>Memorial Hall of Ancestors</span>
+          </button>
+        </div>
 
-              {/* Epoch Stats Grid */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                  <Calendar className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                  <p className="font-mono text-base font-bold text-[var(--text-primary)]">
-                    {epochSummary.total_snapshots}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Seasons Recorded</p>
-                </div>
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                  <Trophy className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                  <p className="font-mono text-base font-bold text-[var(--jade)]">
-                    {epochSummary.total_tournaments_held}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Tournaments</p>
-                </div>
-                <div className="col-span-2 sm:col-span-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                  <Compass className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                  <p className="font-mono text-base font-bold text-[var(--cinnabar)]">
-                    {epochSummary.total_ruins_conquered}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Ruins Conquered</p>
+        {activeArchiveTab === "ancestors" ? (
+          <MemorialHall sectName={sect?.name} />
+        ) : (
+          <div className="space-y-8">
+            {/* Epoch Overview Hero Banner */}
+            {epochSummary && (
+              <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-gradient-to-r from-[rgba(217,160,91,0.12)] via-[var(--surface)] to-[rgba(118,170,152,0.08)] p-6 shadow-md sm:p-8">
+                <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="space-y-3 max-w-2xl">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
+                      <History className="h-3.5 w-3.5" />
+                      <span>Historical Epoch Record (Years {epochSummary.start_year}–{epochSummary.end_year})</span>
+                    </div>
+                    <h2 className="font-serif text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
+                      Annals of the Living Realm
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+                      {epochSummary.epoch_narrative}
+                    </p>
+
+                    <div className="pt-2 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCopyEpoch}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold)] bg-[rgba(217,160,91,0.1)] px-3 py-1.5 text-xs font-semibold text-[var(--gold)] hover:bg-[rgba(217,160,91,0.2)] active:scale-95 transition-all"
+                      >
+                        {copiedEpoch ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Copied Annal!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Export Epoch Annal</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Epoch Stats Grid */}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
+                      <Calendar className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
+                      <p className="font-mono text-base font-bold text-[var(--text-primary)]">
+                        {epochSummary.total_snapshots}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Seasons Recorded</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
+                      <Trophy className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
+                      <p className="font-mono text-base font-bold text-[var(--jade)]">
+                        {epochSummary.total_tournaments_held}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Tournaments</p>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
+                      <Compass className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
+                      <p className="font-mono text-base font-bold text-[var(--cinnabar)]">
+                        {epochSummary.total_ruins_conquered}
+                      </p>
+                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Ruins Conquered</p>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-        )}
+            )}
 
         {/* Multi-Year Timeline Navigation & Filters */}
         <div className="space-y-4">
@@ -198,6 +328,35 @@ export function ArchiveScreen() {
                 <h3 className="mt-1 font-serif text-lg font-bold text-[var(--text-primary)] sm:text-xl">
                   Realm Record of Year {activeSnapshot.year}, {activeSnapshot.season.toUpperCase()}
                 </h3>
+              </div>
+
+              {/* Action Buttons for Sharing/Exporting Active Snapshot */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopySnapshot(activeSnapshot)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--jade)] hover:text-[var(--jade)] active:scale-95 transition-all"
+                >
+                  {copiedSnapshot ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[var(--jade)]" />
+                      <span>Copied!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="h-3.5 w-3.5 text-[var(--gold)]" />
+                      <span>Share Chronicle</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadSnapshot(activeSnapshot)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#5f8f80] active:scale-95 transition-all shadow-sm"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download .txt</span>
+                </button>
               </div>
             </div>
 
@@ -299,6 +458,8 @@ export function ArchiveScreen() {
                 </table>
               </div>
             </div>
+          </div>
+        )}
           </div>
         )}
       </div>

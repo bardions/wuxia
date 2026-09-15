@@ -16,8 +16,11 @@ def _build_config() -> WorkerPlaneConfig:
         poll_seconds=settings.worker_poll_seconds,
         lease_seconds=settings.worker_lease_seconds,
         completion_limit=settings.worker_completion_limit,
+        finalize_limit=settings.worker_finalize_limit,
+        npc_decision_limit=settings.worker_npc_decision_limit,
         outbox_stale_seconds=settings.worker_outbox_stale_seconds,
         shadow_mode=settings.worker_shadow_mode,
+        archive_snapshot_interval_days=settings.archive_snapshot_interval_days,
     )
 
 

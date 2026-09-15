@@ -1,25 +1,31 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
   BookOpen,
+  ChevronDown,
+  ChevronRight,
   CircleHelp,
   Compass,
+  EyeOff,
   Handshake,
   History,
   Home,
+  Lock,
   MessageSquare,
   Mountain,
   ScrollText,
   Settings,
   ShieldAlert,
   Sparkles,
+  Sun,
   Swords,
   Users,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
 
 interface AppShellProps {
@@ -59,7 +65,13 @@ export function AppShell({
       ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
       : 0;
 
-  const desktopNavItems: NavItemConfig[] = [
+  const prestige =
+    (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 0;
+  const isRealmUnlocked =
+    prestige > 100 || (sect?.tier && sect.tier !== "mortal") || false;
+  const [fogExpanded, setFogExpanded] = useState(false);
+
+  const coreNavItems: NavItemConfig[] = [
     { href: "/", label: "Today", icon: Home },
     { href: "/chronicles", label: "Chronicles", icon: BookOpen },
     { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
@@ -68,14 +80,17 @@ export function AppShell({
     { href: "/agents", label: "Disciples & Elders", icon: Users },
     { href: "/story-chains", label: "Story Threads", icon: Compass },
     { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
-    { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
-    { href: "/archive", label: "Realm Archive", icon: History },
     {
       href: "/notifications",
       label: "Notifications",
       icon: Bell,
       badge: unreadCount > 0 ? unreadCount : undefined,
     },
+  ];
+
+  const realmNavItems: NavItemConfig[] = [
+    { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
+    { href: "/archive", label: "Realm Archive", icon: History },
   ];
 
   const mobileBottomNavItems = [
@@ -132,14 +147,14 @@ export function AppShell({
 
         {/* Nav Links */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {desktopNavItems.map((item) => {
+          {coreNavItems.map((item) => {
             const active = isRouteActive(item.href);
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href as never}
-                className={`group flex items-center justify-between rounded-md px-3 py-2.5 text-xs font-medium transition-colors ${
+                className={`group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors ${
                   active
                     ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-inner"
                     : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
@@ -163,6 +178,69 @@ export function AppShell({
               </Link>
             );
           })}
+
+          {/* Provincial Realm / Fog of War Section */}
+          <div className="pt-3">
+            <div className="border-t border-[var(--border-subtle)] pt-3 pb-1 px-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)] flex items-center gap-1.5">
+                  <Compass className="h-3 w-3" />
+                  <span>Provincial Realm</span>
+                </span>
+                {!isRealmUnlocked && (
+                  <button
+                    type="button"
+                    onClick={() => setFogExpanded(!fogExpanded)}
+                    className="flex items-center gap-1 rounded bg-[rgba(217,160,91,0.1)] px-1.5 py-0.5 text-[9px] font-mono font-medium text-[var(--gold)] hover:bg-[rgba(217,160,91,0.2)]"
+                  >
+                    <span>Fog of War</span>
+                    {fogExpanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+                  </button>
+                )}
+              </div>
+              {!isRealmUnlocked && !fogExpanded && (
+                <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                  Unlocks as renown spreads (&gt;100 Prestige or Day 4)
+                </p>
+              )}
+            </div>
+
+            {(isRealmUnlocked || fogExpanded) && (
+              <div className="space-y-1 mt-1">
+                {realmNavItems.map((item) => {
+                  const active = isRouteActive(item.href);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href as never}
+                      className={`group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-inner"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 transition-colors ${
+                            active
+                              ? "text-[var(--gold)]"
+                              : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </div>
+                      {!isRealmUnlocked && (
+                        <span className="rounded bg-[var(--surface-raised)] px-1.5 py-0.5 text-[9px] font-mono text-[var(--text-muted)]">
+                          Mist
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Sidebar Footer */}
@@ -243,6 +321,9 @@ export function AppShell({
                 </span>
               )}
             </Link>
+
+            {/* Light / Dark Mode Toggle */}
+            <ThemeToggle />
 
             {/* Custom Screen Action */}
             {action}

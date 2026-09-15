@@ -150,6 +150,8 @@ class _MetricsServiceStub:
         min_chronicle_open_rate: float,
         min_notification_interaction_rate: float,
         min_daily_return_rate: float,
+        min_d1_return_rate: float = 0.15,
+        min_d7_return_rate: float = 0.08,
     ):
         assert metric_date == date(2026, 9, 4)
         assert outbox_lag_seconds == 60
@@ -179,6 +181,9 @@ class _MetricsServiceStub:
                 "chronicle_open_rate": 0.42,
                 "notification_interaction_rate": 0.35,
                 "daily_return_rate": 0.27,
+                "d1_return_rate": 0.24,
+                "d7_return_rate": 0.11,
+                "npc_events_generated": 3,
                 "thresholds": type(
                     "AlertThresholds",
                     (),
@@ -191,6 +196,8 @@ class _MetricsServiceStub:
                         "min_chronicle_open_rate": 0.25,
                         "min_notification_interaction_rate": 0.2,
                         "min_daily_return_rate": 0.1,
+                        "min_d1_return_rate": 0.15,
+                        "min_d7_return_rate": 0.08,
                     },
                 )(),
                 "alerts": [

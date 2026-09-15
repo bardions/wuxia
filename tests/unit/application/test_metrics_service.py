@@ -124,9 +124,14 @@ async def test_daily_metrics_computes_kpis() -> None:
             3,    # notifications_interacted
             2,    # returning_players
             4,    # yesterday_active_players
+            1,    # d1_returned_players
+            4,    # d1_cohort_size
+            2,    # d7_returned_players
+            4,    # d7_cohort_size
             5,    # sect_evolution_discoveries
             2,    # sect_evolution_drifts
             3,    # sect_evolution_composite_reveals
+            6,    # npc_events_generated
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -147,9 +152,12 @@ async def test_daily_metrics_computes_kpis() -> None:
     assert metrics.chronicle_open_rate == 0.5
     assert metrics.notification_interaction_rate == 0.375
     assert metrics.daily_return_rate == 0.5
+    assert metrics.d1_return_rate == 0.25
+    assert metrics.d7_return_rate == 0.5
     assert metrics.sect_evolution_discoveries == 5
     assert metrics.sect_evolution_drifts == 2
     assert metrics.sect_evolution_composite_reveals == 3
+    assert metrics.npc_events_generated == 6
     assert metrics.ai_cost_per_chronicle_usd > 0.0
 
 
@@ -158,9 +166,9 @@ async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
             3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2,
-            4, 2, 8, 3, 2, 4, 5, 2, 3,
+            4, 2, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
             2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1,
-            2, 1, 5, 2, 1, 1, 1, 1, 0,
+            2, 1, 5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -320,6 +328,9 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
                 "chronicle_open_rate": 0.1,
                 "notification_interaction_rate": 0.1,
                 "daily_return_rate": 0.05,
+                "d1_return_rate": 0.04,
+                "d7_return_rate": 0.02,
+                "npc_events_generated": 1,
             },
         )()
 
@@ -334,6 +345,8 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
         min_chronicle_open_rate=0.2,
         min_notification_interaction_rate=0.2,
         min_daily_return_rate=0.2,
+        min_d1_return_rate=0.15,
+        min_d7_return_rate=0.08,
     )
 
     assert dashboard.queue_pending == 2
@@ -342,12 +355,15 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
     assert dashboard.queue_dead_letter == 1
     assert dashboard.avg_chronicle_latency_seconds == 1200.0
     assert dashboard.p95_chronicle_latency_seconds == 2400.0
+    assert dashboard.npc_events_generated == 1
     assert any(alert.code == "OUTBOX_LAG" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "OUTBOX_FAILED_GROWTH" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "OUTBOX_DEAD_LETTER" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "CHRONICLE_FAILURE_RATE" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "CHRONICLE_LATENCY" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "CHRONICLE_OPEN_RATE" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "D1_RETURN_RATE" and alert.triggered for alert in dashboard.alerts)
+    assert any(alert.code == "D7_RETURN_RATE" and alert.triggered for alert in dashboard.alerts)
 
 
 @pytest.mark.asyncio
@@ -367,6 +383,9 @@ async def test_operational_dashboard_ignores_chronicle_failure_alert_when_no_att
                 "chronicle_open_rate": 0.0,
                 "notification_interaction_rate": 0.0,
                 "daily_return_rate": 0.0,
+                "d1_return_rate": 0.0,
+                "d7_return_rate": 0.0,
+                "npc_events_generated": 0,
             },
         )()
 

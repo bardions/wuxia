@@ -25,9 +25,12 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 2.0
     worker_lease_seconds: int = 60
     worker_completion_limit: int = 25
+    worker_finalize_limit: int = 5
+    worker_npc_decision_limit: int = 100
     worker_outbox_stale_seconds: int = 300
     worker_instance_id: str = "wuxia-worker"
     worker_shadow_mode: bool = False
+    archive_snapshot_interval_days: int = 90
     readiness_outbox_pending_backlog_age_seconds: int = 180
     readiness_outbox_lag_seconds: int = 120
     readiness_outbox_failed_messages: int = 10

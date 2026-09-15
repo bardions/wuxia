@@ -40,10 +40,13 @@ class DailyMetrics:
     chronicle_open_rate: float
     notification_interaction_rate: float
     daily_return_rate: float
+    d1_return_rate: float
+    d7_return_rate: float
     sect_evolution_discoveries: int
     sect_evolution_drifts: int
     sect_evolution_composite_reveals: int
     ai_cost_per_chronicle_usd: float
+    npc_events_generated: int = 0
 
 
 @dataclass(frozen=True)
@@ -103,6 +106,8 @@ class AlertThresholds:
     min_chronicle_open_rate: float
     min_notification_interaction_rate: float
     min_daily_return_rate: float
+    min_d1_return_rate: float = 0.15
+    min_d7_return_rate: float = 0.08
 
 
 @dataclass(frozen=True)
@@ -132,8 +137,11 @@ class OperationalDashboard:
     chronicle_open_rate: float
     notification_interaction_rate: float
     daily_return_rate: float
+    d1_return_rate: float
+    d7_return_rate: float
     thresholds: AlertThresholds
     alerts: tuple[OperationalAlert, ...]
+    npc_events_generated: int = 0
 
 
 class MetricsService:
@@ -482,6 +490,28 @@ class MetricsService:
         )
         daily_return_rate = round((float(returning_players or 0) / float(yesterday_active_players or 0)), 4) if (yesterday_active_players or 0) else 0.0
 
+        cohort_players = select(PlayerEngagementEventORM.player_id).where(
+            PlayerEngagementEventORM.created_at >= start_dt,
+            PlayerEngagementEventORM.created_at < end_dt,
+        ).distinct().subquery()
+
+        async def _cohort_return_rate(days: int) -> float:
+            window_start = end_dt + timedelta(days=days - 1)
+            window_end = end_dt + timedelta(days=days)
+            returned = await self._session.scalar(
+                select(func.count(func.distinct(PlayerEngagementEventORM.player_id)))
+                .where(
+                    PlayerEngagementEventORM.player_id.in_(select(cohort_players.c.player_id)),
+                    PlayerEngagementEventORM.created_at >= window_start,
+                    PlayerEngagementEventORM.created_at < window_end,
+                )
+            )
+            cohort_size = await self._session.scalar(select(func.count()).select_from(cohort_players))
+            return round(float(returned or 0) / float(cohort_size or 0), 4) if cohort_size else 0.0
+
+        d1_return_rate = await _cohort_return_rate(1)
+        d7_return_rate = await _cohort_return_rate(7)
+
         sect_evolution_discoveries = await self._session.scalar(
             select(func.count())
             .select_from(EventORM)
@@ -513,6 +543,15 @@ class MetricsService:
                 cast(EventORM.event_type, String) == "discovery",
                 EventORM.context["system"].as_string() == "sect_evolution",
                 EventORM.context["discovery_type"].as_string() == "composite",
+            )
+        )
+        npc_events_generated = await self._session.scalar(
+            select(func.count())
+            .select_from(EventORM)
+            .where(
+                EventORM.occurred_at >= start_naive,
+                EventORM.occurred_at < end_naive,
+                EventORM.context["system"].as_string() == "npc_decision_cycle",
             )
         )
 
@@ -548,10 +587,13 @@ class MetricsService:
             chronicle_open_rate=chronicle_open_rate,
             notification_interaction_rate=notification_interaction_rate,
             daily_return_rate=daily_return_rate,
+            d1_return_rate=d1_return_rate,
+            d7_return_rate=d7_return_rate,
             sect_evolution_discoveries=int(sect_evolution_discoveries or 0),
             sect_evolution_drifts=int(sect_evolution_drifts or 0),
             sect_evolution_composite_reveals=int(sect_evolution_composite_reveals or 0),
             ai_cost_per_chronicle_usd=ai_cost_per_chronicle,
+            npc_events_generated=int(npc_events_generated or 0),
         )
 
     async def auth_abuse_counters(self, *, metric_date: date) -> AuthAbuseCounters:
@@ -629,6 +671,8 @@ class MetricsService:
         min_chronicle_open_rate: float = 0.2,
         min_notification_interaction_rate: float = 0.2,
         min_daily_return_rate: float = 0.2,
+        min_d1_return_rate: float = 0.15,
+        min_d7_return_rate: float = 0.08,
     ) -> OperationalDashboard:
         thresholds = AlertThresholds(
             outbox_lag_seconds=(
@@ -651,6 +695,8 @@ class MetricsService:
             min_chronicle_open_rate=min_chronicle_open_rate,
             min_notification_interaction_rate=min_notification_interaction_rate,
             min_daily_return_rate=min_daily_return_rate,
+            min_d1_return_rate=min_d1_return_rate,
+            min_d7_return_rate=min_d7_return_rate,
         )
 
         daily = await self.daily_metrics(metric_date=metric_date)
@@ -757,6 +803,22 @@ class MetricsService:
                 threshold=float(thresholds.min_daily_return_rate),
                 message="Day-over-day return dropped below threshold.",
             ),
+            OperationalAlert(
+                code="D1_RETURN_RATE",
+                severity="warning",
+                triggered=float(daily.d1_return_rate) < thresholds.min_d1_return_rate,
+                value=float(daily.d1_return_rate),
+                threshold=float(thresholds.min_d1_return_rate),
+                message="D1 cohort return rate dropped below threshold.",
+            ),
+            OperationalAlert(
+                code="D7_RETURN_RATE",
+                severity="warning",
+                triggered=float(daily.d7_return_rate) < thresholds.min_d7_return_rate,
+                value=float(daily.d7_return_rate),
+                threshold=float(thresholds.min_d7_return_rate),
+                message="D7 cohort return rate dropped below threshold.",
+            ),
         )
 
         return OperationalDashboard(
@@ -775,8 +837,11 @@ class MetricsService:
             chronicle_open_rate=float(daily.chronicle_open_rate),
             notification_interaction_rate=float(daily.notification_interaction_rate),
             daily_return_rate=float(daily.daily_return_rate),
+            d1_return_rate=float(daily.d1_return_rate),
+            d7_return_rate=float(daily.d7_return_rate),
             thresholds=thresholds,
             alerts=alerts,
+            npc_events_generated=int(daily.npc_events_generated),
         )
 
 

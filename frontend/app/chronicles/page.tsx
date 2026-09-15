@@ -7,13 +7,18 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  LayoutTemplate,
   Mountain,
+  Newspaper,
+  Scroll,
   Share2,
   Sparkles,
   Type,
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
+import { ChronicleNewspaperLayout } from "@/components/chronicles/newspaper-layout";
 import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
 
 const formatDate = (value: string) =>
@@ -34,6 +39,7 @@ export default function ChroniclesPage() {
   const agents = useAgents(sect?.id);
 
   const [fontSize, setFontSize] = useState<"normal" | "large">("normal");
+  const [layoutMode, setLayoutMode] = useState<"scroll" | "newspaper">("scroll");
 
   const chronicle = chronicles.data?.[0];
   const discovery = events.data?.find((event) => event.event_type === "discovery");
@@ -43,75 +49,120 @@ export default function ChroniclesPage() {
       headerTitle="The Daily Chronicle"
       headerSubtitle={sect?.name || "Chronicle of the Sect"}
       action={
-        <button
-          type="button"
-          onClick={() => setFontSize(fontSize === "normal" ? "large" : "normal")}
-          className="grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
-          title="Toggle font size"
-          aria-label="Toggle font size"
-        >
-          <Type className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Layout Switcher: Classical Scroll vs Regional Annal Newspaper */}
+          <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-0.5">
+            <button
+              type="button"
+              onClick={() => setLayoutMode("scroll")}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                layoutMode === "scroll"
+                  ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-sm"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+              title="Classical Scroll View"
+            >
+              <Scroll className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Scroll</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutMode("newspaper")}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                layoutMode === "newspaper"
+                  ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-sm"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+              title="Regional Annal Newspaper View"
+            >
+              <Newspaper className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Newspaper</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setFontSize(fontSize === "normal" ? "large" : "normal")}
+            className="grid h-8 w-8 place-items-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+            title="Toggle font size"
+            aria-label="Toggle font size"
+          >
+            <Type className="h-4 w-4" />
+          </button>
+        </div>
       }
     >
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-        {/* Main Chronicle Article */}
-        <article className="min-w-0">
-          <header className="mb-8">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.08)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
-              <BookOpen className="h-3 w-3" /> Daily Account
-            </span>
-            <h1 className="mt-3 font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
-              {chronicle ? "What the Day Gathered" : "A Question Worth Carrying"}
-            </h1>
-            <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">
-              {chronicle ? formatDate(chronicle.generated_at) : "The archive is gathering record"}
-            </p>
-          </header>
-
-          {/* Narrative Prose */}
-          <div
-            className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:p-8 shadow-sm ${
-              fontSize === "large" ? "text-base sm:text-lg leading-relaxed" : "text-sm sm:text-base leading-relaxed"
-            }`}
-          >
-            {chronicle ? (
-              <div className="chronicle-copy space-y-6 text-[var(--text-primary)]">
-                {chronicle.narrative.split(/\n+/).map((paragraph, index) => (
-                  <p key={index} className="leading-relaxed font-serif">
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-4 py-8 text-center text-xs text-[var(--text-secondary)]">
-                <Sparkles className="mx-auto h-6 w-6 text-[var(--gold)]" />
-                <p className="font-serif text-base text-[var(--text-primary)]">
-                  The chronicle is gathering...
-                </p>
-                <p className="max-w-md mx-auto text-xs leading-relaxed text-[var(--text-muted)]">
-                  Disciples are currently acting in the daily simulation. When today resolves, the AI storyteller will translate canonical event facts into prose.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Footnote / Event Tag */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[var(--gold)]" />
-              <span className="text-xs text-[var(--text-secondary)]">
-                Root: {chronicle?.event ? titleCase(chronicle.event.event_type) : "Daily Cycle"}
+      {layoutMode === "newspaper" ? (
+        <ChronicleNewspaperLayout
+          chronicle={chronicle}
+          events={events.data || []}
+          agents={agents.data || []}
+          sect={sect}
+          fontSize={fontSize}
+        />
+      ) : (
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+          {/* Main Chronicle Article */}
+          <article className="min-w-0">
+            <header className="mb-8">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.08)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
+                <BookOpen className="h-3 w-3" /> Daily Account
               </span>
-            </div>
-            <Link
-              href={"/story-chains" as never}
-              className="text-xs font-medium text-[var(--jade)] hover:underline"
+              <h1 className="mt-3 font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
+                {chronicle ? "What the Day Gathered" : "A Question Worth Carrying"}
+              </h1>
+              <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">
+                {chronicle ? formatDate(chronicle.generated_at) : "The archive is gathering record"}
+              </p>
+            </header>
+
+            {/* Narrative Prose */}
+            <div
+              className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:p-8 shadow-sm ${
+                fontSize === "large" ? "text-base sm:text-lg leading-relaxed" : "text-sm sm:text-base leading-relaxed"
+              }`}
             >
-              Inspect Story Threads →
-            </Link>
-          </div>
-        </article>
+              {chronicle ? (
+                <div className="chronicle-copy space-y-6 text-[var(--text-primary)]">
+                  {chronicle.narrative.split(/\n+/).map((paragraph, index) => (
+                    <InteractiveNarrative
+                      key={index}
+                      text={paragraph}
+                      agents={agents.data || []}
+                      sectName={sect?.name}
+                      className="leading-relaxed font-serif"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                  <Sparkles className="mx-auto h-6 w-6 text-[var(--gold)]" />
+                  <p className="font-serif text-base text-[var(--text-primary)]">
+                    The chronicle is gathering...
+                  </p>
+                  <p className="max-w-md mx-auto text-xs leading-relaxed text-[var(--text-muted)]">
+                    Disciples are currently acting in the daily simulation. When today resolves, the AI storyteller will translate canonical event facts into prose.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Footnote / Event Tag */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[var(--gold)]" />
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Root: {chronicle?.event ? titleCase(chronicle.event.event_type) : "Daily Cycle"}
+                </span>
+              </div>
+              <Link
+                href={"/story-chains" as never}
+                className="text-xs font-medium text-[var(--jade)] hover:underline"
+              >
+                Inspect Story Threads →
+              </Link>
+            </div>
+          </article>
 
         {/* Sidebar Highlights */}
         <aside className="space-y-6">
@@ -208,6 +259,7 @@ export default function ChroniclesPage() {
           </section>
         </aside>
       </div>
+      )}
     </AppShell>
   );
 }

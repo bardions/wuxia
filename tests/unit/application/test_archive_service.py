@@ -17,6 +17,13 @@ from wuxia.infrastructure.database.orm.sects import SectORM
 class _FakeSession:
     def __init__(self, sects: list[SectORM]) -> None:
         self._sects = sects
+        self.added: list[object] = []
+
+    async def scalar(self, statement):
+        return None
+
+    async def get(self, model, ident):
+        return None
 
     async def execute(self, statement: Any) -> Any:
         class _Result:
@@ -33,7 +40,16 @@ class _FakeSession:
 
                 return _Scalars(self._items)
 
+        statement_text = str(statement)
+        if "FROM events" in statement_text or "FROM treaties" in statement_text:
+            return _Result([])
         return _Result(self._sects)
+
+    def add(self, obj: object) -> None:
+        self.added.append(obj)
+
+    async def flush(self) -> None:
+        return None
 
 
 @pytest.mark.asyncio
@@ -94,3 +110,5 @@ async def test_archive_service_materialize_seasonal_snapshot():
     assert len(snapshot.sect_records) == 2
     assert snapshot.sect_records[0].landmarks_controlled == 1
     assert "Cloud Peak Sect" in snapshot.realm_chronicle
+    assert len(session.added) == 1
+    assert session.added[0].simulation_day == 1 * 360

@@ -35,6 +35,13 @@ from wuxia.infrastructure.database.orm.rival_sects import (
     RivalSectDailyEventORM,
     RivalSectORM,
 )
+from wuxia.infrastructure.database.orm.realm_history import (
+    NpcSectDecisionORM,
+    RegionalLandmarkInfluenceORM,
+    RegionalLandmarkORM,
+    SeasonalRealmSnapshotORM,
+    TreatyORM,
+)
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
@@ -62,6 +69,11 @@ __all__ = [
     "RivalSectORM",
     "InterSectRelationORM",
     "RivalSectDailyEventORM",
+    "TreatyORM",
+    "RegionalLandmarkORM",
+    "RegionalLandmarkInfluenceORM",
+    "SeasonalRealmSnapshotORM",
+    "NpcSectDecisionORM",
     "BuildingORM",
     "StoryORM",
     "EventORM",

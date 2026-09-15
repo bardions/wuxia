@@ -43,6 +43,14 @@ class ProcessCompletionsResponse(BaseModel):
     processed: int
 
 
+class SimulationRunStatusResponse(BaseModel):
+    run_id: uuid.UUID
+    sect_id: uuid.UUID
+    simulation_date: date
+    status: str
+    attempts: int
+
+
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 
@@ -94,6 +102,26 @@ async def finalize_run_outputs(
         chronicle_id=chronicle.id,
         journal_count=journal_count,
         used_fallback=chronicle.used_fallback,
+    )
+
+
+@router.get("/daily/runs/{run_id}", response_model=SimulationRunStatusResponse)
+async def get_daily_simulation_status(
+    run_id: uuid.UUID,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    worker: SimulationWorkerSvc,
+) -> SimulationRunStatusResponse:
+    run = await worker.get_run(run_id=run_id)
+    if run is None:
+        raise ApiError(code="SIM_RUN_NOT_FOUND", message="Simulation run not found.", status=404)
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=run.sect_id)
+    return SimulationRunStatusResponse(
+        run_id=run.id,
+        sect_id=run.sect_id,
+        simulation_date=run.simulation_date,
+        status=run.status,
+        attempts=run.attempts,
     )
 
 

@@ -75,9 +75,9 @@ function isSafeOrigin(request: Request): boolean {
     return fetchSite === "same-origin";
   }
 
-  // Some runtimes omit all origin hints on same-origin requests. In that case,
-  // rely on the double-submit token check as the primary CSRF control.
-  return true;
+  // Production mutations require an explicit browser same-origin signal. Local
+  // development keeps the compatibility fallback for non-browser test clients.
+  return process.env.NODE_ENV !== "production";
 }
 
 function secureEquals(left: string, right: string): boolean {

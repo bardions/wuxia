@@ -31,6 +31,8 @@ class _MetricsStub:
         min_chronicle_open_rate: float,
         min_notification_interaction_rate: float,
         min_daily_return_rate: float,
+        min_d1_return_rate: float = 0.15,
+        min_d7_return_rate: float = 0.08,
     ):
         return SimpleNamespace(
             metric_date=metric_date,
@@ -48,6 +50,9 @@ class _MetricsStub:
             chronicle_open_rate=1.0,
             notification_interaction_rate=1.0,
             daily_return_rate=1.0,
+            d1_return_rate=1.0,
+            d7_return_rate=1.0,
+            npc_events_generated=0,
             thresholds=SimpleNamespace(
                 outbox_lag_seconds=60,
                 outbox_failed_messages=5,
@@ -57,6 +62,8 @@ class _MetricsStub:
                 min_chronicle_open_rate=0.2,
                 min_notification_interaction_rate=0.2,
                 min_daily_return_rate=0.2,
+                min_d1_return_rate=0.15,
+                min_d7_return_rate=0.08,
             ),
             alerts=[],
         )

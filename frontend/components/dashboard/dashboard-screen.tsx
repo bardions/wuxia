@@ -4,16 +4,20 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  Award,
   Bell,
   BookOpen,
   ChevronRight,
   History,
   Sparkles,
   Swords,
+  TrendingUp,
   Users,
+  Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
+import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import {
   useAgents,
   useChronicles,
@@ -117,7 +121,40 @@ export function DashboardScreen() {
         momentumPercent={momentumPercentage}
       />
 
-      {/* 2. Hero Action Row: Chronicle Spotlight & Daily Decisions Callout */}
+      {/* 2. Today's Delta Strip: Compact Daily Gain Summary */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3.5 sm:px-5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-xs">
+          <div className="flex items-center gap-1.5 font-mono">
+            <span className="flex h-2 w-2 rounded-full bg-[var(--jade)] animate-pulse" />
+            <span className="text-[var(--text-muted)]">Daily Momentum:</span>
+            <span className="font-semibold text-[var(--jade)]">+{momentumPercentage}%</span>
+          </div>
+          <div className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:block" />
+          <div className="flex items-center gap-1.5 font-mono">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--gold)]" />
+            <span className="text-[var(--text-muted)]">Prestige:</span>
+            <span className="font-semibold text-[var(--gold)]">
+              +{Math.round((sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 40)} pts
+            </span>
+          </div>
+          <div className="hidden h-3.5 w-px bg-[var(--border-subtle)] sm:block" />
+          <div className="flex items-center gap-1.5 font-mono">
+            <Users className="h-3.5 w-3.5 text-[var(--jade)]" />
+            <span className="text-[var(--text-muted)]">Active Cast:</span>
+            <span className="font-medium text-[var(--text-primary)]">
+              {agents.data?.length || 5} Cultivators
+            </span>
+          </div>
+        </div>
+        <Link
+          href={"/decisions" as never}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--jade)] hover:underline"
+        >
+          Allocate Attention →
+        </Link>
+      </div>
+
+      {/* 3. Hero Action Row: Chronicle Spotlight & Daily Decisions Callout */}
       <div className="mb-8 grid gap-4 lg:grid-cols-3">
         {/* Main Chronicle Card (2 cols) */}
         <section className="relative flex flex-col justify-between overflow-hidden rounded-xl border border-[rgba(210,170,98,0.3)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(15,20,22,0.9))] p-5 shadow-md lg:col-span-2 sm:p-6">
@@ -137,10 +174,16 @@ export function DashboardScreen() {
               {chronicle ? "What Moved the Sect Today" : "The Archive is Gathering"}
             </h2>
 
-            <p className="line-clamp-3 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-              {chronicle?.narrative ||
-                "Disciples are carrying out their daily training and tasks. When the day resolves, the Chronicle records breakthroughs, rivalries, and bonds."}
-            </p>
+            <div className="line-clamp-3 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm font-serif">
+              <InteractiveNarrative
+                text={
+                  chronicle?.narrative ||
+                  "Disciples are carrying out their daily training and tasks. When the day resolves, the Chronicle records breakthroughs, rivalries, and bonds."
+                }
+                agents={agents.data || []}
+                sectName={sect?.name}
+              />
+            </div>
           </div>
 
           <div className="mt-5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-4">
