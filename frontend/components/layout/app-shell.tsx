@@ -69,6 +69,7 @@ export function AppShell({
     { href: "/story-chains", label: "Story Threads", icon: Compass },
     { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
     { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
+    { href: "/archive", label: "Realm Archive", icon: History },
     {
       href: "/notifications",
       label: "Notifications",

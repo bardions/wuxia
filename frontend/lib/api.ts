@@ -1,12 +1,14 @@
 import {
   demoAgents,
   demoChronicles,
+  demoEpochSummary,
   demoEvents,
   demoEvolution,
   demoNotifications,
   demoPlayer,
   demoRegionalLandmarks,
   demoRelationships,
+  demoSnapshots,
   demoTreaties,
 } from "./demo-data";
 import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
@@ -15,6 +17,7 @@ import type {
   Agent,
   Chronicle,
   Event,
+  HistoricalEpochSummary,
   OperationalDashboard,
   Notification,
   NotificationSummary,
@@ -22,6 +25,7 @@ import type {
   Player,
   RegionalLandmarkInfluence,
   RelationshipHistoryEntry,
+  SeasonalRealmSnapshot,
   SectActionPreview,
   SectActionResult,
   SectEvolution,
@@ -225,6 +229,16 @@ export async function getTreaties(sectId?: string): Promise<Treaty[]> {
 export async function getRegionalLandmarks(): Promise<RegionalLandmarkInfluence[]> {
   if (demoMode) return demoRegionalLandmarks;
   return request<RegionalLandmarkInfluence[]>("/api/v1/diplomacy/landmarks");
+}
+
+export async function getSnapshots(): Promise<SeasonalRealmSnapshot[]> {
+  if (demoMode) return demoSnapshots;
+  return request<SeasonalRealmSnapshot[]>("/api/v1/archive/snapshots");
+}
+
+export async function getEpochSummary(): Promise<HistoricalEpochSummary> {
+  if (demoMode) return demoEpochSummary;
+  return request<HistoricalEpochSummary>("/api/v1/archive/epoch-summary");
 }
 
 export async function proposeTreaty({

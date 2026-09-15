@@ -74,6 +74,31 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
+async def test_run_archive_snapshot_once_materializes_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-test"),
+    )
+
+    captured = {}
+
+    async def fake_materialize(self, *, year: int, season: str, **kwargs):
+        captured["year"] = year
+        captured["season"] = season
+        return None
+
+    monkeypatch.setattr(
+        "wuxia.application.archive_service.ArchiveService.materialize_seasonal_snapshot",
+        fake_materialize,
+    )
+
+    success = await plane.run_archive_snapshot_once(year=2)
+    assert success is True
+    assert captured["year"] == 2
+
+
+@pytest.mark.asyncio
 async def test_run_once_shadow_mode_skips_finalize_and_outbox(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

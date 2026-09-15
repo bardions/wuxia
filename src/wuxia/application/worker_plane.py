@@ -12,7 +12,9 @@ from typing import TypeVar
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.archive_service import ArchiveService
 from wuxia.application.simulation_service import DailySimulationWorker
+from wuxia.domain.archive.snapshot import Season
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 
 T = TypeVar("T")
@@ -35,6 +37,7 @@ class WorkerTickResult:
     finalized_runs: int = 0
     completion_items_processed: int = 0
     stale_outbox_requeued: int = 0
+    snapshots_generated: int = 0
     failures: int = 0
 
     @property
@@ -45,6 +48,7 @@ class WorkerTickResult:
                 self.finalized_runs > 0,
                 self.completion_items_processed > 0,
                 self.stale_outbox_requeued > 0,
+                self.snapshots_generated > 0,
             ]
         )
 
@@ -144,6 +148,16 @@ class WorkerPlane:
 
         processed = await self._with_advisory_lock("worker:chronicle-completion", _process)
         return int(processed or 0)
+
+    async def run_archive_snapshot_once(self, *, year: int = 1, season: Season = Season.SPRING) -> bool:
+        """Scheduled worker job to materialize seasonal world snapshots."""
+        async def _snapshot(session: AsyncSession) -> bool:
+            service = ArchiveService(session)
+            await service.materialize_seasonal_snapshot(year=year, season=season)
+            return True
+
+        snapshot = await self._with_advisory_lock("worker:archive-snapshot", _snapshot)
+        return bool(snapshot)
 
     async def run_once(self) -> WorkerTickResult:
         result = WorkerTickResult(timestamp=datetime.now(tz=UTC))

@@ -11,5 +11,7 @@ export const queryKeys = {
   evolution: (sectId?: string) => ["sect-evolution", sectId] as const,
   treaties: (sectId?: string) => ["diplomacy", "treaties", sectId] as const,
   landmarks: ["diplomacy", "landmarks"] as const,
+  snapshots: ["archive", "snapshots"] as const,
+  epochSummary: ["archive", "epoch-summary"] as const,
   operations: (metricDate: string) => ["operations", "dashboard", metricDate] as const,
 };

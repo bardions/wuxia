@@ -5,6 +5,7 @@ import {
 	executeSectAction,
 	getAgents,
 	getChronicles,
+	getEpochSummary,
 	getEvents,
 	getNotificationSummary,
 	getNotifications,
@@ -14,6 +15,7 @@ import {
 	getRegionalLandmarks,
 	getRelationshipHistory,
 	getSectEvolution,
+	getSnapshots,
 	getTreaties,
 	proposeTreaty,
 	setNotificationsBatchState,
@@ -113,6 +115,20 @@ export function useRegionalLandmarks() {
 	return useQuery({
 		queryKey: queryKeys.landmarks,
 		queryFn: () => getRegionalLandmarks(),
+	});
+}
+
+export function useSnapshots() {
+	return useQuery({
+		queryKey: queryKeys.snapshots,
+		queryFn: () => getSnapshots(),
+	});
+}
+
+export function useEpochSummary() {
+	return useQuery({
+		queryKey: queryKeys.epochSummary,
+		queryFn: () => getEpochSummary(),
 	});
 }
 

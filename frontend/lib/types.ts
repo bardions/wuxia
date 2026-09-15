@@ -209,3 +209,40 @@ export type RegionalLandmarkInfluence = {
   }[];
   prestige_gravity: number;
 };
+
+export type SectHistoricalRecord = {
+  sect_id: string;
+  sect_name: string;
+  tier: string;
+  accumulated_prestige: number;
+  dominant_masteries: string[];
+  active_traditions: string[];
+  landmarks_controlled: number;
+  tournaments_won: number;
+  ruins_conquered: number;
+  treaties_fulfilled: number;
+  feuds_won: number;
+  historical_title: string;
+  seasonal_legacy_summary: string;
+};
+
+export type SeasonalRealmSnapshot = {
+  id: string;
+  year: number;
+  season: "spring" | "summer" | "autumn" | "winter";
+  sect_records: SectHistoricalRecord[];
+  landmark_influence_maps: RegionalLandmarkInfluence[];
+  major_milestone_headlines: string[];
+  realm_chronicle: string;
+  created_at: string;
+};
+
+export type HistoricalEpochSummary = {
+  start_year: number;
+  end_year: number;
+  total_snapshots: number;
+  dominant_realm_sects: string[];
+  total_tournaments_held: number;
+  total_ruins_conquered: number;
+  epoch_narrative: string;
+};
