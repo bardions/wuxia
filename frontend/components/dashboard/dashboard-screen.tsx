@@ -79,6 +79,18 @@ function eventText(event: { context?: Record<string, unknown> } | undefined, key
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
+function eventResponseOptions(event: { context?: Record<string, unknown> } | undefined) {
+  const raw = event?.context?.response_options;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const option = item as { kind?: unknown; label?: unknown; description?: unknown };
+    return typeof option.kind === "string" && typeof option.label === "string"
+      ? [{ kind: option.kind, label: option.label, description: typeof option.description === "string" ? option.description : "" }]
+      : [];
+  });
+}
+
 function ArrivalLetter({
   sectName,
   agents,
@@ -154,7 +166,10 @@ function DayOneToday({
   const hasCanonicalPeople = mentionedPeople.length > 0;
   const eventConsequence = eventText(currentEvent, "consequence");
   const eventSummary = eventText(currentEvent, "summary");
+  const eventScene = eventText(currentEvent, "scene");
+  const eventTension = eventText(currentEvent, "tension");
   const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
+  const responseOptions = eventResponseOptions(currentEvent);
   React.useEffect(() => {
     setShowArrival(!arrivalLetterCompletedAt && window.localStorage.getItem("wuxia_arrival_letter_seen") !== "true");
   }, [arrivalLetterCompletedAt]);
@@ -190,8 +205,11 @@ function DayOneToday({
         <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
           <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Chronicle of the day</p>
           <p className="mt-3 max-w-3xl font-serif text-lg leading-8 text-[var(--text-primary)]">
-            {chronicle?.narrative || "At first light, the elder opened the gate and found the founding members waiting in the mountain mist. No hall has a name yet. No tradition has claimed them. They are only people, learning one another's silence."}
+            {result?.consequence || chronicle?.narrative || eventScene || "The first account of this sect is still being written."}
           </p>
+          {!result?.consequence && eventTension && <p className="mt-4 max-w-3xl border-l-2 border-[var(--gold)] pl-4 text-sm leading-6 text-[var(--gold)]">{eventTension}</p>}
+          {result?.relationship_consequence && <p className="mt-4 max-w-3xl border-l-2 border-[var(--jade)] pl-4 text-sm leading-6 text-[var(--gold)]">{result.relationship_consequence}</p>}
+          {result?.consequence && <p className="mt-3 text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Freshly entered into the founding record</p>}
           <Link href="/chronicles" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Read the full chronicle <ChevronRight className="ml-1 h-4 w-4" /></Link>
         </article>
 
@@ -232,13 +250,9 @@ function DayOneToday({
           <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
             <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">How will you meet them?</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              {[
-                ["stay_with_them", "Stay with them", "Remain after practice and let them try again."],
-                ["ask_what_they_saw", "Ask what they saw", "Listen for what the elder may have missed."],
-                ["invite_them_to_speak", "Invite them to speak", "Give their first honest opinion room to be heard."],
-              ].map(([kind, title, description]) => (
+              {responseOptions.map(({ kind, label, description }) => (
                 <button key={kind} type="button" onClick={() => setResponseKind(kind)} className={`min-h-20 rounded-lg border p-4 text-left ${responseKind === kind ? "border-[var(--jade)] bg-[rgba(118,170,152,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
-                  <span className="font-serif font-semibold">{title}</span>
+                  <span className="font-serif font-semibold">{label}</span>
                   <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{description}</span>
                 </button>
               ))}
@@ -253,7 +267,7 @@ function DayOneToday({
             {!result ? (
               <button type="button" onClick={supportChosenAgent} disabled={!chosenAgent || mutation.isPending} className="min-h-11 rounded-md bg-[var(--jade-deep)] px-5 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">{mutation.isPending ? "Speaking with the sect..." : `${responseKind === "stay_with_them" ? "Stay with" : responseKind === "ask_what_they_saw" ? "Ask" : "Invite"} ${chosenAgent?.name || "a disciple"}`}</button>
             ) : (
-              <div className="max-w-sm text-sm leading-6 text-[var(--text-secondary)]"><p className="font-serif text-lg font-semibold text-[var(--text-primary)]">The first promise has been answered.</p><p className="mt-1">{result.consequence || `${chosenAgent?.name} has heard you. The first sign of consequence is already part of today's story.`}</p><Link href={`/agents/${chosenAgent?.id}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--jade)] hover:underline">Follow {chosenAgent?.name}&apos;s progress <ChevronRight className="ml-1 h-4 w-4" /></Link></div>
+              <div className="max-w-sm text-sm leading-6 text-[var(--text-secondary)]"><p className="font-serif text-lg font-semibold text-[var(--text-primary)]">The first promise has been answered.</p><p className="mt-1">{result.consequence || `${chosenAgent?.name} has heard you. The first sign of consequence is already part of today's story.`}</p>{result.relationship_consequence && <p className="mt-2 text-[var(--gold)]">{result.relationship_consequence}</p>}<Link href={`/agents/${chosenAgent?.id}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--jade)] hover:underline">Follow {chosenAgent?.name}&apos;s progress <ChevronRight className="ml-1 h-4 w-4" /></Link></div>
             )}
           </div>
           {error && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">{error}</p>}
@@ -274,6 +288,8 @@ export function DashboardScreen() {
   const chronicles = useChronicles(sect?.id);
   const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
+  const notifications = useNotifications();
+  const notificationSummary = useNotificationSummary();
   const sectDay = getSectDay(sect);
   const evolution = useSectEvolution(canReveal(sectDay, 20) ? sect?.id : undefined);
 
@@ -283,6 +299,10 @@ export function DashboardScreen() {
 
   const chronicle = chronicles.data?.[0];
   const allAgents = agents.data || [];
+  const unreadCount =
+    notificationSummary.data?.unread_count ??
+    notifications.data?.filter((n) => n.unread).length ??
+    0;
 
   const rawPrestige = (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 45;
   const reputation = getReputationTier(rawPrestige, sect?.tier || "mortal");
@@ -318,6 +338,24 @@ export function DashboardScreen() {
         hasChronicle={Boolean(chronicle)}
         momentumPercent={momentumPercentage}
       />
+
+      {unreadCount > 0 && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--gold)] bg-[rgba(217,160,91,0.1)] p-4 text-xs">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-[var(--gold)]" />
+            <span className="font-semibold text-[var(--text-primary)]">
+              {unreadCount} new {unreadCount === 1 ? "dispatch" : "dispatches"} requiring your witness
+            </span>
+          </div>
+          <Link
+            href="/notifications"
+            className="inline-flex min-h-11 items-center gap-1 font-semibold text-[var(--gold)] hover:underline"
+          >
+            <span>Open notifications</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* 2. TOP HERO: THE MORNING CHRONICLE DISPATCH */}
       <section className="mb-8 overflow-hidden rounded-2xl border-2 border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(22,26,28,0.98),rgba(16,20,22,0.98))] p-6 sm:p-8 shadow-xl">
@@ -502,12 +540,12 @@ export function DashboardScreen() {
             </div>
           </div>
 
-          {/* Bottom Section: Sect Reputation & Emergent Essence */}
+          {/* Bottom Section: Living Continuity & Sect Memory */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 space-y-4 shadow-sm">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
-                  Realm Social Standing
+                  Living Continuity
                 </span>
                 <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
                   {reputation.title}
@@ -527,23 +565,23 @@ export function DashboardScreen() {
 
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3">
-                <span className="text-[10px] font-mono uppercase text-[var(--text-muted)] block">Emerging Sect DNA</span>
+                <span className="text-[10px] font-mono uppercase text-[var(--text-muted)] block">Living Identity</span>
                 <p className="font-serif font-bold text-sm text-[var(--text-primary)] mt-1">{sectIdentityName}</p>
                 <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                  Steered organically by your disciples&apos; daily exploits.
+                  The manner of the sect as it is remembered and repeated in the living world.
                 </p>
               </div>
 
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 flex flex-col justify-between">
                 <div>
-                  <span className="text-[10px] font-mono uppercase text-[var(--text-muted)] block">Provincial Standing</span>
+                  <span className="text-[10px] font-mono uppercase text-[var(--text-muted)] block">Historical Context</span>
                   <p className="font-mono text-sm font-bold text-[var(--jade)] mt-1">Tier: {titleCase(sect?.tier || "Mortal")}</p>
                 </div>
                 <Link
                   href="/sect/evolution"
                   className="text-[11px] text-[var(--gold)] hover:underline font-semibold mt-2 inline-block"
                 >
-                  Review Emergent Traditions →
+                  Review remembered traditions →
                 </Link>
               </div>
             </div>

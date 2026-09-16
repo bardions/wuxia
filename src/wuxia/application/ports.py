@@ -20,6 +20,7 @@ class PlayerRepository(Protocol):
 
 class AgentRepository(Protocol):
     async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID) -> AgentORM | None: ...
+    async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID) -> AgentORM | None: ...
 
     async def list(
         self,

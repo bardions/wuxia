@@ -20,7 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { useAgents, usePlayer, useSectEvolution } from "@/lib/hooks";
+import { useAgents, useEvents, usePlayer, useSectEvolution } from "@/lib/hooks";
 import type { SectEvolutionDiscovery, SectMasteryState } from "@/lib/types";
 
 function titleCase(value: string): string {
@@ -76,6 +76,7 @@ export function SectEvolutionScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const evolution = useSectEvolution(sect?.id);
+  const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
 
   const identity = evolution.data?.identity_summary;
@@ -84,15 +85,43 @@ export function SectEvolutionScreen() {
       ? evolution.data.recent_identity_events
       : evolution.data?.recent_discoveries || [];
 
+  const allDiscoveries = useMemo(() => [
+    ...(evolution.data?.recent_discoveries || []),
+    ...(evolution.data?.recent_identity_events || []),
+  ], [evolution.data?.recent_discoveries, evolution.data?.recent_identity_events]);
+
+  const allDiscoveryEvents = useMemo(() => {
+    return (events.data || []).filter(
+      (e) =>
+        e.event_type === "identity_discovery" ||
+        e.event_type === "tradition_manifested" ||
+        e.event_type.includes("discovery") ||
+        e.context?.system === "sect_evolution"
+    );
+  }, [events.data]);
+
   const masteryStates = evolution.data?.mastery_states || [];
 
   // Local state for established vs declined sanctuaries; a hall can also still be ready for a choice.
   const [establishedHalls, setEstablishedHalls] = useState<Record<string, "ready" | "established" | "declined">>({});
 
-  // Filter masteries that have converged under the hood (unlocked for player choice)
-  const unlockedHallCandidates = masteryStates.filter(
-    (m) => m.score >= 35 || m.evolution_tier !== "individual"
-  );
+  // Filter masteries that have a canonical server-declared discovery event and have advanced beyond individual tier
+  const unlockedHallCandidates = useMemo(() => {
+    return masteryStates.filter((m) => {
+      if (m.evolution_tier === "individual") return false;
+      const matchingDiscovery = allDiscoveries.some(
+        (d) =>
+          d.mastery?.toLowerCase() === m.kind.toLowerCase() ||
+          d.discovery_type?.toLowerCase().includes(m.kind.toLowerCase())
+      );
+      const matchingEvent = allDiscoveryEvents.some(
+        (e) =>
+          (e.context?.mastery as string | undefined)?.toLowerCase() === m.kind.toLowerCase() ||
+          (e.context?.discovery_type as string | undefined)?.toLowerCase().includes(m.kind.toLowerCase())
+      );
+      return matchingDiscovery || matchingEvent;
+    });
+  }, [masteryStates, allDiscoveries, allDiscoveryEvents]);
 
   const handleEstablish = (kind: string) => {
     setEstablishedHalls((prev) => ({ ...prev, [kind]: "established" }));
@@ -217,7 +246,7 @@ export function SectEvolutionScreen() {
                           <button
                             type="button"
                             onClick={() => handleEstablish(mastery.kind)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--jade)] px-4 py-2 text-xs font-bold text-white shadow hover:bg-[#5f8f80] active:scale-95 transition-all"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-[#5f8f80] active:scale-95 transition-all"
                           >
                             <Check className="h-3.5 w-3.5" />
                             <span>Establish {titleCase(mastery.kind)} Hall</span>
@@ -225,7 +254,7 @@ export function SectEvolutionScreen() {
                           <button
                             type="button"
                             onClick={() => handleDecline(mastery.kind)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
                           >
                             <X className="h-3.5 w-3.5" />
                             <span>Decline / Remain Generalist</span>

@@ -113,6 +113,29 @@ Narrative -> server discovery -> historical explanation -> player choice
 
 It is never presented as a local client score.
 
+## Next Implementation Slice: Authenticated Era-Gate Coverage & Discovery Enforcement
+
+The highest-value validation passes have proven the product contract at the exact reveal boundaries and tied institution reveals to server discoveries:
+
+Completed verification assertions:
+
+- Day 1: `/` presents *Today* with human scene, disciple interaction, immediate consequence, and clean 44px touch targets without premature destinations
+- Day 3: `/agents` shows people, social continuity, and lineage tree; dossier timeline and bonds deep-link directly into canonical `/story-chains/[eventId]`
+- Day 10: `/archive` shows the living archive hero, epoch narrative, turning points, and remembered sect continuity; Sect history remains hidden
+- Day 20: `/sect` and `/sect/evolution` show historical interpretation; Sanctuaries and Hall charters remain disabled until a specific server-declared discovery event is present in the sect's record
+- Mobile (<380px): Viewports preserve 44px touch targets, readable scene layouts, and wrap without horizontal overflow
+
+Required backend contract assertions:
+
+- `sect_age` or `chronicle_day` remains the sole authority for reveal gates
+- People surfaces read only canonical current thread and relationship continuity data
+- Annals surfaces read only epoch narrative, major turning points, and remembered sect continuity
+- Sect history surfaces read only institutions, traditions, and deeds that the server has already declared
+
+Required product rule:
+
+- if the server has not yet declared a discovery or institution, the UI must show a missing or not-yet-written state, never a guessed story
+
 ## Implementation Phases
 
 ### Phase 0: Contract and measurement
@@ -131,7 +154,11 @@ Work:
 - Keep missing age as Day 1.
 - Create a single reveal-policy helper used by shell, Today, People, Annals, and Sect.
 - Add browser fixtures for Day 1, Day 3, Day 10, and Day 20.
+- Add browser coverage for selecting a person, selecting a server-provided response, submitting it,
+  and seeing personal plus relational consequence in Today.
 - Add product telemetry around chronicle read, person profile open, first response, consequence read, and follow-up link open.
+- Record a deterministic founding scene event with the seeded cast at registration so Day 1 starts
+  from canonical scene, tension, participants, response options, and a next question.
 
 Acceptance:
 
@@ -139,6 +166,7 @@ Acceptance:
 - Hidden DNA is never queried or rendered before its era.
 - Query keys remain centralized.
 - Day-gated direct URLs render a short not-yet-written state.
+- Day 1 Today reads its opening scene from the founding event rather than client-authored fallback prose.
 
 ### Phase 1: Today causal loop
 
@@ -164,6 +192,8 @@ Work:
 - Render `What changed`, `Who noticed`, and `What may come next` after resolution.
 - Keep immediate event facts distinct from later storyteller prose.
 - Refetch canonical events and chronicles after mutations.
+- Promote the immediate canonical consequence into Today’s primary Chronicle surface and render
+  the same persisted event context in the selected person's timeline.
 
 Acceptance:
 
@@ -172,8 +202,16 @@ Acceptance:
 - The player can explain both who they chose and how they chose to meet them.
 - The response changes a canonical event and returns a server-authored consequence.
 - The selected response kind is included in the idempotency hash and canonical event context.
+- Today renders response labels and descriptions from the event's `response_options` projection;
+  React does not own the founding response catalog.
+- A founding response also applies one existing deterministic relationship interaction with the
+  founding elder. The result is exposed as prose and a canonical relationship event reference;
+  relationship scores remain hidden from the player.
 - Today and Chronicles show that consequence without duplicate or contradictory prose.
+- The selected person's timeline shows the same persisted consequence instead of generic event copy.
 - The player leaves with an unresolved question.
+- The immediate result explains how the response changed the selected person's social story.
+- The founding response browser test covers the full interaction loop in demo mode.
 
 ### Phase 2: Arrival and founding cast
 
@@ -212,7 +250,12 @@ Work:
 - Replace roster language with People language.
 - Remove loyalty, Qi, affinity, trait-count, and goal-count badges from primary views.
 - Show current activity, deeds, memories, bonds, rivalries, and aspirations as prose.
+- Replace invented vow/insight cards with a canonical current thread built from the person&apos;s
+  event scene, consequence, and next question.
 - Put relationship history inside People and relevant Chronicle entries.
+- Keep relationship meaning in prose; do not show score deltas in the primary People surface.
+- Gate Bonds inside People at Day 3; before then show a short not-yet-written state.
+- Do not derive lineage, vows, insights, aspirations, or deeds locally from traits or names.
 - Surface one relationship tension before exposing broad relationship navigation.
 
 Acceptance:
@@ -232,6 +275,8 @@ Primary files:
 Work:
 
 - Rebuild Annals as a living archive rather than a snapshot dashboard.
+- Present epoch continuity, turning points, people, and sect legacy records; do not lead with
+  seasonal counts, prestige rankings, ruins totals, or tournament totals.
 - Rebuild Sect as historical interpretation rather than KPI presentation.
 - Replace identity scores with discoveries, provenance, people, and repeated deeds.
 - Make hall discovery a narrative consequence of a server event.

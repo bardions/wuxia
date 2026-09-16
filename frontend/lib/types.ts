@@ -172,6 +172,8 @@ export type SectActionResult = {
   timing_era?: string;
   expected_return_at?: string;
   completed_at?: string | null;
+  relationship_event_id?: string;
+  relationship_consequence?: string;
 };
 
 export type SectActionLifecycle = {

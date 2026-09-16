@@ -80,6 +80,7 @@ def get_sect_action_service(session: DB) -> SectActionService:
 		sect_repository=SQLAlchemySectRepository(session),
 		agent_repository=SQLAlchemyAgentRepository(session),
 		event_repository=SQLAlchemyEventRepository(session),
+		relationship_service=RelationshipService(session),
 		idempotency_repository=SQLAlchemySectActionIdempotencyRepository(session),
 	)
 

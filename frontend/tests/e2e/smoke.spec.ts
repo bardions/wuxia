@@ -61,6 +61,7 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
             id: "sect-1",
             name: "Iron Fist Sect",
             tier: "mortal",
+            sect_age: 20,
             momentum_current: 80,
             momentum_cap: 100,
           },
@@ -152,7 +153,7 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Confirm decision" }).click();
-  await expect(page.getByText("Decision recorded.")).toBeVisible();
+  await expect(page.getByText("The sect is already moving.")).toBeVisible();
 
   expect(actionAttempts).toBe(2);
   expect(idempotencyKeys[0]).not.toEqual("");
@@ -402,6 +403,7 @@ test("dashboard notification entry opens the notifications inbox", async ({
             id: "sect-1",
             name: "Iron Fist Sect",
             tier: "mortal",
+            sect_age: 20,
             momentum_current: 80,
             momentum_cap: 100,
           },

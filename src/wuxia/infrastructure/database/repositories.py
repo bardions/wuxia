@@ -40,6 +40,15 @@ class SQLAlchemyAgentRepository:
         stmt = select(AgentORM).where(AgentORM.id == agent_id, AgentORM.sect_id == sect_id)
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID) -> AgentORM | None:
+        stmt = select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc()).limit(2)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        for row in rows:
+            traits = row.traits or []
+            if any(isinstance(trait, dict) and trait.get("role") == "founding_elder" for trait in traits) or "elder" in row.name.lower():
+                return row
+        return None
+
     async def list(
         self,
         *,

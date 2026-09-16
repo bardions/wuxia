@@ -65,7 +65,26 @@ The frontend displays an explicit `Not surfaced` state for unavailable projectio
 Implemented notification UX rule:
 
 - the dashboard notification CTA must route into `/notifications`, where the canonical paged inbox can reconcile unread count, item summaries, and batch actions against server state
+## Legacy KPI removal
 
+The early game and sect-history surfaces must no longer frame the player around raw sect resources or hidden scoreboards. Where the server still exposes a budgeted value, it remains secondary context needed for later-era operations and is never the lead copy on Today, People, or the living archive.
+
+Preferred language instead:
+
+- current burden or attention
+- living identity
+- remembered traditions
+- historical continuity
+- turning points and people
+- sect memory and continuity
+
+Avoid:
+
+- sect energy
+- daily currency
+- hidden DNA / vector language
+- resource optimization framing
+- antiquated prestige or affinity score presentation in the primary narrative surfaces
 ## Engagement guardrails
 
 - Use notifications to point toward a canonical change, not to create arbitrary urgency.
@@ -84,6 +103,34 @@ Founding Era responses are server-validated and deterministic. The current respo
 `stay_with_them`, `ask_what_they_saw`, and `invite_them_to_speak`; each produces a distinct
 canonical consequence and next question. The UI presents these responses in human language but
 never calculates their consequences locally.
+
+The event projection owns the response catalog. Today renders the server-provided response kind,
+label, and description, then sends the selected kind back for deterministic validation. A missing
+catalog is treated as an unavailable scene, not silently replaced with new client gameplay rules.
+
+The minimum browser contract for this loop is: select a person, select a response, submit, see the
+personal consequence, see the relational consequence, and follow the person into People.
+
+People profiles should continue the same thread. They show the person&apos;s canonical scene,
+consequence, and next question as `Current Thread`; relationship cards describe what is changing
+between people without exposing numeric deltas.
+
+Before Day 3, People does not expose a Bonds system; it shows a short not-yet-written state. The
+profile must not infer lineage, vows, insights, aspirations, or deeds from local traits, names, or
+percentages. Missing canonical facts remain missing.
+
+From Day 10, Annals is a living archive. Its primary hierarchy is epoch narrative, turning points,
+people, and what sects became. Seasonal metrics and standings may support export or later detail,
+but they must not lead the Annals reading experience.
+
+Each new sect begins with a persisted founding scene event created alongside the five-member cast.
+That event provides the opening scene, tension, participants, response vocabulary, and next
+question. Today must render those facts directly; an empty Chronicle state may explain that prose
+is still being prepared, but it must not invent a different founding scene.
+
+Founding consequences may include a relationship event between the selected person and the
+founding elder. The player sees the human implication, such as “they now carry this moment between
+them,” while the underlying relationship score remains server-only.
 
 The action lifecycle projection is authoritative for return expectations. It returns `status`,
 `timing_era`, `submitted_at`, `expected_return_at`, and `completed_at` from FastAPI. After a

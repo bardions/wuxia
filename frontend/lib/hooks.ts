@@ -101,6 +101,7 @@ export function useExecuteSectAction(sectId?: string) {
 			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) });
 			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) });
 			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.relationships(sectId) });
 			queryClient.refetchQueries({ queryKey: queryKeys.events(sectId), type: "active" });
 			queryClient.refetchQueries({ queryKey: queryKeys.chronicles(sectId), type: "active" });
 			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });

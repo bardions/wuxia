@@ -347,6 +347,8 @@ class SectActionRead(BaseModel):
     expected_return_at: datetime | None = None
     completed_at: datetime | None = None
     response_kind: str | None = None
+    relationship_event_id: uuid.UUID | None = None
+    relationship_consequence: str | None = None
 
 
 class SectActionLifecycleRead(BaseModel):

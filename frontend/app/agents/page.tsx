@@ -115,7 +115,7 @@ export default function AgentsPage() {
           <button
             type="button"
             onClick={() => setViewMode("roster")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
               viewMode === "roster"
                 ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-sm"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -127,7 +127,7 @@ export default function AgentsPage() {
           <button
             type="button"
             onClick={() => setViewMode("lineage")}
-            className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
               viewMode === "lineage"
                 ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-sm"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

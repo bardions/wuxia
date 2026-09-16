@@ -206,30 +206,10 @@ export function ArchiveScreen() {
                     </div>
                   </div>
 
-                  {/* Epoch Stats Grid */}
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                      <Calendar className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                      <p className="font-mono text-base font-bold text-[var(--text-primary)]">
-                        {epochSummary.total_snapshots}
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Seasons Recorded</p>
-                    </div>
-                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                      <Trophy className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                      <p className="font-mono text-base font-bold text-[var(--jade)]">
-                        {epochSummary.total_tournaments_held}
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Tournaments</p>
-                    </div>
-                    <div className="col-span-2 sm:col-span-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-center">
-                      <Compass className="mx-auto h-4 w-4 text-[var(--gold)] mb-1" />
-                      <p className="font-mono text-base font-bold text-[var(--cinnabar)]">
-                        {epochSummary.total_ruins_conquered}
-                      </p>
-                      <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">Ruins Conquered</p>
-                    </div>
-                  </div>
+                  <p className="max-w-xl border-l-2 border-[var(--gold)] pl-4 text-sm leading-6 text-[var(--text-secondary)]">
+                    {epochSummary.total_snapshots} seasons have left a record. The names below are
+                    remembered for the traditions, people, and turning points they carried forward.
+                  </p>
                 </div>
               </div>
             )}
@@ -294,11 +274,11 @@ export function ArchiveScreen() {
                         {s.season}
                       </span>
                     </div>
-                    <p className="mt-3 truncate text-xs font-medium text-[var(--text-secondary)]">
-                      Top: {s.sect_records[0]?.sect_name || "Unknown"}
+                    <p className="mt-3 text-xs font-medium text-[var(--text-secondary)]">
+                      Remembered continuity
                     </p>
-                    <p className="mt-1 font-mono text-[11px] text-[var(--gold)]">
-                      {s.sect_records[0]?.accumulated_prestige.toFixed(1)} prestige
+                    <p className="mt-1 text-[11px] leading-5 text-[var(--text-primary)]">
+                      {s.sect_records[0]?.seasonal_legacy_summary || "A chapter of the realm remains to be written."}
                     </p>
                   </button>
                 );
@@ -390,72 +370,33 @@ export function ArchiveScreen() {
               </div>
             )}
 
-            {/* Ranked Sect Historical Records Table */}
+            {/* Historical sect records, presented as legacy rather than rankings. */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Sect Renown & Historical Standings
+                  What the sects became
                 </p>
                 <span className="text-[11px] text-[var(--text-muted)]">
-                  {activeSnapshot.sect_records.length} Recorded Sects
+                  {activeSnapshot.sect_records.length} histories
                 </span>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                    <tr>
-                      <th className="px-4 py-3">Rank</th>
-                      <th className="px-4 py-3">Sect & Historical Title</th>
-                      <th className="px-4 py-3">Tier</th>
-                      <th className="px-4 py-3">Prestige</th>
-                      <th className="px-4 py-3">Landmarks</th>
-                      <th className="px-4 py-3">Tournaments</th>
-                      <th className="px-4 py-3">Ruins</th>
-                      <th className="px-4 py-3">Feuds</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-subtle)] bg-[var(--surface)] font-mono">
-                    {activeSnapshot.sect_records.map((rec, index) => {
-                      const isFirst = index === 0;
-                      return (
-                        <tr key={rec.sect_id} className="hover:bg-[var(--surface-raised)] transition-colors">
-                          <td className="px-4 py-3.5">
-                            {isFirst ? (
-                              <Crown className="h-4 w-4 text-[var(--gold)]" />
-                            ) : (
-                              <span className="text-[var(--text-muted)]">#{index + 1}</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 font-sans">
-                            <p className="font-medium text-[var(--text-primary)]">{rec.sect_name}</p>
-                            <p className="text-[11px] text-[var(--gold)] font-serif italic">
-                              {rec.historical_title}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3.5 capitalize text-[var(--text-secondary)]">
-                            {rec.tier}
-                          </td>
-                          <td className="px-4 py-3.5 font-bold text-[var(--jade)]">
-                            {rec.accumulated_prestige.toFixed(1)}
-                          </td>
-                          <td className="px-4 py-3.5 text-[var(--text-primary)]">
-                            {rec.landmarks_controlled}
-                          </td>
-                          <td className="px-4 py-3.5 text-[var(--text-primary)]">
-                            {rec.tournaments_won}
-                          </td>
-                          <td className="px-4 py-3.5 text-[var(--text-primary)]">
-                            {rec.ruins_conquered}
-                          </td>
-                          <td className="px-4 py-3.5 text-[var(--text-primary)]">
-                            {rec.feuds_won}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="grid gap-3 md:grid-cols-2">
+                {activeSnapshot.sect_records.map((rec) => (
+                  <article key={rec.sect_id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+                    <div className="flex items-start gap-3">
+                      <Crown className="mt-1 h-4 w-4 shrink-0 text-[var(--gold)]" />
+                      <div>
+                        <h4 className="font-serif text-base font-semibold text-[var(--text-primary)]">{rec.sect_name}</h4>
+                        <p className="mt-0.5 text-xs italic text-[var(--gold)]">{rec.historical_title}</p>
+                        <p className="mt-3 text-xs leading-5 text-[var(--text-secondary)]">{rec.seasonal_legacy_summary}</p>
+                        <p className="mt-3 text-[11px] leading-5 text-[var(--text-muted)]">
+                          Remembered for {rec.active_traditions.join(", ") || "the deeds recorded in this season"}.
+                        </p>
+                      </div>
+                    </div>
+                  </article>
+                ))}
               </div>
             </div>
           </div>

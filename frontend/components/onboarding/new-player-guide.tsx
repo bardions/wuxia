@@ -81,22 +81,22 @@ export function NewPlayerGuide({
     },
     {
       num: 2,
-      title: "Discover Sect Mastery & Evolution",
-      subtitle: "Emergent identity without class locks",
-      desc: "As disciples repeatedly focus on martial arts, alchemy, diplomacy, or scholarship, your sect unlocks masteries that evolve from Lineages into renowned Sect Traditions.",
-      href: "/sect/evolution",
-      btnText: "View Mastery Evolution",
-      icon: Sparkles,
+      title: "Follow the People Who Changed",
+      subtitle: "People, memory, and consequence",
+      desc: "The sect is not shaped by abstract systems alone. Watch which disciples command attention, what they carry forward, and how old tensions keep returning in new forms.",
+      href: "/agents",
+      btnText: "Meet the People",
+      icon: Users,
       tone: "jade",
     },
     {
       num: 3,
-      title: "Direct Today's Momentum",
-      subtitle: "Your daily energy budget",
-      desc: "Momentum is your daily currency. Allocate it in Daily Decisions (Fund Sword Hall, Support Research, Lead Expeditions) and the sect will carry that priority into the coming day.",
-      href: "/decisions",
-      btnText: "Make Daily Decisions",
-      icon: Swords,
+      title: "Watch the Sect Remember Itself",
+      subtitle: "Identity grows through precedent",
+      desc: "As the years accumulate, traditions, institutions, and remembered deeds begin to define the sect. The story is written in continuity, not in hidden scoreboards.",
+      href: "/sect",
+      btnText: "Review Sect History",
+      icon: Mountain,
       tone: "cinnabar",
     },
   ];
@@ -218,9 +218,9 @@ export function NewPlayerGuide({
             <div className="flex items-start gap-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] p-3">
               <Zap className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
               <div>
-                <strong className="text-[var(--text-primary)]">What is Momentum?</strong>
+                <strong className="text-[var(--text-primary)]">What matters most?</strong>
                 <p className="mt-0.5 text-[11px] leading-5 text-[var(--text-muted)]">
-                  The primary percentage-based sect energy. It is refreshed daily and powers your decisions.
+                  The sect is remembered by what it does, who it keeps close, and what consequence keeps returning in the Chronicle.
                 </p>
               </div>
             </div>

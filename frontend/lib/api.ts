@@ -186,7 +186,7 @@ export async function executeSectAction({ sectId, action, targetAgentId, respons
       action === "expedition" ? 15 :
       10;
     const momentumAfter = Math.max(0, 72 - cost);
-    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story." };
+    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." };
   }
   return requestMutation<SectActionResult>({
     path: "/api/v1/sect-actions",

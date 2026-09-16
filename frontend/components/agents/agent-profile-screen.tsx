@@ -27,6 +27,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
+import { canReveal, getSectDay } from "@/lib/early-game";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -35,19 +36,6 @@ const formatDate = (value: string) =>
   new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
     new Date(value)
   );
-
-function deriveTraditionLine(agent: Agent): string {
-  const traits = agent.traits || [];
-  const traitNames = traits.map((t: any) => (t.name || t.kind || "").toLowerCase()).join(" ");
-  const name = agent.name.toLowerCase();
-
-  if (traitNames.includes("sword") || name.includes("blade") || name.includes("sword")) return "Sword Lineage";
-  if (traitNames.includes("scholar") || traitNames.includes("wisdom") || name.includes("sage")) return "Scholar Lineage";
-  if (traitNames.includes("alchemy") || traitNames.includes("medicine") || name.includes("herb")) return "Alchemy Lineage";
-  if (traitNames.includes("shadow") || traitNames.includes("stealth") || name.includes("ghost")) return "Shadow Lineage";
-  if (traitNames.includes("beast") || traitNames.includes("nature") || name.includes("tamer")) return "Beast Lineage";
-  return "Grand Dao Lineage";
-}
 
 function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title: string; icon?: any }) {
   return (
@@ -80,18 +68,31 @@ function EventTimeline({ events }: { events: Event[] }) {
                   <Swords className="h-3.5 w-3.5 text-[var(--jade)]" />
                 )}
               </span>
-              <p className="font-mono text-[10px] text-[var(--text-muted)]">
-                {formatDate(event.occurred_at)}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-[10px] text-[var(--text-muted)]">
+                  {formatDate(event.occurred_at)}
+                </p>
+                <Link
+                  href={`/story-chains/${event.id}`}
+                  className="inline-flex min-h-11 items-center gap-1 text-[11px] font-semibold text-[var(--gold)] hover:underline"
+                >
+                  <span>Read story chain</span>
+                  <ChevronRight className="h-3 w-3" />
+                </Link>
+              </div>
               <h3 className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
                 {titleCase(event.event_type)}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                {event.event_type === "discovery"
+                {typeof event.context?.consequence === "string"
+                  ? event.context.consequence
+                  : typeof event.context?.story_hook === "string"
+                  ? event.context.story_hook
+                  : event.event_type === "discovery"
                   ? "Uncovered a forgotten martial scroll in the mountain archives."
                   : event.event_type.includes("expedition")
                   ? "Braved the frontier wilderness in service of the sect."
-                  : "Completed rigorous daily form practice, reinforcing lineage foundation."}
+                  : "No account of this deed has been written yet."}
               </p>
             </article>
           ))
@@ -105,35 +106,32 @@ function EventTimeline({ events }: { events: Event[] }) {
   );
 }
 
-function MemoryPanel({ agent }: { agent: Agent }) {
-  // Derive living memories from agent traits & history
-  const traits = agent.traits || [];
-  const tradition = deriveTraditionLine(agent);
-
+function CurrentThreadPanel({ events }: { events: Event[] }) {
+  const latest = events[0];
+  const consequence = latest?.context?.consequence;
+  const question = latest?.context?.next_question;
+  const scene = latest?.context?.scene;
   return (
     <section className="border-t border-[var(--border-subtle)] pt-7">
-      <SectionHeading eyebrow="Living Impressions" title="Memory Vault &amp; Grudges" icon={BookOpen} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-[rgba(217,160,91,0.2)] bg-[rgba(217,160,91,0.04)] p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-serif font-bold text-[var(--gold)]">
-            <Flame className="h-3.5 w-3.5" />
-            <span>Formative Vow</span>
+      <SectionHeading eyebrow="What is still unfolding" title="Current Thread" icon={BookOpen} />
+      {latest ? (
+        <div className="space-y-3 border-l-2 border-[var(--gold)] pl-4">
+          {typeof scene === "string" && <p className="font-serif text-sm leading-6 text-[var(--text-primary)]">{scene}</p>}
+          {typeof consequence === "string" && <p className="text-sm leading-6 text-[var(--text-secondary)]">{consequence}</p>}
+          {typeof question === "string" && <p className="font-serif text-sm italic leading-6 text-[var(--gold)]">{question}</p>}
+          <div className="pt-2">
+            <Link
+              href={`/story-chains/${latest.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
+            >
+              <span>Follow this story thread</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <p className="font-serif text-xs italic text-[var(--text-primary)] leading-relaxed">
-            &ldquo;I swore before the Ancestor Shrine to master the {tradition} and bring renown to our mountain.&rdquo;
-          </p>
         </div>
-
-        <div className="rounded-xl border border-[rgba(118,170,152,0.2)] bg-[rgba(118,170,152,0.04)] p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-serif font-bold text-[var(--jade)]">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Daoist Insight</span>
-          </div>
-          <p className="font-serif text-xs italic text-[var(--text-primary)] leading-relaxed">
-            &ldquo;In the stillness of dawn practice, the breath of Heaven and Earth flows without hindrance.&rdquo;
-          </p>
-        </div>
-      </div>
+      ) : (
+        <p className="text-xs text-[var(--text-secondary)] italic">This person&apos;s next turn has not yet entered the record.</p>
+      )}
     </section>
   );
 }
@@ -160,6 +158,7 @@ function RelationshipsPanel({
             const otherId =
               item.source_agent_id === agent.id ? item.target_agent_id : item.source_agent_id;
             const other = agents.find((candidate) => candidate.id === otherId);
+            const eventId = item.relationship_event_id;
             return (
               <article
                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4"
@@ -169,33 +168,46 @@ function RelationshipsPanel({
                   <div>
                     <Link
                       href={`/agents/${other?.id || otherId}`}
-                      className="text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] transition-colors"
+                      className="inline-flex min-h-11 items-center text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] transition-colors"
                     >
                       {other?.name || "Fellow Cultivator"}
                     </Link>
                     <p className="mt-0.5 text-xs text-[var(--jade)] font-medium">
-                      {titleCase(item.new_type)} ·{" "}
-                      <ArrowUpRight className="inline h-3 w-3" /> deepening
+                      {titleCase(item.new_type)} · <ArrowUpRight className="inline h-3 w-3" /> changing
                     </p>
                   </div>
-                  <span className="font-mono text-xs font-bold text-[var(--gold)]">
-                    {item.delta > 0 ? "+" : ""}
-                    {item.delta}
-                  </span>
+                  {eventId && (
+                    <Link
+                      href={`/story-chains/${eventId}`}
+                      className="inline-flex min-h-11 items-center gap-1 text-[10px] font-mono font-medium text-[var(--gold)] hover:underline"
+                      title="View cause in story thread"
+                    >
+                      <span>View cause</span>
+                      <ChevronRight className="h-3 w-3" />
+                    </Link>
+                  )}
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
                   &ldquo;{item.story_hook}&rdquo;
                 </p>
-                <p className="mt-2 text-[10px] font-mono text-[var(--text-muted)]">
-                  {formatDate(item.occurred_at)}
-                </p>
+                <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)]">
+                  <span>{formatDate(item.occurred_at)}</span>
+                  {eventId && (
+                    <Link
+                      href={`/story-chains/${eventId}`}
+                      className="inline-flex min-h-11 items-center text-[var(--jade)] hover:underline"
+                    >
+                      Thread #{eventId.slice(0, 8)} →
+                    </Link>
+                  )}
+                </div>
               </article>
             );
           })}
         </div>
       ) : (
         <p className="text-xs text-[var(--text-secondary)] italic">
-          No meaningful social bonds recorded yet. Shared missions and sparring will form friendships, rivalries, and mentorships.
+          This relationship has not entered the story yet.
         </p>
       )}
     </section>
@@ -209,13 +221,12 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const eventsQuery = useEvents(sect?.id);
   const chroniclesQuery = useChronicles(sect?.id);
   const relationshipsQuery = useRelationshipHistory(sect?.id);
+  const sectDay = getSectDay(sect);
 
   const agent = agentsQuery.data?.find((candidate) => candidate.id === agentId);
   const events = (eventsQuery.data || []).filter((event) =>
     event.participants?.some((participant) => participant.agent_id === agentId)
   );
-  const traits = agent?.traits || [];
-  const goals = agent?.goals || [];
 
   if (!agent) {
     return (
@@ -234,7 +245,6 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
     );
   }
 
-  const traditionLine = deriveTraditionLine(agent);
   const isMaster = agent.name.toLowerCase().includes("master");
   const isElder = agent.name.toLowerCase().includes("elder") || isMaster;
 
@@ -269,9 +279,6 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
                     <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
                       {agent.cultivation_stage}
                     </span>
-                    <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-0.5 text-[10px] font-mono font-medium text-[var(--text-secondary)]">
-                      {traditionLine}
-                    </span>
                   </div>
 
                   <h1 className="mt-2 font-serif text-2xl font-bold sm:text-3xl text-[var(--text-primary)]">
@@ -287,82 +294,60 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
                 </div>
               </div>
 
-              {/* Loyalty & Qi Affinity Gauges */}
-              <div className="grid grid-cols-2 gap-2 shrink-0 sm:w-48 text-xs font-mono">
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-center">
-                  <span className="text-[10px] uppercase text-[var(--text-muted)] block">Loyalty</span>
-                  <span className="font-bold text-sm text-[var(--jade)]">
-                    {Math.round(agent.loyalty * 100)}%
-                  </span>
-                </div>
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-center">
-                  <span className="text-[10px] uppercase text-[var(--text-muted)] block">Qi Potential</span>
-                  <span className="font-bold text-sm text-[var(--gold)]">
-                    {Math.round(agent.qi_affinity * 100)}%
-                  </span>
-                </div>
-              </div>
             </div>
           </header>
 
           <EventTimeline events={events} />
-          <MemoryPanel agent={agent} />
+          <CurrentThreadPanel events={events} />
         </div>
 
         {/* Sidebar Dossier Panels: Temperament, Aspirations & Social Ties */}
         <aside className="space-y-6">
-          {/* Martial Temperament & Traits */}
+          {/* Canonical continuity note */}
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
             <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Martial Temperament
-            </h3>
-            <div className="flex flex-wrap gap-1.5">
-              {traits.length ? (
-                traits.map((trait: any, index: number) => (
-                  <span
-                    key={index}
-                    className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-xs font-mono text-[var(--text-primary)]"
-                  >
-                    {trait.name || trait.kind || (typeof trait === "string" ? trait : "Cultivator Trait")}
-                  </span>
-                ))
-              ) : (
-                <p className="text-xs text-[var(--text-muted)] italic">No distinct traits manifested.</p>
-              )}
-            </div>
-          </section>
-
-          {/* Daoist Aspirations */}
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
-            <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Daoist Aspirations
+              What the record knows
             </h3>
             <div className="space-y-2">
-              {goals.length ? (
-                goals.map((goal: any, index: number) => (
-                  <div
-                    key={index}
-                    className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif"
-                  >
+              {events.length ? (
+                <>
+                  <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
                     <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
-                    <span>{goal.description || goal.name || (typeof goal === "string" ? goal : "Pursue higher enlightenment")}</span>
+                    <span>
+                      {typeof events[0].context?.scene === "string"
+                        ? events[0].context.scene
+                        : "This person is present in a current chronicle thread."}
+                    </span>
                   </div>
-                ))
+                  {events[0].context?.next_question && (
+                    <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif italic">
+                      <BookOpen className="h-3.5 w-3.5 text-[var(--jade)] shrink-0 mt-0.5" />
+                      <span>{String(events[0].context.next_question)}</span>
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
                   <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
-                  <span>Seeks breakthrough in martial comprehension and realm mastery.</span>
+                  <span>There is not yet enough written history to name a private ambition or temperament.</span>
                 </div>
               )}
             </div>
           </section>
 
           {/* Social Relationships */}
-          <RelationshipsPanel
-            agent={agent}
-            agents={agentsQuery.data || []}
-            relationships={relationshipsQuery.data || []}
-          />
+          {canReveal(sectDay, 3) ? (
+            <RelationshipsPanel
+              agent={agent}
+              agents={agentsQuery.data || []}
+              relationships={relationshipsQuery.data || []}
+            />
+          ) : (
+            <section className="space-y-3">
+              <SectionHeading eyebrow="Between Cultivators" title="Bonds" icon={Users} />
+              <p className="text-xs leading-5 text-[var(--text-secondary)] italic">The first bonds have not yet entered the record.</p>
+            </section>
+          )}
         </aside>
       </div>
     </AppShell>

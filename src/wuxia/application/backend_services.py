@@ -23,6 +23,7 @@ from wuxia.core.exceptions import (
     SectNotFoundError,
 )
 from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
+from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.sect.models import (
     MasteryEvolutionTier,
     Sect,
@@ -184,11 +185,13 @@ class SectActionService:
         sect_repository: SectRepository,
         agent_repository: AgentRepository | None = None,
         event_repository: EventRepository | None = None,
+        relationship_service: object | None = None,
         idempotency_repository: SectActionIdempotencyRepository | None = None,
     ) -> None:
         self._sect_repository = sect_repository
         self._agent_repository = agent_repository
         self._event_repository = event_repository
+        self._relationship_service = relationship_service
         self._idempotency_repository = idempotency_repository
 
     async def execute_action(
@@ -313,6 +316,24 @@ class SectActionService:
             result["event_id"] = event.id
             resolution_event_id = event.id
             result["consequence"] = consequence
+
+            if self._relationship_service is not None and self._agent_repository is not None:
+                elder = await self._agent_repository.get_first_elder_in_sect(sect_id=sect_id)
+                if elder is not None and elder.id != target_agent.id:
+                    interaction_by_response = {
+                        "stay_with_them": RelationshipInteractionKind.SHARED_TRAINING,
+                        "ask_what_they_saw": RelationshipInteractionKind.PUBLIC_PRAISE,
+                        "invite_them_to_speak": RelationshipInteractionKind.PUBLIC_PRAISE,
+                    }
+                    relationship_result = await self._relationship_service.apply_interaction(
+                        sect_id=sect_id,
+                        source_agent_id=target_agent.id,
+                        target_agent_id=elder.id,
+                        interaction_kind=interaction_by_response[response_kind or "stay_with_them"],
+                        occurred_at=occurred_at_value,
+                    )
+                    result["relationship_event_id"] = relationship_result.event_id
+                    result["relationship_consequence"] = f"{target_agent.name} and {elder.name} now carry this moment between them."
 
         if idempotency_key and self._idempotency_repository is not None:
             response_payload = self._serialize_result(result)

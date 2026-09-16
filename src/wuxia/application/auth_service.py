@@ -35,6 +35,8 @@ from wuxia.infrastructure.database.orm.auth import (
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.domain.events.models import EventParticipantRole, EventType
 
 
 @dataclass(slots=True)
@@ -191,6 +193,7 @@ class AuthService:
         self._session.add(sect)
         await self._session.flush()
         await self._provision_founder_roster(sect_id=sect.id, created_at=now)
+        await self._record_foundation_scene(sect_id=sect.id, occurred_at=now)
 
         tokens = await self._issue_session_tokens(
             user_id=user.id,
@@ -264,6 +267,42 @@ class AuthService:
         ]
         if agents:
             self._session.add_all(agents)
+
+    async def _record_foundation_scene(self, *, sect_id: uuid.UUID, occurred_at: datetime) -> None:
+        agents = list(
+            (
+                await self._session.scalars(
+                    select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+                )
+            ).all()
+        )
+        if len(agents) < 5:
+            return
+        event = EventORM(
+            sect_id=sect_id,
+            event_type=EventType.RITUAL,
+            severity=0.2,
+            context={
+                "system": "founding_era",
+                "scene": "Before the first lesson, the founding circle gathered beneath the new roof. The elder corrected a disciple's stance while two others watched from the steps.",
+                "tension": "The young disciples are waiting to learn whether this place will ask them to obey, compete, or speak.",
+                "who_noticed": agents[1].name,
+                "next_question": f"Who will you meet first, and how will you meet them?",
+                "response_options": [
+                    {"kind": "stay_with_them", "label": "Stay with them", "description": "Remain after practice and let them try again."},
+                    {"kind": "ask_what_they_saw", "label": "Ask what they saw", "description": "Listen for what the elder may have missed."},
+                    {"kind": "invite_them_to_speak", "label": "Invite them to speak", "description": "Give their first honest opinion room to be heard."},
+                ],
+                "resolution_mode": "founding_scene",
+            },
+            occurred_at=occurred_at,
+        )
+        self._session.add(event)
+        await self._session.flush()
+        roles = [EventParticipantRole.INITIATOR, EventParticipantRole.WITNESS, EventParticipantRole.TARGET, EventParticipantRole.TARGET, EventParticipantRole.TARGET]
+        for agent, role in zip(agents, roles, strict=False):
+            self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent.id, role=role))
+        await self._session.flush()
 
     async def login(
         self,

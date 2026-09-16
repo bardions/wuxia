@@ -24,7 +24,7 @@ async function seedSession(page: Page, context: BrowserContext) {
         id: "player-1",
         username: "keeper",
         email: "keeper@example.com",
-        sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "sky", momentum_current: 72, momentum_cap: 100 }],
+        sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "sky", sect_age: 20, momentum_current: 72, momentum_cap: 100 }],
       }),
     });
   });

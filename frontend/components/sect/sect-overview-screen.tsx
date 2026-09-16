@@ -161,22 +161,22 @@ export function SectOverviewScreen() {
 
       {/* Grid: 4 Core Pillars */}
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Pillar 1: Momentum & Daily Vitality */}
+        {/* Pillar 1: Current Attention & Historical Burden */}
         <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
           <div>
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
               <span className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
-                Daily Budget
+                Current Burden
               </span>
               <span className="font-mono text-xs font-semibold text-[var(--jade)]">
-                {momentumPercentage}% Full
+                {momentumPercentage}% Focused
               </span>
             </div>
             <h2 className="mt-4 font-serif text-xl font-bold text-[var(--text-primary)]">
-              Sect Momentum
+              The Sect&apos;s Present Attention
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Momentum is the primary currency of your sect. Disciples spend Momentum to train forms, venture on expeditions, and research lost techniques.
+              The sect never moves as a ledger alone. It leans toward the work its people keep returning to, the vows they repeat, and the events that continue to reshape the hall.
             </p>
             <div className="mt-4 meter-track h-2 w-full">
               <div className="meter-fill" style={{ width: `${momentumPercentage}%` }} />
@@ -186,7 +186,7 @@ export function SectOverviewScreen() {
             href={"/decisions" as never}
             className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
           >
-            Allocate Momentum in Decisions <ChevronRight className="h-3.5 w-3.5" />
+            Review current priorities <ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 

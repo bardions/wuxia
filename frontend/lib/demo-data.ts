@@ -38,7 +38,7 @@ export const demoChronicles: Chronicle[] = [{
 }];
 
 export const demoEvents: Event[] = [
-  { id: "demo-event", event_type: "discovery", severity: 0.74, occurred_at: "2026-09-06T06:40:00Z", participants: [{ agent_id: "agent-1", role: "witness" }, { agent_id: "agent-2", role: "participant" }] },
+  { id: "demo-event", event_type: "discovery", severity: 0.74, occurred_at: "2026-09-06T06:40:00Z", context: { scene: "Before the first lesson, the founding circle gathered beneath the new roof.", tension: "The young disciples are waiting to learn whether this place will ask them to obey, compete, or speak.", response_options: [{ kind: "stay_with_them", label: "Stay with them", description: "Remain after practice and let them try again." }, { kind: "ask_what_they_saw", label: "Ask what they saw", description: "Listen for what the elder may have missed." }, { kind: "invite_them_to_speak", label: "Invite them to speak", description: "Give their first honest opinion room to be heard." }] }, participants: [{ agent_id: "agent-1", role: "witness" }, { agent_id: "agent-2", role: "participant" }] },
   { id: "demo-event-2", event_type: "training", severity: 0.42, occurred_at: "2026-09-05T16:20:00Z", participants: [{ agent_id: "agent-1", role: "teacher" }] },
   { id: "demo-event-3", event_type: "relationship", severity: 0.58, occurred_at: "2026-09-05T10:15:00Z", participants: [{ agent_id: "agent-1", role: "source" }, { agent_id: "agent-2", role: "target" }] },
 ];
