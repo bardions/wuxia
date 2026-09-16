@@ -18,6 +18,7 @@ class PlayerORM(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    arrival_letter_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     sects: Mapped[list["SectORM"]] = relationship(  # noqa: F821
         "SectORM", back_populates="player", cascade="all, delete-orphan"

@@ -39,6 +39,21 @@ Token-efficiency default:
 - for auth reliability or Notifications work, use `docs/architecture/frontend-backend-integration-handoff.md`, then `frontend/app/api/backend/`, `frontend/app/notifications/`, and `frontend/components/notifications/`
 - for frontend data hooks, use `frontend/lib/query-keys.ts` and `frontend/lib/hooks.ts`; do not add inline query keys for new screens
 
+Action timing is server-authoritative. Use the sect-action lifecycle projection for expected return
+times; do not derive ETAs in React. Person-targeted founding actions must emit a canonical event
+before the UI presents a consequence. Refresh canonical events and chronicles through the existing
+query-key architecture rather than creating client-only story state.
+
+Longer actions must reserve a stable future event identity and materialize that event through the
+worker at the return boundary. Never resolve a delayed action by changing status alone; the event
+must exist before the lifecycle becomes resolved.
+
+For Founding Era onboarding and early-game timing, use the frontend architecture and dashboard
+chronicle UX documents as the owning product contract. The first action is person-targeted and
+immediate in the player experience: send `target_agent_id`, validate it server-side, and render
+only the persisted event consequence. Do not expose hidden DNA, simulation terminology, or client
+calculated progression values.
+
 ## 2) Hard Constraints (Do Not Violate)
 
 - Keep gameplay deterministic.

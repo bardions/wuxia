@@ -93,7 +93,7 @@ export function NewPlayerGuide({
       num: 3,
       title: "Direct Today's Momentum",
       subtitle: "Your daily energy budget",
-      desc: "Momentum is your daily currency. Allocate it in Daily Decisions (Fund Sword Hall, Support Research, Lead Expeditions) to shape what tomorrow's world events will be.",
+      desc: "Momentum is your daily currency. Allocate it in Daily Decisions (Fund Sword Hall, Support Research, Lead Expeditions) and the sect will carry that priority into the coming day.",
       href: "/decisions",
       btnText: "Make Daily Decisions",
       icon: Swords,
@@ -116,7 +116,7 @@ export function NewPlayerGuide({
             Welcome to {sectName || "your Cultivation Sect"}
           </h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)] sm:text-sm">
-            This is a deterministic cultivation simulator where daily events shape a living story.
+            This is a living cultivation chronicle where each day leaves the sect changed.
           </p>
         </div>
 
@@ -228,9 +228,9 @@ export function NewPlayerGuide({
             <div className="flex items-start gap-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] p-3">
               <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[var(--jade)]" />
               <div>
-                <strong className="text-[var(--text-primary)]">Deterministic Simulation:</strong>
+                  <strong className="text-[var(--text-primary)]">A living world:</strong>
                 <p className="mt-0.5 text-[11px] leading-5 text-[var(--text-muted)]">
-                  Outcomes are calculated strictly through rules and event chains—AI only writes the narrative chronicle.
+                  Your choices set events in motion, and the Chronicle records the consequences. The keeper only gives those events their voice.
                 </p>
               </div>
             </div>

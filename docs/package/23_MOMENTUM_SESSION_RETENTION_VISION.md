@@ -7,6 +7,13 @@ This document evolves the product vision for the next roadmap window with one st
 - the game must remain story-first and simulation-first
 - Momentum must support play, not gate play
 
+### Product-fit clarification
+
+Momentum is never the primary reason to return. The first session and Founding Era hide resource
+optimization behind a human story. Players first understand what happened, who changed, and what
+response is available. Momentum becomes supporting context only when the story presents a
+meaningful allocation choice.
+
 Primary question remains:
 
 - What happened today?
@@ -173,6 +180,11 @@ Current friction to avoid:
 - hard timer dependency for core engagement
 - single-path daily spending that runs out too early
 - mandatory activity to remain competitive
+
+No-wait also means no mandatory wait for the first emotional consequence. Founding Era training,
+missions, discoveries, and chronicle updates resolve immediately or within a short first-session
+window. Longer return windows attach to reserved canonical events and are expressed as in-world
+expectations, never as resource locks or queue mechanics.
 
 Improvements:
 

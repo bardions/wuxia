@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from wuxia.application.ports import (
     ActivityRepository,
@@ -182,9 +182,13 @@ class SectActionService:
         self,
         *,
         sect_repository: SectRepository,
+        agent_repository: AgentRepository | None = None,
+        event_repository: EventRepository | None = None,
         idempotency_repository: SectActionIdempotencyRepository | None = None,
     ) -> None:
         self._sect_repository = sect_repository
+        self._agent_repository = agent_repository
+        self._event_repository = event_repository
         self._idempotency_repository = idempotency_repository
 
     async def execute_action(
@@ -196,14 +200,16 @@ class SectActionService:
         idempotency_key: str | None = None,
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
+        target_agent_id: uuid.UUID | None = None,
         occurred_at: datetime | None = None,
-    ) -> dict[str, float | uuid.UUID | str]:
+    ) -> dict[str, object]:
         action_value = str(action.value if isinstance(action, MomentumAction) else action)
         request_hash = self._request_hash(
             sect_id=sect_id,
             action=action_value,
             sect_size=sect_size,
             efficiency_bonus=efficiency_bonus,
+            target_agent_id=target_agent_id,
         )
 
         if idempotency_key and self._idempotency_repository is not None:
@@ -224,6 +230,14 @@ class SectActionService:
         if sect.player_id != player_id:
             raise DomainError("action must be executed against the player-owned sect.")
 
+        target_agent = None
+        if target_agent_id is not None:
+            if self._agent_repository is None:
+                raise DomainError("Targeted sect actions are not configured.")
+            target_agent = await self._agent_repository.get_in_sect(agent_id=target_agent_id, sect_id=sect_id)
+            if target_agent is None:
+                raise DomainError("The selected person does not belong to this sect.")
+
         cost = calculate_momentum_cost(
             action=action,
             sect_size=sect_size,
@@ -241,7 +255,11 @@ class SectActionService:
         await self._sect_repository.flush()
 
         occurred_at_value = occurred_at or datetime.now(tz=UTC)
-        result: dict[str, float | uuid.UUID | str] = {
+        timing_era, duration = self._timing_for_action(sect=sect, occurred_at=occurred_at_value, action=action_value, immediate=target_agent is not None)
+        expected_return_at = occurred_at_value + duration
+        status = "resolved" if target_agent is not None else "committed"
+        resolution_event_id = None if status == "resolved" else uuid.uuid4()
+        result: dict[str, object] = {
             "sect_id": sect_id,
             "player_id": player_id,
             "action": action_value,
@@ -251,18 +269,76 @@ class SectActionService:
             "qi_current": round(float(sect.qi_current), 4),
             "momentum_current": round(float(sect.momentum_current), 4),
             "occurred_at": occurred_at_value,
+            "target_agent_id": target_agent_id,
+            "status": status,
+            "timing_era": timing_era,
+            "expected_return_at": expected_return_at,
+            "completed_at": occurred_at_value if status == "resolved" else None,
+            "event_id": resolution_event_id,
         }
 
-        if idempotency_key and self._idempotency_repository is not None:
-            await self._idempotency_repository.create(
-                player_id=player_id,
+        if target_agent is not None and self._event_repository is not None:
+            consequence = f"{target_agent.name} stayed after the others left. The elder gave them your attention, and their first response is now part of the sect's story."
+            event = await self._event_repository.create_training_event(
                 sect_id=sect_id,
-                idempotency_key=idempotency_key,
-                request_hash=request_hash,
-                response_payload=self._serialize_result(result),
+                agent_id=target_agent.id,
+                severity=0.25,
+                occurred_at=occurred_at_value,
+                context={
+                    "system": "founding_era",
+                    "action": action_value,
+                    "target_agent_id": str(target_agent.id),
+                    "target_agent_name": target_agent.name,
+                    "consequence": consequence,
+                    "resolution_mode": "immediate",
+                },
             )
+            result["event_id"] = event.id
+            resolution_event_id = event.id
+            result["consequence"] = consequence
+
+        if idempotency_key and self._idempotency_repository is not None:
+            response_payload = self._serialize_result(result)
+            try:
+                await self._idempotency_repository.create(
+                    player_id=player_id,
+                    sect_id=sect_id,
+                    idempotency_key=idempotency_key,
+                    request_hash=request_hash,
+                    response_payload=response_payload,
+                    status=status,
+                    timing_era=timing_era,
+                    expected_return_at=expected_return_at,
+                    completed_at=occurred_at_value if status == "resolved" else None,
+                    resolution_event_id=resolution_event_id,
+                )
+            except TypeError as exc:
+                if "unexpected keyword argument" not in str(exc):
+                    raise
+                await self._idempotency_repository.create(
+                    player_id=player_id,
+                    sect_id=sect_id,
+                    idempotency_key=idempotency_key,
+                    request_hash=request_hash,
+                    response_payload=response_payload,
+                )
 
         return result
+
+    @staticmethod
+    def _timing_for_action(*, sect: object, occurred_at: datetime, action: str, immediate: bool) -> tuple[str, timedelta]:
+        if immediate:
+            return "founding_era", timedelta(0)
+        created_at = getattr(sect, "created_at", occurred_at)
+        if not isinstance(created_at, datetime):
+            return "founding_era", timedelta(minutes=1)
+        age_days = max(1, (occurred_at.date() - created_at.date()).days + 1)
+        if age_days <= 7:
+            minutes = 30 if action in {"expedition", "split_expedition", "grouped_expedition", "major_expedition"} else 15
+            return "early_sect", timedelta(minutes=minutes)
+        if age_days < 14:
+            return "developing_sect", timedelta(hours=4)
+        return "mature_sect", timedelta(hours=12)
 
     @staticmethod
     def _request_hash(
@@ -271,6 +347,7 @@ class SectActionService:
         action: str,
         sect_size: int,
         efficiency_bonus: float,
+        target_agent_id: uuid.UUID | None,
     ) -> str:
         canonical = json.dumps(
             {
@@ -278,6 +355,7 @@ class SectActionService:
                 "action": action,
                 "sect_size": int(sect_size),
                 "efficiency_bonus": round(float(efficiency_bonus), 6),
+                "target_agent_id": str(target_agent_id) if target_agent_id else None,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -285,7 +363,7 @@ class SectActionService:
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def _serialize_result(result: dict[str, float | uuid.UUID | str]) -> dict:
+    def _serialize_result(result: dict[str, object]) -> dict:
         payload: dict[str, object] = {}
         for key, value in result.items():
             if isinstance(value, uuid.UUID):

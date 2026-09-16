@@ -13,6 +13,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
 - AI narrative audit workflow surfaces: `.github/agents/narrative-audit.agent.md`, `.github/skills/narrative-audit/SKILL.md`
 - AI frontend UI/UX design workflow surfaces: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`
+- Living Chronicle frontend implementation plan: `docs/architecture/frontend-living-chronicle-implementation-plan.md`
 - AI ops & SRE workflow surfaces: `.github/agents/wuxia-ops.agent.md`, `.github/skills/wuxia-ops/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`

@@ -279,6 +279,19 @@ function DecisionSheet({
   const remaining =
     decision.cost === null ? null : Math.max(0, currentMomentum - decision.cost);
 
+  const actionAtmosphere: Record<string, string> = {
+    train_disciple: "The training yard is already stirring.",
+    expedition: "Scouts are gathering at the mountain gate.",
+    split_expedition: "Pairs are checking their packs and choosing their paths.",
+    grouped_expedition: "The cohort is forming beneath the expedition standard.",
+    prestige_contest: "Messengers are carrying the challenge beyond the valley.",
+    research: "Lamps are being lit in the archive hall.",
+  };
+
+  const nextDawn = new Date();
+  nextDawn.setHours(24, 0, 0, 0);
+  const dawnLabel = nextDawn.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
       <section
@@ -392,11 +405,14 @@ function DecisionSheet({
             className="mt-5 rounded-lg border border-[rgba(118,170,152,0.35)] bg-[rgba(61,118,104,0.12)] p-4"
           >
             <p className="text-xs font-semibold text-[var(--text-primary)]">
-              Decision recorded.
+              The sect is already moving.
             </p>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              Momentum {Math.round(result.momentum_before)}% to {Math.round(result.momentum_after)}%.
-              The Chronicle will reflect committed results when available.
+              {actionAtmosphere[result.action] || "Word is spreading and the sect has taken up the work."}
+              {" "}Its consequences will find their way into the Chronicle by the next dawn, around {dawnLabel}.
+            </p>
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+              Attention {Math.round(result.momentum_before)}% to {Math.round(result.momentum_after)}%. Return then to see what changed.
             </p>
           </div>
         )}

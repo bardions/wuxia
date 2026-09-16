@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	executeSectAction,
+	completeArrivalLetter,
+	getActiveSectActions,
 	getAgents,
 	getChronicles,
 	getEpochSummary,
@@ -29,6 +31,7 @@ import type { NotificationsQuery, SectActionResult } from "./types";
 export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
 export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
+export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId) }); }
 export function useAgents(sectId?: string) { return useQuery({ queryKey: queryKeys.agents(sectId), queryFn: () => getAgents(sectId), enabled: Boolean(sectId) }); }
 export function useNotifications() { return useQuery({ queryKey: queryKeys.notifications, queryFn: getNotifications }); }
 export function useNotificationsPage(query: NotificationsQuery = {}) {
@@ -88,18 +91,30 @@ export function useUpdateSectName() {
 
 export function useExecuteSectAction(sectId?: string) {
 	const queryClient = useQueryClient();
-	return useMutation<SectActionResult, Error, { action: string; idempotencyKey: string }>({
-		mutationFn: async ({ action, idempotencyKey }: { action: string; idempotencyKey: string }) => {
+	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; idempotencyKey: string }>({
+		mutationFn: async ({ action, targetAgentId, idempotencyKey }: { action: string; targetAgentId?: string; idempotencyKey: string }) => {
 			if (!sectId) throw new Error("A sect is required before submitting this decision.");
-			return executeSectAction({ sectId, action, idempotencyKey });
+			return executeSectAction({ sectId, action, targetAgentId, idempotencyKey });
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.player });
 			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) });
 			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) });
+			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) });
+			queryClient.refetchQueries({ queryKey: queryKeys.events(sectId), type: "active" });
+			queryClient.refetchQueries({ queryKey: queryKeys.chronicles(sectId), type: "active" });
 			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
 			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) });
 		},
+		throwOnError: false,
+	});
+}
+
+export function useCompleteArrivalLetter() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: completeArrivalLetter,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.player }),
 		throwOnError: false,
 	});
 }

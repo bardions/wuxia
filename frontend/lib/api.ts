@@ -27,6 +27,7 @@ import type {
   RelationshipHistoryEntry,
   SeasonalRealmSnapshot,
   SectActionPreview,
+  SectActionLifecycle,
   SectActionResult,
   SectEvolution,
   Treaty,
@@ -175,7 +176,7 @@ export async function getSectEvolution(sectId: string): Promise<SectEvolution> {
   return request<SectEvolution>(`/api/v1/sects/${sectId}/evolution`);
 }
 
-export async function executeSectAction({ sectId, action, idempotencyKey }: { sectId: string; action: string; idempotencyKey: string }): Promise<SectActionResult> {
+export async function executeSectAction({ sectId, action, targetAgentId, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
     const cost =
       action === "research" ? 20 :
@@ -185,13 +186,24 @@ export async function executeSectAction({ sectId, action, idempotencyKey }: { se
       action === "expedition" ? 15 :
       10;
     const momentumAfter = Math.max(0, 72 - cost);
-    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString() };
+    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story." };
   }
   return requestMutation<SectActionResult>({
     path: "/api/v1/sect-actions",
-    body: { sect_id: sectId, action, sect_size: 1, efficiency_bonus: 0 },
+    body: { sect_id: sectId, action, target_agent_id: targetAgentId, sect_size: 1, efficiency_bonus: 0 },
     idempotencyKey,
   });
+}
+
+export async function completeArrivalLetter(): Promise<{ completed_at: string }> {
+  if (demoMode) return { completed_at: new Date().toISOString() };
+  return requestMutation<{ completed_at: string }>({ path: "/api/v1/player/onboarding/arrival-letter" });
+}
+
+export async function getActiveSectActions(sectId?: string): Promise<SectActionLifecycle[]> {
+  if (!sectId) return [];
+  if (demoMode) return [];
+  return request<SectActionLifecycle[]>(`/api/v1/sect-actions/active?sect_id=${sectId}`);
 }
 
 export async function previewSectAction({ sectId, action, sectSize = 1, efficiencyBonus = 0 }: { sectId: string; action: string; sectSize?: number; efficiencyBonus?: number }): Promise<SectActionPreview> {

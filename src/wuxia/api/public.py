@@ -17,6 +17,7 @@ from wuxia.api.dependencies import (
     QiAllocator,
     RelationshipSvc,
     SectActionSvc,
+    SectActionLifecycleRepo,
     StepsRecorder,
     enforce_agent_ownership,
     enforce_sect_ownership,
@@ -34,6 +35,7 @@ from wuxia.api.schemas import (
     PlayerNotificationBatchStateMutationRequest,
     PlayerNotificationStateMutationRead,
     PlayerNotificationSummaryRead,
+    ArrivalLetterCompletionRead,
     QiAllocationRead,
     QiAllocationRequest,
     RelationshipBondRead,
@@ -42,6 +44,7 @@ from wuxia.api.schemas import (
     RelationshipInteractionResponse,
     RelationshipOpportunityRead,
     SectActionRead,
+    SectActionLifecycleRead,
     SectActionPreviewRead,
     SectActionPreviewRequest,
     SectActionRequest,
@@ -52,6 +55,7 @@ from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
@@ -74,8 +78,23 @@ async def get_player(
         email=player.email,
         created_at=player.created_at,
         last_active_at=player.last_active_at,
+        arrival_letter_completed_at=getattr(player, "arrival_letter_completed_at", None),
         sects=[build_sect_summary(sect) for sect in getattr(player, "sects", [])],
     )
+
+
+@router.post("/player/onboarding/arrival-letter", response_model=ArrivalLetterCompletionRead)
+async def complete_arrival_letter(
+    session: DB,
+    principal: CurrentPrincipal,
+) -> ArrivalLetterCompletionRead:
+    player = await session.get(PlayerORM, principal.player_id)
+    if player is None:
+        raise ApiError(code="PLAYER_NOT_FOUND", message="Player was not found.", status=404)
+    completed_at = player.arrival_letter_completed_at or datetime.now(tz=UTC)
+    player.arrival_letter_completed_at = completed_at
+    await session.flush()
+    return ArrivalLetterCompletionRead(completed_at=completed_at)
 
 
 @router.get("/notifications", response_model=list[PlayerNotificationRead])
@@ -539,9 +558,42 @@ async def execute_sect_action(
         idempotency_key=idempotency_key,
         sect_size=payload.sect_size,
         efficiency_bonus=payload.efficiency_bonus,
+        target_agent_id=payload.target_agent_id,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
     )
     return SectActionRead(**result)
+
+
+@router.get("/sect-actions/active", response_model=list[SectActionLifecycleRead])
+async def list_active_sect_actions(
+    sect_id: UUID,
+    repository: SectActionLifecycleRepo,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> list[SectActionLifecycleRead]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    rows = await repository.list_active(player_id=principal.player_id, sect_id=sect_id)
+    result: list[SectActionLifecycleRead] = []
+    for row in rows:
+        payload = row.response_payload or {}
+        target_agent_id = payload.get("target_agent_id")
+        event_id = payload.get("event_id")
+        result.append(
+            SectActionLifecycleRead(
+                id=row.id,
+                sect_id=row.sect_id,
+                action=str(payload.get("action", "unknown")),
+                status=row.status,
+                timing_era=row.timing_era,
+                submitted_at=row.created_at,
+                expected_return_at=row.expected_return_at,
+                completed_at=row.completed_at,
+                target_agent_id=UUID(target_agent_id) if target_agent_id else None,
+                event_id=UUID(event_id) if event_id else None,
+                consequence=payload.get("consequence"),
+            )
+        )
+    return result
 
 
 @router.post("/sects/{sect_id}/actions/preview", response_model=SectActionPreviewRead)

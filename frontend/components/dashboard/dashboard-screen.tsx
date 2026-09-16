@@ -28,13 +28,18 @@ import { InteractiveNarrative } from "@/components/chronicles/interactive-narrat
 import {
   useAgents,
   useChronicles,
+  mutationMessage,
   useEvents,
+  useCompleteArrivalLetter,
+  useExecuteSectAction,
   useNotifications,
   useNotificationSummary,
   usePlayer,
   useSectEvolution,
 } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
+import type { SectActionResult } from "@/lib/types";
+import { canReveal, getSectDay } from "@/lib/early-game";
 
 const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(new Date(value));
@@ -69,13 +74,183 @@ function deriveKeyRole(agent: Agent): { title: string; isMaster: boolean; isElde
   return { title: "Disciple", isMaster: false, isElder: false };
 }
 
+function ArrivalLetter({
+  sectName,
+  agents,
+  onEnter,
+}: {
+  sectName?: string;
+  agents: Agent[];
+  onEnter: () => void;
+}) {
+  const foundingCast = agents.slice(0, 5);
+  const descriptions = [
+    "The one who has agreed to carry the gate keys.",
+    "A veteran whose patience has been tested by harder mountains.",
+    "Ambitious enough to make the quiet rooms uneasy.",
+    "Attentive to changes in the air that others overlook.",
+    "Still learning where courage ends and curiosity begins.",
+  ];
+
+  return (
+    <section className="mb-8 border border-[rgba(217,160,91,0.4)] bg-[linear-gradient(145deg,rgba(29,25,19,0.98),rgba(20,26,28,0.98))] p-6 shadow-lg sm:p-8">
+      <div className="max-w-3xl">
+        <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--gold)]">Arrival Letter</p>
+        <h2 className="mt-3 font-serif text-3xl font-bold leading-tight text-[var(--text-primary)]">Your sect has a roof, a gate, and five names.</h2>
+        <p className="mt-4 font-serif text-base leading-7 text-[var(--text-secondary)]">
+          {sectName || "This young sect"} is not a hall or a tradition yet. It is a small community gathered at the edge of the mountains, waiting to learn what kind of history its people will make together.
+        </p>
+      </div>
+
+      <div className="mt-7 grid gap-3 sm:grid-cols-2">
+        {foundingCast.map((agent, index) => (
+          <div key={agent.id} className="border-t border-[var(--border-subtle)] pt-3">
+            <p className="font-serif text-lg font-semibold text-[var(--text-primary)]">{agent.name}</p>
+            <p className="mt-1 text-xs uppercase tracking-wider text-[var(--gold)]">{deriveKeyRole(agent).title}</p>
+            <p className="mt-2 text-sm leading-5 text-[var(--text-secondary)]">{descriptions[index] || "A new voice in the founding circle."}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-7 flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">Something is already unsettled between the old hands and the young ones. Today, you will listen before you lead.</p>
+        <button type="button" onClick={onEnter} className="min-h-11 shrink-0 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c]">Enter Today</button>
+      </div>
+    </section>
+  );
+}
+
+function DayOneToday({
+  sect,
+  agents,
+  chronicle,
+  events,
+  arrivalLetterCompletedAt,
+}: {
+  sect: NonNullable<ReturnType<typeof usePlayer>["data"]>["sects"][number] | undefined;
+  agents: Agent[];
+  chronicle?: { narrative: string };
+  events: { participants?: { agent_id: string; role: string }[] }[];
+  arrivalLetterCompletedAt?: string | null;
+}) {
+  const [showArrival, setShowArrival] = React.useState(false);
+  const [chosenAgent, setChosenAgent] = React.useState<Agent | undefined>(
+    agents.find((agent) => !deriveKeyRole(agent).isElder) || agents[0],
+  );
+  const [result, setResult] = React.useState<SectActionResult>();
+  const [error, setError] = React.useState("");
+  const mutation = useExecuteSectAction(sect?.id);
+  const arrivalMutation = useCompleteArrivalLetter();
+  const mentionedIds = new Set(events.flatMap((event) => event.participants?.map((participant) => participant.agent_id) || []));
+  const mentionedPeople = agents.filter((agent) => mentionedIds.has(agent.id));
+  const peopleToday = mentionedPeople.length > 0 ? mentionedPeople : agents.slice(0, 3);
+  React.useEffect(() => {
+    setShowArrival(!arrivalLetterCompletedAt && window.localStorage.getItem("wuxia_arrival_letter_seen") !== "true");
+  }, [arrivalLetterCompletedAt]);
+
+  function enterToday() {
+    window.localStorage.setItem("wuxia_arrival_letter_seen", "true");
+    arrivalMutation.mutate();
+    setShowArrival(false);
+  }
+
+  function supportChosenAgent() {
+    if (!chosenAgent) return;
+    setError("");
+    mutation.mutate(
+      { action: "train_disciple", targetAgentId: chosenAgent.id, idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-founding-mission` },
+      {
+        onSuccess: (nextResult) => setResult(nextResult),
+        onError: (nextError) => setError(mutationMessage(nextError)),
+      },
+    );
+  }
+
+  return (
+    <AppShell headerTitle={sect?.name || "The Founding Chapter"} headerSubtitle="Today">
+      <div className="space-y-8">
+        {showArrival && <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} />}
+        <header className="border-b border-[var(--border-subtle)] pb-6">
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">The Founding Era · First hour</p>
+          <h1 className="mt-2 max-w-3xl font-serif text-3xl font-bold leading-tight sm:text-4xl">What happened today?</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Five people have gathered beneath one roof. Their first days together will become the history your sect carries forward.</p>
+        </header>
+
+        <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Chronicle of the day</p>
+          <p className="mt-3 max-w-3xl font-serif text-lg leading-8 text-[var(--text-primary)]">
+            {chronicle?.narrative || "At first light, the elder opened the gate and found the founding members waiting in the mountain mist. No hall has a name yet. No tradition has claimed them. They are only people, learning one another's silence."}
+          </p>
+          <Link href="/chronicles" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Read the full chronicle <ChevronRight className="ml-1 h-4 w-4" /></Link>
+        </article>
+
+        <section>
+          <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
+            <div>
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">People mentioned today</p>
+              <h2 className="mt-1 font-serif text-xl font-bold">The founding circle</h2>
+            </div>
+            <Link href="/agents" className="text-sm font-semibold text-[var(--jade)] hover:underline">Meet everyone</Link>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {peopleToday.map((agent) => (
+              <Link key={agent.id} href={`/agents/${agent.id}`} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)]">
+                <p className="font-serif text-base font-semibold">{agent.name}</p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">{deriveKeyRole(agent).title}</p>
+                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">Their story is only beginning.</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="border-t border-[var(--border-subtle)] pt-7">
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Your first mission</p>
+          <h2 className="mt-2 font-serif text-2xl font-bold">Stand beside someone</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Choose one named disciple to receive your attention today. This is not a doctrine or a permanent path. It is the first human promise your sect makes.</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => (
+              <button key={agent.id} type="button" onClick={() => setChosenAgent(agent)} className={`min-h-16 rounded-lg border p-4 text-left ${chosenAgent?.id === agent.id ? "border-[var(--gold)] bg-[rgba(217,160,91,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
+                <span className="font-serif font-semibold">{agent.name}</span>
+                <span className="mt-1 block text-xs text-[var(--text-muted)]">Listen and encourage</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-5 flex flex-col gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="space-y-2 text-sm">
+              <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate</p>
+              <p><span className="text-[var(--text-muted)]">Risk:</span> low</p>
+              <p><span className="text-[var(--text-muted)]">Purpose:</span> begin a person&apos;s story</p>
+            </div>
+            {!result ? (
+              <button type="button" onClick={supportChosenAgent} disabled={!chosenAgent || mutation.isPending} className="min-h-11 rounded-md bg-[var(--jade-deep)] px-5 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">{mutation.isPending ? "Speaking with the sect..." : `Support ${chosenAgent?.name || "a disciple"}`}</button>
+            ) : (
+              <div className="max-w-sm text-sm leading-6 text-[var(--text-secondary)]"><p className="font-serif text-lg font-semibold text-[var(--text-primary)]">The first promise has been answered.</p><p className="mt-1">{result.consequence || `${chosenAgent?.name} has heard you. The first sign of consequence is already part of today's story.`}</p><Link href={`/agents/${chosenAgent?.id}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--jade)] hover:underline">Follow {chosenAgent?.name}&apos;s progress <ChevronRight className="ml-1 h-4 w-4" /></Link></div>
+            )}
+          </div>
+          {error && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">{error}</p>}
+        </section>
+
+        <section className="border-t border-[var(--border-subtle)] pt-6">
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Founding Chapter 1/6</p>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">Meet the elder <span className="text-[var(--text-primary)]">•</span> Listen to one disciple <span className="text-[var(--text-primary)]">•</span> Let the first day settle</p>
+        </section>
+      </div>
+    </AppShell>
+  );
+}
+
 export function DashboardScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const chronicles = useChronicles(sect?.id);
   const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
-  const evolution = useSectEvolution(sect?.id);
+  const sectDay = getSectDay(sect);
+  const evolution = useSectEvolution(canReveal(sectDay, 20) ? sect?.id : undefined);
+
+  if (sectDay < 20) {
+    return <DayOneToday sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} />;
+  }
 
   const chronicle = chronicles.data?.[0];
   const allAgents = agents.data || [];

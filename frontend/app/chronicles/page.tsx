@@ -43,6 +43,7 @@ export default function ChroniclesPage() {
 
   const chronicle = chronicles.data?.[0];
   const discovery = events.data?.find((event) => event.event_type === "discovery");
+  const immediateEvent = events.data?.find((event) => typeof event.context?.consequence === "string");
 
   return (
     <AppShell
@@ -122,6 +123,13 @@ export default function ChroniclesPage() {
                 fontSize === "large" ? "text-base sm:text-lg leading-relaxed" : "text-sm sm:text-base leading-relaxed"
               }`}
             >
+              {immediateEvent && (
+                <div className="mb-6 border-l-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--jade)]">A fresh turn in the story</p>
+                  <p className="mt-2 font-serif text-base leading-7 text-[var(--text-primary)]">{String(immediateEvent.context?.consequence)}</p>
+                  <p className="mt-2 text-xs text-[var(--text-muted)]">The full chronicle will gather this event with the rest of today&apos;s account.</p>
+                </div>
+              )}
               {chronicle ? (
                 <div className="chronicle-copy space-y-6 text-[var(--text-primary)]">
                   {chronicle.narrative.split(/\n+/).map((paragraph, index) => (

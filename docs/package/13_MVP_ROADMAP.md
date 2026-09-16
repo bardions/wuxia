@@ -9,6 +9,7 @@ Roadmap refactor note:
 - this document remains the execution-facing index for near-term delivery
 - phase-by-phase product design and implementation depth now lives in `docs/package/22_LIVING_REALM_ROADMAP.md`
 - Momentum, session fairness, progression pacing, and retention design now live in `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
+- Relationship-first frontend sequencing now lives in `docs/architecture/frontend-living-chronicle-implementation-plan.md`
 
 ## Product positioning
 
@@ -92,6 +93,23 @@ Release ladder after closed-alpha stabilization:
 Alpha UX must prove the game is legible at a glance. The first screen should answer: what happened today? and why does it matter? The product should lead with the daily narrative summary, then reveal supporting context such as gossip, agent conflict, tradition drift, and sect identity shifts. Raw numbers should remain secondary context, never the primary layer.
 
 The UI should not lead with repeated resource rows or admin-style totals. It should lead with the story: major discoveries, rivalry escalation, institution changes, and the people affected.
+
+### UX execution order
+
+The Alpha front door follows this order:
+
+1. Chronicle of the Day.
+2. People involved and the tension between them.
+3. One human response.
+4. Immediate canonical consequence.
+5. Follow-up person, relationship, discovery, or unresolved question.
+
+Day 1-2 exposes only Today and People. Day 3 adds bonds inside People. Day 10 adds Annals. Day
+20 adds Sect history with evolution nested beneath it. Currency, optimization, hidden DNA, broad
+decision catalogs, and operations surfaces are secondary or hidden until the relevant era.
+
+The product-fit gate is passed only when alpha testers describe a living record of people and
+consequences rather than a dashboard of available systems.
 
 ## Alpha Vision
 

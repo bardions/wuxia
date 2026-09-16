@@ -7,6 +7,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
 import { useAgents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
+import { canReveal, getSectDay } from "@/lib/early-game";
 
 function isLeader(agent: Agent): boolean {
   const role = (agent.traits?.[0] as any)?.role;
@@ -70,16 +71,8 @@ function AgentCard({ agent, leader }: { agent: Agent; leader?: boolean }) {
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2 text-xs text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-3">
-        <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] font-mono">
-          Loyalty {Math.round(agent.loyalty * 100)}%
-        </span>
-        <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] font-mono">
-          {agent.traits?.length || 0} traits
-        </span>
-        <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] font-mono">
-          {agent.goals?.length || 0} goals
-        </span>
+      <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-secondary)]">
+        A person with a story still being written.
       </div>
     </Link>
   );
@@ -88,8 +81,9 @@ function AgentCard({ agent, leader }: { agent: Agent; leader?: boolean }) {
 export default function AgentsPage() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
+  const sectDay = getSectDay(sect);
   const agents = useAgents(sect?.id);
-  const relationships = useRelationshipHistory(sect?.id);
+  const relationships = useRelationshipHistory(canReveal(sectDay, 3) ? sect?.id : undefined);
 
   const [viewMode, setViewMode] = useState<"roster" | "lineage">("roster");
 
@@ -116,8 +110,8 @@ export default function AgentsPage() {
           </div>
         </div>
 
-        {/* View Switcher: Roster Grid vs Lineage Tree */}
-        <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-1 shrink-0 self-start sm:self-auto">
+        {/* Bonds and lineage arrive inside People after the third day. */}
+        {canReveal(sectDay, 3) && <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-1 shrink-0 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setViewMode("roster")}
@@ -128,7 +122,7 @@ export default function AgentsPage() {
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
-            <span>Roster View</span>
+            <span>People</span>
           </button>
           <button
             type="button"
@@ -142,7 +136,7 @@ export default function AgentsPage() {
             <GitFork className="h-3.5 w-3.5" />
             <span>Lineage Tree</span>
           </button>
-        </div>
+        </div>}
       </div>
 
       {viewMode === "lineage" ? (

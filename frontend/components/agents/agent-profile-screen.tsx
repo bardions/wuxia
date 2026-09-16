@@ -97,7 +97,7 @@ function EventTimeline({ events }: { events: Event[] }) {
           ))
         ) : (
           <p className="text-xs text-[var(--text-secondary)] italic">
-            No events involving this disciple have surfaced yet. Tomorrow&apos;s simulation will weave new stories.
+            No events involving this disciple have surfaced yet. The next dawn may bring a new turn in their story.
           </p>
         )}
       </div>

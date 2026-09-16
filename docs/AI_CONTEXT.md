@@ -107,6 +107,7 @@ Current staging deployment blocker for continuation:
 
 This sprint stays inside the closed-alpha scope guardrail:
 - story-first dashboard and landing-state refresh: daily life should open with the question "What happened today?"
+- Living Chronicle frontend implementation plan: `docs/architecture/frontend-living-chronicle-implementation-plan.md`; use it as the canonical UI sequencing and product-fit contract
 - first-session onboarding: explain the daily emotional loop in 60 seconds, not as a feature list
 - rehearsal report and threshold review: validate lag, chronicle latency, dead-letter pressure, and daily return behavior against alpha gates
 - operational health tuning: outbox, worker, and chronicle reliability remain the core proof target

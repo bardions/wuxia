@@ -78,8 +78,14 @@ def get_qi_allocation_service(session: DB) -> QiAllocationService:
 def get_sect_action_service(session: DB) -> SectActionService:
 	return SectActionService(
 		sect_repository=SQLAlchemySectRepository(session),
+		agent_repository=SQLAlchemyAgentRepository(session),
+		event_repository=SQLAlchemyEventRepository(session),
 		idempotency_repository=SQLAlchemySectActionIdempotencyRepository(session),
 	)
+
+
+def get_sect_action_idempotency_repository(session: DB) -> SQLAlchemySectActionIdempotencyRepository:
+	return SQLAlchemySectActionIdempotencyRepository(session)
 
 
 def get_relationship_service(session: DB) -> RelationshipService:
@@ -179,6 +185,7 @@ ChronicleQuery = Annotated[ChronicleQueryService, Depends(get_chronicle_query_se
 StepsRecorder = Annotated[StepsService, Depends(get_steps_service)]
 QiAllocator = Annotated[QiAllocationService, Depends(get_qi_allocation_service)]
 SectActionSvc = Annotated[SectActionService, Depends(get_sect_action_service)]
+SectActionLifecycleRepo = Annotated[SQLAlchemySectActionIdempotencyRepository, Depends(get_sect_action_idempotency_repository)]
 RelationshipSvc = Annotated[RelationshipService, Depends(get_relationship_service)]
 AuthSvc = Annotated[AuthService, Depends(get_auth_service)]
 CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]

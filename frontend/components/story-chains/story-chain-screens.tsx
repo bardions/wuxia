@@ -83,7 +83,7 @@ export function StoryChainsIndexScreen() {
           <CircleHelp className="mx-auto h-6 w-6 text-[var(--gold)]" />
           <p className="mt-3 font-serif text-lg font-semibold">No active chains</p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            New story threads will emerge as daily simulations record meaningful disciple interactions.
+            New story threads emerge as meaningful disciple interactions leave their mark on the sect.
           </p>
         </div>
       )}

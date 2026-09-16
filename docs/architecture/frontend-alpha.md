@@ -2,7 +2,12 @@
 
 ## Scope
 
-The Alpha frontend lives in `frontend/` and is a Next.js 15 application for the Chronicles of the Unknown player experience. Its primary product question is **What happened today?** The daily chronicle is the first viewport; Momentum, sect identity, people, relationships, memories, notifications, and story chains provide context around canonical events.
+The Alpha frontend lives in `frontend/` and is a Next.js 15 application for the Chronicles of the Unknown player experience. Its primary product question is **What happened today?** The daily chronicle and the people involved are the first viewport; Momentum, sect identity, memories, notifications, and story chains provide secondary context around canonical events.
+
+The relationship-first redesign is specified in
+`docs/architecture/frontend-living-chronicle-implementation-plan.md`. Alpha success is measured by
+whether players understand people and consequences, not whether they discover or optimize every
+system surface.
 
 The `/notifications` route is the return surface for “what changed while you were away”; `/chronicles` remains the deeper reading surface and primary retention feature.
 
@@ -81,7 +86,7 @@ The visual language is dark-first, mobile-first, and readability-led:
 
 Chronicle prose uses a readable serif with a 17px mobile minimum and approximately 1.7 line height. Interface text uses a practical sans-serif. Cards are restrained, use an 8px radius, and are reserved for repeated objects or focused tools; page sections remain open.
 
-Mobile navigation is `Today`, `Chronicles`, `Sect`, `People`, and `More`. Desktop adds a persistent sidebar. Momentum is rendered as a horizontal accessible meter. Tradition indicators show evidence-backed trends and never behave like manually selected classes. Relationship badges combine icon, label, and direction so meaning is not carried by color alone.
+Mobile navigation is era-gated. Day 1-2 exposes `Today` and `People`; Day 10 adds `Annals`; Day 20 adds `Sect`, with evolution nested under Sect. Desktop adds a persistent sidebar only for revealed destinations. Momentum is contextual rather than a Founding Era primary signal. Tradition indicators show evidence-backed trends and never behave like manually selected classes. Relationship badges combine icon, label, and direction so meaning is not carried by color alone.
 
 Loading states preserve final layout with skeletons. Empty states describe the archive as waiting for events. Motion is limited to short reveals, sheet transitions, and meaningful status changes; reduced motion removes shimmer and transitions.
 
@@ -93,12 +98,51 @@ The application layout is consolidated in `frontend/components/layout/app-shell.
 
 ## New Player Orientation
 
-A dismissible/restorable orientation guide lives in `frontend/components/onboarding/new-player-guide.tsx`. It introduces new players to the core 3-step daily cultivation loop:
+A dismissible/restorable orientation guide lives in `frontend/components/onboarding/new-player-guide.tsx`. It is being replaced as the primary Day 1 orientation by the Arrival Letter and first witnessed human scene. The intended loop is:
 1. **Read Today's Chronicle**: The living narrative of what happened while away.
-2. **Discover Sect Mastery & Evolution**: Emergent mastery tracks deepening from Individual to Lineage, School, and Sect Traditions without manual class locks.
-3. **Direct Today's Momentum**: The daily percentage-based sect energy budget allocated in Daily Decisions.
+2. **Meet the people involved**: names, behavior, desire, and tension.
+3. **Respond to one person**: a single immediate choice grounded in the event.
+4. **Follow the consequence**: a canonical event, a person profile, and an unanswered question.
 
 Players can dismiss the guide at any time (persisted via `localStorage`), or restore it via Settings.
+
+### Founding Era onboarding and timing
+
+Registration enters an Arrival Letter before the first Today view. The letter introduces the
+server-seeded founding cast: one Sect Master, one Founding Elder, and three named disciples.
+Completion is persisted on the player as `arrival_letter_completed_at`; local storage is only a
+fallback for demo/offline presentation.
+
+The first meaningful choice is person-first, not a decision catalog. The client sends
+`target_agent_id` with the action request. FastAPI validates that the person belongs to the
+player-owned sect, records the Momentum mutation, and emits a participant-backed training event
+in the same transaction. The response includes the event ID and the server-authored immediate
+consequence.
+
+Early timing is intentionally short to establish attachment:
+
+| Era | Training | Missions | Discoveries | Chronicle |
+| --- | --- | --- | --- | --- |
+| Founding Era, first 60 minutes | Immediate | 1-3 minutes | Immediate | Immediate |
+| Early Sect, days 1-7 | 10-30 minutes | 30-60 minutes | Short return window | Same-day or next short cycle |
+| Developing Sect, week 2+ | Hours | Several hours | Longer world window | Resolution follows the event window |
+
+The UI describes these windows as living-world expectations, never as simulation internals. The
+first action does not require a dawn wait.
+
+The server persists these expectations in the sect-action lifecycle projection. Each committed
+action has a status, timing era, submitted timestamp, expected return timestamp, and optional
+completion timestamp. `GET /api/v1/sect-actions/active?sect_id=...` is the read surface for active
+work. The client never derives an ETA from local clock math or hidden progression values.
+
+Delayed actions also receive a stable `resolution_event_id` at submission. The worker materializes
+that exact event ID when the return window arrives, attaches any selected person as an event
+participant, and only then marks the action resolved. A delayed action is therefore a scheduled
+canonical event, not merely a timer that flips a UI status.
+
+When a person-targeted Founding Era action succeeds, the event and participant are immediately
+visible through the canonical events read. Today and Chronicles refetch those reads; Chronicles
+may show the persisted consequence while storyteller prose is still being prepared.
 
 ## PWA and Manifest Policy
 

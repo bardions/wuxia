@@ -3,14 +3,28 @@ import { expect, test } from "@playwright/test";
 test.describe("Alpha route smoke", () => {
   test("Today exposes the chronicle entry point", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /Read full chronicle/i })).toBeVisible();
+    await expect(page.getByText("Arrival Letter")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enter Today" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What happened today?" })).toBeVisible();
+    await expect(page.getByText("Your first mission")).toBeVisible();
+    await expect(page.getByRole("link", { name: "People" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Diplomacy/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Operations/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Story Threads/i })).toHaveCount(0);
+    await expect(page.getByText("Emerging Sect DNA")).toHaveCount(0);
+    await expect(page.getByText("Daily Decisions")).toHaveCount(0);
   });
 
-  test("Daily Decisions exposes supported and review-only actions", async ({ page }) => {
+  test("Day 1 deep links remain brief until their chapter arrives", async ({ page }) => {
     await page.goto("/decisions");
-    await expect(page.getByRole("heading", { name: "Daily Decisions" })).toBeVisible();
-    await expect(page.getByText("Fund Sword Hall")).toBeVisible();
-    await expect(page.getByText("Specialized preview required").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toBeVisible();
+    await expect(page.getByText("Fund Sword Hall")).toHaveCount(0);
+
+    await page.goto("/sect/evolution");
+    await expect(page).toHaveURL(/\/login\?next=%2Fsect%2Fevolution|\/sect\/evolution/);
+
+    await page.goto("/diplomacy");
+    await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toBeVisible();
   });
 
   test("protected route redirects without a session", async ({ page }) => {

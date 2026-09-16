@@ -1,16 +1,17 @@
 """SQLAlchemy repository implementations for FastAPI use cases."""
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from wuxia.domain.activity.models import ActivityType
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
@@ -35,6 +36,10 @@ class SQLAlchemyAgentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID) -> AgentORM | None:
+        stmt = select(AgentORM).where(AgentORM.id == agent_id, AgentORM.sect_id == sect_id)
+        return (await self._session.execute(stmt)).scalar_one_or_none()
+
     async def list(
         self,
         *,
@@ -58,6 +63,28 @@ class SQLAlchemyAgentRepository:
 class SQLAlchemyEventRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def create_training_event(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        agent_id: uuid.UUID,
+        context: dict,
+        severity: float,
+        occurred_at: datetime,
+    ) -> EventORM:
+        event = EventORM(
+            sect_id=sect_id,
+            event_type=EventType.TRAINING,
+            severity=severity,
+            context=context,
+            occurred_at=occurred_at,
+        )
+        self._session.add(event)
+        await self._session.flush()
+        self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent_id, role=EventParticipantRole.TARGET))
+        await self._session.flush()
+        return event
 
     async def list(
         self,
@@ -184,6 +211,77 @@ class SQLAlchemySectActionIdempotencyRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def list_active(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> Sequence[SectActionIdempotencyORM]:
+        stmt = (
+            select(SectActionIdempotencyORM)
+            .where(
+                SectActionIdempotencyORM.player_id == player_id,
+                SectActionIdempotencyORM.sect_id == sect_id,
+                SectActionIdempotencyORM.completed_at.is_(None),
+            )
+            .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+        )
+        return (await self._session.execute(stmt)).scalars().all()
+
+    async def complete_due(self, *, now: datetime, limit: int) -> int:
+        due_rows = (
+            await self._session.execute(
+                select(SectActionIdempotencyORM)
+                .where(
+                    SectActionIdempotencyORM.status == "committed",
+                    SectActionIdempotencyORM.expected_return_at <= now,
+                )
+                .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+                .with_for_update(skip_locked=True)
+                .limit(limit)
+            )
+        ).scalars().all()
+        if not due_rows:
+            return 0
+        event_type_by_action = {
+            "train_disciple": EventType.TRAINING,
+            "expedition": EventType.DISCOVERY,
+            "split_expedition": EventType.DISCOVERY,
+            "grouped_expedition": EventType.DISCOVERY,
+            "research": EventType.DISCOVERY,
+            "prestige_contest": EventType.COMPETITION,
+        }
+        for row in due_rows:
+            payload = dict(row.response_payload or {})
+            event_id = row.resolution_event_id or payload.get("event_id")
+            if not event_id:
+                event_id = uuid.uuid4()
+                row.resolution_event_id = event_id
+            event_uuid = uuid.UUID(str(event_id))
+            action = str(payload.get("action", "train_disciple"))
+            context = {
+                "system": "sect_action_lifecycle",
+                "action": action,
+                "resolution_mode": "scheduled",
+                "target_agent_id": payload.get("target_agent_id"),
+                "consequence": payload.get("consequence") or "The sect's work has reached its next turning point.",
+            }
+            event = EventORM(
+                id=event_uuid,
+                sect_id=row.sect_id,
+                event_type=event_type_by_action.get(action, EventType.TRAINING),
+                severity=0.35,
+                context=context,
+                occurred_at=row.expected_return_at,
+            )
+            self._session.add(event)
+            await self._session.flush()
+            target_agent_id = payload.get("target_agent_id")
+            if target_agent_id:
+                self._session.add(EventParticipantORM(event_id=event_uuid, agent_id=uuid.UUID(str(target_agent_id)), role=EventParticipantRole.TARGET))
+            payload["event_id"] = str(event_uuid)
+            payload["completed_at"] = now.isoformat()
+            row.response_payload = payload
+            row.status = "resolved"
+            row.completed_at = now
+        await self._session.flush()
+        return len(due_rows)
+
     async def get(
         self,
         *,
@@ -204,6 +302,10 @@ class SQLAlchemySectActionIdempotencyRepository:
         idempotency_key: str,
         request_hash: str,
         response_payload: dict,
+        status: str = "committed",
+        timing_era: str = "developing_sect",
+        expected_return_at: datetime | None = None,
+        completed_at: datetime | None = None,
     ) -> SectActionIdempotencyORM:
         record = SectActionIdempotencyORM(
             player_id=player_id,
@@ -211,6 +313,10 @@ class SQLAlchemySectActionIdempotencyRepository:
             idempotency_key=idempotency_key,
             request_hash=request_hash,
             response_payload=response_payload,
+            status=status,
+            timing_era=timing_era,
+            expected_return_at=expected_return_at or datetime.now(tz=UTC),
+            completed_at=completed_at,
         )
         self._session.add(record)
         await self._session.flush()

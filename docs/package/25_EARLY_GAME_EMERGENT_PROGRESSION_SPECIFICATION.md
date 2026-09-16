@@ -47,6 +47,36 @@ It redesigns the onboarding and early cultivation journey around strict emergenc
 
 ## 2. Founding Cast Architecture (Roster of 5)
 
+### Founding Era player contract
+
+The founding cast is introduced through an Arrival Letter immediately after registration. The
+first action is a single person-centered choice, not a catalog of halls or strategies. The selected
+disciple is sent to the server as `target_agent_id`; the server validates ownership and emits the
+immediate training event that becomes the first consequence in the chronicle.
+
+The first 60 minutes are an attachment window:
+
+- Training resolves immediately in the player experience.
+- The first mission returns in roughly 1-3 minutes.
+- Discoveries and the first affinity signal appear immediately as narrative evidence, never as a
+        client-displayed hidden score.
+- The first chronicle consequence is available without waiting for the next dawn.
+
+After the founding window, timing expands with the sect:
+
+- Early Sect, days 1-7: training takes 10-30 minutes and missions 30-60 minutes.
+- Developing Sect, week 2 onward: training and missions take hours.
+- Mature sect eras: longer resolutions are presented through expected return language grounded in
+        server state.
+
+Every delayed resolution reserves a stable canonical event identity when the action is committed.
+At the expected return boundary, the worker materializes that event, attaches its participants,
+and then resolves the action lifecycle. Time never becomes gameplay authority by itself; it only
+determines when the already-defined event is allowed to enter the world.
+
+AI may render the committed consequence, but it does not choose the target, calculate resolution,
+or create the event.
+
 Every new game initializes with a tightly knit founding cast of **5 members**:
 
 ```mermaid

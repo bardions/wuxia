@@ -25,6 +25,7 @@ from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRun
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.realm_history import NpcSectDecisionORM
 from wuxia.infrastructure.database.orm.rival_sects import InterSectRelationORM, RivalSectDailyEventORM, RivalSectORM
+from wuxia.infrastructure.database.repositories import SQLAlchemySectActionIdempotencyRepository
 
 T = TypeVar("T")
 
@@ -48,6 +49,7 @@ class WorkerTickResult:
     claimed_runs: int = 0
     finalized_runs: int = 0
     completion_items_processed: int = 0
+    action_lifecycles_completed: int = 0
     stale_outbox_requeued: int = 0
     snapshots_generated: int = 0
     failures: int = 0
@@ -59,6 +61,7 @@ class WorkerTickResult:
                 self.claimed_runs > 0,
                 self.finalized_runs > 0,
                 self.completion_items_processed > 0,
+                self.action_lifecycles_completed > 0,
                 self.stale_outbox_requeued > 0,
                 self.snapshots_generated > 0,
             ]
@@ -163,6 +166,16 @@ class WorkerPlane:
 
         processed = await self._with_advisory_lock("worker:chronicle-completion", _process)
         return int(processed or 0)
+
+    async def run_action_lifecycle_once(self, *, limit: int | None = None) -> int:
+        batch_limit = limit if limit is not None else self._config.completion_limit
+
+        async def _complete(session: AsyncSession) -> int:
+            repository = SQLAlchemySectActionIdempotencyRepository(session)
+            return await repository.complete_due(now=datetime.now(tz=UTC), limit=batch_limit)
+
+        completed = await self._with_advisory_lock("worker:action-lifecycle", _complete)
+        return int(completed or 0)
 
     async def run_archive_snapshot_once(self, *, year: int = 1, season: Season = Season.SPRING) -> bool:
         """Scheduled worker job to materialize seasonal world snapshots."""
@@ -332,6 +345,12 @@ class WorkerPlane:
         except Exception:  # noqa: BLE001
             result.failures += 1
             self._logger.exception("worker outbox loop failed")
+
+        try:
+            result.action_lifecycles_completed = await self.run_action_lifecycle_once()
+        except Exception:  # noqa: BLE001
+            result.failures += 1
+            self._logger.exception("worker action lifecycle loop failed")
 
         try:
             if await self.run_archive_snapshot_if_due():

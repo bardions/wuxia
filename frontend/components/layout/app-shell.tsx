@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
+import { canReveal, getSectDay } from "@/lib/early-game";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -52,6 +53,7 @@ export function AppShell({
   const pathname = usePathname();
   const player = usePlayer();
   const sect = player.data?.sects[0];
+  const sectDay = getSectDay(sect);
   const notifications = useNotifications();
   const notificationSummary = useNotificationSummary();
 
@@ -71,7 +73,7 @@ export function AppShell({
     prestige > 100 || (sect?.tier && sect.tier !== "mortal") || false;
   const [fogExpanded, setFogExpanded] = useState(false);
 
-  const coreNavItems: NavItemConfig[] = [
+  const fullCoreNavItems: NavItemConfig[] = [
     { href: "/", label: "Today", icon: Home },
     { href: "/chronicles", label: "Chronicles", icon: BookOpen },
     { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
@@ -88,18 +90,32 @@ export function AppShell({
     },
   ];
 
+  const coreNavItems: NavItemConfig[] = canReveal(sectDay, 20)
+    ? fullCoreNavItems
+    : [
+        { href: "/", label: "Today", icon: Home },
+        { href: "/agents", label: "People", icon: Users },
+        ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+      ];
+
   const realmNavItems: NavItemConfig[] = [
     { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
     { href: "/archive", label: "Realm Archive", icon: History },
   ];
 
-  const mobileBottomNavItems = [
+  const mobileBottomNavItems = canReveal(sectDay, 20)
+    ? [
     { href: "/", label: "Today", icon: Home },
     { href: "/chronicles", label: "Chronicle", icon: BookOpen },
     { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
     { href: "/sect", label: "Sect", icon: Mountain },
     { href: "/agents", label: "People", icon: Users },
-  ];
+      ]
+    : [
+        { href: "/", label: "Today", icon: Home },
+        { href: "/agents", label: "People", icon: Users },
+      ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+      ];
 
   const isRouteActive = (href: string) => {
     if (href === "/") {
@@ -107,6 +123,25 @@ export function AppShell({
     }
     return pathname.startsWith(href);
   };
+
+  const lockedBeforeEra = [
+    { route: "/archive", day: 10 },
+    { route: "/decisions", day: 20 },
+    { route: "/diplomacy", day: 20 },
+    { route: "/gossip", day: 3 },
+    { route: "/operations", day: 20 },
+    { route: "/sect", day: 20 },
+    { route: "/story-chains", day: 20 },
+  ].some(({ route, day }) => sectDay < day && (pathname === route || pathname.startsWith(`${route}/`)));
+
+  const visibleContent = lockedBeforeEra ? (
+    <section className="mx-auto max-w-xl border-l-2 border-[var(--border-subtle)] py-8 pl-5 sm:pl-7">
+      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Not yet written</p>
+      <h1 className="mt-2 font-serif text-2xl font-bold">That chapter has not arrived.</h1>
+      <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">The sect is still learning the names and voices beneath its first roof. Stay with Today and People for now.</p>
+      <Link href="/" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Return to Today</Link>
+    </section>
+  ) : children;
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)]">
@@ -179,8 +214,8 @@ export function AppShell({
             );
           })}
 
-          {/* Provincial Realm / Fog of War Section */}
-          <div className="pt-3">
+          {/* Later-era systems stay absent until their story has earned a place in the world. */}
+          {canReveal(sectDay, 10) && <div className="pt-3">
             <div className="border-t border-[var(--border-subtle)] pt-3 pb-1 px-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)] flex items-center gap-1.5">
@@ -240,7 +275,7 @@ export function AppShell({
                 })}
               </div>
             )}
-          </div>
+          </div>}
         </nav>
 
         {/* Sidebar Footer */}
@@ -256,7 +291,7 @@ export function AppShell({
             <Settings className="h-4 w-4" />
             <span>Settings</span>
           </Link>
-          <Link
+          {canReveal(sectDay, 20) && <Link
             href={"/operations" as never}
             className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
               pathname === "/operations"
@@ -266,7 +301,7 @@ export function AppShell({
           >
             <ShieldAlert className="h-4 w-4" />
             <span>Operations Gate</span>
-          </Link>
+          </Link>}
         </div>
       </aside>
 
@@ -332,7 +367,7 @@ export function AppShell({
 
         {/* Content Area */}
         <main className="flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8 lg:px-8 lg:pb-12">
-          <div className="mx-auto max-w-5xl">{children}</div>
+          <div className="mx-auto max-w-5xl">{visibleContent}</div>
         </main>
       </div>
 

@@ -35,6 +35,35 @@ Retention moves from sect curiosity to realm attachment.
 
 ## Section 2: Phase Breakdown
 
+### Alpha product-fit correction: Living Chronicle front door
+
+Before adding more realm systems, Alpha must prove that the first five minutes feel like a living
+record of people rather than a management dashboard. The owning implementation plan is
+`docs/architecture/frontend-living-chronicle-implementation-plan.md`.
+
+The corrected Alpha order is:
+
+1. Chronicle of the Day.
+2. People involved and what changed between them.
+3. One human response.
+4. Immediate canonical consequence.
+5. Follow-up person, relationship, discovery, or unresolved question.
+
+The following surfaces are not Alpha front-door priorities: currency optimization, decision
+catalog breadth, reputation stars, hidden DNA, affinity meters, operations telemetry, or broad
+system navigation.
+
+Required early-game gates:
+
+- Day 1-2: Today and People only.
+- Day 3: bonds appear inside People.
+- Day 5: affinity is prose only.
+- Day 10: Annals appears.
+- Day 20: Sect history and nested evolution appear after server-authored discovery.
+
+The Alpha stop-building boundary is now a reliable, emotionally legible daily chronicle with
+people, consequences, and history. New systems must not be added ahead of this loop.
+
 ### Phase 1: Alpha Hardening
 
 Goal:

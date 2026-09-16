@@ -2,6 +2,8 @@ export type Sect = {
   id: string;
   name: string;
   tier: string;
+  sect_age?: number;
+  chronicle_day?: number;
   momentum_current: number;
   momentum_cap: number;
   identity_summary?: { identity_name?: string | null; stage?: string };
@@ -56,7 +58,7 @@ export type SectEvolution = {
   recent_identity_events: SectEvolutionDiscovery[];
 };
 
-export type Player = { id: string; username: string; email: string; sects: Sect[] };
+export type Player = { id: string; username: string; email: string; arrival_letter_completed_at?: string | null; sects: Sect[] };
 
 export type Chronicle = {
   id: string;
@@ -162,6 +164,27 @@ export type SectActionResult = {
   qi_current: number;
   momentum_current: number;
   occurred_at: string;
+  event_id?: string;
+  target_agent_id?: string;
+  consequence?: string;
+  status?: string;
+  timing_era?: string;
+  expected_return_at?: string;
+  completed_at?: string | null;
+};
+
+export type SectActionLifecycle = {
+  id: string;
+  sect_id: string;
+  action: string;
+  status: string;
+  timing_era: string;
+  submitted_at: string;
+  expected_return_at: string;
+  completed_at?: string | null;
+  target_agent_id?: string | null;
+  event_id?: string | null;
+  consequence?: string | null;
 };
 
 export type SectActionPreview = {

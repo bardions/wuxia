@@ -126,7 +126,12 @@ class PlayerRead(BaseModel):
     email: str
     created_at: datetime
     last_active_at: datetime
+    arrival_letter_completed_at: datetime | None = None
     sects: list[SectSummary] = Field(default_factory=list)
+
+
+class ArrivalLetterCompletionRead(BaseModel):
+    completed_at: datetime
 
 
 class PlayerNotificationRead(BaseModel):
@@ -298,6 +303,7 @@ class SectActionRequest(BaseModel):
     action: str = Field(min_length=1)
     sect_size: int = Field(default=1, ge=1)
     efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
+    target_agent_id: uuid.UUID | None = None
     occurred_at: datetime | None = None
 
 
@@ -332,6 +338,27 @@ class SectActionRead(BaseModel):
     qi_current: float
     momentum_current: float
     occurred_at: datetime
+    event_id: uuid.UUID | None = None
+    target_agent_id: uuid.UUID | None = None
+    consequence: str | None = None
+    status: str = "committed"
+    timing_era: str = "developing_sect"
+    expected_return_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
+class SectActionLifecycleRead(BaseModel):
+    id: uuid.UUID
+    sect_id: uuid.UUID
+    action: str
+    status: str
+    timing_era: str
+    submitted_at: datetime
+    expected_return_at: datetime
+    completed_at: datetime | None = None
+    target_agent_id: uuid.UUID | None = None
+    event_id: uuid.UUID | None = None
+    consequence: str | None = None
 
 
 class QiAllocationRead(BaseModel):

@@ -19,6 +19,8 @@ class PlayerRepository(Protocol):
 
 
 class AgentRepository(Protocol):
+    async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID) -> AgentORM | None: ...
+
     async def list(
         self,
         *,
@@ -30,6 +32,16 @@ class AgentRepository(Protocol):
 
 
 class EventRepository(Protocol):
+    async def create_training_event(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        agent_id: uuid.UUID,
+        context: dict,
+        severity: float,
+        occurred_at: datetime,
+    ) -> EventORM: ...
+
     async def list(
         self,
         *,
@@ -86,6 +98,10 @@ class QiAllocationRepository(Protocol):
 
 
 class SectActionIdempotencyRepository(Protocol):
+    async def list_active(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> Sequence[SectActionIdempotencyORM]: ...
+
+    async def complete_due(self, *, now: datetime, limit: int) -> int: ...
+
     async def get(
         self,
         *,
@@ -101,4 +117,8 @@ class SectActionIdempotencyRepository(Protocol):
         idempotency_key: str,
         request_hash: str,
         response_payload: dict,
+        status: str = "committed",
+        timing_era: str = "developing_sect",
+        expected_return_at: datetime | None = None,
+        completed_at: datetime | None = None,
     ) -> SectActionIdempotencyORM: ...

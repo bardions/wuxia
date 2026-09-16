@@ -70,6 +70,7 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
     monkeypatch.setattr(plane, "run_stale_recovery_once", _recover)
     monkeypatch.setattr(plane, "run_finalize_once", _finalize)
     monkeypatch.setattr(plane, "run_outbox_once", _outbox)
+    monkeypatch.setattr(plane, "run_action_lifecycle_once", _zero_async)
     monkeypatch.setattr(plane, "run_archive_snapshot_if_due", lambda: _false_async())
     monkeypatch.setattr(plane, "run_npc_decisions_once", lambda: _zero_async())
 

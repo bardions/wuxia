@@ -30,6 +30,7 @@ class _SectActionServiceReplayStub:
         idempotency_key: str | None = None,
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
+        target_agent_id: uuid.UUID | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         key = idempotency_key or "none"
@@ -44,6 +45,9 @@ class _SectActionServiceReplayStub:
                 "qi_current": 200.0,
                 "momentum_current": 70.0,
                 "occurred_at": occurred_at or datetime.now(tz=timezone.utc),
+                "target_agent_id": target_agent_id,
+                "event_id": uuid.uuid4() if target_agent_id else None,
+                "consequence": "The first promise has been answered." if target_agent_id else None,
             }
         return self._responses[key]
 
@@ -58,6 +62,7 @@ class _SectActionServiceConflictStub:
         idempotency_key: str | None = None,
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
+        target_agent_id: uuid.UUID | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         raise RequestIdempotencyConflictError(
@@ -142,6 +147,35 @@ async def test_sect_action_replay_returns_same_payload_for_same_idempotency_key(
         assert second.json()["momentum_before"] == first.json()["momentum_before"]
         assert second.json()["momentum_after"] == first.json()["momentum_after"]
         assert second.json()["occurred_at"] == first.json()["occurred_at"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_sect_action_accepts_target_agent_and_returns_consequence() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    target_agent_id = uuid.uuid4()
+    service = _SectActionServiceReplayStub()
+
+    async def _principal_override() -> Principal:
+        return Principal(user_id=uuid.uuid4(), player_id=owner_player_id, session_id=uuid.uuid4(), jti=uuid.uuid4())
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = _AuthServiceNoop
+    app.dependency_overrides[dependencies.get_sect_action_service] = lambda: service
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/sect-actions",
+                json={"sect_id": str(sect_id), "action": "train_disciple", "target_agent_id": str(target_agent_id)},
+                headers={"Idempotency-Key": "founding-action-123"},
+            )
+
+        assert response.status_code == 201
+        assert response.json()["target_agent_id"] == str(target_agent_id)
+        assert response.json()["consequence"] == "The first promise has been answered."
     finally:
         app.dependency_overrides.clear()
 
