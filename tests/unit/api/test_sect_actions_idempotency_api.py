@@ -31,6 +31,7 @@ class _SectActionServiceReplayStub:
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
+        response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         key = idempotency_key or "none"
@@ -63,6 +64,7 @@ class _SectActionServiceConflictStub:
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
+        response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         raise RequestIdempotencyConflictError(

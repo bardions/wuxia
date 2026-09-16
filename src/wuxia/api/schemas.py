@@ -304,6 +304,7 @@ class SectActionRequest(BaseModel):
     sect_size: int = Field(default=1, ge=1)
     efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
     target_agent_id: uuid.UUID | None = None
+    response_kind: str | None = Field(default=None, min_length=1, max_length=40)
     occurred_at: datetime | None = None
 
 
@@ -345,6 +346,7 @@ class SectActionRead(BaseModel):
     timing_era: str = "developing_sect"
     expected_return_at: datetime | None = None
     completed_at: datetime | None = None
+    response_kind: str | None = None
 
 
 class SectActionLifecycleRead(BaseModel):

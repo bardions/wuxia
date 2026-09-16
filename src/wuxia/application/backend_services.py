@@ -201,6 +201,7 @@ class SectActionService:
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
+        response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         action_value = str(action.value if isinstance(action, MomentumAction) else action)
@@ -210,6 +211,7 @@ class SectActionService:
             sect_size=sect_size,
             efficiency_bonus=efficiency_bonus,
             target_agent_id=target_agent_id,
+            response_kind=response_kind,
         )
 
         if idempotency_key and self._idempotency_repository is not None:
@@ -237,6 +239,8 @@ class SectActionService:
             target_agent = await self._agent_repository.get_in_sect(agent_id=target_agent_id, sect_id=sect_id)
             if target_agent is None:
                 raise DomainError("The selected person does not belong to this sect.")
+        if target_agent_id is not None and response_kind not in {"stay_with_them", "ask_what_they_saw", "invite_them_to_speak"}:
+            raise DomainError("A founding response must describe how you meet the selected person.")
 
         cost = calculate_momentum_cost(
             action=action,
@@ -270,6 +274,7 @@ class SectActionService:
             "momentum_current": round(float(sect.momentum_current), 4),
             "occurred_at": occurred_at_value,
             "target_agent_id": target_agent_id,
+            "response_kind": response_kind,
             "status": status,
             "timing_era": timing_era,
             "expected_return_at": expected_return_at,
@@ -278,7 +283,17 @@ class SectActionService:
         }
 
         if target_agent is not None and self._event_repository is not None:
-            consequence = f"{target_agent.name} stayed after the others left. The elder gave them your attention, and their first response is now part of the sect's story."
+            consequence_by_response = {
+                "stay_with_them": f"You stayed with {target_agent.name} after the others left. They tried the form again, this time without looking toward the gate.",
+                "ask_what_they_saw": f"You asked {target_agent.name} what they saw from the edge of practice. Their answer revealed a tension the elder had missed.",
+                "invite_them_to_speak": f"You invited {target_agent.name} to speak before the others. The room became quiet enough for their first honest opinion to be heard.",
+            }
+            consequence = consequence_by_response[response_kind or "stay_with_them"]
+            next_question_by_response = {
+                "stay_with_them": f"Will {target_agent.name} return to practice tomorrow without being asked?",
+                "ask_what_they_saw": f"Will the elder accept what {target_agent.name} noticed?",
+                "invite_them_to_speak": f"Who will answer {target_agent.name} first?",
+            }
             event = await self._event_repository.create_training_event(
                 sect_id=sect_id,
                 agent_id=target_agent.id,
@@ -289,7 +304,9 @@ class SectActionService:
                     "action": action_value,
                     "target_agent_id": str(target_agent.id),
                     "target_agent_name": target_agent.name,
+                    "response_kind": response_kind,
                     "consequence": consequence,
+                    "next_question": next_question_by_response[response_kind or "stay_with_them"],
                     "resolution_mode": "immediate",
                 },
             )
@@ -348,6 +365,7 @@ class SectActionService:
         sect_size: int,
         efficiency_bonus: float,
         target_agent_id: uuid.UUID | None,
+        response_kind: str | None,
     ) -> str:
         canonical = json.dumps(
             {
@@ -356,6 +374,7 @@ class SectActionService:
                 "sect_size": int(sect_size),
                 "efficiency_bonus": round(float(efficiency_bonus), 6),
                 "target_agent_id": str(target_agent_id) if target_agent_id else None,
+                "response_kind": response_kind,
             },
             sort_keys=True,
             separators=(",", ":"),

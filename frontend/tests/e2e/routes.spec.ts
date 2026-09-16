@@ -7,6 +7,14 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("button", { name: "Enter Today" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "What happened today?" })).toBeVisible();
     await expect(page.getByText("Your first mission")).toBeVisible();
+    await expect(page.getByText("How will you meet them?")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Stay with them/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Ask what they saw/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Invite them to speak/ })).toBeVisible();
+    await expect(page.getByText(/People in today.s account|Founding Circle/)).toBeVisible();
+    await expect(page.getByText("You will see:")).toBeVisible();
+    await expect(page.getByText("First day", { exact: true })).toBeVisible();
+    await expect(page.getByText("Momentum", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "People" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Diplomacy/i })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Operations/i })).toHaveCount(0);

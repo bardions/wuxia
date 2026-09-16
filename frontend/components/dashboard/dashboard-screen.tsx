@@ -74,6 +74,11 @@ function deriveKeyRole(agent: Agent): { title: string; isMaster: boolean; isElde
   return { title: "Disciple", isMaster: false, isElder: false };
 }
 
+function eventText(event: { context?: Record<string, unknown> } | undefined, key: string): string | undefined {
+  const value = event?.context?.[key];
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
 function ArrivalLetter({
   sectName,
   agents,
@@ -130,20 +135,26 @@ function DayOneToday({
   sect: NonNullable<ReturnType<typeof usePlayer>["data"]>["sects"][number] | undefined;
   agents: Agent[];
   chronicle?: { narrative: string };
-  events: { participants?: { agent_id: string; role: string }[] }[];
+  events: { id: string; event_type: string; context?: Record<string, unknown>; participants?: { agent_id: string; role: string }[] }[];
   arrivalLetterCompletedAt?: string | null;
 }) {
   const [showArrival, setShowArrival] = React.useState(false);
   const [chosenAgent, setChosenAgent] = React.useState<Agent | undefined>(
     agents.find((agent) => !deriveKeyRole(agent).isElder) || agents[0],
   );
+  const [responseKind, setResponseKind] = React.useState("stay_with_them");
   const [result, setResult] = React.useState<SectActionResult>();
   const [error, setError] = React.useState("");
   const mutation = useExecuteSectAction(sect?.id);
   const arrivalMutation = useCompleteArrivalLetter();
-  const mentionedIds = new Set(events.flatMap((event) => event.participants?.map((participant) => participant.agent_id) || []));
+  const currentEvent = events[0];
+  const mentionedIds = new Set(currentEvent?.participants?.map((participant) => participant.agent_id) || []);
   const mentionedPeople = agents.filter((agent) => mentionedIds.has(agent.id));
   const peopleToday = mentionedPeople.length > 0 ? mentionedPeople : agents.slice(0, 3);
+  const hasCanonicalPeople = mentionedPeople.length > 0;
+  const eventConsequence = eventText(currentEvent, "consequence");
+  const eventSummary = eventText(currentEvent, "summary");
+  const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
   React.useEffect(() => {
     setShowArrival(!arrivalLetterCompletedAt && window.localStorage.getItem("wuxia_arrival_letter_seen") !== "true");
   }, [arrivalLetterCompletedAt]);
@@ -158,7 +169,7 @@ function DayOneToday({
     if (!chosenAgent) return;
     setError("");
     mutation.mutate(
-      { action: "train_disciple", targetAgentId: chosenAgent.id, idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-founding-mission` },
+      { action: "train_disciple", targetAgentId: chosenAgent.id, responseKind, idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-founding-mission` },
       {
         onSuccess: (nextResult) => setResult(nextResult),
         onError: (nextError) => setError(mutationMessage(nextError)),
@@ -187,7 +198,7 @@ function DayOneToday({
         <section>
           <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
             <div>
-              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">People mentioned today</p>
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">{hasCanonicalPeople ? "People in today's account" : "Founding Circle"}</p>
               <h2 className="mt-1 font-serif text-xl font-bold">The founding circle</h2>
             </div>
             <Link href="/agents" className="text-sm font-semibold text-[var(--jade)] hover:underline">Meet everyone</Link>
@@ -197,7 +208,7 @@ function DayOneToday({
               <Link key={agent.id} href={`/agents/${agent.id}`} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)]">
                 <p className="font-serif text-base font-semibold">{agent.name}</p>
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">{deriveKeyRole(agent).title}</p>
-                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">Their story is only beginning.</p>
+                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">{hasCanonicalPeople ? "Named in the account of today." : "One of the people beginning this story with you."}</p>
               </Link>
             ))}
           </div>
@@ -206,23 +217,41 @@ function DayOneToday({
         <section className="border-t border-[var(--border-subtle)] pt-7">
           <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Your first mission</p>
           <h2 className="mt-2 font-serif text-2xl font-bold">Stand beside someone</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Choose one named disciple to receive your attention today. This is not a doctrine or a permanent path. It is the first human promise your sect makes.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
+            {eventConsequence || eventSummary || "The first account has not yet named a turning point. Choose one person to meet, and let the first moment of your history begin."}
+          </p>
+          {eventQuestion && <p className="mt-3 max-w-2xl font-serif text-base italic text-[var(--gold)]">{eventQuestion}</p>}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
             {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => (
               <button key={agent.id} type="button" onClick={() => setChosenAgent(agent)} className={`min-h-16 rounded-lg border p-4 text-left ${chosenAgent?.id === agent.id ? "border-[var(--gold)] bg-[rgba(217,160,91,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
                 <span className="font-serif font-semibold">{agent.name}</span>
-                <span className="mt-1 block text-xs text-[var(--text-muted)]">Listen and encourage</span>
+                <span className="mt-1 block text-xs text-[var(--text-muted)]">{chosenAgent?.id === agent.id ? "Selected person" : "Choose this person"}</span>
               </button>
             ))}
+          </div>
+          <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">How will you meet them?</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {[
+                ["stay_with_them", "Stay with them", "Remain after practice and let them try again."],
+                ["ask_what_they_saw", "Ask what they saw", "Listen for what the elder may have missed."],
+                ["invite_them_to_speak", "Invite them to speak", "Give their first honest opinion room to be heard."],
+              ].map(([kind, title, description]) => (
+                <button key={kind} type="button" onClick={() => setResponseKind(kind)} className={`min-h-20 rounded-lg border p-4 text-left ${responseKind === kind ? "border-[var(--jade)] bg-[rgba(118,170,152,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
+                  <span className="font-serif font-semibold">{title}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{description}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div className="mt-5 flex flex-col gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="space-y-2 text-sm">
               <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate</p>
               <p><span className="text-[var(--text-muted)]">Risk:</span> low</p>
-              <p><span className="text-[var(--text-muted)]">Purpose:</span> begin a person&apos;s story</p>
+              <p><span className="text-[var(--text-muted)]">You will see:</span> {chosenAgent?.name || "the chosen person"}&apos;s response in Today and People</p>
             </div>
             {!result ? (
-              <button type="button" onClick={supportChosenAgent} disabled={!chosenAgent || mutation.isPending} className="min-h-11 rounded-md bg-[var(--jade-deep)] px-5 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">{mutation.isPending ? "Speaking with the sect..." : `Support ${chosenAgent?.name || "a disciple"}`}</button>
+              <button type="button" onClick={supportChosenAgent} disabled={!chosenAgent || mutation.isPending} className="min-h-11 rounded-md bg-[var(--jade-deep)] px-5 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">{mutation.isPending ? "Speaking with the sect..." : `${responseKind === "stay_with_them" ? "Stay with" : responseKind === "ask_what_they_saw" ? "Ask" : "Invite"} ${chosenAgent?.name || "a disciple"}`}</button>
             ) : (
               <div className="max-w-sm text-sm leading-6 text-[var(--text-secondary)]"><p className="font-serif text-lg font-semibold text-[var(--text-primary)]">The first promise has been answered.</p><p className="mt-1">{result.consequence || `${chosenAgent?.name} has heard you. The first sign of consequence is already part of today's story.`}</p><Link href={`/agents/${chosenAgent?.id}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--jade)] hover:underline">Follow {chosenAgent?.name}&apos;s progress <ChevronRight className="ml-1 h-4 w-4" /></Link></div>
             )}

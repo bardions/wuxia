@@ -166,6 +166,7 @@ export type SectActionResult = {
   occurred_at: string;
   event_id?: string;
   target_agent_id?: string;
+  response_kind?: string;
   consequence?: string;
   status?: string;
   timing_era?: string;

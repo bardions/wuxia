@@ -91,10 +91,10 @@ export function useUpdateSectName() {
 
 export function useExecuteSectAction(sectId?: string) {
 	const queryClient = useQueryClient();
-	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; idempotencyKey: string }>({
-		mutationFn: async ({ action, targetAgentId, idempotencyKey }: { action: string; targetAgentId?: string; idempotencyKey: string }) => {
+	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }>({
+		mutationFn: async ({ action, targetAgentId, responseKind, idempotencyKey }: { action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }) => {
 			if (!sectId) throw new Error("A sect is required before submitting this decision.");
-			return executeSectAction({ sectId, action, targetAgentId, idempotencyKey });
+			return executeSectAction({ sectId, action, targetAgentId, responseKind, idempotencyKey });
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.player });

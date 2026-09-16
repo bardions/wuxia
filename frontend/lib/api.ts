@@ -176,7 +176,7 @@ export async function getSectEvolution(sectId: string): Promise<SectEvolution> {
   return request<SectEvolution>(`/api/v1/sects/${sectId}/evolution`);
 }
 
-export async function executeSectAction({ sectId, action, targetAgentId, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; idempotencyKey: string }): Promise<SectActionResult> {
+export async function executeSectAction({ sectId, action, targetAgentId, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
     const cost =
       action === "research" ? 20 :
@@ -190,7 +190,7 @@ export async function executeSectAction({ sectId, action, targetAgentId, idempot
   }
   return requestMutation<SectActionResult>({
     path: "/api/v1/sect-actions",
-    body: { sect_id: sectId, action, target_agent_id: targetAgentId, sect_size: 1, efficiency_bonus: 0 },
+    body: { sect_id: sectId, action, target_agent_id: targetAgentId, response_kind: responseKind, sect_size: 1, efficiency_bonus: 0 },
     idempotencyKey,
   });
 }

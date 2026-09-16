@@ -156,7 +156,11 @@ Work:
 - Distinguish canonical event participants from roster fallback.
 - Put one concrete human scene above the response choice.
 - Generate response options from the event's involved people and context.
-- Remove generic three-card selection where all options say the same thing.
+- Separate person selection from response selection. The player first chooses who to meet, then
+  explicitly chooses how to meet them. Remove generic three-card selection where all options say
+  the same thing. Founding responses use
+  deterministic response kinds: `stay_with_them`, `ask_what_they_saw`, and
+  `invite_them_to_speak`.
 - Render `What changed`, `Who noticed`, and `What may come next` after resolution.
 - Keep immediate event facts distinct from later storyteller prose.
 - Refetch canonical events and chronicles after mutations.
@@ -165,7 +169,9 @@ Acceptance:
 
 - The first response is a reaction to a concrete event, not an isolated catalog action.
 - The player can name the involved people and the tension between them.
+- The player can explain both who they chose and how they chose to meet them.
 - The response changes a canonical event and returns a server-authored consequence.
+- The selected response kind is included in the idempotency hash and canonical event context.
 - Today and Chronicles show that consequence without duplicate or contradictory prose.
 - The player leaves with an unresolved question.
 

@@ -80,6 +80,11 @@ exist, label the section `Founding Circle`. The first decision must respond to t
 a person selection without a distinct desire, tension, or consequence is not a meaningful narrative
 decision.
 
+Founding Era responses are server-validated and deterministic. The current response vocabulary is
+`stay_with_them`, `ask_what_they_saw`, and `invite_them_to_speak`; each produces a distinct
+canonical consequence and next question. The UI presents these responses in human language but
+never calculates their consequences locally.
+
 The action lifecycle projection is authoritative for return expectations. It returns `status`,
 `timing_era`, `submitted_at`, `expected_return_at`, and `completed_at` from FastAPI. After a
 person-targeted action, the frontend refetches events and chronicles using the existing centralized

@@ -162,23 +162,13 @@ export function AppShell({
           </div>
         </div>
 
-        {/* Momentum Quick Banner in Sidebar */}
-        <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+        {canReveal(sectDay, 20) && <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-              Momentum
-            </span>
-            <span className="font-mono font-semibold text-[var(--jade)]">
-              {momentumPercentage}%
-            </span>
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Momentum</span>
+            <span className="font-mono font-semibold text-[var(--jade)]">{momentumPercentage}%</span>
           </div>
-          <div className="mt-2 meter-track h-1.5 w-full">
-            <div
-              className="meter-fill"
-              style={{ width: `${Math.min(100, Math.max(0, momentumPercentage))}%` }}
-            />
-          </div>
-        </div>
+          <div className="mt-2 meter-track h-1.5 w-full"><div className="meter-fill" style={{ width: `${Math.min(100, Math.max(0, momentumPercentage))}%` }} /></div>
+        </div>}
 
         {/* Nav Links */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -331,16 +321,22 @@ export function AppShell({
 
           <div className="flex items-center gap-2">
             {/* Momentum Indicator Pill (Mobile & Desktop) */}
-            <Link
-              href={"/decisions" as never}
-              className="flex items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)]"
-              title="Daily Sect Momentum"
-            >
-              <span className="font-mono font-medium">{momentumPercentage}%</span>
-              <span className="hidden sm:inline text-[10px] uppercase tracking-wider opacity-80">
-                Momentum
+            {canReveal(sectDay, 20) ? (
+              <Link
+                href={"/decisions" as never}
+                className="flex items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)]"
+                title="Daily Sect Momentum"
+              >
+                <span className="font-mono font-medium">{momentumPercentage}%</span>
+                <span className="hidden sm:inline text-[10px] uppercase tracking-wider opacity-80">
+                  Momentum
+                </span>
+              </Link>
+            ) : (
+              <span className="hidden text-[10px] uppercase tracking-wider text-[var(--text-muted)] sm:inline">
+                First day
               </span>
-            </Link>
+            )}
 
             {/* Notification Bell */}
             <Link

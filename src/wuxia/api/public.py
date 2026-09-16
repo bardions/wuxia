@@ -559,6 +559,7 @@ async def execute_sect_action(
         sect_size=payload.sect_size,
         efficiency_bonus=payload.efficiency_bonus,
         target_agent_id=payload.target_agent_id,
+        response_kind=payload.response_kind,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
     )
     return SectActionRead(**result)
