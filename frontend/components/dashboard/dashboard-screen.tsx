@@ -8,6 +8,7 @@ import {
   Bell,
   BookOpen,
   ChevronRight,
+  Clock,
   Compass,
   Crown,
   Flame,
@@ -25,6 +26,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
+import { estimateReadingTime } from "@/lib/reading-time";
 import {
   useAgents,
   useChronicles,
@@ -371,6 +373,9 @@ export function DashboardScreen() {
                   ? formatDate(chronicle.generated_at, { month: "long", day: "numeric", year: "numeric" })
                   : "Recorded at Dawn"}
               </span>
+              <span className="hidden sm:inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 text-[10px] font-mono text-[var(--gold)]">
+                {estimateReadingTime(chronicle?.narrative)}
+              </span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -490,7 +495,13 @@ export function DashboardScreen() {
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">
                     Expedition Crossing
                   </span>
-                  <Compass className="h-4 w-4 text-[var(--cinnabar)]" />
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--cinnabar)]">
+                      <Clock className="h-2.5 w-2.5" />
+                      Next Dawn Return
+                    </span>
+                    <Compass className="h-4 w-4 text-[var(--cinnabar)]" />
+                  </div>
                 </div>
                 <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">
                   Wilderness Scouting
@@ -500,7 +511,10 @@ export function DashboardScreen() {
                 </p>
               </div>
 
-              <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+              <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                  Expected: Tomorrow 06:00
+                </span>
                 <Link
                   href="/decisions"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
@@ -518,7 +532,13 @@ export function DashboardScreen() {
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">
                     Martial Guidance
                   </span>
-                  <Swords className="h-4 w-4 text-[var(--gold)]" />
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]">
+                      <Clock className="h-2.5 w-2.5" />
+                      Next Dawn Return
+                    </span>
+                    <Swords className="h-4 w-4 text-[var(--gold)]" />
+                  </div>
                 </div>
                 <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">
                   Inner Hall Forms
@@ -528,7 +548,10 @@ export function DashboardScreen() {
                 </p>
               </div>
 
-              <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+              <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                  Expected: Tomorrow 06:00
+                </span>
                 <Link
                   href="/decisions"
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gold)] hover:underline"

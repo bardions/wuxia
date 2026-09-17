@@ -123,6 +123,18 @@ Completed verification assertions:
 - Day 3: `/agents` shows people, social continuity, and lineage tree; dossier timeline and bonds deep-link directly into canonical `/story-chains/[eventId]`
 - Day 10: `/archive` shows the living archive hero, epoch narrative, turning points, and remembered sect continuity; Sect history remains hidden
 - Day 20: `/sect` and `/sect/evolution` show historical interpretation; Sanctuaries and Hall charters remain disabled until a specific server-declared discovery event is present in the sect's record
+- Story Chains: `/story-chains/[eventId]` surfaces disciple memory traces, narrative scene tension, next question, linked relationship state transitions, and chronicle excerpt snapshots
+- Martial Circuits & Tournaments: `/archive` presents seasonal tournament annals with match records, victor laurels, and direct links to duel story chains
+- Dynamic Reading Time: Hero chronicles, daily accounts, and seasonal annals estimate reading length (e.g., `1 min read`, `2 min read`) to support comfortable reading rhythms
+- Theme & Accessibility Contrast: Light/dark palettes enforce strict WCAG AA contrast for text-primary, text-secondary, jade, gold, and cinnabar tokens
+- Delayed Missions: Day 20+ decisions and dashboard mandates render dynamic return countdowns and dawn timestamp projections (`expected_return_at`)
+- Memorial Hall: Ancestor milestone plaques wire directly to historical epoch annals (`onSelectEra`)
+- Gossip & Rumors: `/gossip` exclusively projects real relationship tension/admiration delta shifts and witnessed event tensions into grounded rumors linking back to `/story-chains/[eventId]`
+- Diplomacy Chronicles: `/diplomacy` attaches narrative breach/fulfillment chronicles, impending expiration warnings, and provincial hegemony transition story threads to landmarks
+- Offline Mode Indicator: [AppShell](frontend/components/layout/app-shell.tsx) displays an elegant status banner (*"Reading from Ancestral Memory"*) when disconnected, gracefully serving cached chronicles
+- Admin Telemetry Deep-Links: Operational alerts on `/operations` link directly to chronicle and story queue pipeline traces
+- Cost Minimization: Server-side engagement telemetry storage and log analytics ingestion are disabled by default (`ENABLE_SERVER_TELEMETRY=false`, `ENABLE_LOG_ANALYTICS=false`) to eliminate database write volume and monitoring spend until live release
+- Offline PWA Reflection: Service worker caches historical chronicles, dossiers, relationship logs, and archive snapshots for offline reading rhythm
 - Mobile (<380px): Viewports preserve 44px touch targets, readable scene layouts, and wrap without horizontal overflow
 
 Required backend contract assertions:

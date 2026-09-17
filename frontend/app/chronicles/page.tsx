@@ -19,6 +19,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { ChronicleNewspaperLayout } from "@/components/chronicles/newspaper-layout";
+import { estimateReadingTime } from "@/lib/reading-time";
 import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
 
 const formatDate = (value: string) =>
@@ -106,9 +107,14 @@ export default function ChroniclesPage() {
           {/* Main Chronicle Article */}
           <article className="min-w-0">
             <header className="mb-8">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.08)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
-                <BookOpen className="h-3 w-3" /> Daily Account
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.08)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
+                  <BookOpen className="h-3 w-3" /> Daily Account
+                </span>
+                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 text-[10px] font-mono text-[var(--gold)]">
+                  {estimateReadingTime(chronicle?.narrative)}
+                </span>
+              </div>
               <h1 className="mt-3 font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
                 {chronicle ? "What the Day Gathered" : "A Question Worth Carrying"}
               </h1>

@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, ChevronLeft, ServerCog, TriangleAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ServerCog, Sparkles, TriangleAlert } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ApiClientError } from "@/lib/api-client";
 import { useOperationalDashboard } from "@/lib/hooks";
@@ -193,9 +193,26 @@ export function OperationsScreen() {
                       <span className="text-[11px] text-[var(--text-muted)]">Normal</span>
                     )}
                   </div>
-                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    {alert.code} · value: {alert.value} · threshold: {alert.threshold}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11px]">
+                    <span className="text-[var(--text-secondary)] font-mono">
+                      {alert.code} · value: {alert.value} · threshold: {alert.threshold}
+                    </span>
+                    {alert.triggered && (
+                      <Link
+                        href={
+                          alert.code.includes("CHRONICLE") || alert.code.includes("LATENCY")
+                            ? "/chronicles"
+                            : alert.code.includes("QUEUE") || alert.code.includes("SIMULATION")
+                            ? "/story-chains"
+                            : "/notifications"
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-[var(--gold)] hover:underline"
+                      >
+                        <span>Investigate pipeline traces</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>

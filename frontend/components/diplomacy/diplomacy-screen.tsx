@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LandmarkHeatmap } from "@/components/diplomacy/landmark-heatmap";
-import { usePlayer, useProposeTreaty, useRegionalLandmarks, useTreaties } from "@/lib/hooks";
+import { useEvents, usePlayer, useProposeTreaty, useRegionalLandmarks, useTreaties } from "@/lib/hooks";
 import type { RegionalLandmarkInfluence, Treaty } from "@/lib/types";
 
 type Tab = "treaties" | "landmarks";
@@ -51,6 +52,7 @@ export function DiplomacyScreen() {
   const sect = player.data?.sects[0];
   const { data: treaties = [], isLoading: treatiesLoading } = useTreaties(sect?.id);
   const { data: landmarks = [], isLoading: landmarksLoading } = useRegionalLandmarks();
+  const events = useEvents(sect?.id);
   const proposeMutation = useProposeTreaty();
 
   const [activeTab, setActiveTab] = useState<Tab>("treaties");
@@ -197,6 +199,66 @@ export function DiplomacyScreen() {
                         <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
                           {treaty.notes}
                         </p>
+
+                        {/* Attached Narrative Chronicle for Breaches, Expirations, or Active Accords */}
+                        {(() => {
+                          const matchingEvent = (events.data || []).find(
+                            (e) =>
+                              (e.context?.treaty_id === treaty.id ||
+                                (e.context?.target_sect_name === treaty.target_sect_name && e.event_type.includes("treaty"))) &&
+                              (e.context?.narrative || e.context?.consequence || e.context?.scene)
+                          );
+
+                          const narrativeText =
+                            matchingEvent?.context?.narrative ||
+                            matchingEvent?.context?.consequence ||
+                            matchingEvent?.context?.scene;
+
+                          if (treaty.status === "breached") {
+                            return (
+                              <div className="mt-3 rounded-lg border border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.06)] p-3 text-xs">
+                                <span className="font-mono text-[10px] font-bold uppercase text-[var(--cinnabar)] block mb-1">
+                                  Breach Chronicle
+                                </span>
+                                <p className="font-serif italic text-[var(--text-primary)] leading-relaxed">
+                                  {typeof narrativeText === "string"
+                                    ? narrativeText
+                                    : `Hostilities erupted, rupturing the accord between ${sect?.name || "the sect"} and ${treaty.target_sect_name}. Disciples now view the border passes with open suspicion.`}
+                                </p>
+                              </div>
+                            );
+                          }
+
+                          if (treaty.status === "fulfilled") {
+                            return (
+                              <div className="mt-3 rounded-lg border border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.06)] p-3 text-xs">
+                                <span className="font-mono text-[10px] font-bold uppercase text-[var(--gold)] block mb-1">
+                                  Fulfillment Annal
+                                </span>
+                                <p className="font-serif italic text-[var(--text-primary)] leading-relaxed">
+                                  {typeof narrativeText === "string"
+                                    ? narrativeText
+                                    : `The full term of this treaty concluded in good faith. Both sects have deepened their mutual renown and trade pathways.`}
+                                </p>
+                              </div>
+                            );
+                          }
+
+                          if (treaty.days_remaining <= 5 && treaty.status === "active") {
+                            return (
+                              <div className="mt-3 rounded-lg border border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.06)] p-3 text-xs">
+                                <span className="font-mono text-[10px] font-bold uppercase text-[var(--gold)] block mb-1">
+                                  Impending Expiration
+                                </span>
+                                <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                                  This accord will expire in {treaty.days_remaining} days. Prepare envoys to propose a renewal before the pact dissolves.
+                                </p>
+                              </div>
+                            );
+                          }
+
+                          return null;
+                        })()}
 
                         {/* Terms Highlights */}
                         <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg bg-[var(--surface-raised)] p-3 text-[11px]">
@@ -429,6 +491,47 @@ export function DiplomacyScreen() {
                                 </div>
                               ))}
                             </div>
+
+                            {/* Hegemony Transition Story Hook / Headline */}
+                            {(() => {
+                              const matchingEvent = (events.data || []).find(
+                                (e) =>
+                                  (e.context?.landmark_id === landmark.landmark_id ||
+                                    e.context?.landmark_name === landmark.landmark_name ||
+                                    (e.context?.region_name === landmark.region_name && e.event_type.includes("landmark"))) &&
+                                  (e.context?.scene || e.context?.consequence || e.context?.narrative)
+                              );
+
+                              const headline =
+                                (matchingEvent?.context?.narrative as string) ||
+                                (matchingEvent?.context?.consequence as string) ||
+                                (matchingEvent?.context?.scene as string) ||
+                                (landmark.status === "dominant"
+                                  ? `${landmark.dominant_sect_name || "A prevailing sect"} holds uncontested gravity across ${landmark.region_name}.`
+                                  : landmark.status === "contested"
+                                  ? `Rival disciples skirmish along the perimeter passes of ${landmark.landmark_name}.`
+                                  : `The sanctuary remains quiet, awaiting a sect strong enough to claim its gravity.`);
+
+                              return (
+                                <div className="mt-3 rounded-lg border border-[rgba(217,160,91,0.2)] bg-[rgba(217,160,91,0.04)] p-2.5 text-[11px]">
+                                  <span className="font-mono text-[9px] font-bold uppercase text-[var(--gold)] block mb-0.5">
+                                    Hegemony Chronicle
+                                  </span>
+                                  <p className="font-serif italic text-[var(--text-primary)] leading-relaxed">
+                                    &ldquo;{headline}&rdquo;
+                                  </p>
+                                  {matchingEvent && (
+                                    <Link
+                                      href={`/story-chains/${matchingEvent.id}`}
+                                      className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--jade)] hover:underline"
+                                    >
+                                      <span>Witness transition thread</span>
+                                      <ChevronRight className="h-3 w-3" />
+                                    </Link>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
                       );

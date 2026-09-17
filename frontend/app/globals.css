@@ -23,18 +23,18 @@
 [data-theme="light"] {
   --background: #f4f6f4;
   --surface: #ffffff;
-  --surface-raised: #ebf0ee;
-  --surface-selected: #deede6;
-  --text-primary: #17211e;
-  --text-secondary: #40524c;
-  --text-muted: #738780;
-  --border-subtle: #d2ded8;
-  --border-strong: #a5bab0;
-  --jade: #367c69;
-  --jade-deep: #25584a;
-  --cinnabar: #b84132;
-  --gold: #9e7529;
-  --mist: #4d718a;
+  --surface-raised: #e8eee9;
+  --surface-selected: #d8e5de;
+  --text-primary: #121a17;
+  --text-secondary: #2f4039;
+  --text-muted: #576b63;
+  --border-subtle: #cbd8d1;
+  --border-strong: #94aaa0;
+  --jade: #256653;
+  --jade-deep: #1b493b;
+  --cinnabar: #a63223;
+  --gold: #8a6217;
+  --mist: #395c73;
 }
 
 * { box-sizing: border-box; }

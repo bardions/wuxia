@@ -488,6 +488,315 @@ test.describe("Alpha route smoke", () => {
     }
   });
 
+  test("Story Chain Detail Screen renders causal narrative, disciple memories, and chronicle excerpt snapshot", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "event-chain-999",
+            sect_id: "sect-1",
+            event_type: "expedition_ruins_discovery",
+            severity: 0.85,
+            occurred_at: "2026-09-08T00:00:00Z",
+            context: {
+              scene: "The expedition cohort entered the sunken hall of the ancient stone pagoda.",
+              tension: "The guardian array hummed with forgotten lightning.",
+              consequence: "Elder Ren deciphered the talisman before the seal shattered.",
+              next_question: "What remains buried in the deeper crypts?",
+              memories: [
+                {
+                  agent_id: "agent-1",
+                  agent_name: "Elder Ren",
+                  memory_type: "Triumph",
+                  description: "Held the talisman steady under lightning pressure.",
+                  importance: 0.9,
+                },
+              ],
+            },
+            participants: [{ agent_id: "agent-1", role: "mentor" }],
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.95, qi_affinity: 0.88, traits: [], goals: [] },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/chronicles**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "chron-999",
+            event_id: "event-chain-999",
+            sect_id: "sect-1",
+            narrative: "The expedition party returned at dusk carrying stone rubbings from the pagoda.\n\nElder Ren gathered the disciples to demonstrate the ancient talisman form.",
+            generated_at: "2026-09-08T06:00:00Z",
+          },
+        ]),
+      });
+    });
+
+    await page.goto("/story-chains/event-chain-999");
+    await expect(page.getByRole("heading", { name: "Expedition Ruins Discovery" })).toBeVisible();
+    await expect(page.getByText("The expedition cohort entered the sunken hall")).toBeVisible();
+    await expect(page.getByText("Chronicle Excerpt Snapshot")).toBeVisible();
+    await expect(page.getByText("Disciple Memories & Impressions")).toBeVisible();
+    await expect(page.getByText("Held the talisman steady under lightning pressure.")).toBeVisible();
+  });
+
+  test("Memorial Hall ancestor plaque wires to filtered seasonal annals in Archive", async ({ page, context }) => {
+    await seedSession(page, context, 10);
+
+    await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "snapshot-year-1-spring",
+            year: 1,
+            season: "spring",
+            sect_records: [{ sect_id: "sect-1", sect_name: "Cloud Peak Sect", tier: "sky", accumulated_prestige: 100, dominant_masteries: ["sword"], active_traditions: ["Grand Gale"], landmarks_controlled: 1, tournaments_won: 0, ruins_conquered: 0, treaties_fulfilled: 0, feuds_won: 0, historical_title: "The Grand Gale", seasonal_legacy_summary: "Patriarch Shen Feng cleared the mountain bamboo passes." }],
+            landmark_influence_maps: [],
+            major_milestone_headlines: ["Founding Epoch sealed in spring."],
+            realm_chronicle: "The founding spring began under the solitary blade of Shen Feng.",
+            created_at: "2026-09-01T00:00:00Z",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/archive/epoch-summary", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          start_year: 1,
+          end_year: 1,
+          total_snapshots: 1,
+          dominant_realm_sects: ["Cloud Peak Sect"],
+          total_tournaments_held: 0,
+          total_ruins_conquered: 0,
+          epoch_narrative: "The founding era of the living realm.",
+        }),
+      });
+    });
+
+    await page.goto("/archive");
+    await page.getByRole("button", { name: /Memorial Hall of Ancestors/i }).click();
+    await expect(page.getByText("Sanctum of Ancestral Remembrance")).toBeVisible();
+    await expect(page.getByText("Patriarch Shen Feng")).toBeVisible();
+
+    const readAnnalsButton = page.getByRole("button", { name: /Read Year 1 spring Annals/i });
+    await expect(readAnnalsButton).toBeVisible();
+    await readAnnalsButton.click();
+
+    // Switches back to Chronicles tab and displays Year 1 Spring Record
+    await expect(page.getByRole("heading", { name: "Annals of the Living Realm" })).toBeVisible();
+    await expect(page.getByText("The founding spring began under the solitary blade")).toBeVisible();
+  });
+
+  test("Gossip & Whispers page renders grounded rumors linked to real relationship discord and events", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.9, qi_affinity: 0.85, traits: [], goals: [] },
+          { id: "agent-2", sect_id: "sect-1", name: "Mei of the Reed Hall", cultivation_stage: "Breath Gathering", loyalty: 0.7, qi_affinity: 0.7, traits: [], goals: [] },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "rel-tension-1",
+            sect_id: "sect-1",
+            source_agent_id: "agent-1",
+            target_agent_id: "agent-2",
+            relationship_event_id: "event-discord-1",
+            interaction_kind: "feud_sparring",
+            score_before: 50,
+            score_after: 25,
+            delta: -25,
+            old_type: "friendly",
+            new_type: "rival",
+            story_hook: "A disagreement over the inner scripture forms left a cold silence between them.",
+            occurred_at: "2026-09-09T00:00:00Z",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "event-discord-1",
+            sect_id: "sect-1",
+            event_type: "feud_sparring",
+            severity: 0.8,
+            occurred_at: "2026-09-09T00:00:00Z",
+            context: {
+              tension: "The disciples are whispering about who truly holds authority over the sparring grounds.",
+              scene: "The practice swords clashed with unnecessary force.",
+            },
+            participants: [
+              { agent_id: "agent-1", role: "elder" },
+              { agent_id: "agent-2", role: "disciple" },
+            ],
+          },
+        ]),
+      });
+    });
+
+    await page.goto("/gossip");
+    await expect(page.getByRole("heading", { name: "Gossip & Whispers" })).toBeVisible();
+    await expect(page.getByText("Elder Ren and Mei of the Reed Hall hold unspoken discord")).toBeVisible();
+    await expect(page.getByText("A disagreement over the inner scripture forms")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Story chain/i }).first()).toBeVisible();
+  });
+
+  test("Diplomacy surface renders Breach Chronicles and Impending Expiration notices", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+
+    await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "treaty-breached-1",
+            kind: "non_aggression_pact",
+            initiator_sect_id: "sect-1",
+            initiator_sect_name: "Cloud Peak Sect",
+            target_sect_id: "rival-1",
+            target_sect_name: "Iron Talon Pavilion",
+            status: "breached",
+            proposed_at: "2026-08-01T00:00:00Z",
+            expires_at: "2026-09-01T00:00:00Z",
+            duration_days: 30,
+            days_remaining: 0,
+            trade_yield_bonus: 0,
+            breach_penalty_score: 50,
+            notes: "Mutual peace pact along the eastern ridge.",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/landmarks", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "event-treaty-breach-1",
+            sect_id: "sect-1",
+            event_type: "treaty_breached",
+            severity: 0.9,
+            occurred_at: "2026-09-02T00:00:00Z",
+            context: {
+              treaty_id: "treaty-breached-1",
+              target_sect_name: "Iron Talon Pavilion",
+              narrative: "Iron Talon disciples raided the eastern medicinal valley, breaking the non-aggression pact.",
+            },
+          },
+        ]),
+      });
+    });
+
+    await page.goto("/diplomacy");
+    await expect(page.getByRole("banner").getByText("Diplomacy & Treaties")).toBeVisible();
+    await expect(page.getByText("Breach Chronicle")).toBeVisible();
+    await expect(page.getByText("Iron Talon disciples raided the eastern medicinal valley")).toBeVisible();
+  });
+
+  test("Annals surface dynamic reading time estimation and tournament annals", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+
+    await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "snapshot-year-1-spring",
+            year: 1,
+            season: "spring",
+            sect_records: [{ sect_id: "sect-1", sect_name: "Cloud Peak Sect", tier: "sky", accumulated_prestige: 100, dominant_masteries: ["sword"], active_traditions: ["Grand Gale"], landmarks_controlled: 1, tournaments_won: 1, ruins_conquered: 0, treaties_fulfilled: 0, feuds_won: 0, historical_title: "The Grand Gale", seasonal_legacy_summary: "Patriarch Shen Feng cleared the mountain bamboo passes." }],
+            landmark_influence_maps: [],
+            major_milestone_headlines: ["Spring Circuit concluded"],
+            realm_chronicle: "The founding spring began under the solitary blade of Shen Feng, lasting through several difficult seasons of discipline.",
+            created_at: "2026-09-01T00:00:00Z",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/archive/epoch-summary", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          start_year: 1,
+          end_year: 1,
+          total_snapshots: 1,
+          dominant_realm_sects: ["Cloud Peak Sect"],
+          total_tournaments_held: 1,
+          total_ruins_conquered: 0,
+          epoch_narrative: "The founding era of the living realm was remembered for its martial tournaments and quiet discipline.",
+        }),
+      });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "event-tourney-1",
+            sect_id: "sect-1",
+            event_type: "tournament_bout",
+            severity: 0.8,
+            occurred_at: "2026-09-05T00:00:00Z",
+            context: {
+              winner_name: "Elder Ren",
+              runner_up_name: "Disciple Xiao Ran",
+              scene: "The final duel on the summit plateau concluded after ninety exchanges.",
+              consequence: "Elder Ren claimed the spring circuit laurel for Cloud Peak Sect.",
+            },
+          },
+        ]),
+      });
+    });
+
+    await page.goto("/archive");
+    await expect(page.getByRole("heading", { name: "Annals of the Living Realm" })).toBeVisible();
+    await expect(page.getByText("min read").first()).toBeVisible();
+    await expect(page.getByText("Martial Circuits & Tournament Annals")).toBeVisible();
+    await expect(page.getByText("Elder Ren vs Disciple Xiao Ran")).toBeVisible();
+    await expect(page.getByText("Victor: Elder Ren")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Duel thread/i })).toBeVisible();
+  });
+
   test("protected route redirects without a session", async ({ page }) => {
     await page.goto("/notifications");
     await expect(page).toHaveURL(/\/login\?next=%2Fnotifications/);

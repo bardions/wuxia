@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import {
   Award,
+  BookOpen,
+  ChevronRight,
   Crown,
   Flame,
   Heart,
@@ -26,6 +28,8 @@ export interface AncestorRecord {
   category: "ascended" | "martyred" | "founding";
   realmReached: string;
   era: string;
+  year?: number;
+  season?: string;
   departureCause: string;
   epitaph: string;
   legacyBlessing: string;
@@ -40,6 +44,8 @@ const DEFAULT_ANCESTORS: AncestorRecord[] = [
     category: "founding",
     realmReached: "Spirit Severing Realm (Tier VII)",
     era: "Founding Epoch, Year 1",
+    year: 1,
+    season: "spring",
     departureCause: "Ascended beyond the Heavenly Tribulation",
     epitaph:
       "When the mountain winds blow through the bamboo peaks, know that the path was cleared by a solitary blade.",
@@ -53,6 +59,8 @@ const DEFAULT_ANCESTORS: AncestorRecord[] = [
     category: "martyred",
     realmReached: "Golden Core Realm (Tier IV)",
     era: "Ancient Ruins Expedition, Year 1",
+    year: 1,
+    season: "autumn",
     departureCause: "Fell sealing the Forbidden Beast of the Obsidian Abyss",
     epitaph:
       "A body may break into dust, but the lineage shall stand unbowed before the storm.",
@@ -66,6 +74,8 @@ const DEFAULT_ANCESTORS: AncestorRecord[] = [
     category: "martyred",
     realmReached: "Foundation Establishment (Tier II)",
     era: "Regional Feud Defense, Year 2",
+    year: 2,
+    season: "summer",
     departureCause: "Held the Eastern Mountain Pass against three rival sects",
     epitaph:
       "One step backward was oblivion; one step forward was the sect's tomorrow.",
@@ -79,6 +89,8 @@ const DEFAULT_ANCESTORS: AncestorRecord[] = [
     category: "ascended",
     realmReached: "Nascent Soul Realm (Tier V)",
     era: "Peaceful Hermitage, Year 2",
+    year: 2,
+    season: "winter",
     departureCause: "Refined the Celestial Elixir and passed peacefully in samadhi",
     epitaph:
       "Every bitter leaf carries a drop of truth; every patient furnace yields gold.",
@@ -89,9 +101,10 @@ const DEFAULT_ANCESTORS: AncestorRecord[] = [
 
 interface MemorialHallProps {
   sectName?: string;
+  onSelectEra?: (year: number, season?: string) => void;
 }
 
-export function MemorialHall({ sectName = "The Living Sect" }: MemorialHallProps) {
+export function MemorialHall({ sectName = "The Living Sect", onSelectEra }: MemorialHallProps) {
   const [ancestors, setAncestors] = useState<AncestorRecord[]>(DEFAULT_ANCESTORS);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -295,6 +308,23 @@ export function MemorialHall({ sectName = "The Living Sect" }: MemorialHallProps
                       {ancestor.legacyBlessing}
                     </span>
                   </div>
+
+                  {/* Wire to Seasonal Annals */}
+                  {ancestor.year && onSelectEra && (
+                    <div className="mt-3">
+                      <button
+                        type="button"
+                        onClick={() => onSelectEra(ancestor.year!, ancestor.season)}
+                        className="inline-flex min-h-11 w-full items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--gold)] hover:border-[var(--gold)] hover:bg-[rgba(217,160,91,0.08)] transition-all"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <BookOpen className="h-3.5 w-3.5" />
+                          <span>Read Year {ancestor.year} {ancestor.season ? `${ancestor.season} ` : ""}Annals</span>
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Offering & Libation Action Footer */}

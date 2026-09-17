@@ -306,6 +306,7 @@ Guardrails:
 - set Azure budget alerts at 50%, 80%, 100% of monthly cap
 - enforce diagnostic ingestion caps on every workspace
 - default short log retention and minimum quotas
+- disable Log Analytics ingestion and server-side engagement telemetry storage (`ENABLE_SERVER_TELEMETRY=false`, `ENABLE_LOG_ANALYTICS=false`) by default until live release to minimize database write volume and cloud ingestion spend
 - review top cost drivers weekly
 - require a written "metric gained" note for every new paid service
 

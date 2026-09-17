@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     azure_openai_deployment: str
     azure_openai_api_version: str = "2024-02-01"
 
+    # Telemetry and log analytics (disabled until live release to cut costs)
+    enable_server_telemetry: bool = False
+    enable_log_analytics: bool = False
+
     # Qi engine
     base_qi_per_activity: int = 10
     qi_decay_rate: float = 0.01

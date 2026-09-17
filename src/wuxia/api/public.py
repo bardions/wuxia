@@ -23,6 +23,7 @@ from wuxia.api.dependencies import (
     enforce_sect_ownership,
 )
 from wuxia.core.api_errors import ApiError
+from wuxia.core.config import settings
 from wuxia.api.schemas import (
     AgentRead,
     build_player_notification,
@@ -464,6 +465,8 @@ def _record_engagement_event(
     event_type: str,
     metadata: dict | None = None,
 ) -> None:
+    if not settings.enable_server_telemetry:
+        return
     session.add(
         PlayerEngagementEventORM(
             player_id=player_id,

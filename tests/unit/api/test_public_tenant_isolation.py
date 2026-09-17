@@ -426,7 +426,8 @@ async def test_notifications_endpoint_supports_page_and_page_size_defaults() -> 
 
 
 @pytest.mark.asyncio
-async def test_chronicle_endpoint_records_open_telemetry() -> None:
+async def test_chronicle_endpoint_records_open_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dependencies.settings, "enable_server_telemetry", True)
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     event_id = uuid.uuid4()
@@ -471,6 +472,56 @@ async def test_chronicle_endpoint_records_open_telemetry() -> None:
         assert response.status_code == 200
         assert len(response.json()) == 1
         assert session.engagement_event_types == ["chronicle_open"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_chronicle_endpoint_skips_telemetry_when_disabled() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    now = datetime.now(tz=timezone.utc)
+    session = _NotificationSessionStub([])
+    stories = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            event_id=event_id,
+            sect_id=sect_id,
+            narrative="The sect archives a meaningful day.",
+            prompt_tokens=120,
+            completion_tokens=80,
+            model_deployment="gpt-story",
+            generated_at=now,
+            event=None,
+        )
+    ]
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    def _chronicle_query_override() -> _ChronicleQueryStub:
+        return _ChronicleQueryStub(expected_player_id=owner_player_id, stories=stories)
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_chronicle_query_service] = _chronicle_query_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get("/api/v1/chronicle")
+
+        assert response.status_code == 200
+        assert len(response.json()) == 1
+        assert session.engagement_event_types == []
     finally:
         app.dependency_overrides.clear()
 

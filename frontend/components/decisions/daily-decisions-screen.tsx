@@ -8,6 +8,7 @@ import {
   BookOpen,
   Check,
   ChevronLeft,
+  Clock,
   Compass,
   Handshake,
   Search,
@@ -257,6 +258,28 @@ function DecisionCard({
   );
 }
 
+function formatReturnCountdown(expectedReturnAt?: string): { countdown: string; label: string } {
+  const targetDate = expectedReturnAt ? new Date(expectedReturnAt) : (() => {
+    const d = new Date();
+    d.setHours(24, 0, 0, 0);
+    return d;
+  })();
+
+  const now = new Date();
+  const diffMs = Math.max(0, targetDate.getTime() - now.getTime());
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+
+  const timeLabel = targetDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const isTomorrow = targetDate.getDate() !== now.getDate();
+  const datePrefix = isTomorrow ? "Tomorrow at " : "Today at ";
+
+  const countdown = diffHours > 0 ? `${diffHours}h ${diffMinutes}m remaining` : `${diffMinutes}m remaining`;
+  const label = `${datePrefix}${timeLabel}`;
+
+  return { countdown, label };
+}
+
 function DecisionSheet({
   decision,
   currentMomentum,
@@ -288,9 +311,7 @@ function DecisionSheet({
     research: "Lamps are being lit in the archive hall.",
   };
 
-  const nextDawn = new Date();
-  nextDawn.setHours(24, 0, 0, 0);
-  const dawnLabel = nextDawn.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const returnInfo = formatReturnCountdown(result?.expected_return_at);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
@@ -336,10 +357,13 @@ function DecisionSheet({
           </div>
           <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
             <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              Action Status
+              Expected Return
             </p>
-            <p className="mt-1 text-xs font-medium text-[var(--text-primary)]">
-              {decision.supported ? "Canonical action ready" : "Review projection unavailable"}
+            <p className="mt-1 text-xs font-mono font-medium text-[var(--gold)]">
+              {returnInfo.label}
+            </p>
+            <p className="mt-0.5 text-[10px] font-mono text-[var(--text-muted)]">
+              {returnInfo.countdown}
             </p>
           </div>
         </div>
@@ -402,17 +426,23 @@ function DecisionSheet({
         {result && (
           <div
             role="status"
-            className="mt-5 rounded-lg border border-[rgba(118,170,152,0.35)] bg-[rgba(61,118,104,0.12)] p-4"
+            className="mt-5 rounded-lg border border-[rgba(118,170,152,0.35)] bg-[rgba(61,118,104,0.12)] p-4 space-y-2"
           >
-            <p className="text-xs font-semibold text-[var(--text-primary)]">
-              The sect is already moving.
-            </p>
-            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-[var(--text-primary)]">
+                The sect is already moving.
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--gold)]">
+                <Clock className="h-3 w-3" />
+                {returnInfo.countdown}
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
               {actionAtmosphere[result.action] || "Word is spreading and the sect has taken up the work."}
-              {" "}Its consequences will find their way into the Chronicle by the next dawn, around {dawnLabel}.
+              {" "}Its consequences will find their way into the Chronicle at {returnInfo.label}.
             </p>
-            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-              Attention {Math.round(result.momentum_before)}% to {Math.round(result.momentum_after)}%. Return then to see what changed.
+            <p className="text-[11px] text-[var(--text-muted)] font-mono">
+              Attention {Math.round(result.momentum_before)}% → {Math.round(result.momentum_after)}%. Return then to see what changed.
             </p>
           </div>
         )}

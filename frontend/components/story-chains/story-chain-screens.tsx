@@ -4,7 +4,7 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, CircleHelp, Compass, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -142,12 +142,14 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
   const events = useEvents(sect?.id);
   const relationships = useRelationshipHistory(sect?.id);
   const chronicles = useChronicles(sect?.id);
+  const agents = useAgents(sect?.id);
 
   const event = (events.data || []).find((item) => item.id === eventId);
   const relationshipChanges = (relationships.data || []).filter(
     (entry) => entry.relationship_event_id === eventId
   );
   const chronicle = (chronicles.data || []).find((item) => item.event_id === eventId);
+  const allAgents = agents.data || [];
 
   if (!event) {
     return (
@@ -165,6 +167,40 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
       </AppShell>
     );
   }
+
+  const rawMemories = Array.isArray(event.context?.memories) ? (event.context?.memories as Record<string, unknown>[]) : [];
+  const participants = event.participants || [];
+  const scene = typeof event.context?.scene === "string" ? event.context.scene : undefined;
+  const tension = typeof event.context?.tension === "string" ? event.context.tension : undefined;
+  const consequence = typeof event.context?.consequence === "string" ? event.context.consequence : undefined;
+  const nextQuestion = typeof event.context?.next_question === "string" ? event.context.next_question : undefined;
+
+  // Derive disciple memory traces if explicit memories array is not provided
+  const memoryTraces = rawMemories.length > 0
+    ? rawMemories.map((m) => {
+        const ag = allAgents.find((a) => a.id === m.agent_id);
+        return {
+          agentId: (m.agent_id as string) || "",
+          agentName: ag?.name || (m.agent_name as string) || "Disciple",
+          memoryType: (m.memory_type as string) || "Impression",
+          description: (m.description as string) || (m.summary as string) || consequence || "Carries the memory of this day.",
+          importance: typeof m.importance === "number" ? m.importance : 0.7,
+        };
+      })
+    : participants.map((p) => {
+        const ag = allAgents.find((a) => a.id === p.agent_id);
+        return {
+          agentId: p.agent_id,
+          agentName: ag?.name || "Cultivator",
+          memoryType: p.role === "mentor" ? "Guidance Record" : p.role === "disciple" || p.role === "student" ? "Formative Lesson" : "Witness Memory",
+          description: consequence || `Participated as ${p.role} during the ${titleCase(event.event_type)}.`,
+          importance: 0.75,
+        };
+      });
+
+  const chronicleParagraphs = chronicle?.narrative
+    ? chronicle.narrative.split(/\n\n+/).filter((p) => p.trim().length > 0)
+    : [];
 
   return (
     <AppShell headerTitle={`Chain: ${titleCase(event.event_type)}`} headerSubtitle="Causal Thread Detail">
@@ -184,45 +220,147 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
           </p>
         </header>
 
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+        {/* Scene & Pressure Context */}
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-            <h2 className="font-serif text-base font-bold">Event Pressure</h2>
+            <h2 className="font-serif text-base font-bold">Event Pressure &amp; Situation</h2>
             <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
               Severity {event.severity.toFixed(2)}
             </span>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-            Relationship impact entries linked to this event: {relationshipChanges.length}
-          </p>
+          {scene && (
+            <p className="font-serif text-sm leading-relaxed text-[var(--text-primary)]">
+              {scene}
+            </p>
+          )}
+          {tension && (
+            <p className="border-l-2 border-[var(--gold)] pl-3 text-xs italic text-[var(--gold)] leading-relaxed">
+              {tension}
+            </p>
+          )}
+          {consequence && (
+            <div className="rounded-lg bg-[var(--surface-raised)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--text-primary)] block mb-0.5">Consequence:</span>
+              {consequence}
+            </div>
+          )}
+          {nextQuestion && (
+            <p className="font-serif text-xs italic text-[var(--jade)]">
+              Unfolding Question: {nextQuestion}
+            </p>
+          )}
         </section>
 
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[var(--gold)]" />
-            <h2 className="font-serif text-base font-bold">Chronicle Excerpt</h2>
+        {/* Chronicle Excerpt Snapshots */}
+        <section className="rounded-xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(26,22,18,0.95),rgba(18,22,24,0.95))] p-5 shadow-sm">
+          <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--gold)]" />
+              <h2 className="font-serif text-base font-bold text-[var(--text-primary)]">
+                Chronicle Excerpt Snapshot
+              </h2>
+            </div>
+            {chronicle && (
+              <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                Recorded {formatDate(chronicle.generated_at)}
+              </span>
+            )}
           </div>
-          <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif sm:text-sm">
-            {chronicle?.narrative.split(/\n+/)[0] ||
-              "No chronicle text has been generated for this event yet."}
-          </p>
+
+          {chronicleParagraphs.length > 0 ? (
+            <div className="space-y-3 font-serif text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+              {chronicleParagraphs.map((para, idx) => (
+                <p key={idx} className="italic text-[var(--text-primary)] leading-6">
+                  &ldquo;{para}&rdquo;
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
+              {chronicle?.narrative || "No chronicle text has been generated for this event yet."}
+            </p>
+          )}
         </section>
 
+        {/* Disciple Memory Traces */}
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+            <h2 className="font-serif text-base font-bold text-[var(--text-primary)]">
+              Disciple Memories &amp; Impressions
+            </h2>
+            <span className="text-[11px] font-mono text-[var(--text-muted)]">
+              {memoryTraces.length} recorded
+            </span>
+          </div>
+
+          {memoryTraces.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {memoryTraces.map((m, idx) => (
+                <article
+                  key={idx}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    {m.agentId ? (
+                      <Link
+                        href={`/agents/${m.agentId}`}
+                        className="font-serif text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] hover:underline"
+                      >
+                        {m.agentName}
+                      </Link>
+                    ) : (
+                      <span className="font-serif text-xs font-bold text-[var(--text-primary)]">
+                        {m.agentName}
+                      </span>
+                    )}
+                    <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]">
+                      {m.memoryType}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    {m.description}
+                  </p>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-muted)] italic">
+              No disciples carry explicit memories from this moment yet.
+            </p>
+          )}
+        </section>
+
+        {/* Linked Relationship Changes */}
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
           <h2 className="font-serif text-base font-bold">Linked Relationship Changes</h2>
           <div className="mt-3 space-y-2.5">
             {relationshipChanges.length ? (
-              relationshipChanges.map((entry) => (
-                <article
-                  key={entry.id}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5"
-                >
-                  <p className="text-xs font-medium text-[var(--text-primary)]">{entry.story_hook}</p>
-                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                    {entry.old_type} → {entry.new_type} ({entry.delta > 0 ? "+" : ""}
-                    {entry.delta})
-                  </p>
-                </article>
-              ))
+              relationshipChanges.map((entry) => {
+                const source = allAgents.find((a) => a.id === entry.source_agent_id);
+                const target = allAgents.find((a) => a.id === entry.target_agent_id);
+                return (
+                  <article
+                    key={entry.id}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5"
+                  >
+                    <div className="flex items-center justify-between text-xs font-medium text-[var(--text-primary)] mb-1">
+                      <div className="flex items-center gap-1.5">
+                        <Link href={`/agents/${entry.source_agent_id}`} className="hover:text-[var(--jade)] hover:underline">
+                          {source?.name || "Cultivator"}
+                        </Link>
+                        <span className="text-[var(--text-muted)]">&amp;</span>
+                        <Link href={`/agents/${entry.target_agent_id}`} className="hover:text-[var(--jade)] hover:underline">
+                          {target?.name || "Cultivator"}
+                        </Link>
+                      </div>
+                      <span className="text-[11px] font-mono text-[var(--jade)]">
+                        {entry.old_type} → {entry.new_type} ({entry.delta > 0 ? "+" : ""}{entry.delta})
+                      </span>
+                    </div>
+                    <p className="text-xs italic text-[var(--text-secondary)] font-serif">&ldquo;{entry.story_hook}&rdquo;</p>
+                  </article>
+                );
+              })
             ) : (
               <p className="text-xs text-[var(--text-muted)]">
                 No relationship state transitions are currently linked to this event.
@@ -234,13 +372,13 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
         <div className="flex flex-wrap gap-3 pt-2">
           <Link
             href={`/notifications?event=${encodeURIComponent(event.id)}`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]"
           >
             Related Notification <ChevronRight className="h-3.5 w-3.5" />
           </Link>
           <Link
             href="/chronicles"
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]"
           >
             Open Chronicle <ChevronRight className="h-3.5 w-3.5" />
           </Link>

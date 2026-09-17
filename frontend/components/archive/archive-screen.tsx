@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Award,
   BookOpen,
@@ -24,8 +25,13 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MemorialHall } from "@/components/archive/memorial-hall";
-import { useEpochSummary, usePlayer, useSnapshots } from "@/lib/hooks";
+import { estimateReadingTime } from "@/lib/reading-time";
+import { useEpochSummary, useEvents, usePlayer, useSnapshots } from "@/lib/hooks";
 import type { SeasonalRealmSnapshot, SectHistoricalRecord } from "@/lib/types";
+
+function titleCase(value: string): string {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
 function seasonColor(season: string): string {
   switch (season) {
@@ -47,6 +53,7 @@ export function ArchiveScreen() {
   const sect = player.data?.sects[0];
   const { data: snapshots = [], isLoading: snapshotsLoading } = useSnapshots();
   const { data: epochSummary, isLoading: epochLoading } = useEpochSummary();
+  const events = useEvents(sect?.id);
 
   const [activeArchiveTab, setActiveArchiveTab] = useState<"chronicles" | "ancestors">("chronicles");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
@@ -131,6 +138,24 @@ export function ArchiveScreen() {
     }
   };
 
+  const handleSelectAncestorEra = (year: number, season?: string) => {
+    setActiveArchiveTab("chronicles");
+    if (season) {
+      setSelectedSeasonFilter(season);
+    }
+    const matchingSnapshot = snapshots.find(
+      (s) => s.year === year && (!season || s.season === season)
+    );
+    if (matchingSnapshot) {
+      setSelectedSnapshotId(matchingSnapshot.id);
+    } else {
+      const matchingYear = snapshots.find((s) => s.year === year);
+      if (matchingYear) {
+        setSelectedSnapshotId(matchingYear.id);
+      }
+    }
+  };
+
   return (
     <AppShell
       headerTitle="Realm Archive"
@@ -166,7 +191,7 @@ export function ArchiveScreen() {
         </div>
 
         {activeArchiveTab === "ancestors" ? (
-          <MemorialHall sectName={sect?.name} />
+          <MemorialHall sectName={sect?.name} onSelectEra={handleSelectAncestorEra} />
         ) : (
           <div className="space-y-8">
             {/* Epoch Overview Hero Banner */}
@@ -174,9 +199,14 @@ export function ArchiveScreen() {
               <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-gradient-to-r from-[rgba(217,160,91,0.12)] via-[var(--surface)] to-[rgba(118,170,152,0.08)] p-6 shadow-md sm:p-8">
                 <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
                   <div className="space-y-3 max-w-2xl">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
-                      <History className="h-3.5 w-3.5" />
-                      <span>Historical Epoch Record (Years {epochSummary.start_year}–{epochSummary.end_year})</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
+                        <History className="h-3.5 w-3.5" />
+                        <span>Historical Epoch Record (Years {epochSummary.start_year}–{epochSummary.end_year})</span>
+                      </div>
+                      <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--gold)]">
+                        {estimateReadingTime(epochSummary.epoch_narrative)}
+                      </span>
                     </div>
                     <h2 className="font-serif text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">
                       Annals of the Living Realm
@@ -341,13 +371,18 @@ export function ArchiveScreen() {
             </div>
 
             {/* Narrative Prose Box */}
-            <div className="rounded-xl border border-[rgba(118,170,152,0.2)] bg-[rgba(118,170,152,0.05)] p-5">
-              <div className="flex items-start gap-3">
-                <BookOpen className="h-5 w-5 shrink-0 text-[var(--jade)] mt-0.5" />
-                <p className="font-serif text-sm leading-relaxed text-[var(--text-primary)] italic">
-                  &ldquo;{activeSnapshot.realm_chronicle}&rdquo;
-                </p>
+            <div className="rounded-xl border border-[rgba(118,170,152,0.2)] bg-[rgba(118,170,152,0.05)] p-5 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-mono text-[var(--text-muted)] border-b border-[var(--border-subtle)] pb-2">
+                <span className="flex items-center gap-1.5 text-[var(--jade)] font-medium">
+                  <BookOpen className="h-3.5 w-3.5" /> Seasonal Record
+                </span>
+                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 text-[10px] text-[var(--gold)]">
+                  {estimateReadingTime(activeSnapshot.realm_chronicle)}
+                </span>
               </div>
+              <p className="font-serif text-sm leading-relaxed text-[var(--text-primary)] italic">
+                &ldquo;{activeSnapshot.realm_chronicle}&rdquo;
+              </p>
             </div>
 
             {/* Milestone Headlines */}
@@ -369,6 +404,94 @@ export function ArchiveScreen() {
                 </div>
               </div>
             )}
+
+            {/* Seasonal Tournaments & Martial Duels Chronicle */}
+            {(() => {
+              const tournamentEvents = (events.data || []).filter(
+                (e) =>
+                  e.event_type.includes("tournament") ||
+                  e.event_type.includes("duel") ||
+                  e.event_type.includes("circuit") ||
+                  e.event_type.includes("competition")
+              );
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="h-4 w-4 text-[var(--gold)]" />
+                      <h4 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                        Martial Circuits &amp; Tournament Annals
+                      </h4>
+                    </div>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                      {tournamentEvents.length > 0 ? `${tournamentEvents.length} Recorded Duels` : "Seasonal Circuit"}
+                    </span>
+                  </div>
+
+                  {tournamentEvents.length > 0 ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {tournamentEvents.map((tEvt) => {
+                        const winner = tEvt.context?.winner_name as string | undefined;
+                        const runnerUp = tEvt.context?.runner_up_name as string | undefined;
+                        const scene = tEvt.context?.scene as string | undefined;
+                        const consequence = tEvt.context?.consequence as string | undefined;
+
+                        return (
+                          <article
+                            key={tEvt.id}
+                            className="rounded-xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(26,22,18,0.9),rgba(20,24,26,0.9))] p-4 space-y-2 flex flex-col justify-between"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]">
+                                  <Swords className="h-3 w-3" />
+                                  Martial Bout
+                                </span>
+                                <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                                  {new Date(tEvt.occurred_at).toLocaleDateString()}
+                                </span>
+                              </div>
+
+                              <h5 className="font-serif text-sm font-bold text-[var(--text-primary)] mt-2">
+                                {winner && runnerUp ? `${winner} vs ${runnerUp}` : titleCase(tEvt.event_type)}
+                              </h5>
+
+                              <p className="text-xs text-[var(--text-secondary)] font-serif italic leading-relaxed mt-1">
+                                &ldquo;{consequence || scene || "Disciples gathered before the central arena to witness the decisive match."}&rdquo;
+                              </p>
+                            </div>
+
+                            <div className="border-t border-[var(--border-subtle)] pt-2 mt-2 flex items-center justify-between text-[11px]">
+                              <span className="text-[var(--jade)] font-medium">
+                                {winner ? `Victor: ${winner}` : "Match Concluded"}
+                              </span>
+                              <Link
+                                href={`/story-chains/${tEvt.id}`}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--gold)] hover:underline"
+                              >
+                                <span>Duel thread</span>
+                                <ChevronRight className="h-3 w-3" />
+                              </Link>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-raised)] p-4 text-xs text-[var(--text-muted)] flex items-start gap-3">
+                      <Trophy className="h-4 w-4 text-[var(--gold)] shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-serif font-semibold text-[var(--text-primary)]">Grand Martial Circuit</p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed">
+                          Tournament laurels throughout this season were contested under regional rules, shaping prestige gravity across all competing halls.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Historical sect records, presented as legacy rather than rankings. */}
             <div className="space-y-3">

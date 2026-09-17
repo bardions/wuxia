@@ -29,6 +29,28 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
 import { canReveal, getSectDay } from "@/lib/early-game";
 
+function useIsOffline() {
+  const [isOffline, setIsOffline] = useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOffline(!window.navigator.onLine);
+
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  return isOffline;
+}
+
 interface AppShellProps {
   children: React.ReactNode;
   headerTitle?: string;
@@ -143,8 +165,24 @@ export function AppShell({
     </section>
   ) : children;
 
+  const isOffline = useIsOffline();
+
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)]">
+      {/* Offline Mode Banner */}
+      {isOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="sticky top-0 z-50 flex items-center justify-center gap-2 border-b border-[var(--gold)] bg-[linear-gradient(90deg,rgba(28,24,18,0.98),rgba(36,28,16,0.98))] px-4 py-1.5 text-center text-xs text-[var(--gold)] backdrop-blur-md"
+        >
+          <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+          <span className="font-serif italic font-medium">
+            Reading from Ancestral Memory — You are offline. Cached chronicles and dossiers remain available for reflection.
+          </span>
+        </div>
+      )}
+
       {/* Desktop Sidebar (lg and up) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--surface)] lg:flex">
         {/* Brand Header */}
