@@ -38,6 +38,8 @@ class DailyMetrics:
     story_chain_retries: int
     story_chain_dead_letters: int
     chronicle_open_rate: float
+    decision_completed_players: int
+    return_after_consequence_players: int
     notification_interaction_rate: float
     daily_return_rate: float
     d1_return_rate: float
@@ -136,6 +138,8 @@ class OperationalDashboard:
     p95_chronicle_latency_seconds: float
     chronicle_open_rate: float
     notification_interaction_rate: float
+    decision_completed_players: int
+    return_after_consequence_players: int
     daily_return_rate: float
     d1_return_rate: float
     d7_return_rate: float
@@ -440,6 +444,24 @@ class MetricsService:
             if active_player_count
             else 0.0
         )
+        decision_completed_players = await self._session.scalar(
+            select(func.count(func.distinct(PlayerEngagementEventORM.player_id)))
+            .select_from(PlayerEngagementEventORM)
+            .where(
+                PlayerEngagementEventORM.created_at >= start_dt,
+                PlayerEngagementEventORM.created_at < end_dt,
+                PlayerEngagementEventORM.event_type == "decision_completed",
+            )
+        )
+        return_after_consequence_players = await self._session.scalar(
+            select(func.count(func.distinct(PlayerEngagementEventORM.player_id)))
+            .select_from(PlayerEngagementEventORM)
+            .where(
+                PlayerEngagementEventORM.created_at >= start_dt,
+                PlayerEngagementEventORM.created_at < end_dt,
+                PlayerEngagementEventORM.event_type == "return_after_consequence",
+            )
+        )
 
         notifications_total = await self._session.scalar(
             select(func.count())
@@ -585,6 +607,8 @@ class MetricsService:
             story_chain_retries=int(story_chain_retries or 0),
             story_chain_dead_letters=int(story_chain_dead_letters or 0),
             chronicle_open_rate=chronicle_open_rate,
+            decision_completed_players=int(decision_completed_players or 0),
+            return_after_consequence_players=int(return_after_consequence_players or 0),
             notification_interaction_rate=notification_interaction_rate,
             daily_return_rate=daily_return_rate,
             d1_return_rate=d1_return_rate,
@@ -836,6 +860,8 @@ class MetricsService:
             p95_chronicle_latency_seconds=p95_latency,
             chronicle_open_rate=float(daily.chronicle_open_rate),
             notification_interaction_rate=float(daily.notification_interaction_rate),
+            decision_completed_players=int(getattr(daily, "decision_completed_players", 0)),
+            return_after_consequence_players=int(getattr(daily, "return_after_consequence_players", 0)),
             daily_return_rate=float(daily.daily_return_rate),
             d1_return_rate=float(daily.d1_return_rate),
             d7_return_rate=float(daily.d7_return_rate),

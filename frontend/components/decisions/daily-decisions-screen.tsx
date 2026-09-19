@@ -550,7 +550,30 @@ export function DailyDecisionsScreen() {
 
       <MomentumHeader current={currentMomentum} />
 
-      <section className="mt-8 grid gap-4 md:grid-cols-2">
+      <section className="mt-6 rounded-xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[rgba(217,160,91,0.15)] text-[var(--gold)]">
+            <Compass className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="font-serif text-sm font-bold text-[var(--text-primary)]">
+              Provincial Pressures &amp; Realm Discovery
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Dispatches from rival sects, ancient discoveries, and landmark contests are unfolding across the realm.
+            </p>
+          </div>
+        </div>
+        <Link
+          href={"/diplomacy" as never}
+          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1.5 text-xs font-semibold text-[var(--gold)] hover:bg-[rgba(217,160,91,0.25)] transition-all shrink-0"
+        >
+          <span>View Realm Feed</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </section>
+
+      <section className="mt-6 grid gap-4 md:grid-cols-2">
         {decisions.map((decision) => (
           <DecisionCard decision={decision} onSelect={openDecision} key={decision.id} />
         ))}

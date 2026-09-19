@@ -58,7 +58,9 @@ async function handler(request: Request, context: { params: Promise<{ path: stri
   }
 
   const { path } = await context.params;
-  const targetPath = path.join("/");
+  const requestUrl = new URL(request.url);
+  const queryString = requestUrl.search;
+  const targetPath = `${path.join("/")}${queryString}`;
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
   const idempotencyKey = request.headers.get("idempotency-key");
   const passthroughHeaders: Record<string, string> = {};

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from wuxia.infrastructure.database.base import Base
 
@@ -37,3 +37,9 @@ class RelationshipChangeORM(Base):
     new_type: Mapped[str] = mapped_column(String(40), nullable=False)
     story_hook: Mapped[str] = mapped_column(String(240), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
+
+    @validates("occurred_at")
+    def normalize_occurred_at(self, _key: str, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            return value.astimezone(UTC).replace(tzinfo=None)
+        return value

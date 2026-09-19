@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
+from wuxia.domain.events.models import EventParticipantRole
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
@@ -38,6 +39,16 @@ class EventRepository(Protocol):
         *,
         sect_id: uuid.UUID,
         agent_id: uuid.UUID,
+        context: dict,
+        severity: float,
+        occurred_at: datetime,
+    ) -> EventORM: ...
+
+    async def create_founding_scene(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        participants: list[tuple[uuid.UUID, EventParticipantRole]],
         context: dict,
         severity: float,
         occurred_at: datetime,

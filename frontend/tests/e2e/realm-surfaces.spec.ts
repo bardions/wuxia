@@ -113,6 +113,44 @@ test("diplomacy and archive surfaces consume live BFF contracts", async ({ page,
       }),
     });
   });
+  await page.route("**/api/backend/api/v1/sects/sect-1/public-dossier", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sect_id: "sect-1",
+        sect_name: "Cloud Peak Sect",
+        tier: "foundation",
+        specialization: "scholarly",
+        historical_title: "Renowned Regional Sect",
+        identity_name: "The Listening Tradition",
+        tradition_stage: "tradition",
+        accumulated_prestige: 180,
+        dominant_masteries: ["scholar"],
+        active_traditions: ["The Listening Tradition"],
+        active_treaties_count: 2,
+        landmarks_controlled_count: 1,
+        ruins_conquered_count: 3,
+        tournaments_won_count: 2,
+        feuds_won_count: 1,
+        legacy_milestones: [
+          "Chartered under The Listening Tradition doctrine",
+          "Claimed 2 tournament championship laurels",
+        ],
+        alliance_rivalry_summary: "Cloud Peak maintains active accords while defending regional influence.",
+        world_reputation_summary: "The sect is remembered for scholarship and patient defense.",
+        long_horizon_recall_references: [
+          {
+            event_id: "event-legacy-1",
+            event_type: "discovery",
+            headline: "The Listening Scripture Hall Discovered",
+            occurred_at: "2026-09-06T06:40:00Z",
+            significance: "Scholarship became the sect's guiding philosophy.",
+          },
+        ],
+      }),
+    });
+  });
 
   await page.goto("/diplomacy");
   await expect(page.getByRole("banner").getByText("Diplomacy & Treaties")).toBeVisible();
@@ -121,4 +159,112 @@ test("diplomacy and archive surfaces consume live BFF contracts", async ({ page,
   await page.goto("/archive");
   await expect(page.getByRole("banner").getByText("Realm Archive")).toBeVisible();
   await expect(page.getByText("Spring Circuit concluded")).toBeVisible();
+  await page.getByRole("button", { name: /Public Sect Dossier/i }).click();
+  await expect(page.getByText("Public Sect Dossier", { exact: true })).toBeVisible();
+  await expect(page.getByText("Rivalry & Alliance World Impact")).toBeVisible();
+  await expect(page.getByText("Long-Term Sect Milestones")).toBeVisible();
+  await expect(page.getByText("Chartered under The Listening Tradition doctrine")).toBeVisible();
+  await expect(page.getByText("The Listening Scripture Hall Discovered")).toBeVisible();
+});
+
+test("diplomacy surfaces recognized rivals, living discovery feed, and follow-up response decisions", async ({
+  page,
+  context,
+}) => {
+  await seedSession(page, context);
+
+  await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
+  await page.route("**/api/backend/api/v1/diplomacy/landmarks**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
+  await page.route("**/api/backend/api/v1/diplomacy/rivals**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          rival_id: "rival-1",
+          rival_name: "Azure Crane Pavilion",
+          tier: "foundation",
+          doctrine: "Scholarly diplomacy and river navigation",
+          disposition: "neutral",
+          relation_score: 15,
+          trust_score: 20,
+          trade_openness: 0.6,
+          espionage_pressure: 0.2,
+          competition_focus: 0.4,
+          martial_pressure: 0.3,
+          latest_event_headline: "Envoys dispatched along the river route",
+          latest_event_summary: "The Pavilion seeks stable trade accords to protect its trade barges.",
+        },
+        {
+          rival_id: "rival-2",
+          rival_name: "Iron Lotus Sect",
+          tier: "foundation",
+          doctrine: "Strict martial vigilance and mountain fortification",
+          disposition: "competitive",
+          relation_score: -20,
+          trust_score: -10,
+          trade_openness: 0.1,
+          espionage_pressure: 0.6,
+          competition_focus: 0.8,
+          martial_pressure: 0.75,
+          latest_event_headline: "Patrols fortified at Whispering Gorge",
+          latest_event_summary: "Iron Lotus disciples monitor frontier passes with sharpened spears.",
+        },
+      ]),
+    });
+  });
+  await page.route("**/api/backend/api/v1/realm/world-feed**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          id: "feed-1",
+          feed_type: "discovery",
+          title: "Ancient Scripture Uncovered in Crimson Valley",
+          summary: "Scouts from multiple sects converged on a buried chamber containing fire cultivation records.",
+          provenance_event_id: "demo-event-1",
+          provenance_system: "sect_evolution",
+          occurred_at: "2026-09-06T06:40:00Z",
+          suggested_action: "Investigate Discovery",
+          suggested_action_target: "/decisions",
+        },
+        {
+          id: "feed-2",
+          feed_type: "rival_move",
+          title: "Iron Lotus Sect Enforces Mountain Pass Tax",
+          summary: "Disciples from Iron Lotus erected watchtowers, asserting regional dominance over trade paths.",
+          provenance_event_id: "demo-event-2",
+          provenance_system: "rival_feud",
+          occurred_at: "2026-09-05T14:20:00Z",
+          suggested_action: "Dispatch Envoy",
+          suggested_action_target: "/decisions",
+        },
+      ]),
+    });
+  });
+
+  await page.goto("/diplomacy");
+
+  // Check Recognized Rivals tab
+  await page.getByRole("button", { name: /Recognized Rivals/i }).click();
+  await expect(page.getByText("Provincial Recognition & Rival Balance")).toBeVisible();
+  await expect(page.getByText("Azure Crane Pavilion")).toBeVisible();
+  await expect(page.getByText("Iron Lotus Sect")).toBeVisible();
+  await expect(page.getByText("Wary Rival")).toBeVisible();
+  await expect(page.getByText("Patrols fortified at Whispering Gorge")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Propose Pact" }).first()).toBeVisible();
+
+  // Check Living Realm Discovery Feed tab
+  await page.getByRole("button", { name: /Realm Discovery Feed/i }).click();
+  await expect(page.getByText("Living Realm Discovery & World Pressure Feed")).toBeVisible();
+  await expect(page.getByText("Ancient Scripture Uncovered in Crimson Valley")).toBeVisible();
+  await expect(page.getByText("Iron Lotus Sect Enforces Mountain Pass Tax")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Investigate Discovery/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Dispatch Envoy/i })).toBeVisible();
+  await expect(page.getByText("Inspect Provenance Thread").first()).toBeVisible();
 });

@@ -140,7 +140,7 @@ export function OperationsScreen() {
             </div>
           </section>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             <Metric
               label="Chronicle Success"
               value={formatPercent(data.chronicle_success_rate)}
@@ -158,6 +158,16 @@ export function OperationsScreen() {
               value={String(data.queue_pending)}
               detail={`${Math.round(data.queue_oldest_pending_age_seconds)}s oldest pending event.`}
               warning={data.queue_pending > 0}
+            />
+            <Metric
+              label="Decision Completion"
+              value={String(data.decision_completed_players ?? 0)}
+              detail="Unique players who completed a sect decision this period."
+            />
+            <Metric
+              label="Return After Consequence"
+              value={String(data.return_after_consequence_players ?? 0)}
+              detail="Players who came back after a decisive consequence."
             />
             <Metric
               label="Daily Return Rate"

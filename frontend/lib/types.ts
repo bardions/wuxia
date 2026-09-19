@@ -148,6 +148,8 @@ export type OperationalDashboard = {
   p95_chronicle_latency_seconds: number;
   chronicle_open_rate: number;
   notification_interaction_rate: number;
+  decision_completed_players?: number;
+  return_after_consequence_players?: number;
   daily_return_rate: number;
   d1_return_rate: number;
   d7_return_rate: number;
@@ -273,4 +275,63 @@ export type HistoricalEpochSummary = {
   total_tournaments_held: number;
   total_ruins_conquered: number;
   epoch_narrative: string;
+};
+
+export type RivalSectRelation = {
+  rival_id: string;
+  rival_name: string;
+  tier: string;
+  doctrine: string;
+  disposition: "allied" | "neutral" | "competitive" | "hostile";
+  relation_score: number;
+  trust_score: number;
+  trade_openness: number;
+  espionage_pressure: number;
+  competition_focus: number;
+  martial_pressure: number;
+  last_contact_at?: string | null;
+  latest_event_headline?: string | null;
+  latest_event_summary?: string | null;
+};
+
+export type WorldFeedItem = {
+  id: string;
+  feed_type: "discovery" | "rival_move" | "landmark_contest" | "treaty_update" | "rumor";
+  title: string;
+  summary: string;
+  provenance_event_id?: string | null;
+  provenance_system: string;
+  occurred_at: string;
+  suggested_action?: string | null;
+  suggested_action_target?: string | null;
+};
+
+export type RecallReference = {
+  event_id: string;
+  event_type: string;
+  headline: string;
+  occurred_at: string;
+  significance: string;
+};
+
+export type PublicSectDossier = {
+  sect_id: string;
+  sect_name: string;
+  tier: string;
+  specialization: string;
+  historical_title: string;
+  identity_name: string;
+  tradition_stage: string;
+  accumulated_prestige: number;
+  dominant_masteries: string[];
+  active_traditions: string[];
+  active_treaties_count: number;
+  landmarks_controlled_count: number;
+  ruins_conquered_count: number;
+  tournaments_won_count: number;
+  feuds_won_count: number;
+  legacy_milestones: string[];
+  alliance_rivalry_summary: string;
+  world_reputation_summary: string;
+  long_horizon_recall_references: RecallReference[];
 };

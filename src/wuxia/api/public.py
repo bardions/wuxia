@@ -1,5 +1,5 @@
 """Public backend endpoints with injected services and repository-backed use cases."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, status
@@ -454,6 +454,34 @@ async def list_chronicle(
             event_type="chronicle_open",
             metadata={"returned_count": len(stories)},
         )
+        now = datetime.now(tz=UTC)
+        recent_decision = await session.scalar(
+            select(func.count())
+            .select_from(PlayerEngagementEventORM)
+            .where(
+                PlayerEngagementEventORM.player_id == principal.player_id,
+                PlayerEngagementEventORM.event_type == "decision_completed",
+                PlayerEngagementEventORM.created_at >= now - timedelta(days=7),
+                PlayerEngagementEventORM.created_at < now - timedelta(minutes=1),
+            )
+        )
+        return_signal_recorded = await session.scalar(
+            select(func.count())
+            .select_from(PlayerEngagementEventORM)
+            .where(
+                PlayerEngagementEventORM.player_id == principal.player_id,
+                PlayerEngagementEventORM.event_type == "return_after_consequence",
+                PlayerEngagementEventORM.created_at >= now.replace(hour=0, minute=0, second=0, microsecond=0),
+            )
+        )
+        if recent_decision and not return_signal_recorded:
+            _record_engagement_event(
+                session=session,
+                player_id=principal.player_id,
+                sect_id=sect_id,
+                event_type="return_after_consequence",
+                metadata={"returned_count": len(stories)},
+            )
     return [ChronicleRead.model_validate(story) for story in stories]
 
 
@@ -548,6 +576,7 @@ async def allocate_qi(
 )
 async def execute_sect_action(
     payload: SectActionRequest,
+    session: DB,
     service: SectActionSvc,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
@@ -564,6 +593,18 @@ async def execute_sect_action(
         target_agent_id=payload.target_agent_id,
         response_kind=payload.response_kind,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
+    )
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        event_type="decision_completed",
+        metadata={
+            "action": payload.action,
+            "target_agent_id": str(payload.target_agent_id) if payload.target_agent_id else None,
+            "status": result.get("status", "committed"),
+            "event_id": str(result["event_id"]) if result.get("event_id") else None,
+        },
     )
     return SectActionRead(**result)
 
@@ -643,6 +684,7 @@ async def get_relationship_bond(
 @router.get("/relationships/history", response_model=list[RelationshipHistoryEntryRead])
 async def list_relationship_history(
     service: RelationshipSvc,
+    session: DB,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
     sect_id: UUID,
@@ -663,6 +705,17 @@ async def list_relationship_history(
         target_agent_id=target_agent_id,
         limit=limit,
         offset=offset,
+    )
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        event_type="relationship_history_loaded",
+        metadata={
+            "source_agent_id": str(source_agent_id) if source_agent_id is not None else None,
+            "target_agent_id": str(target_agent_id) if target_agent_id is not None else None,
+            "returned_count": len(history),
+        },
     )
     return [RelationshipHistoryEntryRead.model_validate(row) for row in history]
 

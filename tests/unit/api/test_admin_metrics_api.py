@@ -183,6 +183,8 @@ class _MetricsServiceStub:
                 "daily_return_rate": 0.27,
                 "d1_return_rate": 0.24,
                 "d7_return_rate": 0.11,
+                "decision_completed_players": 9,
+                "return_after_consequence_players": 4,
                 "npc_events_generated": 3,
                 "thresholds": type(
                     "AlertThresholds",
@@ -400,6 +402,8 @@ async def test_admin_operational_dashboard_endpoint_returns_threshold_alert_view
         body = response.json()
         assert body["queue_pending"] == 4
         assert body["chronicle_attempts"] == 7
+        assert body["decision_completed_players"] == 9
+        assert body["return_after_consequence_players"] == 4
         assert body["thresholds"]["outbox_lag_seconds"] == 60
         assert body["alerts"][0]["code"] == "OUTBOX_LAG"
         assert body["alerts"][0]["triggered"] is True

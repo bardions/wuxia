@@ -214,6 +214,45 @@ function RelationshipsPanel({
   );
 }
 
+function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) {
+  const latest = events[0];
+  if (!latest) {
+    return (
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
+        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
+        <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">No milestone is recorded yet</h2>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+          {agent.name} has not yet entered a major turning point in the sect’s record.
+        </p>
+      </section>
+    );
+  }
+
+  const headline =
+    typeof latest.context?.summary === "string"
+      ? latest.context.summary
+      : typeof latest.context?.consequence === "string"
+        ? latest.context.consequence
+        : typeof latest.context?.scene === "string"
+          ? latest.context.scene
+          : `${agent.name} entered a new chapter of the sect’s living story.`;
+
+  return (
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
+      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
+      <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">
+        {titleCase(latest.event_type)}
+      </h2>
+      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{headline}</p>
+      {typeof latest.context?.next_question === "string" && (
+        <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
+          {latest.context.next_question}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const player = usePlayer();
   const sect = player.data?.sects[0];
@@ -297,6 +336,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
             </div>
           </header>
 
+          <MilestoneSummary agent={agent} events={events} />
           <EventTimeline events={events} />
           <CurrentThreadPanel events={events} />
         </div>

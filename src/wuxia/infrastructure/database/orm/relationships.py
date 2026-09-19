@@ -1,11 +1,11 @@
 """Relationship ORM model — directional agent-to-agent bonds."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import CheckConstraint, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy import Enum as PgEnum
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from wuxia.domain.agents.models import RelationshipType
 from wuxia.infrastructure.database.base import Base
@@ -66,3 +66,9 @@ class RelationshipORM(Base):
     target_agent: Mapped["AgentORM"] = relationship(  # noqa: F821
         "AgentORM", foreign_keys=[target_agent_id], back_populates="incoming_relationships"
     )
+
+    @validates("updated_at")
+    def normalize_updated_at(self, _key: str, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            return value.astimezone(UTC).replace(tzinfo=None)
+        return value

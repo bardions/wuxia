@@ -12,6 +12,7 @@ import {
   Copy,
   Crown,
   Download,
+  Handshake,
   History,
   Landmark,
   MapPin,
@@ -26,7 +27,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { MemorialHall } from "@/components/archive/memorial-hall";
 import { estimateReadingTime } from "@/lib/reading-time";
-import { useEpochSummary, useEvents, usePlayer, useSnapshots } from "@/lib/hooks";
+import { useEpochSummary, useEvents, usePlayer, usePublicSectDossier, useSnapshots } from "@/lib/hooks";
 import type { SeasonalRealmSnapshot, SectHistoricalRecord } from "@/lib/types";
 
 function titleCase(value: string): string {
@@ -53,9 +54,10 @@ export function ArchiveScreen() {
   const sect = player.data?.sects[0];
   const { data: snapshots = [], isLoading: snapshotsLoading } = useSnapshots();
   const { data: epochSummary, isLoading: epochLoading } = useEpochSummary();
+  const { data: dossier, isLoading: dossierLoading } = usePublicSectDossier(sect?.id);
   const events = useEvents(sect?.id);
 
-  const [activeArchiveTab, setActiveArchiveTab] = useState<"chronicles" | "ancestors">("chronicles");
+  const [activeArchiveTab, setActiveArchiveTab] = useState<"chronicles" | "dossier" | "ancestors">("chronicles");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [selectedSeasonFilter, setSelectedSeasonFilter] = useState<string>("all");
   const [copiedEpoch, setCopiedEpoch] = useState(false);
@@ -163,11 +165,11 @@ export function ArchiveScreen() {
     >
       <div className="mx-auto max-w-6xl space-y-8">
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-4">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-4">
           <button
             type="button"
             onClick={() => setActiveArchiveTab("chronicles")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+            className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
               activeArchiveTab === "chronicles"
                 ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] border border-[var(--jade)]"
                 : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -178,20 +180,201 @@ export function ArchiveScreen() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveArchiveTab("ancestors")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
-              activeArchiveTab === "ancestors"
+            onClick={() => setActiveArchiveTab("dossier")}
+            className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              activeArchiveTab === "dossier"
                 ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] border border-[var(--gold)]"
                 : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             <Crown className="h-4 w-4" />
+            <span>Public Sect Dossier &amp; Legacy</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveArchiveTab("ancestors")}
+            className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              activeArchiveTab === "ancestors"
+                ? "bg-[rgba(142,110,210,0.15)] text-[#b89eed] border border-[#a686e0]"
+                : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Mountain className="h-4 w-4" />
             <span>Memorial Hall of Ancestors</span>
           </button>
         </div>
 
         {activeArchiveTab === "ancestors" ? (
           <MemorialHall sectName={sect?.name} onSelectEra={handleSelectAncestorEra} />
+        ) : activeArchiveTab === "dossier" ? (
+          <div className="space-y-8">
+            {/* Dossier Hero Banner */}
+            <div className="relative overflow-hidden rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-lg sm:p-8">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                <div className="space-y-3 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-0.5 text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
+                      <Crown className="h-3.5 w-3.5" />
+                      Public Sect Dossier
+                    </span>
+                    <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--jade)]">
+                      {dossier?.tradition_stage ? `${titleCase(dossier.tradition_stage)} Stage` : "Emerging"}
+                    </span>
+                  </div>
+
+                  <h2 className="font-serif text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                    {dossier?.sect_name || sect?.name || "The Living Sect"}
+                  </h2>
+                  <p className="font-serif italic text-sm text-[var(--gold)]">
+                    &ldquo;{dossier?.historical_title || "Emerging Mountain Hermitage"}&rdquo;
+                  </p>
+                  <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
+                    {dossier?.world_reputation_summary ||
+                      "The sect's renown is recognized across the Nine Provinces for its growing traditions and memory-forged disciples."}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-5 text-center min-w-[200px]">
+                  <span className="text-[10px] uppercase font-mono tracking-widest text-[var(--text-muted)] block">
+                    Accumulated Prestige
+                  </span>
+                  <p className="font-mono text-3xl font-bold text-[var(--gold)] mt-1">
+                    {Math.round(dossier?.accumulated_prestige || 0)}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-1">
+                    {titleCase(dossier?.tier || sect?.tier || "Mortal")} Tier Footprint
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Footprint Counters */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-center">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                <Handshake className="h-5 w-5 mx-auto text-[var(--jade)] mb-1" />
+                <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
+                  {dossier?.active_treaties_count || 0}
+                </span>
+                <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Active Accords</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                <Landmark className="h-5 w-5 mx-auto text-[var(--gold)] mb-1" />
+                <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
+                  {dossier?.landmarks_controlled_count || 0}
+                </span>
+                <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Landmarks Held</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                <Trophy className="h-5 w-5 mx-auto text-[var(--gold)] mb-1" />
+                <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
+                  {dossier?.tournaments_won_count || 0}
+                </span>
+                <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Tourney Laurels</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                <Compass className="h-5 w-5 mx-auto text-[var(--cinnabar)] mb-1" />
+                <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
+                  {dossier?.ruins_conquered_count || 0}
+                </span>
+                <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Ruins Conquered</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 col-span-2 sm:col-span-1">
+                <Swords className="h-5 w-5 mx-auto text-[#8bb0c2] mb-1" />
+                <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
+                  {dossier?.feuds_won_count || 0}
+                </span>
+                <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Feuds Resolved</p>
+              </div>
+            </div>
+
+            {/* Alliance & Rivalry World Impact Summary */}
+            <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 space-y-3 shadow-sm">
+              <div className="flex items-center gap-2 text-[var(--gold)]">
+                <Scroll className="h-4 w-4" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider">
+                  Rivalry &amp; Alliance World Impact
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed sm:text-sm">
+                {dossier?.alliance_rivalry_summary ||
+                  "The sect actively balances diplomatic pacts and boundary vigilance across the Nine Provinces."}
+              </p>
+            </section>
+
+            {/* Long-Term Milestone Surfaces */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                <h3 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  Long-Term Sect Milestones
+                </h3>
+                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                  {dossier?.legacy_milestones?.length || 0} Milestones
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(dossier?.legacy_milestones || []).map((milestone, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4"
+                  >
+                    <Sparkles className="h-4 w-4 text-[var(--gold)] shrink-0 mt-0.5" />
+                    <p className="text-xs text-[var(--text-primary)] font-medium leading-relaxed">{milestone}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Long-Horizon Turning Points & Recall References */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                <div>
+                  <h3 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                    Long-Horizon Recall References
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                    Foundational turning points that forged the sect&apos;s memory across seasons and sessions.
+                  </p>
+                </div>
+              </div>
+
+              {dossier?.long_horizon_recall_references && dossier.long_horizon_recall_references.length > 0 ? (
+                <div className="space-y-3">
+                  {dossier.long_horizon_recall_references.map((ref) => (
+                    <article
+                      key={ref.event_id}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.1)] px-2 py-0.5 text-[9px] font-mono font-bold uppercase text-[var(--gold)]">
+                            {titleCase(ref.event_type)}
+                          </span>
+                          <time className="font-mono text-[11px] text-[var(--text-muted)]">
+                            {new Date(ref.occurred_at).toLocaleDateString()}
+                          </time>
+                        </div>
+                        <h4 className="font-serif text-sm font-bold text-[var(--text-primary)]">{ref.headline}</h4>
+                        <p className="text-xs text-[var(--text-secondary)] font-serif italic">{ref.significance}</p>
+                      </div>
+
+                      <Link
+                        href={`/story-chains/${ref.event_id}`}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--jade)] hover:border-[var(--jade)] transition-all shrink-0"
+                      >
+                        <span>Recall Thread</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">
+                  The sect is still in its founding era. As seasons advance, multi-session turning points will be recorded here.
+                </div>
+              )}
+            </section>
+          </div>
         ) : (
           <div className="space-y-8">
             {/* Epoch Overview Hero Banner */}

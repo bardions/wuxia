@@ -242,27 +242,35 @@ function GossipCard({ item }: { item: GroundedGossipItem }) {
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
         <span className="text-[10px] font-mono text-[var(--text-muted)]">
           {item.sourceEventType ? `Event: ${titleCase(item.sourceEventType)}` : "Canonical witness record"}
         </span>
-        {item.sourceEventId ? (
+        <div className="flex items-center gap-3">
           <Link
-            href={`/story-chains/${item.sourceEventId}`}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--gold)] hover:underline"
+            href="/decisions"
+            className="text-xs font-medium text-[var(--jade)] hover:underline"
           >
-            <span>Story chain</span>
-            <ChevronRight className="h-3.5 w-3.5" />
+            Act on Whisper →
           </Link>
-        ) : (
-          <Link
-            href="/chronicles"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--jade)] hover:underline"
-          >
-            <span>Chronicle</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Link>
-        )}
+          {item.sourceEventId ? (
+            <Link
+              href={`/story-chains/${item.sourceEventId}`}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--gold)] hover:underline"
+            >
+              <span>Story chain</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          ) : (
+            <Link
+              href="/chronicles"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--jade)] hover:underline"
+            >
+              <span>Chronicle</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
       </div>
     </article>
   );

@@ -6,11 +6,11 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot (2026-09-11)
+## Current Snapshot (2026-09-18)
 
-Project stage: Go for Closed Alpha (20–50 players)
+Project stage: Go for Closed Alpha with explicit early-loop clarity gates
 
-Principal review summary (2026-09-11): the project is architecture-healthy, technically verified, and product-coherent, with a strong backend (8.8/10), greatly improved mobile-first frontend (8.4/10), and strict FinOps cost containment (€0–20/mo solo dev, €20–50/mo alpha). The decision is Go for Closed Alpha, with No-Go for Open Alpha and V1 until retention is empirically measured in user return behavior. See `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`.
+Principal review summary (2026-09-18): the project is architecture-healthy, operationally stronger, and now grounded in a server-authored founding-era loop that proves immediate causality. The strongest remaining priority is not technical expansion but early-session clarity: the player must understand what happened today, why the relationship changed, and what the next chapter means. The current recommendation is a controlled closed alpha under strict clarity and retention instrumentation gates.
 
 Recent major capabilities delivered:
 - unified mobile-first `AppShell` with 44px touch targets and bottom navigation bar
@@ -19,6 +19,8 @@ Recent major capabilities delivered:
 - FinOps emergency brake in Azure (Log Analytics capped to minimum quota, staging Postgres stopped when idle)
 - local one-command runner (`scripts/start_local_game.sh`) and rich sect seeder (`scripts/seed_local_rich_sect.py`)
 - full Playwright e2e test suite (8/8 passing) and 267 backend unit tests passing
+- founding-era Sprint 1 telemetry for decision completion, delayed return after consequence,
+  chronicle opens, notification interactions, and relationship-history loads
 
 ---
 
@@ -26,17 +28,17 @@ Recent major capabilities delivered:
 
 | Area | Score / 10 | Summary |
 |---|---:|---|
-| Product Maturity | 8.2 | Strong fantasy and retention logic; 3-step daily loop clearly framed in UI and onboarding |
-| Backend Maturity | 8.8 | Strongest area in the repo; deterministic safety, outbox leasing, and replay paths are mature |
-| Frontend Maturity | 8.4 | Mobile-first AppShell, zero manifest conflicts, responsive layout, dark-palette consistency |
-| Architecture Maturity | 8.7 | Strong domain boundaries; strict narrative AI isolation (AI never decides simulation state) |
-| Game Systems Maturity | 8.1 | Relationship, memory, story-chain, and emergent sect evolution systems operating coherently |
+| Product Maturity | 8.4 | Strong fantasy and retention logic; early-game clarity is now a formal alpha gate rather than an assumption |
+| Backend Maturity | 8.9 | Strongest area in the repo; deterministic safety, outbox leasing, and replay paths remain mature |
+| Frontend Maturity | 8.5 | Mobile-first AppShell is healthy, and the opening session now reflects server-authoritative state more honestly |
+| Architecture Maturity | 8.8 | Strong domain boundaries; strict narrative AI isolation remains correct and valuable |
+| Game Systems Maturity | 8.3 | Relationship, memory, story-chain, and emergent sect evolution systems are coherent, but emotional legibility still needs attention |
 | Security Maturity | 8.2 | JWT family rotation, CSRF origin/token validation, constant-time comparisons, rate limiters |
-| Operations Maturity | 7.8 | Runbooks and gates in place; FinOps cost lock active; ephemeral staging strategy documented |
-| Retention Maturity | 7.6 | Strong narrative hooks; daily loop verified; cohort-level return telemetry to follow in alpha |
-| Alpha Readiness | 8.5 | Go for controlled Closed Alpha (20–50 players) |
-| Beta Readiness | 6.8 | Conditional Go; requires 2–4 weeks of alpha telemetry and balance tuning |
-| Version 1.0 Readiness | 5.8 | Foundation is solid; long-horizon depth (ruin expeditions, diplomacy) planned post-beta |
+| Operations Maturity | 8.0 | Runbooks and gates are in place; environment and replay correctness are now part of launch guardrails |
+| Retention Maturity | 7.9 | Strong narrative hooks and daily loop are verified; return behavior and relationship depth must be measured in alpha |
+| Alpha Readiness | 8.6 | Go for controlled Closed Alpha under explicit early-loop clarity and retention telemetry gates |
+| Beta Readiness | 7.0 | Conditional Go after alpha telemetry, retention proof, and relationship clarity improvements |
+| Version 1.0 Readiness | 6.0 | Foundation is solid; long-horizon depth still planned behind beta validation |
 
 ---
 
@@ -82,6 +84,9 @@ This is the right long-term fantasy for the project.
 - ensure each screen answers: why does this matter emotionally?
 - make discovery, rivalry, gossip, and sect history primary product hooks
 - instrument retention by story-open behavior, replay behavior, and return after discoveries
+- enforce an explicit early-game clarity gate: "What happened today?" must be legible in the first view
+- make relationship outcomes feel human and consequential, not merely numeric
+- require immediate or short-horizon canonical consequences in the founding era before adding wider realm complexity
 
 ---
 
@@ -162,6 +167,25 @@ This is the current gate:
 - frontend product polish and mobile clarity
 - daily return story framing
 - retention instrumentation and analytics
+
+Sprint 1 closure note (2026-09-18): passed. The canonical founding flow, consequence
+framing, server-authored chapter progression, focused backend checks, frontend typecheck,
+and Chromium browser acceptance test all pass. Real retention remains a closed-alpha
+measurement activity, not a local QA claim.
+
+Sprint 2 closure note (2026-09-18): passed. Person profile milestone summaries, consequence-loop
+notification features, and backend decision/consequence retention metrics are in place and verified.
+
+Sprint 3 closure note (2026-09-18): passed. Sect identity trajectory, lineage and school progression
+readouts grounded in canonical events, and institution progression signage are in place and verified.
+
+Sprint 4 closure note (2026-09-18): passed. Recognized rival sects, living realm discovery feed,
+provincial pressure context cards, and follow-up player decision links are implemented and verified.
+
+Sprint 5 closure note (2026-09-18): implementation and local behavioral validation passed. Public
+sect dossiers, legacy milestones, alliance/rivalry world impact summaries, seasonal archive recall,
+and canonical turning-point references are implemented. Repeated-return retention still requires
+closed-alpha cohort evidence.
 
 ### Phase 5: Beta expansion
 

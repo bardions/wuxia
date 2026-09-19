@@ -46,6 +46,8 @@ class DailyMetricsResponse(BaseModel):
     story_chain_retries: int
     story_chain_dead_letters: int
     chronicle_open_rate: float
+    decision_completed_players: int
+    return_after_consequence_players: int
     notification_interaction_rate: float
     daily_return_rate: float
     d1_return_rate: float
@@ -146,6 +148,8 @@ class OperationalDashboardResponse(BaseModel):
     p95_chronicle_latency_seconds: float
     chronicle_open_rate: float
     notification_interaction_rate: float
+    decision_completed_players: int = 0
+    return_after_consequence_players: int = 0
     daily_return_rate: float
     d1_return_rate: float = 0.0
     d7_return_rate: float = 0.0
@@ -414,6 +418,8 @@ async def operational_dashboard(
         p95_chronicle_latency_seconds=dashboard.p95_chronicle_latency_seconds,
         chronicle_open_rate=dashboard.chronicle_open_rate,
         notification_interaction_rate=dashboard.notification_interaction_rate,
+        decision_completed_players=getattr(dashboard, "decision_completed_players", 0),
+        return_after_consequence_players=getattr(dashboard, "return_after_consequence_players", 0),
         daily_return_rate=dashboard.daily_return_rate,
         d1_return_rate=dashboard.d1_return_rate,
         d7_return_rate=dashboard.d7_return_rate,

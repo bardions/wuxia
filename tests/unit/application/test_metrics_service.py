@@ -120,6 +120,8 @@ async def test_daily_metrics_computes_kpis() -> None:
             2,    # story_chain_dead_letters
             4,    # active_players_today
             2,    # chronicle_open_players
+            3,    # decision_completed_players
+            1,    # return_after_consequence_players
             8,    # notifications_total
             3,    # notifications_interacted
             2,    # returning_players
@@ -166,9 +168,9 @@ async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
             3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2,
-            4, 2, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
+            4, 2, 3, 1, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
             2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1,
-            2, 1, 5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
+            2, 1, 3, 1, 5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -327,6 +329,8 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
                 "simulation_failures": 2,
                 "chronicle_open_rate": 0.1,
                 "notification_interaction_rate": 0.1,
+                "decision_completed_players": 7,
+                "return_after_consequence_players": 3,
                 "daily_return_rate": 0.05,
                 "d1_return_rate": 0.04,
                 "d7_return_rate": 0.02,
@@ -382,6 +386,8 @@ async def test_operational_dashboard_ignores_chronicle_failure_alert_when_no_att
                 "simulation_failures": 0,
                 "chronicle_open_rate": 0.0,
                 "notification_interaction_rate": 0.0,
+                "decision_completed_players": 0,
+                "return_after_consequence_players": 0,
                 "daily_return_rate": 0.0,
                 "d1_return_rate": 0.0,
                 "d7_return_rate": 0.0,

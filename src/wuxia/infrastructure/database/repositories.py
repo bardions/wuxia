@@ -82,16 +82,49 @@ class SQLAlchemyEventRepository:
         severity: float,
         occurred_at: datetime,
     ) -> EventORM:
+        occurred_at_utc = (
+            occurred_at.astimezone(UTC).replace(tzinfo=None)
+            if occurred_at.tzinfo is not None
+            else occurred_at
+        )
         event = EventORM(
             sect_id=sect_id,
             event_type=EventType.TRAINING,
             severity=severity,
             context=context,
-            occurred_at=occurred_at,
+            occurred_at=occurred_at_utc,
         )
         self._session.add(event)
         await self._session.flush()
         self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent_id, role=EventParticipantRole.TARGET))
+        await self._session.flush()
+        return event
+
+    async def create_founding_scene(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        participants: list[tuple[uuid.UUID, EventParticipantRole]],
+        context: dict,
+        severity: float,
+        occurred_at: datetime,
+    ) -> EventORM:
+        occurred_at_utc = (
+            occurred_at.astimezone(UTC).replace(tzinfo=None)
+            if occurred_at.tzinfo is not None
+            else occurred_at
+        )
+        event = EventORM(
+            sect_id=sect_id,
+            event_type=EventType.RITUAL,
+            severity=severity,
+            context=context,
+            occurred_at=occurred_at_utc,
+        )
+        self._session.add(event)
+        await self._session.flush()
+        for agent_id, role in participants:
+            self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent_id, role=role))
         await self._session.flush()
         return event
 
@@ -132,7 +165,6 @@ class SQLAlchemyChronicleRepository:
             select(StoryORM)
             .join(SectORM, SectORM.id == StoryORM.sect_id)
             .where(SectORM.player_id == player_id)
-            .options(selectinload(StoryORM.event))
             .order_by(StoryORM.generated_at.desc(), StoryORM.id.desc())
         )
         if sect_id is not None:

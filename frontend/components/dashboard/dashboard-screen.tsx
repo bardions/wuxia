@@ -37,6 +37,7 @@ import {
   useNotifications,
   useNotificationSummary,
   usePlayer,
+  useRelationshipHistory,
   useSectEvolution,
 } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
@@ -161,6 +162,7 @@ function DayOneToday({
   const [error, setError] = React.useState("");
   const mutation = useExecuteSectAction(sect?.id);
   const arrivalMutation = useCompleteArrivalLetter();
+  const relationshipHistory = useRelationshipHistory(sect?.id);
   const currentEvent = events[0];
   const mentionedIds = new Set(currentEvent?.participants?.map((participant) => participant.agent_id) || []);
   const mentionedPeople = agents.filter((agent) => mentionedIds.has(agent.id));
@@ -172,6 +174,25 @@ function DayOneToday({
   const eventTension = eventText(currentEvent, "tension");
   const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
   const responseOptions = eventResponseOptions(currentEvent);
+  const relationshipHighlights = React.useMemo(
+    () =>
+      (relationshipHistory.data || [])
+        .filter((item) => item.delta !== 0)
+        .slice(0, 3)
+        .map((item) => ({
+          ...item,
+          sourceName: agents.find((agent) => agent.id === item.source_agent_id)?.name || "A cultivator",
+          targetName: agents.find((agent) => agent.id === item.target_agent_id)?.name || "another cultivator",
+        })),
+    [agents, relationshipHistory.data],
+  );
+  const completedFoundingActions = events.filter(
+    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
+  ).length;
+  const canonicalChapter = events
+    .map((event) => event.context?.chapter)
+    .find((chapter): chapter is number => typeof chapter === "number");
+  const foundingChapter = Math.min(6, Math.max(1, canonicalChapter || 1 + completedFoundingActions));
   React.useEffect(() => {
     setShowArrival(!arrivalLetterCompletedAt && window.localStorage.getItem("wuxia_arrival_letter_seen") !== "true");
   }, [arrivalLetterCompletedAt]);
@@ -212,6 +233,22 @@ function DayOneToday({
           {!result?.consequence && eventTension && <p className="mt-4 max-w-3xl border-l-2 border-[var(--gold)] pl-4 text-sm leading-6 text-[var(--gold)]">{eventTension}</p>}
           {result?.relationship_consequence && <p className="mt-4 max-w-3xl border-l-2 border-[var(--jade)] pl-4 text-sm leading-6 text-[var(--gold)]">{result.relationship_consequence}</p>}
           {result?.consequence && <p className="mt-3 text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Freshly entered into the founding record</p>}
+
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What changed today</p>
+              <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                {result?.consequence || eventConsequence || "The first decisive shift has not yet been fully recorded."}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What happens next</p>
+              <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                {result?.relationship_consequence || eventQuestion || "The next chapter is waiting for the sect to decide what it will become."}
+              </p>
+            </div>
+          </div>
+
           <Link href="/chronicles" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Read the full chronicle <ChevronRight className="ml-1 h-4 w-4" /></Link>
         </article>
 
@@ -235,21 +272,25 @@ function DayOneToday({
         </section>
 
         <section className="border-t border-[var(--border-subtle)] pt-7">
-          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Your first mission</p>
-          <h2 className="mt-2 font-serif text-2xl font-bold">Stand beside someone</h2>
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">
+            {result ? `Founding Chapter ${foundingChapter}/6` : "Your first mission"}
+          </p>
+          <h2 className="mt-2 font-serif text-2xl font-bold">
+            {result ? "The next chapter is being written" : "Stand beside someone"}
+          </h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
             {eventConsequence || eventSummary || "The first account has not yet named a turning point. Choose one person to meet, and let the first moment of your history begin."}
           </p>
           {eventQuestion && <p className="mt-3 max-w-2xl font-serif text-base italic text-[var(--gold)]">{eventQuestion}</p>}
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          {!result && <div className="mt-5 grid gap-3 sm:grid-cols-3">
             {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => (
               <button key={agent.id} type="button" onClick={() => setChosenAgent(agent)} className={`min-h-16 rounded-lg border p-4 text-left ${chosenAgent?.id === agent.id ? "border-[var(--gold)] bg-[rgba(217,160,91,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
                 <span className="font-serif font-semibold">{agent.name}</span>
                 <span className="mt-1 block text-xs text-[var(--text-muted)]">{chosenAgent?.id === agent.id ? "Selected person" : "Choose this person"}</span>
               </button>
             ))}
-          </div>
-          <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
+          </div>}
+          {!result && <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
             <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">How will you meet them?</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               {responseOptions.map(({ kind, label, description }) => (
@@ -259,7 +300,7 @@ function DayOneToday({
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           <div className="mt-5 flex flex-col gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="space-y-2 text-sm">
               <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate</p>
@@ -273,11 +314,37 @@ function DayOneToday({
             )}
           </div>
           {error && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">{error}</p>}
+
+        {relationshipHighlights.length > 0 && (
+          <section className="border-t border-[var(--border-subtle)] pt-7">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Who changed today</p>
+            <h2 className="mt-2 font-serif text-2xl font-bold">The first bonds have shifted</h2>
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              {relationshipHighlights.map((item) => (
+                <div key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--jade)]">
+                    {item.sourceName} × {item.targetName}
+                  </p>
+                  <p className="mt-2 font-serif text-base font-semibold text-[var(--text-primary)]">
+                    {item.old_type} → {item.new_type}
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                    {item.delta > 0 ? "+" : ""}{item.delta} bond ({item.story_hook})
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         </section>
 
         <section className="border-t border-[var(--border-subtle)] pt-6">
-          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Founding Chapter 1/6</p>
-          <p className="mt-2 text-sm text-[var(--text-secondary)]">Meet the elder <span className="text-[var(--text-primary)]">•</span> Listen to one disciple <span className="text-[var(--text-primary)]">•</span> Let the first day settle</p>
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Founding Chapter {foundingChapter}/6</p>
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            {result
+              ? "The first response has entered the founding record. Return when the next canonical scene appears."
+              : "Meet the elder"} <span className="text-[var(--text-primary)]">•</span> Listen to one disciple <span className="text-[var(--text-primary)]">•</span> Let the first day settle
+          </p>
         </section>
       </div>
     </AppShell>

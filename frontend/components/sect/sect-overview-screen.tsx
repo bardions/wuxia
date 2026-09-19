@@ -3,21 +3,35 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   Check,
   ChevronRight,
+  Compass,
+  Crown,
   Edit2,
   Flame,
+  Handshake,
   History,
+  Landmark,
   Mountain,
+  Scroll,
   Shield,
   Sparkles,
   Swords,
+  Trophy,
   Users,
   X,
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { mutationMessage, useAgents, usePlayer, useSectEvolution, useUpdateSectName } from "@/lib/hooks";
+import {
+  mutationMessage,
+  useAgents,
+  usePlayer,
+  usePublicSectDossier,
+  useSectEvolution,
+  useUpdateSectName,
+} from "@/lib/hooks";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -43,6 +57,7 @@ export function SectOverviewScreen() {
   const sect = player.data?.sects[0];
   const evolution = useSectEvolution(sect?.id);
   const agents = useAgents(sect?.id);
+  const dossier = usePublicSectDossier(sect?.id);
   const updateNameMutation = useUpdateSectName();
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -276,6 +291,51 @@ export function SectOverviewScreen() {
           </Link>
         </div>
       </div>
+
+      {dossier.data && (
+        <section className="mt-8 space-y-5 rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-md sm:p-8">
+          <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Public Legacy Record</p>
+              <h2 className="mt-1 font-serif text-2xl font-bold text-[var(--text-primary)]">What this sect is becoming</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">{dossier.data.alliance_rivalry_summary}</p>
+            </div>
+            <Link href="/archive" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--gold)] hover:underline">
+              Open full legacy dossier <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">Historical title</p>
+              <p className="mt-2 font-serif text-base font-semibold text-[var(--gold)]">{dossier.data.historical_title}</p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">Remembered traditions</p>
+              <p className="mt-2 text-sm leading-5 text-[var(--text-primary)]">{dossier.data.active_traditions.join(", ") || "Founding customs are still forming."}</p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">World reputation</p>
+              <p className="mt-2 text-sm leading-5 text-[var(--text-primary)]">{dossier.data.world_reputation_summary}</p>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">Legacy milestones</h3>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{dossier.data.legacy_milestones.length} recorded</span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {dossier.data.legacy_milestones.slice(0, 4).map((milestone) => (
+                <div key={milestone} className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                  <span>{milestone}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Rename Sect Dialog Modal */}
       {isEditingName && (

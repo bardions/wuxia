@@ -22,6 +22,7 @@ from wuxia.core.exceptions import (
     RequestIdempotencyConflictError,
     SectNotFoundError,
 )
+from wuxia.domain.events.models import EventParticipantRole
 from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.sect.models import (
@@ -334,6 +335,29 @@ class SectActionService:
                     )
                     result["relationship_event_id"] = relationship_result.event_id
                     result["relationship_consequence"] = f"{target_agent.name} and {elder.name} now carry this moment between them."
+
+                    await self._event_repository.create_founding_scene(
+                        sect_id=sect_id,
+                        participants=[
+                            (target_agent.id, EventParticipantRole.TARGET),
+                            (elder.id, EventParticipantRole.WITNESS),
+                        ],
+                        severity=0.3,
+                        occurred_at=occurred_at_value + timedelta(microseconds=1),
+                        context={
+                            "system": "founding_era",
+                            "chapter": 2,
+                            "resolution_mode": "founding_scene",
+                            "scene": f"After practice, {target_agent.name} returned to the gate with the elder's question still between them. The two waited for you to decide whether the lesson should be repeated, examined, or spoken aloud.",
+                            "tension": f"{target_agent.name} wants the elder to hear what changed, but the elder is watching to see whether the disciple will speak first.",
+                            "next_question": f"Will you ask {target_agent.name} to repeat the form, ask the elder what they noticed, or let the silence stand?",
+                            "response_options": [
+                                {"kind": "stay_with_them", "label": "Stay with them", "description": "Give the unfinished lesson another quiet moment."},
+                                {"kind": "ask_what_they_saw", "label": "Ask what they saw", "description": "Invite the elder to name what changed."},
+                                {"kind": "invite_them_to_speak", "label": "Invite them to speak", "description": "Let the disciple decide what the room should hear."},
+                            ],
+                        },
+                    )
 
         if idempotency_key and self._idempotency_repository is not None:
             response_payload = self._serialize_result(result)

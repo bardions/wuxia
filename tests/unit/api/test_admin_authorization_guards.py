@@ -49,6 +49,8 @@ class _MetricsStub:
             p95_chronicle_latency_seconds=0.0,
             chronicle_open_rate=1.0,
             notification_interaction_rate=1.0,
+            decision_completed_players=1,
+            return_after_consequence_players=1,
             daily_return_rate=1.0,
             d1_return_rate=1.0,
             d7_return_rate=1.0,

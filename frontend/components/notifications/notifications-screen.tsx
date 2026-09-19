@@ -97,6 +97,7 @@ export function NotificationsScreen() {
   const unreadOnPage = items.filter((notification) => notification.unread).length;
   const canGoNext = items.length === PAGE_SIZE;
   const isPending = mutation.isPending || batchMutation.isPending;
+  const featuredNotification = items.find((notification) => notification.unread) || items[0];
 
   const runBatchAction = (action: "acknowledge" | "dismiss") => {
     const eventIds = items.map((notification) => notification.event_id);
@@ -127,6 +128,19 @@ export function NotificationsScreen() {
           <span>{includeDismissed ? "Showing dismissed" : "Active notices"}</span>
         </div>
       </header>
+
+      {featuredNotification && (
+        <section className="mb-6 rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(29,25,19,0.96),rgba(18,22,24,0.96))] p-5 shadow-sm">
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Consequence loop</p>
+          <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">{featuredNotification.headline}</h2>
+          <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{featuredNotification.summary}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-muted)]">
+            <span>{featuredNotification.notification_kind}</span>
+            <span>·</span>
+            <span>{new Date(featuredNotification.occurred_at).toLocaleDateString()}</span>
+          </div>
+        </section>
+      )}
 
       {(mutation.isError || batchMutation.isError) && (
         <p

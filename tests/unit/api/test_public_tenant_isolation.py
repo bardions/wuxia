@@ -85,6 +85,9 @@ class _AuthServiceNoop:
     async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:  # pragma: no cover
         return
 
+    async def ensure_agent_owner(self, *, player_id: uuid.UUID, agent_id: uuid.UUID) -> None:  # pragma: no cover
+        return
+
 
 class _ChronicleQueryStub:
     def __init__(self, expected_player_id: uuid.UUID, stories: list[SimpleNamespace]) -> None:
@@ -472,6 +475,82 @@ async def test_chronicle_endpoint_records_open_telemetry(monkeypatch: pytest.Mon
         assert response.status_code == 200
         assert len(response.json()) == 1
         assert session.engagement_event_types == ["chronicle_open"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_relationship_history_records_view_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dependencies.settings, "enable_server_telemetry", True)
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    source_agent_id = uuid.uuid4()
+    target_agent_id = uuid.uuid4()
+    session = _NotificationSessionStub([])
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    class _RelationshipServiceStub:
+        async def list_history(
+            self,
+            *,
+            sect_id: uuid.UUID,
+            source_agent_id: uuid.UUID | None,
+            target_agent_id: uuid.UUID | None,
+            limit: int,
+            offset: int,
+        ) -> list[SimpleNamespace]:
+            assert sect_id == sect_id
+            assert source_agent_id == source_agent_id
+            assert target_agent_id == target_agent_id
+            assert limit == 50
+            assert offset == 0
+            return [
+                SimpleNamespace(
+                    id=uuid.uuid4(),
+                    sect_id=sect_id,
+                    source_agent_id=source_agent_id,
+                    target_agent_id=target_agent_id,
+                    relationship_event_id=uuid.uuid4(),
+                    interaction_kind="teaching_exchange",
+                    score_before=18,
+                    score_after=32,
+                    delta=14,
+                    old_type="distant",
+                    new_type="respectful",
+                    story_hook="A difficult lesson settled the room.",
+                    occurred_at=datetime.now(tz=timezone.utc),
+                )
+            ]
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_relationship_service] = lambda: _RelationshipServiceStub()
+    app.dependency_overrides[dependencies.get_auth_service] = lambda: _AuthServiceNoop()
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(
+                "/api/v1/relationships/history",
+                params={
+                    "sect_id": str(sect_id),
+                    "source_agent_id": str(source_agent_id),
+                    "target_agent_id": str(target_agent_id),
+                },
+            )
+
+        assert response.status_code == 200
+        assert len(response.json()) == 1
+        assert session.engagement_event_types == ["relationship_history_loaded"]
     finally:
         app.dependency_overrides.clear()
 

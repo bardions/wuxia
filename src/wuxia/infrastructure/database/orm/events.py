@@ -1,8 +1,8 @@
 """Event and EventParticipant ORM models."""
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from sqlalchemy import Float, ForeignKey, JSON, Enum as PgEnum
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from sqlalchemy.dialects.postgresql import UUID
 
 from wuxia.infrastructure.database.base import Base
@@ -49,6 +49,12 @@ class EventORM(Base):
     memories: Mapped[list["MemoryORM"]] = relationship(  # noqa: F821
         "MemoryORM", back_populates="event"
     )
+
+    @validates("occurred_at")
+    def normalize_occurred_at(self, _key: str, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            return value.astimezone(UTC).replace(tzinfo=None)
+        return value
 
 
 class EventParticipantORM(Base):

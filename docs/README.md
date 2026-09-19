@@ -88,12 +88,13 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - Frontend-backend integration handoff: `docs/architecture/frontend-backend-integration-handoff.md`
 - Notifications UX and BFF mutation flow: `frontend/app/notifications/` and `frontend/components/notifications/`
 
-## Current project status (2026-09-08)
+## Current project status (2026-09-18)
 
-- Project stage: Conditional Go for Closed Alpha.
-- Principal review snapshot: overall project score 8.0/10; backend 8.5/10; frontend 7.2/10; alpha readiness 7.8/10; final recommendation is Conditional Go for Closed Alpha with No-Go for Open Alpha and V1 until product clarity, retention proof, and live operational rehearsal thresholds are stronger.
+- Project stage: Go for Closed Alpha under explicit early-loop clarity and retention gates.
+- Principal review snapshot: overall project score 8.4/10; backend 8.9/10; frontend 8.5/10; alpha readiness 8.6/10; current recommendation is controlled Closed Alpha with a formal requirement that the opening experience explain "what happened today," "why it matters," and "what changes next" before broader realm systems are expanded.
 - Product maturity is now tracked in `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`, which summarizes the current roadmap posture, key strengths, and stage-specific risks.
-- Backend safety path is in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
+- The roadmap in `docs/package/22_LIVING_REALM_ROADMAP.md` now explicitly incorporates the review findings: daily-loop clarity, relationship stakes, immediate canonical consequence, and retention instrumentation are now gating requirements for the next roadmap milestone.
+- Backend safety path remains in a strong alpha state: durable idempotency, replay conflict checks, and Postgres-backed mutation validation are working in targeted verification.
 - Frontend compile path is healthy in the project Node environment: `npm run typecheck` passes, and the main CSRF/idempotency contract is in place for server-mutating routes.
 - Frontend notifications path is now covered by a targeted Playwright slice: paged inbox reads, batch acknowledge semantics, unread summary consumption, and dashboard entry routing are verified via `scripts/frontend_notifications_e2e.sh`.
 - Admin operational dashboard authorization is now covered in both backend and BFF paths: backend FastAPI admin metrics guards are validated with real Postgres, and frontend BFF enforcement is validated via `scripts/frontend_admin_authorization_e2e.sh`.

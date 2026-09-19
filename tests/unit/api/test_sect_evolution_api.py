@@ -217,3 +217,91 @@ async def test_get_sect_identity_history_returns_canonical_timeline() -> None:
         assert body[1]["prior_stage"] == "discovered"
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_public_sect_dossier_aggregates_legacy_and_recall_references() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    sect = SimpleNamespace(
+        id=sect_id,
+        name="Cloud Peak Sect",
+        tier="foundation",
+        specialization="scholarly",
+        momentum_lifetime_total=180.0,
+        evolution_mastery_states={"scholar": {"score": 52}},
+        evolution_identity_summary={
+            "identity_name": "The Listening Tradition",
+            "stage": "tradition",
+            "dominant_masteries": ["scholar"],
+            "discovered_traditions": ["The Listening Tradition"],
+        },
+    )
+    events = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            event_type="discovery",
+            occurred_at=now,
+            context={"summary": "The scripture hall was discovered.", "consequence": "Scholarship now guides the sect."},
+        ),
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            event_type="tournament_bout",
+            occurred_at=now,
+            context={"headline": "Cloud Peak won the circuit.", "winner_sect_id": str(sect_id)},
+        ),
+    ]
+
+    class _DossierSession(_SessionStub):
+        def __init__(self) -> None:
+            super().__init__(sect=sect, discovery_events=events)
+
+        async def scalar(self, _query):
+            return None
+
+        async def execute(self, query):
+            text = str(query)
+
+            class _Result:
+                def __init__(self, rows):
+                    self._rows = rows
+
+                def scalars(self):
+                    return self
+
+                def all(self):
+                    return self._rows
+
+            if "treaties" in text or "regional_landmark_influence" in text:
+                return _Result([])
+            return _Result(events)
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    async def _session_override() -> _DossierSession:
+        return _DossierSession()
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_auth_service] = _AuthServiceNoop
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.get(f"/api/v1/sects/{sect_id}/public-dossier")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["sect_name"] == "Cloud Peak Sect"
+        assert body["identity_name"] == "The Listening Tradition"
+        assert "The Listening Tradition" in body["active_traditions"]
+        assert body["tournaments_won_count"] == 1
+        assert len(body["long_horizon_recall_references"]) == 2
+    finally:
+        app.dependency_overrides.clear()

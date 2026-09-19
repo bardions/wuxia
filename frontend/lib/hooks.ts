@@ -14,11 +14,14 @@ import {
 	getNotificationsPage,
 	getOperationalDashboard,
 	getPlayer,
+	getPublicSectDossier,
 	getRegionalLandmarks,
 	getRelationshipHistory,
+	getRivalSects,
 	getSectEvolution,
 	getSnapshots,
 	getTreaties,
+	getWorldFeed,
 	proposeTreaty,
 	setNotificationsBatchState,
 	setNotificationState,
@@ -124,6 +127,28 @@ export function useTreaties(sectId?: string) {
 	return useQuery({
 		queryKey: queryKeys.treaties(sectId),
 		queryFn: () => getTreaties(sectId),
+	});
+}
+
+export function useRivalSects(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.rivals(sectId),
+		queryFn: () => getRivalSects(sectId),
+	});
+}
+
+export function useWorldFeed(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.worldFeed(sectId),
+		queryFn: () => getWorldFeed(sectId),
+	});
+}
+
+export function usePublicSectDossier(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.publicDossier(sectId),
+		queryFn: () => getPublicSectDossier(sectId),
+		enabled: Boolean(sectId),
 	});
 }
 

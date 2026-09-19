@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useState, useMemo } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ChevronRight,
   Clock,
   Compass,
+  Eye,
   FileCheck,
   FileSignature,
   Handshake,
@@ -15,20 +18,32 @@ import {
   MapPin,
   Mountain,
   Plus,
+  Radio,
   Scale,
   Scroll,
+  Search,
   Shield,
   ShieldAlert,
   Sparkles,
+  Swords,
   TrendingUp,
+  Users,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LandmarkHeatmap } from "@/components/diplomacy/landmark-heatmap";
-import { useEvents, usePlayer, useProposeTreaty, useRegionalLandmarks, useTreaties } from "@/lib/hooks";
-import type { RegionalLandmarkInfluence, Treaty } from "@/lib/types";
+import {
+  useEvents,
+  usePlayer,
+  useProposeTreaty,
+  useRegionalLandmarks,
+  useRivalSects,
+  useTreaties,
+  useWorldFeed,
+} from "@/lib/hooks";
+import type { RegionalLandmarkInfluence, RivalSectRelation, Treaty, WorldFeedItem } from "@/lib/types";
 
-type Tab = "treaties" | "landmarks";
+type Tab = "treaties" | "rivals" | "world_feed" | "landmarks";
 
 function kindLabel(kind: string): string {
   return kind.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -47,17 +62,35 @@ function statusColor(status: string): string {
   }
 }
 
+function dispositionBadge(disposition: string): { label: string; text: string; bg: string; border: string } {
+  switch (disposition.toLowerCase()) {
+    case "allied":
+      return { label: "Allied", text: "text-[var(--jade)]", bg: "bg-[rgba(118,170,152,0.15)]", border: "border-[rgba(118,170,152,0.4)]" };
+    case "neutral":
+      return { label: "Neutral Accord", text: "text-[var(--gold)]", bg: "bg-[rgba(217,160,91,0.15)]", border: "border-[rgba(217,160,91,0.4)]" };
+    case "competitive":
+      return { label: "Wary Rival", text: "text-[#d89050]", bg: "bg-[rgba(216,144,80,0.15)]", border: "border-[rgba(216,144,80,0.4)]" };
+    case "hostile":
+      return { label: "Open Feud", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.15)]", border: "border-[rgba(194,59,34,0.4)]" };
+    default:
+      return { label: disposition, text: "text-[var(--text-secondary)]", bg: "bg-[var(--surface-raised)]", border: "border-[var(--border-strong)]" };
+  }
+}
+
 export function DiplomacyScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const { data: treaties = [], isLoading: treatiesLoading } = useTreaties(sect?.id);
   const { data: landmarks = [], isLoading: landmarksLoading } = useRegionalLandmarks();
+  const { data: rivals = [], isLoading: rivalsLoading } = useRivalSects(sect?.id);
+  const { data: worldFeed = [], isLoading: worldFeedLoading } = useWorldFeed(sect?.id);
   const events = useEvents(sect?.id);
   const proposeMutation = useProposeTreaty();
 
   const [activeTab, setActiveTab] = useState<Tab>("treaties");
   const [landmarkViewMode, setLandmarkViewMode] = useState<"map" | "grid">("map");
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
+  const [feedFilter, setFeedFilter] = useState<string>("all");
   const [selectedLandmark, setSelectedLandmark] = useState<RegionalLandmarkInfluence | null>(null);
   const [isProposeOpen, setIsProposeOpen] = useState(false);
 
@@ -70,6 +103,11 @@ export function DiplomacyScreen() {
     return l.region_name === selectedRegion;
   });
 
+  const filteredWorldFeed = useMemo(() => {
+    if (feedFilter === "all") return worldFeed;
+    return worldFeed.filter((item) => item.feed_type === feedFilter);
+  }, [worldFeed, feedFilter]);
+
   // Proposal form state
   const [treatyKind, setTreatyKind] = useState<string>("trade_agreement");
   const [targetSectName, setTargetSectName] = useState<string>("Azure Crane Pavilion");
@@ -77,6 +115,12 @@ export function DiplomacyScreen() {
   const [durationDays, setDurationDays] = useState<number>(30);
   const [sharedMastery, setSharedMastery] = useState<string>("scholar");
   const [proposalSuccess, setProposalSuccess] = useState<string | null>(null);
+
+  const openProposalForRival = (rival: RivalSectRelation) => {
+    setTargetSectId(rival.rival_id);
+    setTargetSectName(rival.rival_name);
+    setIsProposeOpen(true);
+  };
 
   const handlePropose = async () => {
     if (!sect) return;
@@ -99,16 +143,16 @@ export function DiplomacyScreen() {
   return (
     <AppShell
       headerTitle="Diplomacy & Treaties"
-      headerSubtitle="Pacts, alliances, and provincial landmark influence"
+      headerSubtitle="Pacts, rivals, living discovery, and regional landmark influence"
     >
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Navigation Tabs & Primary Action */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--border-subtle)] pb-4">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setActiveTab("treaties")}
-              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
                 activeTab === "treaties"
                   ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] border border-[var(--jade)]"
                   : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -119,15 +163,39 @@ export function DiplomacyScreen() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab("rivals")}
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+                activeTab === "rivals"
+                  ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] border border-[var(--gold)]"
+                  : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Swords className="h-4 w-4" />
+              <span>Recognized Rivals ({rivals.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("world_feed")}
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+                activeTab === "world_feed"
+                  ? "bg-[rgba(142,110,210,0.15)] text-[#b89eed] border border-[#a686e0]"
+                  : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Compass className="h-4 w-4" />
+              <span>Realm Discovery Feed ({worldFeed.length})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("landmarks")}
-              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
+              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${
                 activeTab === "landmarks"
                   ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] border border-[var(--gold)]"
                   : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
               <Landmark className="h-4 w-4" />
-              <span>Regional Landmarks ({landmarks.length})</span>
+              <span>Landmarks ({landmarks.length})</span>
             </button>
           </div>
 
@@ -320,7 +388,258 @@ export function DiplomacyScreen() {
           </div>
         )}
 
-        {/* TAB 2: REGIONAL LANDMARKS & INFLUENCE */}
+        {/* TAB 2: RECOGNIZED RIVALS & SECTS */}
+        {activeTab === "rivals" && (
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 shadow-sm">
+              <div className="flex items-center gap-2 text-[var(--gold)]">
+                <Shield className="h-4 w-4" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider">
+                  Provincial Recognition &amp; Rival Balance
+                </h3>
+              </div>
+              <p className="mt-2 text-xs text-[var(--text-secondary)] leading-relaxed">
+                The Nine Provinces are populated by established sects with distinct doctrines, regional commerce ambitions, and martial vigilance. Their dispositions evolve directly from daily encounters, trade pacts, and border friction.
+              </p>
+            </div>
+
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {rivalsLoading ? (
+                <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
+                  Gathering intelligence on provincial sects...
+                </div>
+              ) : rivals.length === 0 ? (
+                <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
+                  No recognized rival sects documented yet.
+                </div>
+              ) : (
+                rivals.map((rival) => {
+                  const badge = dispositionBadge(rival.disposition);
+                  return (
+                    <div
+                      key={rival.rival_id}
+                      className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm transition-all hover:border-[var(--border-strong)]"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--gold)]">
+                              {kindLabel(rival.tier)} Tier
+                            </span>
+                            <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">
+                              {rival.rival_name}
+                            </h3>
+                          </div>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${badge.bg} ${badge.text} ${badge.border}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+
+                        <p className="mt-2.5 text-xs italic text-[var(--text-secondary)] font-serif">
+                          &ldquo;{rival.doctrine}&rdquo;
+                        </p>
+
+                        {/* Stance Metrics */}
+                        <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-lg bg-[var(--surface-raised)] p-2.5 text-[10px] text-center font-mono">
+                          <div>
+                            <span className="text-[var(--text-muted)] block">Relation</span>
+                            <span
+                              className={`font-bold ${
+                                rival.relation_score >= 0 ? "text-[var(--jade)]" : "text-[var(--cinnabar)]"
+                              }`}
+                            >
+                              {rival.relation_score > 0 ? "+" : ""}
+                              {rival.relation_score}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[var(--text-muted)] block">Trust</span>
+                            <span className="font-bold text-[var(--gold)]">{rival.trust_score}</span>
+                          </div>
+                          <div>
+                            <span className="text-[var(--text-muted)] block">Pressure</span>
+                            <span className="font-bold text-[var(--text-primary)]">
+                              {Math.round(rival.martial_pressure * 100)}%
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Latest Event Headline */}
+                        {rival.latest_event_headline && (
+                          <div className="mt-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs">
+                            <span className="font-mono text-[9px] uppercase font-bold text-[var(--gold)] block mb-1">
+                              Latest Known Dispatch
+                            </span>
+                            <p className="font-semibold text-[var(--text-primary)]">{rival.latest_event_headline}</p>
+                            {rival.latest_event_summary && (
+                              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{rival.latest_event_summary}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 flex items-center justify-between">
+                        <Link
+                          href="/decisions"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--jade)] hover:underline"
+                        >
+                          <span>Respond in Decisions</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => openProposalForRival(rival)}
+                          className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 py-1 text-[11px] font-medium text-[var(--gold)] hover:border-[var(--gold)] active:scale-95 transition-all"
+                        >
+                          Propose Pact
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: REALM DISCOVERY & WORLD FEED */}
+        {activeTab === "world_feed" && (
+          <div className="space-y-6">
+            {/* World Pressure Header */}
+            <div className="rounded-2xl border border-[rgba(142,110,210,0.3)] bg-[linear-gradient(135deg,rgba(24,20,32,0.95),rgba(20,24,28,0.95))] p-5 shadow-sm">
+              <div className="flex items-center gap-2 text-[#c3aef5]">
+                <Compass className="h-4 w-4" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider">
+                  Living Realm Discovery &amp; World Pressure Feed
+                </h3>
+              </div>
+              <p className="mt-2 text-xs text-[var(--text-secondary)] leading-relaxed">
+                Discoveries, boundary tensions, and rival incursions that create responsive opportunities for your sect. Every dispatch links directly to canonical world state.
+              </p>
+            </div>
+
+            {/* Filter Bar */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] shrink-0 flex items-center gap-1 mr-1">
+                <Radio className="h-3.5 w-3.5 text-[#b89eed]" /> Filter:
+              </span>
+              {[
+                { id: "all", label: "All Dispatches" },
+                { id: "discovery", label: "Martial Discoveries" },
+                { id: "rival_move", label: "Rival Moves" },
+                { id: "landmark_contest", label: "Landmark Contests" },
+                { id: "treaty_update", label: "Treaty Accords" },
+                { id: "rumor", label: "Tensions & Rumors" },
+              ].map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  onClick={() => setFeedFilter(f.id)}
+                  className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${
+                    feedFilter === f.id
+                      ? "border-[#a686e0] bg-[rgba(142,110,210,0.2)] text-[#d4c2fa] font-medium"
+                      : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Feed Items */}
+            <div className="space-y-4">
+              {worldFeedLoading ? (
+                <div className="py-12 text-center text-xs text-[var(--text-muted)]">
+                  Monitoring realm movements and discovery dispatches...
+                </div>
+              ) : filteredWorldFeed.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
+                  No dispatches found matching this filter.
+                </div>
+              ) : (
+                filteredWorldFeed.map((item) => {
+                  const typeLabel =
+                    item.feed_type === "discovery"
+                      ? "Discovery"
+                      : item.feed_type === "rival_move"
+                      ? "Rival Maneuver"
+                      : item.feed_type === "landmark_contest"
+                      ? "Landmark Contest"
+                      : item.feed_type === "treaty_update"
+                      ? "Treaty Accord"
+                      : "Provincial Rumor";
+
+                  const tagColor =
+                    item.feed_type === "discovery"
+                      ? "text-[var(--gold)] border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.1)]"
+                      : item.feed_type === "rival_move"
+                      ? "text-[var(--cinnabar)] border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.1)]"
+                      : item.feed_type === "treaty_update"
+                      ? "text-[var(--jade)] border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.1)]"
+                      : "text-[#b89eed] border-[rgba(142,110,210,0.3)] bg-[rgba(142,110,210,0.1)]";
+
+                  return (
+                    <article
+                      key={item.id}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm transition-all hover:border-[var(--border-strong)]"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${tagColor}`}
+                          >
+                            {typeLabel}
+                          </span>
+                          <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                            Provenance: {item.provenance_system}
+                          </span>
+                        </div>
+                        <time className="text-[11px] font-mono text-[var(--text-muted)]">
+                          {new Date(item.occurred_at).toLocaleDateString()}
+                        </time>
+                      </div>
+
+                      <h3 className="mt-2 font-serif text-base font-bold text-[var(--text-primary)]">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+                        {item.summary}
+                      </p>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-xs">
+                        {item.provenance_event_id ? (
+                          <Link
+                            href={`/story-chains/${item.provenance_event_id}`}
+                            className="inline-flex items-center gap-1 font-semibold text-[var(--gold)] hover:underline"
+                          >
+                            <span>Inspect Provenance Thread</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </Link>
+                        ) : (
+                          <span className="text-[11px] text-[var(--text-muted)]">Canonical Realm Event</span>
+                        )}
+
+                        {item.suggested_action && item.suggested_action_target && (
+                          <Link
+                            href={item.suggested_action_target as never}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface-raised)] border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--jade)] hover:border-[var(--jade)] active:scale-95 transition-all"
+                          >
+                            <span>{item.suggested_action}</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </Link>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: REGIONAL LANDMARKS & INFLUENCE */}
         {activeTab === "landmarks" && (
           <div className="space-y-6">
             {/* View Mode Toggle: SVG Provincial Atlas vs Landmark Cards */}

@@ -39,6 +39,12 @@ class _Session:
     def __init__(self, rows: dict[str, list[object]]) -> None:
         self.rows = rows
 
+    async def scalar(self, statement) -> object | None:
+        text = str(statement)
+        if "sects" in text:
+            return uuid.uuid4()
+        return None
+
     async def execute(self, statement) -> _Result:
         statement_text = str(statement)
         if "treaties" in statement_text:
@@ -47,6 +53,14 @@ class _Session:
             return _Result(self.rows.get("influence", []))
         if "regional_landmarks" in statement_text:
             return _Result(self.rows.get("landmarks", []))
+        if "rival_sect_daily_events" in statement_text:
+            return _Result(self.rows.get("rival_events", []))
+        if "inter_sect_relations" in statement_text:
+            return _Result(self.rows.get("inter_sect_relations", []))
+        if "rival_sects" in statement_text:
+            return _Result(self.rows.get("rival_sects", []))
+        if "events" in statement_text:
+            return _Result(self.rows.get("events", []))
         return _Result(self.rows.get("snapshots", []))
 
 
@@ -223,5 +237,63 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
         assert first.json()["id"] == replay.json()["id"]
         assert any(obj.__class__.__name__ == "EventORM" for obj in session.added)
         assert any(obj.__class__.__name__ == "EventOutboxORM" for obj in session.added)
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_realm_rivals_and_world_feed_endpoints() -> None:
+    sect_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    rival = SimpleNamespace(
+        id=uuid.uuid4(),
+        name="Azure Crane Pavilion",
+        tier="foundation",
+        doctrine="Scholarly diplomacy",
+        aggression=0.3,
+        cunning=0.4,
+        commerce=0.8,
+        martial_pressure=0.3,
+    )
+    event = SimpleNamespace(
+        id=uuid.uuid4(),
+        sect_id=sect_id,
+        event_type="discovery",
+        occurred_at=now,
+        context={
+            "headline": "Ancient Scripture Uncovered",
+            "scene": "A hidden chamber in Crimson Valley was revealed.",
+            "system": "sect_evolution",
+        },
+    )
+
+    async def principal_override() -> Principal:
+        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+
+    def auth_override() -> _AuthService:
+        return _AuthService(sect_id)
+
+    async def session_override() -> _Session:
+        return _Session({"rival_sects": [rival], "events": [event], "treaties": []})
+
+    app.dependency_overrides[dependencies.get_current_principal] = principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = auth_override
+    app.dependency_overrides[dependencies.get_session] = session_override
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            rivals_res = await client.get(f"/api/v1/diplomacy/rivals?sect_id={sect_id}")
+            feed_res = await client.get(f"/api/v1/realm/world-feed?sect_id={sect_id}")
+
+        assert rivals_res.status_code == 200
+        rivals_data = rivals_res.json()
+        assert len(rivals_data) >= 1
+        assert rivals_data[0]["rival_name"] == "Azure Crane Pavilion"
+
+        assert feed_res.status_code == 200
+        feed_data = feed_res.json()
+        assert len(feed_data) >= 1
+        assert feed_data[0]["title"] == "Ancient Scripture Uncovered"
+        assert feed_data[0]["feed_type"] == "discovery"
     finally:
         app.dependency_overrides.clear()

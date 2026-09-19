@@ -216,6 +216,9 @@ Implemented high-value routes:
 - batch dismiss notifications: `POST /api/v1/notifications/dismiss/batch`
 - sect evolution read: `/api/v1/sects/{sect_id}/evolution`
 - sect identity timeline: `/api/v1/sects/{sect_id}/identity-history`
+- public sect dossier and long-horizon recall: `/api/v1/sects/{sect_id}/public-dossier`
+- recognized rival sects: `/api/v1/diplomacy/rivals`
+- canonical realm discovery feed: `/api/v1/realm/world-feed`
 - simulation: `/api/v1/simulation/daily/enqueue`
 - simulation finalization: `/api/v1/simulation/daily/runs/{run_id}/finalize`
 - completion processor: `/api/v1/simulation/daily/completions/process`
@@ -271,6 +274,13 @@ Notification read-state projection:
 
 Engagement telemetry:
 - `src/wuxia/infrastructure/database/orm/player_engagement_events.py`
+- Canonical event types now include `chronicle_open`, `decision_completed`,
+  `return_after_consequence`, `relationship_history_loaded`,
+  `notification_acknowledge`, and `notification_dismiss`.
+- `return_after_consequence` is emitted from a later chronicle read only when a completed
+  decision exists in the prior seven days and the signal has not already been recorded that day.
+- `relationship_history_loaded` describes the dashboard/API fetch and must not be interpreted
+  as deliberate player intent.
 
 Migrations:
 - `alembic/script.py.mako`

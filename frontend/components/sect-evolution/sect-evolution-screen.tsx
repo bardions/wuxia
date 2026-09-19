@@ -178,6 +178,122 @@ export function SectEvolutionScreen() {
             </p>
           </section>
 
+          {/* Sect Trajectory & Historical Momentum */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-[var(--gold)]" />
+                <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  Sect Trajectory &amp; Historical Momentum
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-[var(--jade)] font-medium">
+                {identity?.tradition_score ? `${Math.round(identity.tradition_score)} Tradition Score` : "Nascent Tradition"}
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+                <span className="text-[10px] font-mono uppercase font-bold tracking-wider text-[var(--gold)]">
+                  Dominant Dao Paths
+                </span>
+                <p className="mt-1 font-serif text-base font-semibold text-[var(--text-primary)]">
+                  {identity?.dominant_masteries && identity.dominant_masteries.length > 0
+                    ? identity.dominant_masteries.map(titleCase).join(", ")
+                    : "Forming through practice"}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  The central martial disciplines defining your elders&apos; teachings.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+                <span className="text-[10px] font-mono uppercase font-bold tracking-wider text-[var(--text-muted)]">
+                  Supporting Arts
+                </span>
+                <p className="mt-1 font-serif text-base font-semibold text-[var(--text-primary)]">
+                  {identity?.support_masteries && identity.support_masteries.length > 0
+                    ? identity.support_masteries.map(titleCase).join(", ")
+                    : "Balanced Foundation"}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  Secondary traditions that enrich your disciples&apos; versatility.
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--border-subtle)] pt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--text-primary)]">Trajectory reading: </span>
+              {evolution.data?.identity_trend?.direction
+                ? `The sect's spiritual momentum is leaning in a ${titleCase(evolution.data.identity_trend.direction)} direction, driven by ongoing mission choices and masteries.`
+                : "The lineage is quietly gathering momentum. Regular training and decisive moments will soon crystallize its recognized identity across the province."}
+            </div>
+          </section>
+
+          {/* Lineage & School Progression */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div className="flex items-center gap-2">
+                <Flame className="h-4 w-4 text-[var(--cinnabar)]" />
+                <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  Lineage &amp; School Progression
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                {masteryStates.length} Track{masteryStates.length === 1 ? "" : "s"} Active
+              </span>
+            </div>
+
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Every tradition ascends through four canonical stages as your disciples deepen their understanding:
+              <span className="font-mono text-[11px] text-[var(--gold)]"> Individual → Hall → School → Immortal Domain</span>.
+            </p>
+
+            <div className="space-y-3 pt-1">
+              {masteryStates.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] italic">No active mastery tracks established yet.</p>
+              ) : (
+                masteryStates.map((state) => {
+                  const colors = getMasteryColor(state.kind);
+                  const tiers = ["individual", "hall", "school", "immortal_domain"];
+                  const currentTierIndex = Math.max(0, tiers.indexOf(state.evolution_tier.toLowerCase()));
+
+                  return (
+                    <div
+                      key={state.kind}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`text-xs font-bold font-serif ${colors.text}`}>
+                          {titleCase(state.kind)} Tradition
+                        </span>
+                        <span className="font-mono text-xs text-[var(--jade)]">
+                          {Math.round(state.score)} pts · {titleCase(state.evolution_tier)}
+                        </span>
+                      </div>
+
+                      {/* Tier Progress Steps */}
+                      <div className="grid grid-cols-4 gap-1.5 pt-1">
+                        {tiers.map((tierName, idx) => (
+                          <div
+                            key={tierName}
+                            className={`rounded px-1.5 py-1 text-center text-[9px] font-mono uppercase tracking-wider ${
+                              idx <= currentTierIndex
+                                ? "bg-[var(--jade)] text-white font-bold"
+                                : "bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
+                            }`}
+                          >
+                            {tierName === "immortal_domain" ? "Domain" : tierName}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
           {/* UNLOCKED SANCTUARIES & ESTABLISHMENT DECISIONS (UNDER-THE-HOOD UNLOCKS) */}
           <section className="space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
@@ -300,8 +416,47 @@ export function SectEvolutionScreen() {
           </section>
         </div>
 
-        {/* Sidebar: Lineage Bearers & Resonance Principles */}
+        {/* Sidebar: Lineage Bearers, Signage & Atmosphere */}
         <aside className="space-y-6">
+          {/* Progression Signage: How to Explain Your Sect */}
+          <section className="rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 space-y-3 shadow-md">
+            <div className="flex items-center gap-2">
+              <Crown className="h-4 w-4 text-[var(--gold)]" />
+              <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--gold)]">
+                Identity Signage
+              </h3>
+            </div>
+            <p className="font-serif text-sm font-semibold text-[var(--text-primary)]">
+              &ldquo;{identity?.identity_name || identity?.composite_identity || sect?.name || "The Living Sect"}&rdquo;
+            </p>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {identity?.dominant_masteries && identity.dominant_masteries.length > 0
+                ? `A ${titleCase(identity?.stage || "emergent")} lineage recognized across the province for its ${identity.dominant_masteries.map(titleCase).join(" & ")} traditions.`
+                : "An emerging mountain hermitage quietly establishing its founding traditions."}
+            </p>
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-[11px] font-mono text-[var(--text-muted)]">
+              <span>Stage: {titleCase(identity?.stage || "Emergent")}</span>
+              <span className="mx-2">·</span>
+              <span>Halls: {unlockedHallCandidates.length} Emerged</span>
+            </div>
+          </section>
+
+          {/* Sect Tone & Social Atmosphere */}
+          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-2.5 shadow-sm">
+            <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Sect Tone &amp; Atmosphere
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {identity?.dominant_masteries && identity.dominant_masteries[0] === "sword"
+                ? "The mountain air rings with blade drills from dawn till dusk. Disciples speak with sharp resolve and value direct action above all."
+                : identity?.dominant_masteries && identity.dominant_masteries[0] === "scholar"
+                ? "Quiet ink and ancient scrolls fill the pavilions. Disciples weigh counsel and balance harmony before making any move."
+                : identity?.dominant_masteries && identity.dominant_masteries[0] === "alchemy"
+                ? "The scent of medicinal herbs and kiln fires drifts from the lower terraces. Disciples focus on resilience and compounding growth."
+                : "The sect carries a measured, watchful air as founding members test their gifts and discover their collective spirit."}
+            </p>
+          </section>
+
           <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
             <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
               Core Lineage Bearers

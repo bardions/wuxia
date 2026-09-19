@@ -23,7 +23,11 @@ from wuxia.infrastructure.database.orm.realm_history import (
     TreatyORM,
 )
 from wuxia.infrastructure.database.orm.sects import SectORM
-from wuxia.infrastructure.database.orm.rival_sects import InterSectRelationORM
+from wuxia.infrastructure.database.orm.rival_sects import (
+    InterSectRelationORM,
+    RivalSectDailyEventORM,
+    RivalSectORM,
+)
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 
 router = APIRouter()
@@ -80,6 +84,39 @@ class SeasonalSnapshotRead(BaseModel):
     major_milestone_headlines: list
     realm_chronicle: str
     created_at: datetime
+
+
+class RivalSectRelationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    rival_id: uuid.UUID
+    rival_name: str
+    tier: str
+    doctrine: str
+    disposition: str
+    relation_score: int
+    trust_score: int
+    trade_openness: float
+    espionage_pressure: float
+    competition_focus: float
+    martial_pressure: float
+    last_contact_at: datetime | None = None
+    latest_event_headline: str | None = None
+    latest_event_summary: str | None = None
+
+
+class WorldFeedItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    feed_type: str
+    title: str
+    summary: str
+    provenance_event_id: str | None = None
+    provenance_system: str
+    occurred_at: datetime
+    suggested_action: str | None = None
+    suggested_action_target: str | None = None
 
 
 class TreatyProposalRequest(BaseModel):
@@ -391,3 +428,215 @@ async def get_archive_epoch_summary(
             f"with {tournaments} tournament laurels claimed and {ruins} ancient ruins conquered."
         ),
     }
+
+
+@router.get("/diplomacy/rivals", response_model=list[RivalSectRelationRead], tags=["diplomacy"])
+async def list_rivals(
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: uuid.UUID | None = None,
+) -> list[RivalSectRelationRead]:
+    if sect_id is not None:
+        await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+        active_sect_id = sect_id
+    else:
+        active_sect_id = await session.scalar(
+            select(SectORM.id).where(SectORM.player_id == principal.player_id).limit(1)
+        )
+
+    rival_rows = (await session.execute(select(RivalSectORM).order_by(RivalSectORM.name.asc()))).scalars().all()
+
+    if not rival_rows:
+        return [
+            RivalSectRelationRead(
+                rival_id=uuid.UUID("00000000-0000-0000-0000-000000000001"),
+                rival_name="Azure Crane Pavilion",
+                tier="foundation",
+                doctrine="Scholarly diplomacy and river trade navigation",
+                disposition="neutral",
+                relation_score=15,
+                trust_score=20,
+                trade_openness=0.6,
+                espionage_pressure=0.2,
+                competition_focus=0.4,
+                martial_pressure=0.3,
+                latest_event_headline="Envoys dispatched along the river route",
+                latest_event_summary="The Pavilion seeks stable trade accords to protect its trade barges.",
+            ),
+            RivalSectRelationRead(
+                rival_id=uuid.UUID("00000000-0000-0000-0000-000000000002"),
+                rival_name="Iron Lotus Sect",
+                tier="foundation",
+                doctrine="Strict martial vigilance and mountain fortification",
+                disposition="competitive",
+                relation_score=-20,
+                trust_score=-10,
+                trade_openness=0.1,
+                espionage_pressure=0.6,
+                competition_focus=0.8,
+                martial_pressure=0.75,
+                latest_event_headline="Patrols fortified at Whispering Gorge",
+                latest_event_summary="Iron Lotus disciples monitor frontier passes with sharpened spears.",
+            ),
+            RivalSectRelationRead(
+                rival_id=uuid.UUID("00000000-0000-0000-0000-000000000003"),
+                rival_name="Crimson Cloud Court",
+                tier="mortal",
+                doctrine="Aggressive expansion and ruin conquest",
+                disposition="hostile",
+                relation_score=-45,
+                trust_score=-30,
+                trade_openness=0.0,
+                espionage_pressure=0.85,
+                competition_focus=0.9,
+                martial_pressure=0.85,
+                latest_event_headline="Hostile scouts sighted near ancient boundary stones",
+                latest_event_summary="Disciples report clashes over territory bordering the northern passes.",
+            ),
+        ]
+
+    results: list[RivalSectRelationRead] = []
+    for rival in rival_rows:
+        rel = None
+        if active_sect_id is not None:
+            rel = (
+                await session.execute(
+                    select(InterSectRelationORM).where(
+                        InterSectRelationORM.player_sect_id == active_sect_id,
+                        InterSectRelationORM.rival_sect_id == rival.id,
+                    )
+                )
+            ).scalar_one_or_none()
+
+        latest_evt = (
+            await session.execute(
+                select(RivalSectDailyEventORM)
+                .where(RivalSectDailyEventORM.rival_sect_id == rival.id)
+                .order_by(RivalSectDailyEventORM.occurred_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        disposition = rel.disposition.value if hasattr(getattr(rel, "disposition", None), "value") else str(getattr(rel, "disposition", "neutral"))
+        relation_score = getattr(rel, "relation_score", 0)
+        trust_score = getattr(rel, "trust_score", 0)
+        trade_openness = getattr(rel, "trade_openness", getattr(rival, "commerce", 0.5))
+        espionage_pressure = getattr(rel, "espionage_pressure", getattr(rival, "cunning", 0.5))
+        competition_focus = getattr(rel, "competition_focus", getattr(rival, "aggression", 0.5))
+
+        results.append(
+            RivalSectRelationRead(
+                rival_id=rival.id,
+                rival_name=rival.name,
+                tier=rival.tier.value if hasattr(rival.tier, "value") else str(rival.tier),
+                doctrine=rival.doctrine,
+                disposition=disposition,
+                relation_score=relation_score,
+                trust_score=trust_score,
+                trade_openness=trade_openness,
+                espionage_pressure=espionage_pressure,
+                competition_focus=competition_focus,
+                martial_pressure=getattr(rival, "martial_pressure", 0.5),
+                last_contact_at=getattr(rel, "last_contact_at", None),
+                latest_event_headline=getattr(latest_evt, "headline", None),
+                latest_event_summary=getattr(latest_evt, "summary", None),
+            )
+        )
+    return results
+
+
+@router.get("/realm/world-feed", response_model=list[WorldFeedItemRead], tags=["realm"])
+async def list_world_feed(
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: uuid.UUID | None = None,
+    limit: int = 20,
+) -> list[WorldFeedItemRead]:
+    if sect_id is not None:
+        await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+        active_sect_id = sect_id
+    else:
+        active_sect_id = await session.scalar(
+            select(SectORM.id).where(SectORM.player_id == principal.player_id).limit(1)
+        )
+
+    feed: list[WorldFeedItemRead] = []
+
+    event_stmt = select(EventORM).order_by(EventORM.occurred_at.desc()).limit(limit)
+    if active_sect_id is not None:
+        event_stmt = (
+            select(EventORM)
+            .where((EventORM.sect_id == active_sect_id) | (EventORM.sect_id.is_(None)))
+            .order_by(EventORM.occurred_at.desc())
+            .limit(limit)
+        )
+
+    events = (await session.execute(event_stmt)).scalars().all()
+    for evt in events:
+        ctx = evt.context or {}
+        is_discovery = (
+            evt.event_type == "discovery"
+            or ctx.get("system") == "sect_evolution"
+            or "discovery" in evt.event_type
+        )
+        title = str(ctx.get("headline") or ctx.get("summary") or f"Provincial Event: {evt.event_type}")
+        summary = str(
+            ctx.get("scene")
+            or ctx.get("consequence")
+            or ctx.get("story_hook")
+            or "A notable event shifted the provincial balance."
+        )
+
+        feed_type = (
+            "discovery"
+            if is_discovery
+            else "rumor"
+            if ctx.get("tension")
+            else "rival_move"
+            if "feud" in evt.event_type
+            else "discovery"
+        )
+        suggested_action = (
+            "Investigate Discovery"
+            if is_discovery
+            else "Dispatch Envoy"
+            if "feud" in evt.event_type
+            else "Review Annal"
+        )
+
+        feed.append(
+            WorldFeedItemRead(
+                id=f"event-{evt.id}",
+                feed_type=feed_type,
+                title=title,
+                summary=summary,
+                provenance_event_id=str(evt.id),
+                provenance_system=str(ctx.get("system", "realm_simulation")),
+                occurred_at=evt.occurred_at,
+                suggested_action=suggested_action,
+                suggested_action_target=f"/story-chains/{evt.id}",
+            )
+        )
+
+    treaties = (
+        await session.execute(select(TreatyORM).order_by(TreatyORM.proposed_at.desc()).limit(5))
+    ).scalars().all()
+    for tr in treaties:
+        feed.append(
+            WorldFeedItemRead(
+                id=f"treaty-{tr.id}",
+                feed_type="treaty_update",
+                title=f"Diplomatic Accord: {tr.kind.replace('_', ' ').title()}",
+                summary=tr.notes or f"Treaty status is currently {tr.status}.",
+                provenance_event_id=None,
+                provenance_system="diplomacy",
+                occurred_at=tr.proposed_at,
+                suggested_action="View Treaties",
+                suggested_action_target="/diplomacy",
+            )
+        )
+
+    feed.sort(key=lambda item: item.occurred_at, reverse=True)
+    return feed[:limit]

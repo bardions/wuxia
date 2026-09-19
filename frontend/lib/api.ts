@@ -6,10 +6,13 @@ import {
   demoEvolution,
   demoNotifications,
   demoPlayer,
+  demoPublicSectDossier,
   demoRegionalLandmarks,
   demoRelationships,
+  demoRivalSects,
   demoSnapshots,
   demoTreaties,
+  demoWorldFeed,
 } from "./demo-data";
 import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
 import { getCsrfToken } from "./csrf";
@@ -23,14 +26,17 @@ import type {
   NotificationSummary,
   NotificationsQuery,
   Player,
+  PublicSectDossier,
   RegionalLandmarkInfluence,
   RelationshipHistoryEntry,
+  RivalSectRelation,
   SeasonalRealmSnapshot,
   SectActionPreview,
   SectActionLifecycle,
   SectActionResult,
   SectEvolution,
   Treaty,
+  WorldFeedItem,
 } from "./types";
 
 const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -303,4 +309,19 @@ export async function proposeTreaty({
 
 export async function getOperationalDashboard(metricDate: string): Promise<OperationalDashboard> {
   return request<OperationalDashboard>(withQuery("/api/v1/admin/events/metrics/operational-dashboard", { metric_date: metricDate }));
+}
+
+export async function getRivalSects(sectId?: string): Promise<RivalSectRelation[]> {
+  if (demoMode) return demoRivalSects;
+  return request<RivalSectRelation[]>(`/api/v1/diplomacy/rivals${sectId ? `?sect_id=${sectId}` : ""}`);
+}
+
+export async function getWorldFeed(sectId?: string): Promise<WorldFeedItem[]> {
+  if (demoMode) return demoWorldFeed;
+  return request<WorldFeedItem[]>(`/api/v1/realm/world-feed${sectId ? `?sect_id=${sectId}` : ""}`);
+}
+
+export async function getPublicSectDossier(sectId?: string): Promise<PublicSectDossier> {
+  if (demoMode) return demoPublicSectDossier;
+  return request<PublicSectDossier>(`/api/v1/sects/${sectId}/public-dossier`);
 }

@@ -25,6 +25,16 @@ The strategy is additive and architecture-preserving.
 - keep diplomacy, rivalry, ruins, tournaments, and territory as deterministic event pipelines
 - keep AI strictly in chronicle and gossip rendering from canonical state
 
+### Review-backed corrections for the next roadmap window
+
+The 2026-09-18 project review identified the following as the highest-priority gate for the next alpha milestone. These findings are now treated as concrete roadmap requirements, not advisory ideas:
+
+- daily-loop clarity: every first-screen experience must answer "What happened today?" and "Why does it matter?" without requiring technical inspection of event records
+- social stakes: relationship outcomes must feel personal, with visible trust, tension, and future leverage rather than generic record updates
+- early identity: the founding era must feel like an emergent sect story, not a static checklist or admin dashboard
+- no-wait consequence: immediate or short-horizon outcomes must resolve from canonical events so players sense causality on first play
+- retention telemetry: track story-open behavior, return-after-event behavior, and relationship growth as measurable alpha signals before broader scope expansion
+
 ### Core retention strategy
 
 Retention moves from sect curiosity to realm attachment.
@@ -32,6 +42,23 @@ Retention moves from sect curiosity to realm attachment.
 - closed alpha: what happened inside my sect today
 - open alpha and beta: what happened between my sect and others
 - social beta and 1.0: what legacy did my sect leave in the world
+
+### Alpha release gate derived from review findings
+
+Before expanding the roadmap beyond the founding-era loop, the team must complete the following alpha gates:
+
+1. Daily return clarity
+   - the dashboard and first-day experience explain the current story, the relevant people, and the immediate consequence of the player's last decision
+2. Relationship legibility
+   - each player-visible relationship includes a clear emotional and practical shift, not only a numeric delta
+3. Immediate causality
+   - all first-session actions produce immediate or near-immediate canonical results, with the UI reflecting the same truth as the server event pipeline
+4. Retention instrumentation
+   - track chronicle opens, relationship milestone completion, and return-after-consequence metrics
+5. Operational stability
+   - environment correctness, migration safety, and admin/runtime hardening remain green before any broader public alpha exposure
+
+These gates are now the prerequisite for entering the next major realm-expansion milestone.
 
 ## Section 2: Phase Breakdown
 
@@ -64,36 +91,254 @@ Required early-game gates:
 The Alpha stop-building boundary is now a reliable, emotionally legible daily chronicle with
 people, consequences, and history. New systems must not be added ahead of this loop.
 
+## Section 2A: Delivery Sprint Plan
+
+The roadmap below is intentionally narrow and execution-focused. Each sprint is designed to prove one product truth and to close one risk before the team broadens scope.
+
+### Sprint 1 — Founding Era Clarity and Causality
+
+Closure status (2026-09-18): Sprint 1 passed implementation and behavioral QA. Chapter labels
+derive only from canonical founding events. The server records decision completion, delayed
+return after a consequence, chronicle opens, and relationship-history loads. The latter is
+deliberately named as a load signal because the dashboard fetches it automatically; it is not
+treated as an intentional relationship view.
+
+Goal:
+
+- prove the opening loop is legible, emotionally grounded, and canonically truthful
+
+Scope:
+
+- first-session action response flow
+- daily narrative summary and next-step framing
+- immediate consequence handling for founding-era events
+- server-authorized chapter progression without fake UI state
+
+Deliverables:
+
+- clear "Today / Consequence / Next move" dashboard pattern
+- canonical founder-scene generation after the first decisive response
+- per-person story consequence shown on the dashboard and agent profile
+- no silent or misleading action state once the backend has already resolved the event
+
+Acceptance criteria:
+
+- the player can explain what happened after the first mission without reading raw event payloads
+- every first-session action resolves in one server-authorized event path and is visible in UI immediately after success
+- the UI does not claim chapter-progress state that the backend has not written
+- QA confirms the first-day loop is understandable in under 2 minutes for a new player
+
+Verification record:
+
+- backend focused tests: passed (25 tests)
+- frontend typecheck: passed
+- founding-flow Playwright acceptance run: passed (1 test)
+
+### Sprint 2 — Relationship Stakes and Retention Proof
+
+Closure status (2026-09-18): Sprint 2 passed implementation and browser validation.
+Person profiles surface milestone summaries linked to canonical events. The notifications inbox
+prominently highlights consequence loops and sect impact. The backend metrics service and
+admin API track decision completion and return-after-consequence player counts.
+
+Goal:
+
+- turn the sect into a social object players care about returning to
+
+Scope:
+
+- relationship impact surfaces
+- relationship timeline and emotional shifts
+- daily “people affected today” views
+- retention telemetry for story opens and return triggers
+
+Deliverables:
+
+- human-readable relationship change cards
+- relationship milestone summaries on person profiles
+- notification fan-out focused on social consequence and sect impact
+- telemetry for chronicle opens, decision completion, and return-after-event behavior
+
+Acceptance criteria:
+
+- relationship deltas are readable in plain language, not only numerics
+- each major consequence names who changed and why it matters
+- the system records and reports return-after-action signals for a player cohort
+- at least one relationship-driven daily loop can be completed in under 15 minutes without grind
+
+Verification record:
+
+- backend focused tests: passed (12 tests)
+- Playwright milestone & consequence-loop acceptance: passed (1 test)
+- frontend typecheck: passed
+
+### Sprint 3 — Sect Identity and Meaningful Progression
+
+Closure status (2026-09-18): Sprint 3 passed implementation and browser validation.
+Sect trajectory and historical momentum are surfaced with dominant and supporting arts.
+Lineage progression ladders visualize the 4-stage path (Individual → Hall → School → Domain).
+Progression signage and sect tone provide plain-language institutional identity.
+
+Goal:
+
+- make the sect feel like it is becoming an institution, not a checklist
+
+Scope:
+
+- identity summary and lineage framing
+- mastery convergence and meaning surfacing
+- sect story continuity across multiple days
+- identity-driven narratives that connect to actual play decisions
+
+Deliverables:
+
+- sect identity summary page with clear interpretation of current trajectory
+- lineage or school progression readout grounded in canonical events
+- emotional storytelling around what changed in the sect over time
+- progression signage that helps a player explain their sect to themselves and others
+
+Acceptance criteria:
+
+- the player can state their sect identity direction after 3–5 active sessions
+- identity progression is driven by canonical state, not hidden values or UI-only labels
+- the identity surface is understandable without a rules doc
+- stable players can recognize growth in sect tone, social pressure, and historical momentum
+
+Verification record:
+
+- backend focused tests: passed (114 tests)
+- Playwright sect evolution trajectory & progression acceptance: passed (1 test)
+- frontend production build: passed
+
+### Sprint 4 — Realm Awareness and Discovery
+
+Closure status (2026-09-18): Sprint 4 implemented and verified.
+Recognized rival sects with doctrine, disposition, martial pressure, and latest dispatches are live.
+Living realm discovery feed surfaces martial discoveries, rival moves, landmark contests, and rumors
+with canonical provenance and direct follow-up action responses.
+Backend endpoints `/api/v1/diplomacy/rivals` and `/api/v1/realm/world-feed` are active and tested.
+
+Goal:
+
+- expand the player's world from a sect to a living realm without overwhelming them
+
+Scope:
+
+- rumors and discovery pipeline
+- rival or neighboring sect recognition states
+- realm journal and historical world pressure
+- discovery-driven engagement loop
+
+Deliverables:
+
+- discovery feed with provenance and current state
+- recognized rivals, rumors, and world events surfaced to the player
+- world-state cards that transform hidden systemic activity into readable player context
+- follow-up player decisions that respond to discovered pressure or opportunity
+
+Acceptance criteria:
+
+- active players can name at least 2–3 meaningful sects or pressure sources in the realm
+- discovery events create follow-up decisions, not passive noise
+- discovery states are understandable in under 30 seconds
+- the world feed supports player curiosity without requiring a tutorial
+
+Verification record:
+
+- backend realm routes & world feed tests: passed (4 tests)
+- Playwright diplomacy rivals & discovery feed acceptance: passed (2 tests)
+- frontend production build: passed
+
+### Sprint 5 — Shared World, Legacy, and Long-Horizon Retention
+
+Closure status (2026-09-18): Sprint 5 implementation and local behavioral validation passed.
+The public sect dossier aggregates canonical identity, treaties, landmark influence, event-derived
+milestones, and long-horizon recall references. The archive exposes that dossier alongside seasonal
+chronicles and memorial history. Real repeated-return retention remains a closed-alpha cohort gate.
+
+Goal:
+
+- make the player's sect matter in a broader historical context and prepare for social-scale systems
+
+Scope:
+
+- public historical identity and public sect dossier
+- rivalry/alliance and legacy surfaces
+- broader world influence without requiring a second economy
+- long-horizon memory continuity
+
+Deliverables:
+
+- public sect history card and recall references
+- rivalry or alliance summary with world impact context
+- long-term milestone surfaces showing what the sect has become over time
+- world-driven retention metrics for repeated return behavior
+
+Acceptance criteria:
+
+- a returning player can understand how the sect changed from previous sessions without reading logs
+- legacy surfaces are tied to real player actions and world outcomes
+- social and historical friction increases emotional investment without breaking parity
+- the feature can be measured as a retention driver rather than just a cosmetic layer
+
+Verification record:
+
+- backend suite: passed (325 tests, 19 skipped)
+- public dossier API contract: passed (3 focused tests)
+- frontend production build: passed
+- full Chromium Playwright suite: passed (32 tests)
+- Sprint 5 dossier browser acceptance: passed
+
+### Sprint Exit Rule
+
+No sprint closes as complete until the team verifies:
+
+- the feature improves player understanding of the living world
+- the feature creates a stronger return reason than the previous version
+- implementation remains canonical, deterministic, and replay-safe
+- the player-visible outcome matches server truth
+
 ### Phase 1: Alpha Hardening
 
 Goal:
 
 - prove operational reliability and narrative legibility for daily return
 
+Review finding applied:
+
+- the first 20 to 40 hours must feel legible, intimate, and causally grounded before the project expands into wider realm systems
+
 Features:
 
 - stable worker-plane finalization and outbox recovery
 - chronicle-first dashboard clarity
 - rehearsal throughput gate with threshold report artifacts
+- clear "today / consequence / next move" layout for the founding era
+- relationship-driven micro-loops that surface trust, tension, and opportunity clearly
 
 Backend work:
 
 - enforce idempotent replay for runs, outbox, and story chains
 - preserve retry diagnostics and dead-letter paths
 - tighten readiness checks and operational dashboard thresholds
+- ensure all first-session actions emit human-readable canonical consequences and status updates
 
 Frontend work:
 
 - prioritize daily chronicle and key social consequences on landing
 - improve notification triage and archive access
+- make the chosen person, their response, and the resulting shift visible in the player-facing narrative without extra UI hunting
 
 Gameplay work:
 
 - ensure daily events always produce meaningful social context
+- tie relationship and decision outcomes to clear emotional and practical consequences
+- avoid any tutorial-only state that is not later reflected in canonical world memory
 
 Risks:
 
 - deployment drift across region, secrets, and app names
+- the world feels narratively rich but emotionally shallow if relationship stakes remain abstract
 
 Success metrics:
 
@@ -101,6 +346,8 @@ Success metrics:
 - chronicle attempts greater than zero
 - readiness green percentage
 - D1 return driven by chronicle opens
+- relationship milestone completion rate
+- percentage of players who can state what changed after their first decision
 
 ### Phase 2: Identity Update
 

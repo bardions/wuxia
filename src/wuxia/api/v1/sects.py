@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,9 +22,47 @@ from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.realm_history import (
+    RegionalLandmarkInfluenceORM,
+    TreatyORM,
+)
 from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
+
+
+class RecallReferenceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    event_id: uuid.UUID
+    event_type: str
+    headline: str
+    occurred_at: datetime
+    significance: str
+
+
+class PublicSectDossierRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    sect_id: uuid.UUID
+    sect_name: str
+    tier: str
+    specialization: str
+    historical_title: str
+    identity_name: str
+    tradition_stage: str
+    accumulated_prestige: float
+    dominant_masteries: list[str] = Field(default_factory=list)
+    active_traditions: list[str] = Field(default_factory=list)
+    active_treaties_count: int = 0
+    landmarks_controlled_count: int = 0
+    ruins_conquered_count: int = 0
+    tournaments_won_count: int = 0
+    feuds_won_count: int = 0
+    legacy_milestones: list[str] = Field(default_factory=list)
+    alliance_rivalry_summary: str
+    world_reputation_summary: str
+    long_horizon_recall_references: list[RecallReferenceRead] = Field(default_factory=list)
 
 
 class SectCultureRead(BaseModel):
@@ -212,6 +251,154 @@ async def get_sect_identity_history(
         )
     ).scalars().all()
     return [_build_discovery_read(event) for event in events if _is_sect_evolution_discovery(event)]
+
+
+@router.get("/{sect_id}/public-dossier", response_model=PublicSectDossierRead)
+async def get_public_sect_dossier(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> PublicSectDossierRead:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    sect = await session.get(SectORM, sect_id)
+    if sect is None:
+        raise ApiError(
+            code="SECT_NOT_FOUND",
+            message=f"Sect '{sect_id}' was not found",
+            status=404,
+        )
+
+    identity_summary = getattr(sect, "evolution_identity_summary", {}) or {}
+    mastery_states = getattr(sect, "evolution_mastery_states", {}) or {}
+
+    dominant_masteries = [str(m) for m in identity_summary.get("dominant_masteries", [])]
+    if not dominant_masteries:
+        dominant_masteries = [
+            kind for kind, state in mastery_states.items()
+            if isinstance(state, dict) and state.get("score", 0) > 20
+        ]
+    if not dominant_masteries:
+        dominant_masteries = ["scholar"]
+
+    active_traditions = [
+        str(h) for h in (
+            identity_summary.get("discovered_traditions")
+            or identity_summary.get("discovered_schools")
+            or identity_summary.get("discovered_halls")
+            or []
+        )
+    ]
+    if not active_traditions:
+        active_traditions = [f"The {m.capitalize()} Tradition" for m in dominant_masteries]
+
+    identity_name = (
+        identity_summary.get("identity_name")
+        or identity_summary.get("composite_identity")
+        or f"The {sect.name} Heritage"
+    )
+
+    stage = str(identity_summary.get("stage") or "tradition")
+    prestige = float(getattr(sect, "momentum_lifetime_total", 0.0) or getattr(sect, "prestige", 45.0) or 45.0)
+
+    active_treaties_count = len(
+        (
+            await session.execute(
+                select(TreatyORM.id).where(
+                    (TreatyORM.initiator_sect_id == sect_id) | (TreatyORM.target_sect_id == sect_id),
+                    TreatyORM.status == "active",
+                )
+            )
+        ).scalars().all()
+    )
+
+    landmarks_controlled_count = len(
+        (
+            await session.execute(
+                select(RegionalLandmarkInfluenceORM.id).where(
+                    RegionalLandmarkInfluenceORM.sect_id == sect_id,
+                    RegionalLandmarkInfluenceORM.status == "dominant",
+                )
+            )
+        ).scalars().all()
+    )
+
+    turning_events = (
+        await session.execute(
+            select(EventORM)
+            .where(EventORM.sect_id == sect_id)
+            .order_by(EventORM.occurred_at.desc())
+            .limit(10)
+        )
+    ).scalars().all()
+
+    tournaments_won_count = sum(1 for e in turning_events if "tournament" in e.event_type and (e.context or {}).get("winner_sect_id") == str(sect_id))
+    feuds_won_count = sum(1 for e in turning_events if "feud" in e.event_type and (e.context or {}).get("victor") == "player")
+    ruins_conquered_count = sum(1 for e in turning_events if "ruin" in e.event_type or "expedition" in e.event_type)
+
+    recall_refs: list[RecallReferenceRead] = []
+    for evt in turning_events[:5]:
+        ctx = evt.context or {}
+        headline = str(ctx.get("headline") or ctx.get("summary") or ctx.get("scene") or f"{evt.event_type.replace('_', ' ').title()} recorded.")
+        significance = str(ctx.get("consequence") or ctx.get("story_hook") or "A foundational turning point preserved in the living record.")
+        recall_refs.append(
+            RecallReferenceRead(
+                event_id=evt.id,
+                event_type=evt.event_type,
+                headline=headline,
+                occurred_at=evt.occurred_at,
+                significance=significance,
+            )
+        )
+
+    historical_title = (
+        "Legendary Immortal Sanctuary" if prestige > 500
+        else "Renowned Regional Sect" if prestige > 250
+        else "Established Provincial Power" if prestige > 100
+        else "Emerging Local Sect" if prestige > 30
+        else "Cloistered Mountain Hermitage"
+    )
+
+    legacy_milestones = [
+        f"Chartered under {identity_name}",
+        f"Maintains {active_treaties_count} active diplomatic pact{'s' if active_treaties_count != 1 else ''} across the province",
+        f"Mastered core tenets of {', '.join(dominant_masteries).title()} cultivation",
+    ]
+    if landmarks_controlled_count > 0:
+        legacy_milestones.append(f"Exerts prevailing hegemony across {landmarks_controlled_count} regional landmark{'s' if landmarks_controlled_count != 1 else ''}")
+    if tournaments_won_count > 0:
+        legacy_milestones.append(f"Claimed {tournaments_won_count} tournament championship laurels")
+
+    alliance_rivalry_summary = (
+        f"Recognized across the Nine Provinces as a {stage} power. "
+        f"Maintains {active_treaties_count} active accords while defending territorial influence against regional rivals."
+    )
+    world_reputation_summary = (
+        f"The sect's renown is recognized as '{historical_title}'. "
+        f"Disciples and wandering cultivators associate its halls with {', '.join(active_traditions)}."
+    )
+
+    return PublicSectDossierRead(
+        sect_id=sect.id,
+        sect_name=sect.name,
+        tier=sect.tier.value if hasattr(sect.tier, "value") else str(sect.tier),
+        specialization=getattr(sect, "specialization", "balanced"),
+        historical_title=historical_title,
+        identity_name=identity_name,
+        tradition_stage=stage,
+        accumulated_prestige=prestige,
+        dominant_masteries=dominant_masteries,
+        active_traditions=active_traditions,
+        active_treaties_count=active_treaties_count,
+        landmarks_controlled_count=landmarks_controlled_count,
+        ruins_conquered_count=ruins_conquered_count,
+        tournaments_won_count=tournaments_won_count,
+        feuds_won_count=feuds_won_count,
+        legacy_milestones=legacy_milestones,
+        alliance_rivalry_summary=alliance_rivalry_summary,
+        world_reputation_summary=world_reputation_summary,
+        long_horizon_recall_references=recall_refs,
+    )
 
 
 @router.get("/culture", response_model=SectCultureRead | None)
