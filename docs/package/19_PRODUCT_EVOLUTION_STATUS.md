@@ -187,6 +187,12 @@ sect dossiers, legacy milestones, alliance/rivalry world impact summaries, seaso
 and canonical turning-point references are implemented. Repeated-return retention still requires
 closed-alpha cohort evidence.
 
+Risk remediation update (2026-09-21): local alpha readiness is now automated by
+`scripts/local_alpha_readiness_gate.sh`. It validates deployment hardening, the full backend suite,
+the production frontend build, and the Chromium browser suite. Server-side BFF routes now use
+`FASTAPI_INTERNAL_URL` as the sole backend contract. External staging/Azure rehearsal and live
+retention cohorts remain the only unresolved release gates.
+
 ### Phase 5: Beta expansion
 
 Status: Planned

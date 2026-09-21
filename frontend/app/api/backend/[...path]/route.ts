@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { setCsrfCookie, validateMutationCsrf } from "@/lib/server-csrf";
 
-const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const backendUrl = process.env.FASTAPI_INTERNAL_URL || "http://localhost:8000";
 
 declare global {
   var __wuxia_refresh_in_flight: Map<string, Promise<{ access_token: string; refresh_token: string } | undefined>> | undefined;

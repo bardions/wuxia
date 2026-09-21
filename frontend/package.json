@@ -9,6 +9,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "test:e2e:chromium": "playwright test --project=chromium --workers=1",
     "test:e2e:notifications": "playwright test tests/e2e/smoke.spec.ts --grep \"notifications page uses paging defaults and batch acknowledge mutation|dashboard notification entry opens the notifications inbox\"",
     "test:e2e:admin-auth": "playwright test tests/e2e/admin-authorization.spec.ts --workers=1"
   },

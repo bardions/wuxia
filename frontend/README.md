@@ -22,6 +22,15 @@ npm run dev
 
 Set `NEXT_PUBLIC_DEMO_MODE=true` to render deterministic preview data. For live integration, leave demo mode false and configure `FASTAPI_INTERNAL_URL`; browser reads and mutations go through the same-origin Next.js BFF.
 
+From the repository root, the local alpha readiness gate runs the backend suite, deployment
+hardening checks, production build, and Chromium browser suite:
+
+```bash
+scripts/local_alpha_readiness_gate.sh
+```
+
+Staging/Azure rehearsal and real retention cohort evidence remain external release gates.
+
 Live API paths are mounted under `/api/v1`; see `docs/architecture/frontend-backend-integration-handoff.md` for endpoint mapping, authentication risks, Daily Decisions contracts, and verification steps.
 
 ## Verification

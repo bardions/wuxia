@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 
-const backendUrl = process.env.FASTAPI_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const backendUrl = process.env.FASTAPI_INTERNAL_URL || "http://localhost:8000";
 
 export async function backendRequest(path: string, init: RequestInit = {}) {
   const cookieStore = await cookies();

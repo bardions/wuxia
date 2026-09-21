@@ -22,6 +22,14 @@ Scope policy:
 
 ## 1. Priority Matrix
 
+Local release-proof automation is available through `scripts/local_alpha_readiness_gate.sh`.
+It validates the backend suite, deployment hardening contract, production frontend build, and
+Chromium browser suite. It intentionally does not claim to replace Azure/staging rehearsal or
+real closed-alpha retention evidence.
+
+The server-side frontend BFF contract is now explicit: authenticated server routes use only
+`FASTAPI_INTERNAL_URL`; `NEXT_PUBLIC_API_URL` is not used as a production fallback.
+
 | Item | Impact | Effort | Risk Reduction | Priority |
 |---|---|---|---|---|
 | ALPHA-01 Dedicated worker loop for simulation and chronicle completions | Very High | M | Very High | P0 |
