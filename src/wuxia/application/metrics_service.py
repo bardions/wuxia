@@ -740,19 +740,25 @@ class MetricsService:
         if oldest_pending_created_at is not None:
             pending_age_seconds = int(max((now - oldest_pending_created_at).total_seconds(), 0))
 
-        latency_expr = func.extract(
+        chronicle_latency_expr = func.extract(
             "epoch",
-            DailySimulationRunORM.completed_at - DailySimulationRunORM.started_at,
+            DailyChronicleORM.generated_at - DailySimulationRunORM.committed_at,
         )
         avg_latency_seconds, p95_latency_seconds = (
             await self._session.execute(
                 select(
-                    func.avg(latency_expr),
-                    func.percentile_cont(0.95).within_group(latency_expr),
-                ).where(
+                    func.avg(chronicle_latency_expr),
+                    func.percentile_cont(0.95).within_group(chronicle_latency_expr),
+                )
+                .select_from(DailyChronicleORM)
+                .join(
+                    DailySimulationRunORM,
+                    DailySimulationRunORM.id == DailyChronicleORM.run_id,
+                )
+                .where(
                     DailySimulationRunORM.simulation_date == metric_date,
-                    DailySimulationRunORM.started_at.is_not(None),
-                    DailySimulationRunORM.completed_at.is_not(None),
+                    DailySimulationRunORM.committed_at.is_not(None),
+                    DailyChronicleORM.generated_at.is_not(None),
                 )
             )
         ).one()

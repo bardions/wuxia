@@ -9,6 +9,7 @@ Start here before any implementation:
 - docs/AI_CONTEXT.md
 - docs/README.md
 - .github/copilot-instructions.md
+- docs/ai/wuxia-ai-operating-contract.md for AI, narrative, prompt, agent, or skill work
 
 For go/no-go release checks and fast-start bootstrap details, use:
 - docs/AI_CONTEXT.md (Release Readiness Checklist)

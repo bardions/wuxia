@@ -220,9 +220,17 @@ function DayOneToday({
       <div className="space-y-8">
         {showArrival && <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} />}
         <header className="border-b border-[var(--border-subtle)] pb-6">
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">The Founding Era · First hour</p>
-          <h1 className="mt-2 max-w-3xl font-serif text-3xl font-bold leading-tight sm:text-4xl">What happened today?</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">Five people have gathered beneath one roof. Their first days together will become the history your sect carries forward.</p>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
+              Founding Chapter {foundingChapter}/6
+            </span>
+          </div>
+          <h1 className="mt-2 max-w-3xl font-serif text-3xl font-bold leading-tight sm:text-4xl text-[var(--text-primary)]">
+            What happened today?
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
+            Five cultivators have gathered beneath one roof. Your early decisions forge the bonds, martial habits, and recognized traditions of your sect.
+          </p>
         </header>
 
         <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
@@ -235,13 +243,13 @@ function DayOneToday({
           {result?.consequence && <p className="mt-3 text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Freshly entered into the founding record</p>}
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
               <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What changed today</p>
               <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
                 {result?.consequence || eventConsequence || "The first decisive shift has not yet been fully recorded."}
               </p>
             </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
               <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What happens next</p>
               <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
                 {result?.relationship_consequence || eventQuestion || "The next chapter is waiting for the sect to decide what it will become."}
@@ -262,80 +270,165 @@ function DayOneToday({
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {peopleToday.map((agent) => (
-              <Link key={agent.id} href={`/agents/${agent.id}`} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)]">
-                <p className="font-serif text-base font-semibold">{agent.name}</p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">{deriveKeyRole(agent).title}</p>
-                <p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">{hasCanonicalPeople ? "Named in the account of today." : "One of the people beginning this story with you."}</p>
+              <Link key={agent.id} href={`/agents/${agent.id}`} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)] transition-all shadow-sm">
+                <p className="font-serif text-base font-semibold text-[var(--text-primary)]">{agent.name}</p>
+                <p className="mt-1 text-xs text-[var(--gold)] font-medium">{deriveKeyRole(agent).title}</p>
+                <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{hasCanonicalPeople ? "Named in the account of today." : "One of the people beginning this story with you."}</p>
               </Link>
             ))}
           </div>
         </section>
 
-        <section className="border-t border-[var(--border-subtle)] pt-7">
-          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">
-            {result ? `Founding Chapter ${foundingChapter}/6` : "Your first mission"}
-          </p>
-          <h2 className="mt-2 font-serif text-2xl font-bold">
-            {result ? "The next chapter is being written" : "Stand beside someone"}
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-            {eventConsequence || eventSummary || "The first account has not yet named a turning point. Choose one person to meet, and let the first moment of your history begin."}
-          </p>
-          {eventQuestion && <p className="mt-3 max-w-2xl font-serif text-base italic text-[var(--gold)]">{eventQuestion}</p>}
-          {!result && <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => (
-              <button key={agent.id} type="button" onClick={() => setChosenAgent(agent)} className={`min-h-16 rounded-lg border p-4 text-left ${chosenAgent?.id === agent.id ? "border-[var(--gold)] bg-[rgba(217,160,91,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
-                <span className="font-serif font-semibold">{agent.name}</span>
-                <span className="mt-1 block text-xs text-[var(--text-muted)]">{chosenAgent?.id === agent.id ? "Selected person" : "Choose this person"}</span>
-              </button>
-            ))}
-          </div>}
-          {!result && <div className="mt-5 border-t border-[var(--border-subtle)] pt-5">
-            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">How will you meet them?</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              {responseOptions.map(({ kind, label, description }) => (
-                <button key={kind} type="button" onClick={() => setResponseKind(kind)} className={`min-h-20 rounded-lg border p-4 text-left ${responseKind === kind ? "border-[var(--jade)] bg-[rgba(118,170,152,0.1)]" : "border-[var(--border-subtle)] bg-[var(--surface)]"}`}>
-                  <span className="font-serif font-semibold">{label}</span>
-                  <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{description}</span>
-                </button>
-              ))}
-            </div>
-          </div>}
-          <div className="mt-5 flex flex-col gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-2 text-sm">
-              <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate</p>
-              <p><span className="text-[var(--text-muted)]">Risk:</span> low</p>
-              <p><span className="text-[var(--text-muted)]">You will see:</span> {chosenAgent?.name || "the chosen person"}&apos;s response in Today and People</p>
-            </div>
-            {!result ? (
-              <button type="button" onClick={supportChosenAgent} disabled={!chosenAgent || mutation.isPending} className="min-h-11 rounded-md bg-[var(--jade-deep)] px-5 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50">{mutation.isPending ? "Speaking with the sect..." : `${responseKind === "stay_with_them" ? "Stay with" : responseKind === "ask_what_they_saw" ? "Ask" : "Invite"} ${chosenAgent?.name || "a disciple"}`}</button>
-            ) : (
-              <div className="max-w-sm text-sm leading-6 text-[var(--text-secondary)]"><p className="font-serif text-lg font-semibold text-[var(--text-primary)]">The first promise has been answered.</p><p className="mt-1">{result.consequence || `${chosenAgent?.name} has heard you. The first sign of consequence is already part of today's story.`}</p>{result.relationship_consequence && <p className="mt-2 text-[var(--gold)]">{result.relationship_consequence}</p>}<Link href={`/agents/${chosenAgent?.id}`} className="mt-3 inline-flex min-h-11 items-center font-semibold text-[var(--jade)] hover:underline">Follow {chosenAgent?.name}&apos;s progress <ChevronRight className="ml-1 h-4 w-4" /></Link></div>
-            )}
+        <section className="border-t border-[var(--border-subtle)] pt-7 space-y-6">
+          <div>
+            <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
+              Founding Chapter {foundingChapter}/6
+            </span>
+            <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
+              {result ? "Chapter Consequence Recorded" : foundingChapter === 1 ? "Choose Disciple to Train" : eventQuestion || "Direct Today's Practice"}
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
+              {result
+                ? "Your guidance has settled into the sect's living memory. Proceed to the next chapter to advance the founding journey."
+                : eventConsequence || eventSummary || eventScene || "Select a disciple to guide in martial practice and let the next chapter of your history begin."}
+            </p>
+            {!result && eventQuestion && <p className="mt-3 max-w-2xl font-serif text-base italic text-[var(--gold)]">{eventQuestion}</p>}
           </div>
+
+          {result ? (
+            <div className="rounded-2xl border border-[var(--jade)] bg-[rgba(118,170,152,0.1)] p-6 shadow-xl space-y-4">
+              <div className="flex items-center gap-2 text-[var(--jade)]">
+                <Sparkles className="h-5 w-5" />
+                <h3 className="font-serif text-lg font-bold text-[var(--text-primary)]">
+                  Chapter {foundingChapter} Consequence
+                </h3>
+              </div>
+              <p className="text-sm leading-relaxed text-[var(--text-primary)]">
+                {result.consequence || `${chosenAgent?.name} has completed the training. The first sign of consequence is already part of today's story.`}
+              </p>
+              {result.relationship_consequence && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs text-[var(--gold)] font-medium">
+                  {result.relationship_consequence}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border-subtle)]">
+                <Link
+                  href={`/agents/${chosenAgent?.id}`}
+                  className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
+                >
+                  <span>Inspect {chosenAgent?.name}&apos;s Dossier</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setResult(undefined)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--jade)] px-6 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-[#5f8f80] active:scale-95 transition-all"
+                >
+                  <span>{foundingChapter >= 6 ? "Enter the Living Realm →" : `Proceed to Chapter ${Math.min(6, foundingChapter + 1)} →`}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Disciple Selection */}
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
+                  Select Disciple to Train
+                </p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => {
+                    const isSelected = chosenAgent?.id === agent.id;
+                    return (
+                      <button
+                        key={agent.id}
+                        type="button"
+                        onClick={() => setChosenAgent(agent)}
+                        className={`min-h-16 rounded-xl border p-4 text-left transition-all ${
+                          isSelected
+                            ? "border-[var(--gold)] bg-[rgba(217,160,91,0.15)] ring-1 ring-[var(--gold)] shadow-md"
+                            : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
+                        }`}
+                      >
+                        <span className="font-serif font-bold text-[var(--text-primary)] block">{agent.name}</span>
+                        <span className="mt-1 block text-xs text-[var(--text-muted)]">
+                          {isSelected ? "✓ Selected Disciple" : "Select this disciple"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Response Options */}
+              {responseOptions.length > 0 && (
+                <div className="border-t border-[var(--border-subtle)] pt-5">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
+                    How will you guide the training?
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {responseOptions.map(({ kind, label, description }) => {
+                      const isSelected = responseKind === kind;
+                      return (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => setResponseKind(kind)}
+                          className={`min-h-20 rounded-xl border p-4 text-left transition-all ${
+                            isSelected
+                              ? "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] ring-1 ring-[var(--jade)] shadow-md"
+                              : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
+                          }`}
+                        >
+                          <span className="font-serif font-bold text-[var(--text-primary)] block">{label}</span>
+                          <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Action Box */}
+              <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between shadow-sm">
+                <div className="space-y-1 text-xs">
+                  <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate consequence</p>
+                  <p><span className="text-[var(--text-muted)]">Focus:</span> {chosenAgent?.name || "the chosen disciple"}&apos;s martial cultivation</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={supportChosenAgent}
+                  disabled={!chosenAgent || mutation.isPending}
+                  className="min-h-11 rounded-lg bg-[var(--jade)] px-6 text-xs font-bold text-white shadow-lg hover:bg-[#5f8f80] active:scale-95 disabled:opacity-50 transition-all"
+                >
+                  {mutation.isPending ? "Guiding the disciple..." : `Train ${chosenAgent?.name || "Disciple"}`}
+                </button>
+              </div>
+            </>
+          )}
+
           {error && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">{error}</p>}
 
-        {relationshipHighlights.length > 0 && (
-          <section className="border-t border-[var(--border-subtle)] pt-7">
-            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Who changed today</p>
-            <h2 className="mt-2 font-serif text-2xl font-bold">The first bonds have shifted</h2>
-            <div className="mt-4 grid gap-3 md:grid-cols-3">
-              {relationshipHighlights.map((item) => (
-                <div key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--jade)]">
-                    {item.sourceName} × {item.targetName}
-                  </p>
-                  <p className="mt-2 font-serif text-base font-semibold text-[var(--text-primary)]">
-                    {item.old_type} → {item.new_type}
-                  </p>
-                  <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-                    {item.delta > 0 ? "+" : ""}{item.delta} bond ({item.story_hook})
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+          {relationshipHighlights.length > 0 && (
+            <section className="border-t border-[var(--border-subtle)] pt-7">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Who changed today</p>
+              <h2 className="mt-2 font-serif text-2xl font-bold">The first bonds have shifted</h2>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                {relationshipHighlights.map((item) => (
+                  <div key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--jade)]">
+                      {item.sourceName} × {item.targetName}
+                    </p>
+                    <p className="mt-2 font-serif text-base font-semibold text-[var(--text-primary)]">
+                      {item.old_type} → {item.new_type}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                      {item.delta > 0 ? "+" : ""}{item.delta} bond ({item.story_hook})
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </section>
 
         <section className="border-t border-[var(--border-subtle)] pt-6">
@@ -362,7 +455,11 @@ export function DashboardScreen() {
   const sectDay = getSectDay(sect);
   const evolution = useSectEvolution(canReveal(sectDay, 20) ? sect?.id : undefined);
 
-  if (sectDay < 20) {
+  const completedFoundingActions = (events.data || []).filter(
+    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
+  ).length;
+
+  if (sectDay < 20 && completedFoundingActions < 6) {
     return <DayOneToday sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} />;
   }
 

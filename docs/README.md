@@ -7,6 +7,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI quickstart (single-file bootstrap): `QUICKSTART_AI.md`
 - AI context handoff: `docs/AI_CONTEXT.md`
 - AI token usage playbook: `docs/ai/token-usage-playbook.md`
+- Wuxia AI operating contract: `docs/ai/wuxia-ai-operating-contract.md`
 - Universal AI engineering & cost optimization playbook: `docs/ai/universal-ai-cost-and-architecture-playbook.md`
 - AI customization guidance: `.github/copilot-instructions.md`
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
@@ -26,6 +27,8 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - Product evolution and project stage: `docs/package/19_PRODUCT_EVOLUTION_STATUS.md`
 - Principal project review (2026-09-11): `docs/package/24_PRINCIPAL_PROJECT_REVIEW_2026-09-11.md`
 - Principal project review (2026-09-08 historical): `docs/package/20_PRINCIPAL_PROJECT_REVIEW_2026-09-08.md`
+- Closed alpha root cause analysis (2026-09-21): `docs/package/26_CLOSED_ALPHA_ROOT_CAUSE_ANALYSIS_2026-09-21.md`
+- Closed alpha recovery implementation plan (2026-09-23): `docs/package/27_CLOSED_ALPHA_RECOVERY_IMPLEMENTATION_PLAN_2026-09-23.md`
 - Closed alpha execution plan: `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 - Cost-minimization roadmap (alpha to 1.0): `docs/architecture/cost-minimization-roadmap.md`
 - API contract: `docs/package/09_API_SPECIFICATION.md`

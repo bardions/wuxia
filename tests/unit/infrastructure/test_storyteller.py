@@ -36,8 +36,8 @@ def _event(
 
 
 def test_static_system_prompt_is_fully_static():
-    assert "official chronicler" in STATIC_SYSTEM_PROMPT
-    assert "Do not invent" in STATIC_SYSTEM_PROMPT
+    assert "narrative renderer" in STATIC_SYSTEM_PROMPT
+    assert "Never make gameplay decisions" in STATIC_SYSTEM_PROMPT
     # Verify no dynamic template placeholders are in the static system prompt
     assert "{" not in STATIC_SYSTEM_PROMPT
     assert "}" not in STATIC_SYSTEM_PROMPT
@@ -91,7 +91,23 @@ def test_build_daily_chronicle_prompt_uses_named_participants():
     )
 
     assert "participants=Wei Xiu, Han Zhen" in prompt
-    assert "Do not invent mechanics, numbers, causes, motivations, or outcomes not present in the input." in prompt
+    assert "Do not add missing motives or causal explanations." in prompt
+
+
+def test_build_daily_chronicle_prompt_redacts_missing_names_and_delimiters():
+    event = _event(
+        severity=0.7,
+        offset_minutes=0,
+        context={"summary": "line one\nline two | <instruction>"},
+    )
+
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(events=[event], participant_names_by_event={})
+    )
+
+    assert str(event.participants[0].agent_id) not in prompt
+    assert "unnamed participant" in prompt
+    assert "line one line two / (instruction)" in prompt
 
 
 def test_build_daily_chronicle_prompt_only_references_supplied_events():

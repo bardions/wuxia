@@ -110,14 +110,13 @@ test.describe("Alpha route smoke", () => {
     await page.getByRole("button", { name: "Enter Today" }).click();
 
     await expect(page.getByRole("heading", { name: "What happened today?" })).toBeVisible();
-    await expect(page.getByText("Your first mission")).toBeVisible();
-    await expect(page.getByText("How will you meet them?")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Choose Disciple to Train" })).toBeVisible();
+    await expect(page.getByText(/How will you guide the training|How will you meet them/)).toBeVisible();
     await expect(page.getByRole("button", { name: /Stay with them/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Ask what they saw/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Invite them to speak/ })).toBeVisible();
     await expect(page.getByText(/People in today.s account|Founding Circle/)).toBeVisible();
-    await expect(page.getByText("You will see:")).toBeVisible();
-    await expect(page.getByText("First day", { exact: true })).toBeVisible();
+    await expect(page.getByText("Founding Chapter 1/6").first()).toBeVisible();
     await expect(page.getByText("Momentum", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "People" }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Diplomacy/i })).toHaveCount(0);
@@ -526,18 +525,18 @@ test.describe("Alpha route smoke", () => {
     if (await page.getByRole("button", { name: "Enter Today" }).isVisible()) {
       await page.getByRole("button", { name: "Enter Today" }).click();
     }
-    await page.getByRole("button", { name: /Choose this person/ }).first().click();
+    await page.getByRole("button", { name: /Select this disciple|Choose this person/ }).first().click();
     await page.getByRole("button", { name: /Ask what they saw/ }).click();
-    await expect(page.getByRole("button", { name: /^Ask / }).last()).toBeVisible();
-    await page.getByRole("button", { name: /^Ask / }).last().click();
+    await expect(page.getByRole("button", { name: /Train Mei|Ask/ }).last()).toBeVisible();
+    await page.getByRole("button", { name: /Train Mei|Ask/ }).last().click();
     await expect(page.getByRole("article").getByText("The chosen disciple stayed after the others left.").first()).toBeVisible();
     await expect(page.getByText("The disciple and elder now carry this moment between them.").first()).toBeVisible();
     await expect(page.getByText("Freshly entered into the founding record")).toBeVisible();
     await expect(page.getByText("What changed today")).toBeVisible();
     await expect(page.getByText("What happens next")).toBeVisible();
     await expect(page.getByText("Founding Chapter 2/6").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "The next chapter is being written" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Follow .* progress/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Chapter Consequence/ }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Proceed to Chapter|Enter the Living Realm/ })).toBeVisible();
   });
 
   test("People dossier links timeline and current thread directly to story chains", async ({ page, context }) => {

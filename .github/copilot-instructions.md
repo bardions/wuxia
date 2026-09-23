@@ -1,5 +1,7 @@
 # Wuxia Copilot Instructions
 
+Canonical AI policy: `docs/ai/wuxia-ai-operating-contract.md`. Read it when the task involves AI, narrative, prompts, agents, or skills.
+
 ## Core Invariants
 - **0% Gameplay Authority for AI (ADR-0003)**: LLMs generate localized chronicle and journal prose from committed events only. Simulation, combat, economy, and ownership transitions are 100% deterministic code.
 - **Resource Standard**: `Momentum` is the canonical runtime sect resource. `Qi` is legacy/compatibility-only.
@@ -14,7 +16,7 @@
 
 ## AI Agents & Workflows
 - **Narrative & Audit**: Use `storyteller` for chronicle rendering and `narrative-audit` for causal/fact validation.
-- **Sect Identity & Progression**: Use `sect-evolution` and `sect-specialization` for emergent mastery and identity bias.
+- **Sect Identity & Progression**: Use the owning deterministic domain service first; use `sect-evolution` or `sect-specialization` only for design review.
 - **Ops & Deployment**: Use `wuxia-ops` for Postgres, migrations, and Azure Container Apps troubleshooting.
 - **Token Efficiency**: Use `token-sentry-wuxia` for bounded evidence rounds (max 2 files/round) and delta-only handoffs.
 

@@ -26,7 +26,7 @@ import {
   Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
+import { useEvents, useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
 import { canReveal, getSectDay } from "@/lib/early-game";
 
 function useIsOffline() {
@@ -78,6 +78,7 @@ export function AppShell({
   const sectDay = getSectDay(sect);
   const notifications = useNotifications();
   const notificationSummary = useNotificationSummary();
+  const events = useEvents(sect?.id);
 
   const unreadCount =
     notificationSummary.data?.unread_count ??
@@ -88,6 +89,11 @@ export function AppShell({
     sect && sect.momentum_cap > 0
       ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
       : 0;
+
+  const completedFoundingActions = (events.data || []).filter(
+    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
+  ).length;
+  const isFoundingComplete = completedFoundingActions >= 6 || sectDay >= 20;
 
   const prestige =
     (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 0;
@@ -112,7 +118,7 @@ export function AppShell({
     },
   ];
 
-  const coreNavItems: NavItemConfig[] = canReveal(sectDay, 20)
+  const coreNavItems: NavItemConfig[] = isFoundingComplete
     ? fullCoreNavItems
     : [
         { href: "/", label: "Today", icon: Home },
@@ -125,18 +131,18 @@ export function AppShell({
     { href: "/archive", label: "Realm Archive", icon: History },
   ];
 
-  const mobileBottomNavItems = canReveal(sectDay, 20)
+  const mobileBottomNavItems = isFoundingComplete
     ? [
-    { href: "/", label: "Today", icon: Home },
-    { href: "/chronicles", label: "Chronicle", icon: BookOpen },
-    { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
-    { href: "/sect", label: "Sect", icon: Mountain },
-    { href: "/agents", label: "People", icon: Users },
+        { href: "/", label: "Today", icon: Home },
+        { href: "/chronicles", label: "Chronicle", icon: BookOpen },
+        { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
+        { href: "/sect", label: "Sect", icon: Mountain },
+        { href: "/agents", label: "People", icon: Users },
       ]
     : [
         { href: "/", label: "Today", icon: Home },
         { href: "/agents", label: "People", icon: Users },
-      ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+        ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
       ];
 
   const isRouteActive = (href: string) => {
@@ -146,7 +152,7 @@ export function AppShell({
     return pathname.startsWith(href);
   };
 
-  const lockedBeforeEra = [
+  const lockedBeforeEra = isFoundingComplete ? false : [
     { route: "/archive", day: 10 },
     { route: "/decisions", day: 20 },
     { route: "/diplomacy", day: 20 },

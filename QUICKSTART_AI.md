@@ -11,15 +11,16 @@ Read this file before touching code. Then follow the exact sequence below.
 1. Read `docs/AI_CONTEXT.md`.
 2. Read `docs/README.md`.
 3. Read `.github/copilot-instructions.md`.
-4. If task is worker/deploy related, read:
+4. For AI, narrative, prompt, agent, or skill work, read `docs/ai/wuxia-ai-operating-contract.md`.
+5. If task is worker/deploy related, read:
    - `docs/architecture/worker-execution-plane-closed-alpha.md`
    - `docs/deployment/azure-container-apps-runbook.md`
-5. If task is sect identity or evolution related, read only:
+6. If task is sect identity or evolution related, read only:
   - `docs/architecture/emergent-sect-identity.md`
   - one owning implementation file chosen by path-scoped search
-6. If task is release-scope related, read:
+7. If task is release-scope related, read:
    - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
-7. If task is product/roadmap/balance related, read:
+8. If task is product/roadmap/balance related, read:
   - `docs/package/22_LIVING_REALM_ROADMAP.md`
   - `docs/package/23_MOMENTUM_SESSION_RETENTION_VISION.md`
 

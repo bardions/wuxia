@@ -106,11 +106,39 @@ async def test_pipeline_fallback_and_budgets() -> None:
     )
 
     assert result.used_fallback is True
+    assert result.generation_mode == "deterministic_disabled"
     assert len(result.selected_event_ids) == 2
     assert len(result.daily_chronicle.split()) <= 70
     assert len(result.journal_entries) <= 2
     for entry in result.journal_entries:
         assert len(entry.text.split()) <= 25
+
+
+@pytest.mark.asyncio
+async def test_pipeline_uses_deterministic_renderer_for_low_value_days(monkeypatch) -> None:
+    event = _event(event_type=EventType.TRAINING, severity=0.1, minutes=0)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1))
+
+    async def unexpected_llm_call(*args, **kwargs):
+        raise AssertionError("low-value days must not call the LLM")
+
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_pipeline.generate_daily_chronicle",
+        unexpected_llm_call,
+    )
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=True,
+    )
+
+    assert result.used_fallback is True
+    assert result.generation_mode == "deterministic_low_value"
+    assert result.prompt_tokens == 0
+    assert result.completion_tokens == 0
 
 
 @pytest.mark.asyncio

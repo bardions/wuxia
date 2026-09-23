@@ -3,12 +3,14 @@ from collections.abc import Sequence
 import uuid
 
 from wuxia.application.chronicle_pipeline import (
+    ChronicleBudget,
     ChroniclePipeline,
     ChroniclePipelineResult,
     MemorySignal,
     RelationshipSignal,
     SectEvolutionSignal,
 )
+from wuxia.core.config import settings
 from wuxia.domain.events.models import Event
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
@@ -24,7 +26,11 @@ class ChronicleService:
     def __init__(self, *, default_style: ChronicleStyle = ChronicleStyle.CLASSICAL, default_locale: str = "en-US") -> None:
         self._default_style = default_style
         self._default_locale = default_locale
-        self._pipeline = ChroniclePipeline(default_style=default_style, default_locale=default_locale)
+        self._pipeline = ChroniclePipeline(
+            budget=ChronicleBudget(llm_min_priority_score=settings.ai_llm_min_priority_score),
+            default_style=default_style,
+            default_locale=default_locale,
+        )
 
     async def generate(
         self,

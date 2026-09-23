@@ -6,11 +6,11 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot (2026-09-18)
+## Current Snapshot (2026-09-21)
 
-Project stage: Go for Closed Alpha with explicit early-loop clarity gates
+Project stage: Go for Closed Alpha with explicit early-loop clarity gates and resolved progression loop
 
-Principal review summary (2026-09-18): the project is architecture-healthy, operationally stronger, and now grounded in a server-authored founding-era loop that proves immediate causality. The strongest remaining priority is not technical expansion but early-session clarity: the player must understand what happened today, why the relationship changed, and what the next chapter means. The current recommendation is a controlled closed alpha under strict clarity and retention instrumentation gates.
+Principal review summary (2026-09-21): Root cause analysis of initial closed-alpha tester feedback conducted in `docs/package/26_CLOSED_ALPHA_ROOT_CAUSE_ANALYSIS_2026-09-21.md`. Discovered that UI dissatisfaction was 85% caused by UX and gating failures (hardcoded `sectDay < 20` lockouts and founding chapter stalling at Chapter 1/2) rather than surface visual issues. Resolved with dynamic 6-chapter narrative state machine, immediate living realm unlocking upon founding completion, clear "Choose Disciple to Train" copy, and upgraded luminous jade/obsidian contrast.
 
 Recent major capabilities delivered:
 - unified mobile-first `AppShell` with 44px touch targets and bottom navigation bar

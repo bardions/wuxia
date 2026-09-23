@@ -80,6 +80,7 @@ class ChronicleBudget:
     max_journal_entries: int = 6
     max_journal_words: int = 70
     llm_max_paragraphs: int = 4
+    llm_min_priority_score: float = 30.0
 
 
 @dataclass(frozen=True)
@@ -106,6 +107,7 @@ class ChroniclePipelineResult:
     prompt_tokens: int
     completion_tokens: int
     model_deployment: str | None
+    generation_mode: str
     style: ChronicleStyle
     locale: str
     scoring_trace: tuple[PrioritizedEvent, ...]
@@ -195,9 +197,10 @@ class ChroniclePipeline:
         prompt_tokens = 0
         completion_tokens = 0
         model_deployment: str | None = None
+        generation_mode = "deterministic_disabled"
         effective_locale = locale or self.default_locale
         effective_culture = culture_slug or "eastern_realm"
-        if allow_llm and selected:
+        if allow_llm and selected and self._llm_is_warranted(selected):
             try:
                 llm_result = await self._generate_with_llm(
                     events=[item.event for item in selected],
@@ -211,11 +214,18 @@ class ChroniclePipeline:
                 prompt_tokens = llm_result.prompt_tokens
                 completion_tokens = llm_result.completion_tokens
                 model_deployment = llm_result.model_deployment
+                generation_mode = "llm"
             except (StorytellerError, IndexError, TypeError, ValueError):
                 used_fallback = True
+                generation_mode = "deterministic_failure"
                 daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
         else:
             used_fallback = True
+            generation_mode = (
+                "deterministic_disabled"
+                if not allow_llm or not selected
+                else "deterministic_low_value"
+            )
             daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
         daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
         daily = self._apply_regional_influence_overlay(daily, sect_id, regional_influence)
@@ -238,6 +248,7 @@ class ChroniclePipeline:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             model_deployment=model_deployment,
+            generation_mode=generation_mode,
             style=style or self.default_style,
             locale=locale or self.default_locale,
             scoring_trace=tuple(prioritized),
@@ -324,6 +335,10 @@ class ChroniclePipeline:
             selected.append(item)
             used_chars = projected
         return selected
+
+    def _llm_is_warranted(self, selected: Sequence[PrioritizedEvent]) -> bool:
+        """Use prose synthesis only when the selected facts justify its cost."""
+        return max(item.score for item in selected) >= self.budget.llm_min_priority_score
 
     async def _generate_with_llm(
         self,

@@ -465,6 +465,7 @@ class DailySimulationWorker:
             prompt_tokens=pipeline_result.prompt_tokens,
             completion_tokens=pipeline_result.completion_tokens,
             model_deployment=pipeline_result.model_deployment,
+            generation_mode=pipeline_result.generation_mode,
             generated_at=now,
         )
         self._session.add(chronicle)

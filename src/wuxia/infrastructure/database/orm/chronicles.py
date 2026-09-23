@@ -37,6 +37,7 @@ class DailyChronicleORM(Base):
     prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     model_deployment: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    generation_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="llm")
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
 
     journals: Mapped[list["AgentJournalORM"]] = relationship(
