@@ -18,8 +18,22 @@ export const metadata: Metadata = {
   description: "A living chronicle of your cultivation sect.",
   manifest: "/manifest.webmanifest",
 };
-export const viewport: Viewport = { themeColor: "#0d1113", colorScheme: "dark" };
+export const viewport: Viewport = {
+  themeColor: "#f2ead7",
+  colorScheme: "light",
+};
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={`${interfaceFont.variable} ${narrativeFont.variable} ${monoFont.variable}`} data-theme="dark"><body><Providers>{children}</Providers><ServiceWorkerRegistration /></body></html>;
+  return (
+    <html
+      lang="en"
+      className={`${interfaceFont.variable} ${narrativeFont.variable} ${monoFont.variable}`}
+      data-theme="light"
+    >
+      <body>
+        <Providers>{children}</Providers>
+        <ServiceWorkerRegistration />
+      </body>
+    </html>
+  );
 }

@@ -54,11 +54,18 @@ async def test_founder_roster_provisions_five_roles_and_is_idempotent() -> None:
         CultivationStage.QI_CONDENSATION,
     ]
     assert session.added[0].traits[0]["temperament"] == "balanced"
+    assert session.added[0].traits[0]["dilemma"] != ""
+    assert session.added[0].traits[0]["opening_line"] != ""
     assert session.added[1].traits[0]["cultivation_rank"] == "high"
     assert session.added[1].traits[0]["latent_discipline"] == "alchemy"
+    assert session.added[1].traits[0]["title"] == "Elder Ren"
     assert session.added[2].traits[0]["latent_affinity"] == {
         "category": "weapon",
         "value": "spear",
     }
+    assert session.added[2].traits[0]["title"] == "Mei"
+    assert "disgraced merchant clan" in session.added[2].traits[0]["dilemma"]
     assert session.added[3].traits[0]["latent_affinity"]["category"] == "element"
+    assert session.added[3].traits[0]["title"] == "Li Shen"
     assert session.added[4].traits[0]["latent_affinity"]["category"] == "discipline"
+    assert session.added[4].traits[0]["title"] == "Han Zhen"

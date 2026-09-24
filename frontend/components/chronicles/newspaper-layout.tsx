@@ -3,9 +3,11 @@
 import React from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   Award,
   BookOpen,
   Calendar,
+  Clock,
   Compass,
   Crown,
   Flame,
@@ -21,6 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
+import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import type { Agent, Chronicle, Event, Sect } from "@/lib/types";
 
 interface NewspaperLayoutProps {
@@ -61,8 +64,17 @@ export function ChronicleNewspaperLayout({
   const activeDisciplesCount = agents.length;
   const masterAgent = agents.find((a) => a.name.toLowerCase().includes("master")) || agents[0];
 
+  const latestEvent = events[0];
+  const eventContext = (latestEvent?.context || {}) as Record<string, unknown>;
+  const whatChanged = typeof eventContext.what_changed === "string" ? eventContext.what_changed : undefined;
+  const whoChanged = typeof eventContext.who_changed === "string" ? eventContext.who_changed : undefined;
+  const whyItMatters = typeof eventContext.why_it_matters === "string" ? eventContext.why_it_matters : undefined;
+  const whatHappensNext = typeof eventContext.what_happens_next === "string" ? eventContext.what_happens_next : undefined;
+  const futureHook = typeof eventContext.future_hook === "string" ? eventContext.future_hook : undefined;
+  const nextQuestion = typeof eventContext.next_question === "string" ? eventContext.next_question : undefined;
+
   return (
-    <div className="mx-auto max-w-5xl rounded-2xl border-2 border-[var(--border-strong)] bg-[linear-gradient(180deg,rgba(26,22,18,0.98),rgba(18,22,24,0.98))] p-6 sm:p-10 text-[var(--text-primary)] shadow-2xl space-y-8 font-serif">
+    <div className="mx-auto max-w-5xl border-y border-[var(--border-strong)] bg-[rgba(248,241,223,0.7)] p-5 sm:p-8 text-[var(--text-primary)] shadow-sm space-y-8 font-serif">
       {/* 1. BROADSHEET MASTHEAD */}
       <header className="border-b-4 border-double border-[var(--border-strong)] pb-4 text-center space-y-2">
         <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--border-subtle)] pb-1.5">
@@ -96,17 +108,14 @@ export function ChronicleNewspaperLayout({
         {/* Left / Center: Lead Headline & Multi-Column Story */}
         <div className="space-y-6">
           {/* Main Headline */}
-          <div className="border-b border-[var(--border-subtle)] pb-4">
+          <ChronicleSection eyebrow="The Daily Record" title={chronicle ? "What the day gathered" : "Waiting upon the chronicler's ink"}>
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--cinnabar)]">
               ★ Exclusive Dispatch From The Grand Realm ★
             </span>
-            <h2 className="mt-1 font-serif text-2xl font-bold leading-tight sm:text-3xl lg:text-4xl text-[var(--text-primary)]">
-              {chronicle ? "What the Day Gathered in the Living Mountains" : "Waiting Upon the Chronicler's Ink"}
-            </h2>
             <p className="mt-1 text-xs font-mono text-[var(--text-muted)]">
               Recorded by the Grand Scribe • Confirmed by Canonical Event Sourcing
             </p>
-          </div>
+          </ChronicleSection>
 
           {/* Lead Paragraph with Authentic Drop Cap */}
           {leadParagraph && (
@@ -148,6 +157,58 @@ export function ChronicleNewspaperLayout({
               ))}
             </div>
           )}
+
+          {/* Tomorrow's Horizon • Anticipation & Unresolved Pressure */}
+          <ChronicleSection eyebrow="Looking Ahead" title="Tomorrow's Horizon" className="border-t border-[var(--border-subtle)] pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(217,160,91,0.25)] pb-3">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-[var(--gold)]" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--gold)]">
+                  Tomorrow&apos;s Horizon • Anticipation &amp; Future Stakes
+                </h3>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--gold)]">
+                <Clock className="h-3 w-3" />
+                Next Dawn Dispatch • 06:00
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3 space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">What Shifted Today</p>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  {whatChanged || "The sect maintained internal discipline across the training grounds."}
+                </p>
+                {whoChanged && (
+                  <p className="text-[10px] font-mono text-[var(--jade)] pt-1">
+                    Key figures: {whoChanged}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3 space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Why It Matters</p>
+                <p className="text-[var(--text-secondary)] leading-relaxed">
+                  {whyItMatters || "Today's choices define the foundation the disciples carry into future trials."}
+                </p>
+              </div>
+            </div>
+
+            {(futureHook || whatHappensNext) && (
+              <div className="rounded-xl border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-3 text-xs space-y-1">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Looming Future Pressure</p>
+                <p className="text-[var(--text-primary)] font-serif italic leading-relaxed">
+                  {futureHook || whatHappensNext}
+                </p>
+              </div>
+            )}
+
+            {nextQuestion && (
+              <p className="border-l-2 border-[var(--gold)] pl-3 font-serif text-xs italic text-[var(--gold)]">
+                &ldquo;{nextQuestion}&rdquo;
+              </p>
+            )}
+          </ChronicleSection>
 
           {/* Chronicle Provenance Seal */}
           <div className="flex items-center justify-between rounded-xl border border-[rgba(217,160,91,0.2)] bg-[rgba(217,160,91,0.05)] p-4 text-xs font-mono">

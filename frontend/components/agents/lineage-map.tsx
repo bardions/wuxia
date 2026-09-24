@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { Agent, RelationshipHistoryEntry } from "@/lib/types";
+import { deriveAgentVignette } from "@/lib/agent-identity";
 
 interface LineageNode {
   agent: Agent;
@@ -143,6 +144,7 @@ export function LineageMap({ agents, relationships = [], sectName }: LineageMapP
   const selectedTradition = deriveTradition(selectedAgent);
   const selectedTraditionColor = getTraditionColor(selectedTradition);
   const selectedRole = getRoleInfo(selectedAgent);
+  const selectedVignette = deriveAgentVignette(selectedAgent);
 
   const allTraditions = Array.from(new Set(agents.map(deriveTradition)));
 
@@ -301,6 +303,22 @@ export function LineageMap({ agents, relationships = [], sectName }: LineageMapP
               }`}>
                 {selectedAgent.name.slice(0, 1)}
               </div>
+            </div>
+
+            {/* Character Vignette Quote & Dilemma */}
+            {selectedVignette.openingLine && (
+              <blockquote className="rounded-lg border border-[var(--border-subtle)] bg-[rgba(118,170,152,0.08)] p-3 font-serif text-xs italic leading-relaxed text-[var(--text-primary)]">
+                &ldquo;{selectedVignette.openingLine}&rdquo;
+              </blockquote>
+            )}
+
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)] block">
+                Personal Dilemma
+              </span>
+              <p className="text-[var(--text-secondary)] leading-relaxed">
+                {selectedVignette.dilemma}
+              </p>
             </div>
 
             {/* Cultivation & Loyalty Stats */}

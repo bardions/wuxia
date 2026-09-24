@@ -1,5 +1,7 @@
 # Living Chronicle Frontend Implementation Plan
 
+> Canonical frontend behavior contract. For the prototype-derived visual language, page composition, and presentation slices, see [`frontend-prototype-audit-and-evolution-plan.md`](frontend-prototype-audit-and-evolution-plan.md). That document is subordinate to this one and must not change canonical data, reveal, or gameplay authority rules.
+
 ## Purpose
 
 This is the implementation contract for turning the frontend into the product described by the project vision:

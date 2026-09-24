@@ -25,24 +25,40 @@ The primary success condition is not visual approval. It is comprehension:
 
 ## Implementation Status (2026-09-23)
 
-Phase 1 is implemented and locally verified:
+Phase 1 (First-Session Causal Loop), Phase 2 (Character Attachment and Social Meaning), Phase 3 (Daily Return and Anticipation), and Phase 4 (Progression and Navigation Stabilization) are implemented and locally verified:
 
-- founding mission copy now says `Choose Disciple to Train`
+- founding mission copy says `Choose Disciple to Train`
 - selected disciple and training response are explicit
 - post-action state presents a consequence panel and a next-chapter CTA
 - founding completion is server-event driven rather than mutation-local
-- the backend now emits the full founding chapter progression through Chapter 6
+- the backend emits the full founding chapter progression through Chapter 6
 - the completed founding sequence unlocks the broader realm before the Day 20 fallback
+- deterministic founding cast identity fields (dilemma, fear, ambition, speech cue, social stake, opening line) provisioned in backend roster and traits
+- character dossier & personal stakes cards render on agent profile and roster surfaces
+- relationship surfaces present human-readable relationship direction (`Deepening Bond`, `Rising Tension`), source event link, and social meaning alongside diagnostic scores
+- arrival letter and disciple selection surfaces display each character's distinct voice, dilemma, and personal stake
+- daily chronicle pipeline deterministically projects structured facts (`what_changed`, `who_changed`, `why_it_matters`, `what_happens_next`, `future_pressure`, `unresolved_question`)
+- fallback daily narrative concludes with a forward-looking hook and tomorrow's unresolved pressure
+- broadsheet chronicle layout and morning dispatch hero feature an explicit "Tomorrow's Horizon • Anticipation & Future Stakes" section with countdown dispatch framing (`Next Dawn Dispatch • 06:00`)
+- replaced day-only route gates with milestone predicates (`evaluateMilestones`) across People, Social Bonds, Lineage Tree, Decisions, Annals, and Realm
+- locked route screens name the exact milestone required, the next action, and present a Founding Progress Rail checklist
+- desktop sidebar features an explicit Founding Progress Rail displaying the current chapter, progress meter, and the next unlock condition
+- completing Founding Chapter 6 immediately unlocks the full realm navigation and daily decisions
 
 Verification:
+- backend chronicle pipeline / founder roster / domain unit tests: 329 passed
+- full Playwright route suite (covering new player, Chapter 3 player, and completed-founding player): 19 passed
+- frontend typecheck: clean
 
-- focused backend action/idempotency/tenant tests: 25 passed
-- focused first-session Playwright tests: 2 passed
-- frontend typecheck: passed
+Phase 5 is now in progress with two small visual hierarchy slices:
 
-The next implementation slice is Phase 2: deterministic character identity and immediate
-reaction fields. Do not start another broad realm feature until that slice passes the 30-minute
-cultivator test.
+- the dashboard mandate removes the first-view diagnostic attention percentage and emphasizes one primary decision action
+- alternate dashboard opportunities remain available as quieter inspection links
+- People roster cards replace generic filler with canonical character summaries and opening lines
+- the frontend theme now follows the audited prototype's light parchment, cream surface, sepia rule, editorial serif, and restrained jade-accent language
+- the dashboard hero uses flatter editorial framing and a serif-led chronicle hierarchy instead of a heavy dark card treatment
+
+The next Phase 5 slice is mobile and accessibility polish: verify the first viewport at 390px, 768px, and desktop widths, then address any clipped text, competing actions, focus-order issues, or touch-target regressions found by browser checks.
 
 ---
 

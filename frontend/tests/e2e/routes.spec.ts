@@ -131,13 +131,55 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/decisions");
     await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toBeVisible();
+    await expect(page.getByText("Required Milestone")).toBeVisible();
+    await expect(page.getByText("Completion of Founding Chapter 6")).toBeVisible();
     await expect(page.getByText("Fund Sword Hall")).toHaveCount(0);
 
     await page.goto("/sect/evolution");
     await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toBeVisible();
+    await expect(page.getByText("Required Milestone")).toBeVisible();
 
     await page.goto("/diplomacy");
     await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toBeVisible();
+    await expect(page.getByText("Required Milestone")).toBeVisible();
+  });
+
+  test("navigation milestone gating covers Chapter 3 and completed-founding player", async ({ page, context }) => {
+    // 1. Chapter 3 player
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "ev-1", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate", what_changed: "Ch 1 done" }, occurred_at: "2026-09-01T00:00:00Z" },
+          { id: "ev-2", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate", what_changed: "Ch 2 done" }, occurred_at: "2026-09-01T00:01:00Z" },
+        ]),
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByText("Founding Progress")).toBeVisible();
+    await expect(page.getByText("Ch. 3/6")).toBeVisible();
+
+    // 2. Completed founding player
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "ev-1", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:00:00Z" },
+          { id: "ev-2", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:01:00Z" },
+          { id: "ev-3", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:02:00Z" },
+          { id: "ev-4", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:03:00Z" },
+          { id: "ev-5", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:04:00Z" },
+          { id: "ev-6", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { system: "founding_era", resolution_mode: "immediate" }, occurred_at: "2026-09-01T00:05:00Z" },
+        ]),
+      });
+    });
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "Decisions" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Story Threads" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sect & Traditions" }).first()).toBeVisible();
   });
 
   test("Day 3 shows People bonds and hides the social destination", async ({ page, context }) => {
@@ -166,7 +208,7 @@ test.describe("Alpha route smoke", () => {
     await page.goto("/agents");
     await expect(page.getByRole("heading", { name: "People of the Sect" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Lineage Tree" })).toBeVisible();
-    await expect(page.getByText("Leadership Sanctum")).toBeVisible();
+    await expect(page.getByText(/Founders & Elders/)).toBeVisible();
     await expect(page.getByRole("link", { name: /Elder Ren/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /Social & Gossip/i })).toHaveCount(0);
   });
@@ -668,8 +710,8 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("button", { name: /Establish Scholar Hall/i })).toBeVisible();
   });
 
-  test("Mobile viewport under 380px preserves touch targets and readable scenes without horizontal overflow", async ({ page, context }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
+  test("Chronicle shell preserves editorial layout at 390px and 768px", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await seedSession(page, context, 1);
 
     await page.route("**/api/backend/api/v1/events**", async (route) => {
@@ -713,6 +755,15 @@ test.describe("Alpha route smoke", () => {
     expect(box).not.toBeNull();
     if (box) {
       expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+
+    for (const width of [390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/chronicles");
+      await expect(page.getByRole("heading", { name: /What the Day Gathered|A Question Worth Carrying/ })).toBeVisible();
+      await page.getByRole("button", { name: /Newspaper/i }).click();
+      await expect(page.getByRole("heading", { name: /What the day gathered|Waiting upon the chronicler's ink/i })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   });
 

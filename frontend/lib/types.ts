@@ -170,6 +170,14 @@ export type SectActionResult = {
   target_agent_id?: string;
   response_kind?: string;
   consequence?: string;
+  what_changed?: string;
+  who_changed?: string;
+  why_it_matters?: string;
+  what_happens_next?: string;
+  actor_reaction?: string;
+  witness_reaction?: string;
+  social_pressure?: string;
+  future_hook?: string;
   status?: string;
   timing_era?: string;
   expected_return_at?: string;

@@ -27,7 +27,8 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
-import { canReveal, getSectDay } from "@/lib/early-game";
+import { evaluateMilestones, getSectDay } from "@/lib/early-game";
+import { deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -111,13 +112,39 @@ function CurrentThreadPanel({ events }: { events: Event[] }) {
   const consequence = latest?.context?.consequence;
   const question = latest?.context?.next_question;
   const scene = latest?.context?.scene;
+  const whatChanged = typeof latest?.context?.what_changed === "string" ? latest.context.what_changed : undefined;
+  const actorReaction = typeof latest?.context?.actor_reaction === "string" ? latest.context.actor_reaction : undefined;
+  const witnessReaction = typeof latest?.context?.witness_reaction === "string" ? latest.context.witness_reaction : undefined;
+  const socialPressure = typeof latest?.context?.social_pressure === "string" ? latest.context.social_pressure : undefined;
+  const futureHook = typeof latest?.context?.future_hook === "string" ? latest.context.future_hook : undefined;
   return (
     <section className="border-t border-[var(--border-subtle)] pt-7">
       <SectionHeading eyebrow="What is still unfolding" title="Current Thread" icon={BookOpen} />
       {latest ? (
-        <div className="space-y-3 border-l-2 border-[var(--gold)] pl-4">
+        <div className="space-y-4 border-l-2 border-[var(--gold)] pl-4">
           {typeof scene === "string" && <p className="font-serif text-sm leading-6 text-[var(--text-primary)]">{scene}</p>}
+          {typeof whatChanged === "string" && <p className="text-sm leading-6 text-[var(--text-secondary)]">{whatChanged}</p>}
           {typeof consequence === "string" && <p className="text-sm leading-6 text-[var(--text-secondary)]">{consequence}</p>}
+          {typeof actorReaction === "string" && (
+            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--jade)]">Actor reaction:</span> {actorReaction}
+            </p>
+          )}
+          {typeof witnessReaction === "string" && (
+            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--gold)]">Witness reaction:</span> {witnessReaction}
+            </p>
+          )}
+          {typeof socialPressure === "string" && (
+            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--gold)]">Social pressure:</span> {socialPressure}
+            </p>
+          )}
+          {typeof futureHook === "string" && (
+            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+              <span className="font-semibold text-[var(--jade)]">Unresolved future pressure:</span> {futureHook}
+            </p>
+          )}
           {typeof question === "string" && <p className="font-serif text-sm italic leading-6 text-[var(--gold)]">{question}</p>}
           <div className="pt-2">
             <Link
@@ -131,6 +158,55 @@ function CurrentThreadPanel({ events }: { events: Event[] }) {
         </div>
       ) : (
         <p className="text-xs text-[var(--text-secondary)] italic">This person&apos;s next turn has not yet entered the record.</p>
+      )}
+    </section>
+  );
+}
+
+function CharacterVignetteCard({ agent }: { agent: Agent }) {
+  const vignette = deriveAgentVignette(agent);
+
+  return (
+    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-sm space-y-5">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">
+          Character Dossier & Stakes
+        </p>
+        <span className="text-[11px] font-medium text-[var(--jade)]">{vignette.title}</span>
+      </div>
+
+      {vignette.openingLine && (
+        <blockquote className="rounded-xl border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4 font-serif text-sm italic leading-6 text-[var(--text-primary)]">
+          &ldquo;{vignette.openingLine}&rdquo;
+        </blockquote>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">Personal Dilemma</p>
+          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.dilemma}</p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--cinnabar)]">Fear & Pressure</p>
+          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.fear}</p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Ambition</p>
+          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.ambition}</p>
+        </div>
+
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">Social Stake</p>
+          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.relationshipStake}</p>
+        </div>
+      </div>
+
+      {vignette.behaviorCue && (
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
+          <span className="font-semibold text-[var(--text-primary)]">Manner & Speech:</span> {vignette.behaviorCue}
+        </div>
       )}
     </section>
   );
@@ -159,9 +235,10 @@ function RelationshipsPanel({
               item.source_agent_id === agent.id ? item.target_agent_id : item.source_agent_id;
             const other = agents.find((candidate) => candidate.id === otherId);
             const eventId = item.relationship_event_id;
+            const meaning = deriveRelationshipMeaning(item);
             return (
               <article
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4"
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-2"
                 key={item.id}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -172,9 +249,19 @@ function RelationshipsPanel({
                     >
                       {other?.name || "Fellow Cultivator"}
                     </Link>
-                    <p className="mt-0.5 text-xs text-[var(--jade)] font-medium">
-                      {titleCase(item.new_type)} · <ArrowUpRight className="inline h-3 w-3" /> changing
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                          meaning.directionTone === "positive"
+                            ? "text-[var(--jade)]"
+                            : meaning.directionTone === "negative"
+                            ? "text-[var(--cinnabar)]"
+                            : "text-[var(--gold)]"
+                        }`}
+                      >
+                        {meaning.directionLabel} · {titleCase(item.new_type)}
+                      </span>
+                    </div>
                   </div>
                   {eventId && (
                     <Link
@@ -187,19 +274,14 @@ function RelationshipsPanel({
                     </Link>
                   )}
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
-                  &ldquo;{item.story_hook}&rdquo;
+
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
+                  &ldquo;{meaning.meaningText}&rdquo;
                 </p>
-                <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)]">
+
+                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[10px] font-mono text-[var(--text-muted)]">
+                  <span>{meaning.scoreSummary}</span>
                   <span>{formatDate(item.occurred_at)}</span>
-                  {eventId && (
-                    <Link
-                      href={`/story-chains/${eventId}`}
-                      className="inline-flex min-h-11 items-center text-[var(--jade)] hover:underline"
-                    >
-                      Thread #{eventId.slice(0, 8)} →
-                    </Link>
-                  )}
                 </div>
               </article>
             );
@@ -229,13 +311,15 @@ function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) 
   }
 
   const headline =
-    typeof latest.context?.summary === "string"
-      ? latest.context.summary
-      : typeof latest.context?.consequence === "string"
-        ? latest.context.consequence
-        : typeof latest.context?.scene === "string"
-          ? latest.context.scene
-          : `${agent.name} entered a new chapter of the sect’s living story.`;
+    typeof latest.context?.what_changed === "string"
+      ? latest.context.what_changed
+      : typeof latest.context?.summary === "string"
+        ? latest.context.summary
+        : typeof latest.context?.consequence === "string"
+          ? latest.context.consequence
+          : typeof latest.context?.scene === "string"
+            ? latest.context.scene
+            : `${agent.name} entered a new chapter of the sect’s living story.`;
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
@@ -244,6 +328,16 @@ function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) 
         {titleCase(latest.event_type)}
       </h2>
       <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{headline}</p>
+      {typeof latest.context?.why_it_matters === "string" && (
+        <p className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+          <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {latest.context.why_it_matters}
+        </p>
+      )}
+      {typeof latest.context?.future_hook === "string" && (
+        <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
+          {latest.context.future_hook}
+        </p>
+      )}
       {typeof latest.context?.next_question === "string" && (
         <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
           {latest.context.next_question}
@@ -266,6 +360,12 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const events = (eventsQuery.data || []).filter((event) =>
     event.participants?.some((participant) => participant.agent_id === agentId)
   );
+
+  const milestoneState = evaluateMilestones({
+    sect,
+    events: eventsQuery.data || [],
+    relationships: relationshipsQuery.data || [],
+  });
 
   if (!agent) {
     return (
@@ -336,6 +436,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
             </div>
           </header>
 
+          <CharacterVignetteCard agent={agent} />
           <MilestoneSummary agent={agent} events={events} />
           <EventTimeline events={events} />
           <CurrentThreadPanel events={events} />
@@ -376,7 +477,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </section>
 
           {/* Social Relationships */}
-          {canReveal(sectDay, 3) ? (
+          {milestoneState.hasFirstRelationship ? (
             <RelationshipsPanel
               agent={agent}
               agents={agentsQuery.data || []}

@@ -420,6 +420,45 @@ class SectActionService:
             consequence = consequence_by_response.get(response_kind or "stay_with_them", consequence_by_response["stay_with_them"])
             next_question = next_question_by_response.get(response_kind or "stay_with_them", next_question_by_response["stay_with_them"])
 
+            elder_name = "the elder"
+            if self._agent_repository is not None:
+                elder = await self._agent_repository.get_first_elder_in_sect(sect_id=sect_id)
+                elder_name = elder.name if elder is not None else elder_name
+
+            response_scene = {
+                "stay_with_them": {
+                    "what_changed": f"{target_agent.name} settled into a steadier rhythm and visibly deepened their discipline.",
+                    "who_changed": target_agent.name,
+                    "why_it_matters": "This is the first proof that the sect's teachings can shape a disciple's confidence, not just their posture.",
+                    "what_happens_next": next_question,
+                    "actor_reaction": f"{target_agent.name} keeps their breath controlled and their posture grounded; the lesson feels earned.",
+                    "witness_reaction": f"{elder_name} watches with approval, seeing the learning become visible in the disciple's bearing.",
+                    "social_pressure": "The other disciples now compare themselves to this example and take their own practice more seriously.",
+                    "future_hook": "The next chapter will ask whether this steadiness becomes a sect ritual or a passing moment of discipline.",
+                },
+                "ask_what_they_saw": {
+                    "what_changed": f"{target_agent.name} noticed a hidden detail in the lesson and turned it into a sharper insight for the sect.",
+                    "who_changed": target_agent.name,
+                    "why_it_matters": "The sect is learning that observation, not just obedience, can become a source of wisdom.",
+                    "what_happens_next": next_question,
+                    "actor_reaction": f"{target_agent.name}'s eyes sharpen with understanding. They see the technique as a living answer rather than a rule.",
+                    "witness_reaction": f"{elder_name} nods with recognition, already beginning to fold this insight into the sect's deeper instruction.",
+                    "social_pressure": "The circle starts testing whether this insight should become a new teaching or a personal discovery.",
+                    "future_hook": "The next chapter may turn this insight into the sect's first formal doctrine or a prized private tradition.",
+                },
+                "invite_them_to_speak": {
+                    "what_changed": f"{target_agent.name} speaks plainly in front of the group, and the founding circle begins to listen with real attention.",
+                    "who_changed": target_agent.name,
+                    "why_it_matters": "The sect's authority is no longer only inherited; it is being spoken into existence by the people beneath its roof.",
+                    "what_happens_next": next_question,
+                    "actor_reaction": f"{target_agent.name} speaks with a quiet confidence that makes the room lean forward.",
+                    "witness_reaction": f"{elder_name} listens without interrupting, clearly measuring whether this voice belongs in the sect's future.",
+                    "social_pressure": "The disciples now expect a public answer and a visible standard from the sect's new center of gravity.",
+                    "future_hook": "The next chapter will reveal whether this voice becomes a respected authority or a contested one.",
+                },
+            }
+            scene_facts = response_scene.get(response_kind or "stay_with_them", response_scene["stay_with_them"])
+
             event = await self._event_repository.create_training_event(
                 sect_id=sect_id,
                 agent_id=target_agent.id,
@@ -434,12 +473,28 @@ class SectActionService:
                     "response_kind": response_kind,
                     "consequence": consequence,
                     "next_question": next_question,
+                    "what_changed": scene_facts["what_changed"],
+                    "who_changed": scene_facts["who_changed"],
+                    "why_it_matters": scene_facts["why_it_matters"],
+                    "what_happens_next": scene_facts["what_happens_next"],
+                    "actor_reaction": scene_facts["actor_reaction"],
+                    "witness_reaction": scene_facts["witness_reaction"],
+                    "social_pressure": scene_facts["social_pressure"],
+                    "future_hook": scene_facts["future_hook"],
                     "resolution_mode": "immediate",
                 },
             )
             result["event_id"] = event.id
             resolution_event_id = event.id
             result["consequence"] = consequence
+            result["what_changed"] = scene_facts["what_changed"]
+            result["who_changed"] = scene_facts["who_changed"]
+            result["why_it_matters"] = scene_facts["why_it_matters"]
+            result["what_happens_next"] = scene_facts["what_happens_next"]
+            result["actor_reaction"] = scene_facts["actor_reaction"]
+            result["witness_reaction"] = scene_facts["witness_reaction"]
+            result["social_pressure"] = scene_facts["social_pressure"]
+            result["future_hook"] = scene_facts["future_hook"]
 
             if self._relationship_service is not None and self._agent_repository is not None:
                 elder = await self._agent_repository.get_first_elder_in_sect(sect_id=sect_id)
@@ -460,6 +515,23 @@ class SectActionService:
                     result["relationship_consequence"] = f"{target_agent.name} and {elder.name} now carry this moment between them."
 
                     if next_scene is not None:
+                        next_scene_context = {
+                            "system": "founding_era",
+                            "chapter": next_scene["chapter"],
+                            "resolution_mode": "founding_scene",
+                            "scene": next_scene["scene"],
+                            "tension": next_scene["tension"],
+                            "next_question": next_scene["next_question"],
+                            "response_options": next_scene["response_options"],
+                            "what_changed": scene_facts["what_changed"],
+                            "who_changed": scene_facts["who_changed"],
+                            "why_it_matters": scene_facts["why_it_matters"],
+                            "what_happens_next": scene_facts["what_happens_next"],
+                            "actor_reaction": scene_facts["actor_reaction"],
+                            "witness_reaction": scene_facts["witness_reaction"],
+                            "social_pressure": scene_facts["social_pressure"],
+                            "future_hook": scene_facts["future_hook"],
+                        }
                         await self._event_repository.create_founding_scene(
                             sect_id=sect_id,
                             participants=[
@@ -468,15 +540,7 @@ class SectActionService:
                             ],
                             severity=0.3,
                             occurred_at=occurred_at_value + timedelta(microseconds=1),
-                            context={
-                                "system": "founding_era",
-                                "chapter": next_scene["chapter"],
-                                "resolution_mode": "founding_scene",
-                                "scene": next_scene["scene"],
-                                "tension": next_scene["tension"],
-                                "next_question": next_scene["next_question"],
-                                "response_options": next_scene["response_options"],
-                            },
+                            context=next_scene_context,
                         )
 
         if idempotency_key and self._idempotency_repository is not None:

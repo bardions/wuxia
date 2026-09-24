@@ -26,6 +26,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
+import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { estimateReadingTime } from "@/lib/reading-time";
 import {
   useAgents,
@@ -43,6 +44,7 @@ import {
 import type { Agent } from "@/lib/types";
 import type { SectActionResult } from "@/lib/types";
 import { canReveal, getSectDay } from "@/lib/early-game";
+import { deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
 const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(new Date(value));
@@ -104,13 +106,6 @@ function ArrivalLetter({
   onEnter: () => void;
 }) {
   const foundingCast = agents.slice(0, 5);
-  const descriptions = [
-    "The one who has agreed to carry the gate keys.",
-    "A veteran whose patience has been tested by harder mountains.",
-    "Ambitious enough to make the quiet rooms uneasy.",
-    "Attentive to changes in the air that others overlook.",
-    "Still learning where courage ends and curiosity begins.",
-  ];
 
   return (
     <section className="mb-8 border border-[rgba(217,160,91,0.4)] bg-[linear-gradient(145deg,rgba(29,25,19,0.98),rgba(20,26,28,0.98))] p-6 shadow-lg sm:p-8">
@@ -123,13 +118,21 @@ function ArrivalLetter({
       </div>
 
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
-        {foundingCast.map((agent, index) => (
-          <div key={agent.id} className="border-t border-[var(--border-subtle)] pt-3">
-            <p className="font-serif text-lg font-semibold text-[var(--text-primary)]">{agent.name}</p>
-            <p className="mt-1 text-xs uppercase tracking-wider text-[var(--gold)]">{deriveKeyRole(agent).title}</p>
-            <p className="mt-2 text-sm leading-5 text-[var(--text-secondary)]">{descriptions[index] || "A new voice in the founding circle."}</p>
-          </div>
-        ))}
+        {foundingCast.map((agent) => {
+          const vignette = deriveAgentVignette(agent);
+          return (
+            <div key={agent.id} className="border-t border-[var(--border-subtle)] pt-3">
+              <div className="flex items-center justify-between">
+                <p className="font-serif text-lg font-semibold text-[var(--text-primary)]">{agent.name}</p>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">{vignette.title}</span>
+              </div>
+              <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{vignette.dilemma}</p>
+              {vignette.openingLine && (
+                <p className="mt-1.5 font-serif text-[11px] italic text-[var(--text-muted)]">&ldquo;{vignette.openingLine}&rdquo;</p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="mt-7 flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -173,6 +176,14 @@ function DayOneToday({
   const eventScene = eventText(currentEvent, "scene");
   const eventTension = eventText(currentEvent, "tension");
   const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
+  const whatChanged = result?.what_changed || eventText(currentEvent, "what_changed") || result?.consequence || eventConsequence;
+  const whoChanged = result?.who_changed || eventText(currentEvent, "who_changed") || chosenAgent?.name;
+  const whyItMatters = result?.why_it_matters || eventText(currentEvent, "why_it_matters");
+  const whatHappensNext = result?.what_happens_next || eventText(currentEvent, "what_happens_next") || eventQuestion;
+  const actorReaction = result?.actor_reaction || eventText(currentEvent, "actor_reaction");
+  const witnessReaction = result?.witness_reaction || eventText(currentEvent, "witness_reaction");
+  const socialPressure = result?.social_pressure || eventText(currentEvent, "social_pressure");
+  const futureHook = result?.future_hook || eventText(currentEvent, "future_hook");
   const responseOptions = eventResponseOptions(currentEvent);
   const relationshipHighlights = React.useMemo(
     () =>
@@ -219,22 +230,20 @@ function DayOneToday({
     <AppShell headerTitle={sect?.name || "The Founding Chapter"} headerSubtitle="Today">
       <div className="space-y-8">
         {showArrival && <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} />}
-        <header className="border-b border-[var(--border-subtle)] pb-6">
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
-              Founding Chapter {foundingChapter}/6
-            </span>
-          </div>
+        <header className="border-b border-[var(--border-strong)] pb-6">
+          <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--gold)]">
+            Dawn {getSectDay(sect)} · Founding Year
+          </p>
           <h1 className="mt-2 max-w-3xl font-serif text-3xl font-bold leading-tight sm:text-4xl text-[var(--text-primary)]">
-            What happened today?
+            Chronicle of the Day
           </h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-            Five cultivators have gathered beneath one roof. Your early decisions forge the bonds, martial habits, and recognized traditions of your sect.
+            The founding record is still being written. Read the situation, meet the people inside it, and decide what this young sect carries forward.
           </p>
         </header>
 
-        <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
-          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Chronicle of the day</p>
+        <ChronicleSection eyebrow="The Situation Now" title="What happened today?">
+          <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
           <p className="mt-3 max-w-3xl font-serif text-lg leading-8 text-[var(--text-primary)]">
             {result?.consequence || chronicle?.narrative || eventScene || "The first account of this sect is still being written."}
           </p>
@@ -246,28 +255,73 @@ function DayOneToday({
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
               <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What changed today</p>
               <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-                {result?.consequence || eventConsequence || "The first decisive shift has not yet been fully recorded."}
+                {whatChanged || "The first decisive shift has not yet been fully recorded."}
               </p>
             </div>
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
               <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What happens next</p>
               <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-                {result?.relationship_consequence || eventQuestion || "The next chapter is waiting for the sect to decide what it will become."}
+                {whatHappensNext || "The next chapter is waiting for the sect to decide what it will become."}
               </p>
             </div>
           </div>
 
-          <Link href="/chronicles" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Read the full chronicle <ChevronRight className="ml-1 h-4 w-4" /></Link>
-        </article>
+          {(actorReaction || witnessReaction || socialPressure || futureHook) && (
+            <div className="mt-5 space-y-4">
+              <div className="grid gap-4 md:grid-cols-3">
+                {whatChanged && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm md:col-span-1">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">What changed</p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{whatChanged}</p>
+                  </div>
+                )}
+                {whyItMatters && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm md:col-span-1">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--jade)]">Why it matters</p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{whyItMatters}</p>
+                  </div>
+                )}
+                {futureHook && (
+                  <div className="rounded-xl border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4 shadow-sm md:col-span-1">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--jade)]">Future pressure</p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{futureHook}</p>
+                  </div>
+                )}
+              </div>
 
-        <section>
-          <div className="flex items-baseline justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">{hasCanonicalPeople ? "People in today's account" : "Founding Circle"}</p>
-              <h2 className="mt-1 font-serif text-xl font-bold">The founding circle</h2>
+              <div className="grid gap-4 md:grid-cols-2">
+                {witnessReaction && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Witness reaction</p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{witnessReaction}</p>
+                  </div>
+                )}
+                {actorReaction && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--jade)]">Actor reaction</p>
+                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{actorReaction}</p>
+                  </div>
+                )}
+              </div>
+
+              {socialPressure && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Social pressure</p>
+                  <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{socialPressure}</p>
+                </div>
+              )}
             </div>
-            <Link href="/agents" className="text-sm font-semibold text-[var(--jade)] hover:underline">Meet everyone</Link>
-          </div>
+          )}
+
+          <Link href="/chronicles" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Read the full chronicle <ChevronRight className="ml-1 h-4 w-4" /></Link>
+          </article>
+        </ChronicleSection>
+
+        <ChronicleSection
+          eyebrow={hasCanonicalPeople ? "People in today's account" : "Founding Circle"}
+          title="Those Present"
+          action={<Link href="/agents" className="text-sm font-semibold text-[var(--jade)] hover:underline">Meet everyone</Link>}
+        >
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {peopleToday.map((agent) => (
               <Link key={agent.id} href={`/agents/${agent.id}`} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 hover:border-[var(--jade)] transition-all shadow-sm">
@@ -277,16 +331,16 @@ function DayOneToday({
               </Link>
             ))}
           </div>
-        </section>
+        </ChronicleSection>
 
-        <section className="border-t border-[var(--border-subtle)] pt-7 space-y-6">
+        <ChronicleSection eyebrow="One Decision" title={result ? "The consequence is recorded" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
           <div>
             <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
               Founding Chapter {foundingChapter}/6
             </span>
-            <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
+            <h3 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
               {result ? "Chapter Consequence Recorded" : foundingChapter === 1 ? "Choose Disciple to Train" : eventQuestion || "Direct Today's Practice"}
-            </h2>
+            </h3>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
               {result
                 ? "Your guidance has settled into the sect's living memory. Proceed to the next chapter to advance the founding journey."
@@ -304,8 +358,38 @@ function DayOneToday({
                 </h3>
               </div>
               <p className="text-sm leading-relaxed text-[var(--text-primary)]">
-                {result.consequence || `${chosenAgent?.name} has completed the training. The first sign of consequence is already part of today's story.`}
+                {whatChanged || result.consequence || `${chosenAgent?.name} has completed the training. The first sign of consequence is already part of today's story.`}
               </p>
+              {whoChanged && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs text-[var(--gold)] font-medium">
+                  {whoChanged} is the focus of this change.
+                </p>
+              )}
+              {witnessReaction && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--gold)]">Witness reaction:</span> {witnessReaction}
+                </p>
+              )}
+              {actorReaction && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--jade)]">Actor reaction:</span> {actorReaction}
+                </p>
+              )}
+              {whyItMatters && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {whyItMatters}
+                </p>
+              )}
+              {socialPressure && (
+                <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--gold)]">Social pressure:</span> {socialPressure}
+                </p>
+              )}
+              {futureHook && (
+                <p className="rounded-lg border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
+                  <span className="font-semibold text-[var(--jade)]">Future pressure:</span> {futureHook}
+                </p>
+              )}
               {result.relationship_consequence && (
                 <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs text-[var(--gold)] font-medium">
                   {result.relationship_consequence}
@@ -338,19 +422,26 @@ function DayOneToday({
                 <div className="grid gap-3 sm:grid-cols-3">
                   {agents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => {
                     const isSelected = chosenAgent?.id === agent.id;
+                    const vignette = deriveAgentVignette(agent);
                     return (
                       <button
                         key={agent.id}
                         type="button"
                         onClick={() => setChosenAgent(agent)}
-                        className={`min-h-16 rounded-xl border p-4 text-left transition-all ${
+                        className={`min-h-20 rounded-xl border p-4 text-left transition-all ${
                           isSelected
                             ? "border-[var(--gold)] bg-[rgba(217,160,91,0.15)] ring-1 ring-[var(--gold)] shadow-md"
                             : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
                         }`}
                       >
-                        <span className="font-serif font-bold text-[var(--text-primary)] block">{agent.name}</span>
-                        <span className="mt-1 block text-xs text-[var(--text-muted)]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-serif font-bold text-[var(--text-primary)] block">{agent.name}</span>
+                          <span className="text-[10px] font-mono text-[var(--gold)]">{vignette.title}</span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                          {vignette.dilemma}
+                        </p>
+                        <span className="mt-2 block text-xs font-semibold text-[var(--jade)]">
                           {isSelected ? "✓ Selected Disciple" : "Select this disciple"}
                         </span>
                       </button>
@@ -392,7 +483,9 @@ function DayOneToday({
               <div className="flex flex-col gap-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:flex-row sm:items-end sm:justify-between shadow-sm">
                 <div className="space-y-1 text-xs">
                   <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate consequence</p>
-                  <p><span className="text-[var(--text-muted)]">Focus:</span> {chosenAgent?.name || "the chosen disciple"}&apos;s martial cultivation</p>
+                  <p>
+                    <span className="text-[var(--text-muted)]">Focus:</span> {chosenAgent ? `${chosenAgent.name} • ${deriveAgentVignette(chosenAgent).dilemma}` : "the chosen disciple's martial cultivation"}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -413,23 +506,42 @@ function DayOneToday({
               <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Who changed today</p>
               <h2 className="mt-2 font-serif text-2xl font-bold">The first bonds have shifted</h2>
               <div className="mt-4 grid gap-3 md:grid-cols-3">
-                {relationshipHighlights.map((item) => (
-                  <div key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm">
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--jade)]">
-                      {item.sourceName} × {item.targetName}
-                    </p>
-                    <p className="mt-2 font-serif text-base font-semibold text-[var(--text-primary)]">
-                      {item.old_type} → {item.new_type}
-                    </p>
-                    <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-                      {item.delta > 0 ? "+" : ""}{item.delta} bond ({item.story_hook})
-                    </p>
-                  </div>
-                ))}
+                {relationshipHighlights.map((item) => {
+                  const meaning = deriveRelationshipMeaning(item);
+                  return (
+                    <div key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--jade)]">
+                          {item.sourceName} × {item.targetName}
+                        </p>
+                        <span
+                          className={`text-[10px] font-mono font-semibold ${
+                            meaning.directionTone === "positive"
+                              ? "text-[var(--jade)]"
+                              : meaning.directionTone === "negative"
+                              ? "text-[var(--cinnabar)]"
+                              : "text-[var(--gold)]"
+                          }`}
+                        >
+                          {meaning.directionLabel}
+                        </span>
+                      </div>
+                      <p className="font-serif text-base font-semibold text-[var(--text-primary)]">
+                        {item.old_type} → {item.new_type}
+                      </p>
+                      <p className="text-xs leading-5 text-[var(--text-secondary)]">
+                        {meaning.meaningText}
+                      </p>
+                      <p className="text-[10px] font-mono text-[var(--text-muted)] border-t border-[var(--border-subtle)] pt-1.5">
+                        {meaning.scoreSummary}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
-        </section>
+        </ChronicleSection>
 
         <section className="border-t border-[var(--border-subtle)] pt-6">
           <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Founding Chapter {foundingChapter}/6</p>
@@ -524,11 +636,11 @@ export function DashboardScreen() {
       )}
 
       {/* 2. TOP HERO: THE MORNING CHRONICLE DISPATCH */}
-      <section className="mb-8 overflow-hidden rounded-2xl border-2 border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(22,26,28,0.98),rgba(16,20,22,0.98))] p-6 sm:p-8 shadow-xl">
+      <section className="mb-8 overflow-hidden border-y border-[var(--border-strong)] bg-[rgba(248,241,223,0.68)] px-5 py-7 sm:px-8 sm:py-10 shadow-sm">
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
+              <span className="inline-flex items-center gap-1.5 border-b border-[var(--gold)] px-1 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-[var(--gold)]">
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>Today&apos;s Chronicle Record</span>
               </span>
@@ -545,7 +657,7 @@ export function DashboardScreen() {
             <div className="flex items-center gap-2">
               <Link
                 href="/chronicles"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--gold)] hover:text-[var(--gold)] transition-all active:scale-95"
+                className="inline-flex min-h-10 items-center gap-1.5 border-b border-[var(--border-strong)] px-1 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--gold)] hover:text-[var(--gold)] transition-all"
               >
                 <Scroll className="h-3.5 w-3.5" />
                 <span>Open Reading Room</span>
@@ -556,11 +668,11 @@ export function DashboardScreen() {
 
           {/* Chronicle Story Narrative */}
           <div className="space-y-4">
-            <h1 className="font-serif text-2xl font-bold leading-tight sm:text-3xl lg:text-4xl text-[var(--text-primary)]">
+            <h1 className="font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl text-[var(--text-primary)]">
               {chronicle ? "What Moved the Sect in the Living Mountains" : "Waiting Upon the Chronicler's Ink"}
             </h1>
 
-            <div className="rounded-xl border border-[rgba(118,170,152,0.15)] bg-[rgba(118,170,152,0.04)] p-5 text-sm sm:text-base leading-relaxed text-[var(--text-primary)] font-serif italic">
+            <div className="border-y border-[var(--border-subtle)] py-5 text-sm sm:text-base leading-relaxed text-[var(--text-primary)] font-serif">
               <InteractiveNarrative
                 text={
                   chronicle?.narrative ||
@@ -571,6 +683,31 @@ export function DashboardScreen() {
                 className="leading-relaxed"
               />
             </div>
+
+            {(() => {
+              const latestEvent = events.data?.[0];
+              const eventCtx = (latestEvent?.context || {}) as Record<string, unknown>;
+              const futureHook = typeof eventCtx.future_hook === "string" ? eventCtx.future_hook : undefined;
+              const nextQuestion = typeof eventCtx.next_question === "string" ? eventCtx.next_question : undefined;
+              const pressure = futureHook || nextQuestion;
+              if (!pressure) return null;
+              return (
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[var(--gold)] bg-[rgba(217,160,91,0.08)] p-4 text-xs">
+                  <div className="space-y-1">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--gold)] font-bold">
+                      Looming Future Pressure
+                    </span>
+                    <p className="text-[var(--text-primary)] font-serif italic">
+                      &ldquo;{pressure}&rdquo;
+                    </p>
+                  </div>
+                  <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 font-mono text-[11px] text-[var(--gold)]">
+                    <Clock className="h-3 w-3" />
+                    <span>Next Dawn Dispatch in ~18h</span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Quick Delta Human Pulse Footer */}
@@ -609,8 +746,8 @@ export function DashboardScreen() {
                 The Sect Mandate &amp; Opportunities
               </h2>
             </div>
-            <span className="font-mono text-xs text-[var(--jade)] font-bold">
-              {momentumPercentage}% Attention Available
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Choose one direction
             </span>
           </div>
 
@@ -653,7 +790,7 @@ export function DashboardScreen() {
           {/* Active Mandate Cards */}
           <div className="grid gap-4 sm:grid-cols-2">
             {/* Opportunity 1: Ancient Ruins Expedition */}
-            <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-all hover:border-[var(--jade)] shadow-sm">
+            <div className="flex flex-col justify-between rounded-xl border-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-5 transition-all hover:border-[var(--jade)] shadow-sm">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">
@@ -681,16 +818,16 @@ export function DashboardScreen() {
                 </span>
                 <Link
                   href="/decisions"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#5f8f80]"
                 >
-                  <span>Select Strategy</span>
+                  <span>Choose this direction</span>
                   <ChevronRight className="h-3 w-3" />
                 </Link>
               </div>
             </div>
 
             {/* Opportunity 2: Martial Lineage Practice */}
-            <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-all hover:border-[var(--gold)] shadow-sm">
+            <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-all hover:border-[var(--border-strong)] shadow-sm">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">
@@ -718,9 +855,9 @@ export function DashboardScreen() {
                 </span>
                 <Link
                   href="/decisions"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gold)] hover:underline"
+                  className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
                 >
-                  <span>Direct Forms</span>
+                  <span>Inspect this option</span>
                   <ChevronRight className="h-3 w-3" />
                 </Link>
               </div>

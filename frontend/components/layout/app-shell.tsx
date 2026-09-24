@@ -26,8 +26,8 @@ import {
   Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { useEvents, useNotificationSummary, useNotifications, usePlayer } from "@/lib/hooks";
-import { canReveal, getSectDay } from "@/lib/early-game";
+import { useEvents, useNotificationSummary, useNotifications, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { canReveal, evaluateMilestones, getSectDay } from "@/lib/early-game";
 
 function useIsOffline() {
   const [isOffline, setIsOffline] = useState(false);
@@ -79,6 +79,13 @@ export function AppShell({
   const notifications = useNotifications();
   const notificationSummary = useNotificationSummary();
   const events = useEvents(sect?.id);
+  const relationships = useRelationshipHistory(sect?.id);
+
+  const milestoneState = evaluateMilestones({
+    sect,
+    events: events.data || [],
+    relationships: relationships.data || [],
+  });
 
   const unreadCount =
     notificationSummary.data?.unread_count ??
@@ -90,15 +97,8 @@ export function AppShell({
       ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
       : 0;
 
-  const completedFoundingActions = (events.data || []).filter(
-    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
-  ).length;
-  const isFoundingComplete = completedFoundingActions >= 6 || sectDay >= 20;
-
-  const prestige =
-    (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 0;
-  const isRealmUnlocked =
-    prestige > 100 || (sect?.tier && sect.tier !== "mortal") || false;
+  const isFoundingComplete = milestoneState.isFoundingComplete;
+  const isRealmUnlocked = milestoneState.hasRealmUnlocked;
   const [fogExpanded, setFogExpanded] = useState(false);
 
   const fullCoreNavItems: NavItemConfig[] = [
@@ -123,7 +123,8 @@ export function AppShell({
     : [
         { href: "/", label: "Today", icon: Home },
         { href: "/agents", label: "People", icon: Users },
-        ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+        ...(milestoneState.hasDecisionsUnlocked ? [{ href: "/decisions", label: "Decisions", icon: Swords, highlight: true }] : []),
       ];
 
   const realmNavItems: NavItemConfig[] = [
@@ -142,7 +143,7 @@ export function AppShell({
     : [
         { href: "/", label: "Today", icon: Home },
         { href: "/agents", label: "People", icon: Users },
-        ...(canReveal(sectDay, 10) ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
       ];
 
   const isRouteActive = (href: string) => {
@@ -152,22 +153,103 @@ export function AppShell({
     return pathname.startsWith(href);
   };
 
-  const lockedBeforeEra = isFoundingComplete ? false : [
-    { route: "/archive", day: 10 },
-    { route: "/decisions", day: 20 },
-    { route: "/diplomacy", day: 20 },
-    { route: "/gossip", day: 3 },
-    { route: "/operations", day: 20 },
-    { route: "/sect", day: 20 },
-    { route: "/story-chains", day: 20 },
-  ].some(({ route, day }) => sectDay < day && (pathname === route || pathname.startsWith(`${route}/`)));
+  const lockedRouteRules: { route: string; isUnlocked: boolean; requirement: string }[] = [
+    {
+      route: "/archive",
+      isUnlocked: milestoneState.hasAnnalsUnlocked,
+      requirement: "First seasonal snapshot or 10 days of chronicles",
+    },
+    {
+      route: "/decisions",
+      isUnlocked: milestoneState.hasDecisionsUnlocked,
+      requirement: "Completion of Founding Chapter 6 or explicit daily decision event",
+    },
+    {
+      route: "/diplomacy",
+      isUnlocked: milestoneState.hasRealmUnlocked,
+      requirement: "Sealing the Founding Charter and achieving Provincial Renown",
+    },
+    {
+      route: "/gossip",
+      isUnlocked: milestoneState.hasFirstRelationship,
+      requirement: "First interpersonal bond or discord event between cultivators",
+    },
+    {
+      route: "/operations",
+      isUnlocked: milestoneState.isFoundingComplete,
+      requirement: "Sealing the Founding Charter",
+    },
+    {
+      route: "/sect",
+      isUnlocked: milestoneState.isFoundingComplete,
+      requirement: "Completion of the 6 Founding Chapters",
+    },
+    {
+      route: "/story-chains",
+      isUnlocked: milestoneState.isFoundingComplete,
+      requirement: "Completion of the Founding Era or active story thread",
+    },
+  ];
 
-  const visibleContent = lockedBeforeEra ? (
-    <section className="mx-auto max-w-xl border-l-2 border-[var(--border-subtle)] py-8 pl-5 sm:pl-7">
-      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Not yet written</p>
-      <h1 className="mt-2 font-serif text-2xl font-bold">That chapter has not arrived.</h1>
-      <p className="mt-3 text-sm leading-6 text-[var(--text-secondary)]">The sect is still learning the names and voices beneath its first roof. Stay with Today and People for now.</p>
-      <Link href="/" className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] hover:underline">Return to Today</Link>
+  const currentLockedRule = lockedRouteRules.find(
+    (rule) => !rule.isUnlocked && (pathname === rule.route || pathname.startsWith(`${rule.route}/`))
+  );
+
+  const visibleContent = currentLockedRule ? (
+    <section className="mx-auto max-w-xl border-l-2 border-[var(--border-subtle)] py-8 pl-5 sm:pl-7 space-y-5">
+      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Gated</p>
+      <h1 className="mt-1 font-serif text-2xl font-bold">That chapter has not arrived.</h1>
+      <p className="text-sm leading-6 text-[var(--text-secondary)]">
+        The sect is still learning the names and voices beneath its first roof. Stay with Today and People for now.
+      </p>
+
+      <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface-raised)] p-4 space-y-2 text-xs">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">
+          Required Milestone
+        </p>
+        <p className="font-semibold text-[var(--text-primary)]">{currentLockedRule.requirement}</p>
+        <p className="text-[var(--text-muted)] pt-1">
+          <span className="text-[var(--gold)] font-medium">Next Action:</span> {milestoneState.currentActionLabel}
+        </p>
+      </div>
+
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)] font-bold">
+            Founding Progress Rail
+          </span>
+          <span className="text-[10px] font-mono text-[var(--jade)] font-semibold">
+            {milestoneState.isFoundingComplete
+              ? "Founding Complete"
+              : `Chapter ${milestoneState.foundingChapter} of 6`}
+          </span>
+        </div>
+        <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
+          {milestoneState.milestoneSummaries.map((m, idx) => (
+            <li key={idx} className="flex items-center gap-2">
+              <span
+                className={`grid h-4 w-4 place-items-center rounded-full text-[9px] font-bold ${
+                  m.completed
+                    ? "bg-[var(--jade)] text-white"
+                    : "border border-[var(--border-strong)] text-[var(--text-muted)]"
+                }`}
+              >
+                {m.completed ? "✓" : idx + 1}
+              </span>
+              <span className={m.completed ? "text-[var(--text-primary)]" : "text-[var(--text-muted)]"}>
+                {m.label}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <Link href="/" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--jade)] hover:underline">
+          <span>Return to Today</span>
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
     </section>
   ) : children;
 
@@ -206,13 +288,38 @@ export function AppShell({
           </div>
         </div>
 
-        {canReveal(sectDay, 20) && <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Momentum</span>
-            <span className="font-mono font-semibold text-[var(--jade)]">{momentumPercentage}%</span>
+        {/* Founding Era Progress Rail or Momentum Meter */}
+        {milestoneState.isFoundingComplete ? (
+          <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Momentum</span>
+              <span className="font-mono font-semibold text-[var(--jade)]">{momentumPercentage}%</span>
+            </div>
+            <div className="mt-2 meter-track h-1.5 w-full">
+              <div className="meter-fill" style={{ width: `${Math.min(100, Math.max(0, momentumPercentage))}%` }} />
+            </div>
           </div>
-          <div className="mt-2 meter-track h-1.5 w-full"><div className="meter-fill" style={{ width: `${Math.min(100, Math.max(0, momentumPercentage))}%` }} /></div>
-        </div>}
+        ) : (
+          <div className="border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--gold)] font-bold">
+                Founding Progress
+              </span>
+              <span className="rounded bg-[rgba(118,170,152,0.15)] px-1.5 py-0.5 text-[9px] font-mono font-bold text-[var(--jade)]">
+                Ch. {milestoneState.foundingChapter}/6
+              </span>
+            </div>
+            <div className="meter-track h-1.5 w-full">
+              <div
+                className="meter-fill"
+                style={{ width: `${Math.round((milestoneState.completedFoundingCount / 6) * 100)}%` }}
+              />
+            </div>
+            <p className="text-[10px] text-[var(--text-muted)] leading-tight">
+              <span className="text-[var(--jade)] font-semibold">Next Unlock:</span> {milestoneState.nextUnlockLabel}
+            </p>
+          </div>
+        )}
 
         {/* Nav Links */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -249,67 +356,69 @@ export function AppShell({
           })}
 
           {/* Later-era systems stay absent until their story has earned a place in the world. */}
-          {canReveal(sectDay, 10) && <div className="pt-3">
-            <div className="border-t border-[var(--border-subtle)] pt-3 pb-1 px-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)] flex items-center gap-1.5">
-                  <Compass className="h-3 w-3" />
-                  <span>Provincial Realm</span>
-                </span>
-                {!isRealmUnlocked && (
-                  <button
-                    type="button"
-                    onClick={() => setFogExpanded(!fogExpanded)}
-                    className="flex items-center gap-1 rounded bg-[rgba(217,160,91,0.1)] px-1.5 py-0.5 text-[9px] font-mono font-medium text-[var(--gold)] hover:bg-[rgba(217,160,91,0.2)]"
-                  >
-                    <span>Fog of War</span>
-                    {fogExpanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
-                  </button>
+          {(milestoneState.hasAnnalsUnlocked || canReveal(sectDay, 10)) && (
+            <div className="pt-3">
+              <div className="border-t border-[var(--border-subtle)] pt-3 pb-1 px-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)] flex items-center gap-1.5">
+                    <Compass className="h-3 w-3" />
+                    <span>Provincial Realm</span>
+                  </span>
+                  {!isRealmUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => setFogExpanded(!fogExpanded)}
+                      className="flex items-center gap-1 rounded bg-[rgba(217,160,91,0.1)] px-1.5 py-0.5 text-[9px] font-mono font-medium text-[var(--gold)] hover:bg-[rgba(217,160,91,0.2)]"
+                    >
+                      <span>Fog of War</span>
+                      {fogExpanded ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+                    </button>
+                  )}
+                </div>
+                {!isRealmUnlocked && !fogExpanded && (
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    Unlocks as renown spreads (&gt;100 Prestige or Chapter 6)
+                  </p>
                 )}
               </div>
-              {!isRealmUnlocked && !fogExpanded && (
-                <p className="text-[10px] text-[var(--text-muted)] mt-1">
-                  Unlocks as renown spreads (&gt;100 Prestige or Day 4)
-                </p>
+
+              {(isRealmUnlocked || fogExpanded) && (
+                <div className="space-y-1 mt-1">
+                  {realmNavItems.map((item) => {
+                    const active = isRouteActive(item.href);
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href as never}
+                        className={`group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-inner"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              active
+                                ? "text-[var(--gold)]"
+                                : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                            }`}
+                          />
+                          <span>{item.label}</span>
+                        </div>
+                        {!isRealmUnlocked && (
+                          <span className="rounded bg-[var(--surface-raised)] px-1.5 py-0.5 text-[9px] font-mono text-[var(--text-muted)]">
+                            Mist
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
             </div>
-
-            {(isRealmUnlocked || fogExpanded) && (
-              <div className="space-y-1 mt-1">
-                {realmNavItems.map((item) => {
-                  const active = isRouteActive(item.href);
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href as never}
-                      className={`group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-                        active
-                          ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] shadow-inner"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Icon
-                          className={`h-4 w-4 shrink-0 transition-colors ${
-                            active
-                              ? "text-[var(--gold)]"
-                              : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
-                          }`}
-                        />
-                        <span>{item.label}</span>
-                      </div>
-                      {!isRealmUnlocked && (
-                        <span className="rounded bg-[var(--surface-raised)] px-1.5 py-0.5 text-[9px] font-mono text-[var(--text-muted)]">
-                          Mist
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>}
+          )}
         </nav>
 
         {/* Sidebar Footer */}
@@ -325,17 +434,19 @@ export function AppShell({
             <Settings className="h-4 w-4" />
             <span>Settings</span>
           </Link>
-          {canReveal(sectDay, 20) && <Link
-            href={"/operations" as never}
-            className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
-              pathname === "/operations"
-                ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
-                : "text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <ShieldAlert className="h-4 w-4" />
-            <span>Operations Gate</span>
-          </Link>}
+          {milestoneState.isFoundingComplete && (
+            <Link
+              href={"/operations" as never}
+              className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+                pathname === "/operations"
+                  ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
+                  : "text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <ShieldAlert className="h-4 w-4" />
+              <span>Operations Gate</span>
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -365,7 +476,7 @@ export function AppShell({
 
           <div className="flex items-center gap-2">
             {/* Momentum Indicator Pill (Mobile & Desktop) */}
-            {canReveal(sectDay, 20) ? (
+            {milestoneState.isFoundingComplete ? (
               <Link
                 href={"/decisions" as never}
                 className="flex items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)]"
@@ -377,8 +488,8 @@ export function AppShell({
                 </span>
               </Link>
             ) : (
-              <span className="hidden text-[10px] uppercase tracking-wider text-[var(--text-muted)] sm:inline">
-                First day
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2.5 py-1 text-[10px] font-mono text-[var(--gold)]">
+                Chapter {milestoneState.foundingChapter}/6
               </span>
             )}
 

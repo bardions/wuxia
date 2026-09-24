@@ -111,6 +111,12 @@ class ChroniclePipelineResult:
     style: ChronicleStyle
     locale: str
     scoring_trace: tuple[PrioritizedEvent, ...]
+    what_changed: str | None = None
+    who_changed: str | None = None
+    why_it_matters: str | None = None
+    what_happens_next: str | None = None
+    future_pressure: str | None = None
+    unresolved_question: str | None = None
 
 
 @dataclass(frozen=True)
@@ -193,6 +199,17 @@ class ChroniclePipeline:
         selected = self._fit_budget(prioritized)
         selected_discoveries = self._selected_sect_evolution_discoveries([item.event for item in selected])
 
+        what_changed, who_changed, why_it_matters, what_happens_next, future_pressure, unresolved_question = (
+            self._derive_daily_hooks(
+                events=[item.event for item in selected] if selected else events,
+                memories=memories,
+                relationships=relationships,
+                agent_names=agent_names,
+                sect_evolution=evolution_signal,
+                regional_influence=regional_influence,
+            )
+        )
+
         used_fallback = False
         prompt_tokens = 0
         completion_tokens = 0
@@ -218,7 +235,13 @@ class ChroniclePipeline:
             except (StorytellerError, IndexError, TypeError, ValueError):
                 used_fallback = True
                 generation_mode = "deterministic_failure"
-                daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
+                daily = self._render_fallback_daily(
+                    [item.event for item in selected],
+                    agent_names,
+                    culture_slug=effective_culture,
+                    locale=effective_locale,
+                    future_pressure=future_pressure,
+                )
         else:
             used_fallback = True
             generation_mode = (
@@ -226,7 +249,13 @@ class ChroniclePipeline:
                 if not allow_llm or not selected
                 else "deterministic_low_value"
             )
-            daily = self._render_fallback_daily([item.event for item in selected], agent_names, culture_slug=effective_culture, locale=effective_locale)
+            daily = self._render_fallback_daily(
+                [item.event for item in selected],
+                agent_names,
+                culture_slug=effective_culture,
+                locale=effective_locale,
+                future_pressure=future_pressure,
+            )
         daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
         daily = self._apply_regional_influence_overlay(daily, sect_id, regional_influence)
 
@@ -252,6 +281,12 @@ class ChroniclePipeline:
             style=style or self.default_style,
             locale=locale or self.default_locale,
             scoring_trace=tuple(prioritized),
+            what_changed=what_changed,
+            who_changed=who_changed,
+            why_it_matters=why_it_matters,
+            what_happens_next=what_happens_next,
+            future_pressure=future_pressure,
+            unresolved_question=unresolved_question,
         )
 
     def _prioritize_events(
@@ -366,6 +401,7 @@ class ChroniclePipeline:
         *,
         culture_slug: str = "eastern_realm",
         locale: str = "en-US",
+        future_pressure: str | None = None,
     ) -> str:
         if not events:
             opening = render_event_text(
@@ -410,17 +446,99 @@ class ChroniclePipeline:
                 )
             )
 
-        lines.append(
-            render_event_text(
-                event_type="discovery",
-                subject="Nightfall",
-                target="the record of the sect",
-                detail="the quiet settling of tomorrow's reckonings",
-                culture_slug=culture_slug,
-                locale=locale,
+        if future_pressure:
+            lines.append(f"As night settles over the mountain, tomorrow brings unresolved pressure: {future_pressure}")
+        else:
+            lines.append(
+                render_event_text(
+                    event_type="discovery",
+                    subject="Nightfall",
+                    target="the record of the sect",
+                    detail="the quiet settling of tomorrow's reckonings",
+                    culture_slug=culture_slug,
+                    locale=locale,
+                )
             )
-        )
         return self._truncate_words(" ".join(lines), self.budget.max_daily_words)
+
+    def _derive_daily_hooks(
+        self,
+        *,
+        events: Sequence[Event],
+        memories: Sequence[MemorySignal | object],
+        relationships: Sequence[RelationshipSignal | object],
+        agent_names: dict[uuid.UUID, str],
+        sect_evolution: SectEvolutionSignal | None = None,
+        regional_influence: Sequence[RegionalInfluenceMap] | None = None,
+    ) -> tuple[str, str, str, str, str, str]:
+        """Derive deterministic structured facts and forward-looking anticipation hooks for the day."""
+        primary_event = events[0] if events else None
+        ctx = primary_event.context if primary_event and isinstance(primary_event.context, dict) else {}
+
+        # 1. Who changed
+        if primary_event and primary_event.participants:
+            actor_names = [agent_names.get(p.agent_id, str(p.agent_id)[:8]) for p in primary_event.participants]
+            who_changed = ", ".join(actor_names) if actor_names else "The founding disciples"
+        elif isinstance(ctx.get("who_changed"), str) and ctx.get("who_changed"):
+            who_changed = str(ctx.get("who_changed"))
+        elif isinstance(ctx.get("who_noticed"), str) and ctx.get("who_noticed"):
+            who_changed = str(ctx.get("who_noticed"))
+        else:
+            who_changed = "The founding disciples"
+
+        # 2. What changed
+        if isinstance(ctx.get("what_changed"), str) and ctx.get("what_changed"):
+            what_changed = str(ctx.get("what_changed"))
+        elif isinstance(ctx.get("summary"), str) and ctx.get("summary"):
+            what_changed = str(ctx.get("summary"))
+        elif isinstance(ctx.get("consequence"), str) and ctx.get("consequence"):
+            what_changed = str(ctx.get("consequence"))
+        elif primary_event is not None:
+            what_changed = f"A {primary_event.event_type.value.replace('_', ' ')} turning point settled in the sect annals."
+        else:
+            what_changed = "The sect observed quiet vigilance across the halls."
+
+        # 3. Why it matters
+        if isinstance(ctx.get("why_it_matters"), str) and ctx.get("why_it_matters"):
+            why_it_matters = str(ctx.get("why_it_matters"))
+        elif isinstance(ctx.get("tension"), str) and ctx.get("tension"):
+            why_it_matters = str(ctx.get("tension"))
+        elif primary_event is not None and primary_event.severity >= 0.5:
+            why_it_matters = "This high-severity event directly shifts the lineage's social standing and martial foundation."
+        else:
+            why_it_matters = "This foundation shapes how the disciples will meet the realm's next trial."
+
+        # 4. Future pressure (deterministic projection for next cycle)
+        if isinstance(ctx.get("future_hook"), str) and ctx.get("future_hook"):
+            future_pressure = str(ctx.get("future_hook"))
+        elif isinstance(ctx.get("social_pressure"), str) and ctx.get("social_pressure"):
+            future_pressure = str(ctx.get("social_pressure"))
+        elif regional_influence:
+            landmark = regional_influence[0].landmark_name
+            future_pressure = f"Frontier scouts near {landmark} are watching the sect's movements closely."
+        else:
+            normalized_relationships = self._normalize_relationships(relationships)
+            tense_rel = next((r for r in normalized_relationships if r.score < 0), None)
+            if tense_rel is not None:
+                src_name = agent_names.get(tense_rel.agent_id, str(tense_rel.agent_id)[:8])
+                tgt_name = agent_names.get(tense_rel.target_agent_id, str(tense_rel.target_agent_id)[:8])
+                future_pressure = f"Unspoken tension between {src_name} and {tgt_name} will be tested during tomorrow's sparring."
+            else:
+                future_pressure = "Dawn brings another test of discipline as rumors of the sect's rising momentum spread through the valley."
+
+        # 5. What happens next
+        if isinstance(ctx.get("what_happens_next"), str) and ctx.get("what_happens_next"):
+            what_happens_next = str(ctx.get("what_happens_next"))
+        else:
+            what_happens_next = f"At tomorrow's dawn, {future_pressure.lower()}"
+
+        # 6. Unresolved question
+        if isinstance(ctx.get("next_question"), str) and ctx.get("next_question"):
+            unresolved_question = str(ctx.get("next_question"))
+        else:
+            unresolved_question = f"Will {who_changed} hold their ground when tomorrow's trials begin?"
+
+        return what_changed, who_changed, why_it_matters, what_happens_next, future_pressure, unresolved_question
 
     def _build_agent_journals(
         self,

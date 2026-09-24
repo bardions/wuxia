@@ -18,10 +18,6 @@ A cohort of 10 closed-alpha players playtested *Chronicles of the Unknown* on de
 
 **The Brutal Reality**: The UI complaints were primarily a symptom of systemic and UX failure. When players do not understand *why* something happened, *who* it affected, or *what to do next*, they blame the buttons and the colors. The core deterministic backend and outbox architecture are technically sound, but the early-game causal and emotional loop completely failed to engage new players.
 
-### Recovery checkpoint (2026-09-23)
-
-The first recovery slice is implemented in `docs/package/27_CLOSED_ALPHA_RECOVERY_IMPLEMENTATION_PLAN_2026-09-23.md`: the founding loop now uses explicit disciple-training language, advances through six server-authored chapters, presents an immediate consequence and next-chapter action, and unlocks the living realm after Chapter 6. Focused verification passed: 25 backend action/idempotency tests, frontend typecheck, and 2 Chromium first-session flows. Character-specific reactions, forward-looking daily hooks, and moderated cohort replay remain open risks.
-
 ---
 
 ## Part 1: Current Player Journey Audit

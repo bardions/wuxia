@@ -342,6 +342,14 @@ class SectActionRead(BaseModel):
     event_id: uuid.UUID | None = None
     target_agent_id: uuid.UUID | None = None
     consequence: str | None = None
+    what_changed: str | None = None
+    who_changed: str | None = None
+    why_it_matters: str | None = None
+    what_happens_next: str | None = None
+    actor_reaction: str | None = None
+    witness_reaction: str | None = None
+    social_pressure: str | None = None
+    future_hook: str | None = None
     status: str = "committed"
     timing_era: str = "developing_sect"
     expected_return_at: datetime | None = None

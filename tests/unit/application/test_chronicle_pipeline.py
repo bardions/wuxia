@@ -452,3 +452,30 @@ async def test_pipeline_falls_back_when_llm_response_is_malformed(monkeypatch) -
     assert result.used_fallback is True
     assert result.daily_chronicle
     assert "Lin Mei" in result.daily_chronicle or "sect" in result.daily_chronicle.lower()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_derives_daily_anticipation_hooks_and_future_pressure() -> None:
+    event = _event(event_type=EventType.BREAKTHROUGH, severity=0.85, minutes=0)
+    event.context = {
+        "what_changed": "Lin Mei shattered the third meridian block.",
+        "why_it_matters": "Her spear art now resonates with true spiritual force.",
+        "future_hook": "The Crimson Valley disciples will demand a formal demonstration at sunrise.",
+        "next_question": "Will Lin Mei reveal her breakthrough to Elder Ren before dawn?",
+    }
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=150))
+
+    result = await pipeline.generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lin Mei"},
+        allow_llm=False,
+    )
+
+    assert result.what_changed == "Lin Mei shattered the third meridian block."
+    assert "Lin Mei" in (result.who_changed or "")
+    assert result.why_it_matters == "Her spear art now resonates with true spiritual force."
+    assert result.future_pressure == "The Crimson Valley disciples will demand a formal demonstration at sunrise."
+    assert result.unresolved_question == "Will Lin Mei reveal her breakthrough to Elder Ren before dawn?"
+    assert "Crimson Valley" in result.daily_chronicle

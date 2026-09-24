@@ -5,9 +5,11 @@ import Link from "next/link";
 import { ChevronRight, Crown, GitFork, LayoutGrid, Shield, Sparkles, UserCheck, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
-import { useAgents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
-import type { Agent } from "@/lib/types";
-import { canReveal, getSectDay } from "@/lib/early-game";
+import { ChronicleSection } from "@/components/chronicles/chronicle-section";
+import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import type { Agent, Event } from "@/lib/types";
+import { evaluateMilestones, getSectDay } from "@/lib/early-game";
+import { deriveAgentVignette } from "@/lib/agent-identity";
 
 function isLeader(agent: Agent): boolean {
   const role = (agent.traits?.[0] as any)?.role;
@@ -25,19 +27,23 @@ function getRoleLabel(agent: Agent): string {
   return "Disciple";
 }
 
-function AgentCard({ agent, leader }: { agent: Agent; leader?: boolean }) {
+function AgentCard({ agent, leader, latestEvent }: { agent: Agent; leader?: boolean; latestEvent?: Event }) {
   const roleLabel = getRoleLabel(agent);
+  const vignette = deriveAgentVignette(agent);
+  const eventContext = latestEvent?.context || {};
+  const observedBehavior =
+    [eventContext.what_changed, eventContext.consequence, eventContext.scene].find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    ) || vignette.summary;
+  const sourceEventId = latestEvent?.id;
 
   return (
-    <Link
-      className={`group flex flex-col justify-between rounded-xl border p-5 transition-all active:scale-[0.99] ${
+    <article className={`group flex flex-col justify-between rounded-xl border p-5 transition-all ${
         leader
           ? "border-[rgba(217,160,91,0.4)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(28,24,18,0.9))] shadow-md hover:border-[var(--gold)] hover:bg-[var(--surface-raised)]"
           : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--jade)] hover:bg-[var(--surface-raised)]"
-      }`}
-      href={`/agents/${agent.id}`}
-      key={agent.id}
-    >
+      }`}>
+      <Link href={`/agents/${agent.id}`} className="block focus-visible:outline-none">
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -71,10 +77,21 @@ function AgentCard({ agent, leader }: { agent: Agent; leader?: boolean }) {
         </div>
       </div>
 
-      <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-secondary)]">
-        A person with a story still being written.
+      <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 space-y-1.5 text-xs text-[var(--text-secondary)]">
+        <p className="font-medium text-[var(--text-primary)]">{observedBehavior}</p>
+        <p className="font-serif italic leading-relaxed text-[var(--text-muted)]">&ldquo;{vignette.openingLine}&rdquo;</p>
       </div>
-    </Link>
+      </Link>
+      {sourceEventId && (
+        <Link
+          href={`/story-chains/${sourceEventId}`}
+          className="mt-4 inline-flex min-h-10 items-center gap-1 text-[11px] font-semibold text-[var(--jade)] hover:underline"
+        >
+          <span>Read the source thread</span>
+          <ChevronRight className="h-3 w-3" />
+        </Link>
+      )}
+    </article>
   );
 }
 
@@ -82,14 +99,27 @@ export default function AgentsPage() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const sectDay = getSectDay(sect);
+  const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
-  const relationships = useRelationshipHistory(canReveal(sectDay, 3) ? sect?.id : undefined);
+  const relationships = useRelationshipHistory(sect?.id);
+
+  const milestoneState = evaluateMilestones({
+    sect,
+    events: events.data || [],
+    relationships: relationships.data || [],
+  });
 
   const [viewMode, setViewMode] = useState<"roster" | "lineage">("roster");
 
   const allAgents = agents.data || [];
   const leaders = allAgents.filter(isLeader);
   const disciples = allAgents.filter((a) => !isLeader(a));
+  const latestEventByAgent = new Map<string, Event>();
+  for (const event of events.data || []) {
+    for (const participant of event.participants || []) {
+      if (!latestEventByAgent.has(participant.agent_id)) latestEventByAgent.set(participant.agent_id, event);
+    }
+  }
 
   return (
     <AppShell
@@ -110,8 +140,8 @@ export default function AgentsPage() {
           </div>
         </div>
 
-        {/* Bonds and lineage arrive inside People after the third day. */}
-        {canReveal(sectDay, 3) && <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-1 shrink-0 self-start sm:self-auto">
+        {/* Bonds and lineage arrive inside People upon first relationship milestone or day 3 */}
+        {milestoneState.hasFirstRelationship && <div className="flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-1 shrink-0 self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setViewMode("roster")}
@@ -149,33 +179,21 @@ export default function AgentsPage() {
         <div className="space-y-8">
           {/* 1. Pinned Leadership Sanctum */}
           {leaders.length > 0 && (
-            <section className="space-y-4">
-              <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2">
-                <Crown className="h-4 w-4 text-[var(--gold)]" />
-                <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--gold)]">
-                  Leadership Sanctum ({leaders.length})
-                </h2>
-              </div>
+            <ChronicleSection eyebrow="Who holds the sect together" title={`Founders & Elders (${leaders.length})`}>
               <div className="grid gap-4 sm:grid-cols-2">
                 {leaders.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} leader />
+                  <AgentCard key={agent.id} agent={agent} leader latestEvent={latestEventByAgent.get(agent.id)} />
                 ))}
               </div>
-            </section>
+            </ChronicleSection>
           )}
 
           {/* 2. Disciples of the Hall */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2">
-              <Users className="h-4 w-4 text-[var(--jade)]" />
-              <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Disciples of the Hall ({disciples.length})
-              </h2>
-            </div>
+          <ChronicleSection eyebrow="Who will inherit it" title={`The Disciples (${disciples.length})`}>
             <div className="grid gap-4 sm:grid-cols-2">
               {disciples.length > 0 ? (
                 disciples.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} />
+                  <AgentCard key={agent.id} agent={agent} latestEvent={latestEventByAgent.get(agent.id)} />
                 ))
               ) : allAgents.length === 0 ? (
                 <div className="col-span-2 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">
@@ -183,7 +201,7 @@ export default function AgentsPage() {
                 </div>
               ) : null}
             </div>
-          </section>
+          </ChronicleSection>
         </div>
       )}
     </AppShell>
