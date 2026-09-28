@@ -19,6 +19,7 @@ import {
   Mountain,
   Plus,
   Radio,
+  RefreshCw,
   Scale,
   Scroll,
   Search,
@@ -80,10 +81,18 @@ function dispositionBadge(disposition: string): { label: string; text: string; b
 export function DiplomacyScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
-  const { data: treaties = [], isLoading: treatiesLoading } = useTreaties(sect?.id);
-  const { data: landmarks = [], isLoading: landmarksLoading } = useRegionalLandmarks();
-  const { data: rivals = [], isLoading: rivalsLoading } = useRivalSects(sect?.id);
-  const { data: worldFeed = [], isLoading: worldFeedLoading } = useWorldFeed(sect?.id);
+  const treatiesQuery = useTreaties(sect?.id);
+  const treaties = treatiesQuery.data || [];
+  const treatiesLoading = treatiesQuery.isPending;
+  const landmarksQuery = useRegionalLandmarks();
+  const landmarks = landmarksQuery.data || [];
+  const landmarksLoading = landmarksQuery.isPending;
+  const rivalsQuery = useRivalSects(sect?.id);
+  const rivals = rivalsQuery.data || [];
+  const rivalsLoading = rivalsQuery.isPending;
+  const worldFeedQuery = useWorldFeed(sect?.id);
+  const worldFeed = worldFeedQuery.data || [];
+  const worldFeedLoading = worldFeedQuery.isPending;
   const events = useEvents(sect?.id);
   const proposeMutation = useProposeTreaty();
 
@@ -146,6 +155,15 @@ export function DiplomacyScreen() {
       headerSubtitle="Pacts, rivals, living discovery, and regional landmark influence"
     >
       <div className="mx-auto max-w-6xl space-y-6">
+        {(treatiesQuery.isError || landmarksQuery.isError || rivalsQuery.isError || worldFeedQuery.isError || events.isError) && (
+          <div role="alert" className="space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+            {treatiesQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Treaty records could not be refreshed{treaties.length ? "; showing the last available records." : "."}</p><button type="button" onClick={() => void treatiesQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry treaties</button></div>}
+            {landmarksQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Landmark records could not be refreshed{landmarks.length ? "; showing the last available records." : "."}</p><button type="button" onClick={() => void landmarksQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry landmarks</button></div>}
+            {rivalsQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Rival sect records could not be refreshed{rivals.length ? "; showing the last available records." : "."}</p><button type="button" onClick={() => void rivalsQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry rivals</button></div>}
+            {worldFeedQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Realm discovery feed could not be refreshed{worldFeed.length ? "; showing the last available feed." : "."}</p><button type="button" onClick={() => void worldFeedQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry feed</button></div>}
+            {events.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Source event chronicles could not be refreshed{events.data?.length ? "; available canonical event facts remain shown." : "."}</p><button type="button" onClick={() => void events.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry events</button></div>}
+          </div>
+        )}
         {/* Navigation Tabs & Primary Action */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--border-subtle)] pb-4">
           <div className="flex flex-wrap gap-2">
@@ -159,7 +177,7 @@ export function DiplomacyScreen() {
               }`}
             >
               <Handshake className="h-4 w-4" />
-              <span>Treaties ({treaties.length})</span>
+              <span>Treaties ({treatiesQuery.data ? treaties.length : treatiesQuery.isError ? "—" : "…"})</span>
             </button>
             <button
               type="button"
@@ -171,7 +189,7 @@ export function DiplomacyScreen() {
               }`}
             >
               <Swords className="h-4 w-4" />
-              <span>Recognized Rivals ({rivals.length})</span>
+              <span>Recognized Rivals ({rivalsQuery.data ? rivals.length : rivalsQuery.isError ? "—" : "…"})</span>
             </button>
             <button
               type="button"
@@ -183,7 +201,7 @@ export function DiplomacyScreen() {
               }`}
             >
               <Compass className="h-4 w-4" />
-              <span>Realm Discovery Feed ({worldFeed.length})</span>
+              <span>Realm Discovery Feed ({worldFeedQuery.data ? worldFeed.length : worldFeedQuery.isError ? "—" : "…"})</span>
             </button>
             <button
               type="button"
@@ -195,7 +213,7 @@ export function DiplomacyScreen() {
               }`}
             >
               <Landmark className="h-4 w-4" />
-              <span>Landmarks ({landmarks.length})</span>
+              <span>Landmarks ({landmarksQuery.data ? landmarks.length : landmarksQuery.isError ? "—" : "…"})</span>
             </button>
           </div>
 
@@ -217,6 +235,8 @@ export function DiplomacyScreen() {
                 <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
                   Loading diplomatic contracts...
                 </div>
+              ) : treatiesQuery.isError && !treatiesQuery.data?.length ? (
+                <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Treaty state is unavailable until treaty records can be read.</div>
               ) : treaties.length === 0 ? (
                 <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
                   No active or past treaties. Use the button above to propose a pact.
@@ -408,6 +428,8 @@ export function DiplomacyScreen() {
                 <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
                   Gathering intelligence on provincial sects...
                 </div>
+              ) : rivalsQuery.isError && !rivalsQuery.data?.length ? (
+                <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Rival records are unavailable until they can be read.</div>
               ) : rivals.length === 0 ? (
                 <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
                   No recognized rival sects documented yet.
@@ -554,6 +576,8 @@ export function DiplomacyScreen() {
                 <div className="py-12 text-center text-xs text-[var(--text-muted)]">
                   Monitoring realm movements and discovery dispatches...
                 </div>
+              ) : worldFeedQuery.isError && !worldFeedQuery.data?.length ? (
+                <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">The discovery feed is unavailable until it can be read.</div>
               ) : filteredWorldFeed.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
                   No dispatches found matching this filter.
@@ -730,6 +754,8 @@ export function DiplomacyScreen() {
                     <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">
                       Analyzing provincial landmarks...
                     </div>
+                  ) : landmarksQuery.isError && !landmarksQuery.data?.length ? (
+                    <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Landmark records are unavailable until they can be read.</div>
                   ) : filteredLandmarks.length === 0 ? (
                     <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">
                       No regional landmarks found for this filter.

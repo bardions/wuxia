@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Crown, GitFork, LayoutGrid, Shield, Sparkles, UserCheck, Users } from "lucide-react";
+import { ChevronRight, Crown, GitFork, LayoutGrid, RefreshCw, Shield, Sparkles, UserCheck, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
@@ -169,12 +169,36 @@ export default function AgentsPage() {
         </div>}
       </div>
 
+      {agents.isPending && !agents.data && (
+        <p role="status" className="mb-6 text-sm text-[var(--text-secondary)]">Loading the sect roster…</p>
+      )}
+      {agents.isError && (
+        <div role="alert" className="mb-6 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+          <p>People could not be loaded{agents.data?.length ? "; showing the last available roster." : "."}</p>
+          <button type="button" onClick={() => void agents.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
+        </div>
+      )}
+      {(events.isError || relationships.isError) && (
+        <div role="alert" className="mb-6 space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+          {events.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Recorded behavior could not be refreshed{events.data?.length ? "; showing available event details." : "."}</p><button type="button" onClick={() => void events.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry events</button></div>}
+          {relationships.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Relationship continuity could not be refreshed{relationships.data?.length ? "; showing available relationship details." : "."}</p><button type="button" onClick={() => void relationships.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry relationships</button></div>}
+        </div>
+      )}
+
       {viewMode === "lineage" ? (
-        <LineageMap
-          agents={allAgents}
-          relationships={relationships.data || []}
-          sectName={sect?.name}
-        />
+        agents.isPending && !agents.data ? (
+          <p role="status" className="text-sm text-[var(--text-secondary)]">Loading the lineage roster…</p>
+        ) : agents.isError && !agents.data?.length ? (
+          <p className="text-sm text-[var(--text-secondary)]">The lineage view is unavailable until the roster can be read.</p>
+        ) : (
+          <LineageMap
+            agents={allAgents}
+            relationships={relationships.data || []}
+            sectName={sect?.name}
+          />
+        )
       ) : (
         <div className="space-y-8">
           {/* 1. Pinned Leadership Sanctum */}
@@ -195,7 +219,7 @@ export default function AgentsPage() {
                 disciples.map((agent) => (
                   <AgentCard key={agent.id} agent={agent} latestEvent={latestEventByAgent.get(agent.id)} />
                 ))
-              ) : allAgents.length === 0 ? (
+              ) : allAgents.length === 0 && !agents.isPending && !agents.isError ? (
                 <div className="col-span-2 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">
                   No disciples found in this sect record.
                 </div>

@@ -26,9 +26,10 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { MemorialHall } from "@/components/archive/memorial-hall";
+import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { estimateReadingTime } from "@/lib/reading-time";
-import { useEpochSummary, useEvents, usePlayer, usePublicSectDossier, useSnapshots } from "@/lib/hooks";
-import type { SeasonalRealmSnapshot, SectHistoricalRecord } from "@/lib/types";
+import { useAgents, useEpochSummary, useEvents, usePlayer, usePublicSectDossier, useSnapshots } from "@/lib/hooks";
+import type { Event, SeasonalRealmSnapshot, SectHistoricalRecord } from "@/lib/types";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -49,13 +50,89 @@ function seasonColor(season: string): string {
   }
 }
 
+function eventCategory(event: Event): string {
+  const category = event.context?.category;
+  if (typeof category === "string" && category.trim()) return titleCase(category);
+  return titleCase(event.event_type);
+}
+
+function eventMeaning(event: Event): string {
+  const context = event.context || {};
+  for (const key of ["what_changed", "consequence", "summary", "scene", "story_hook"]) {
+    const value = context[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "This turning point has entered the sect's canonical record.";
+}
+
+function ArchiveMilestoneTimeline({ events, agents }: { events: Event[]; agents: { id: string; name: string }[] }) {
+  const orderedEvents = [...events].sort(
+    (left, right) => new Date(left.occurred_at).getTime() - new Date(right.occurred_at).getTime(),
+  );
+
+  return (
+    <ChronicleSection
+      eyebrow="What the sect remembers"
+      title="The Living Timeline"
+      action={<span className="text-[11px] font-mono text-[var(--text-muted)]">{orderedEvents.length} recorded turning points</span>}
+    >
+      {orderedEvents.length > 0 ? (
+        <div className="relative ml-2 border-l border-[var(--border-strong)] pl-6 sm:pl-8">
+          <div className="space-y-7">
+            {orderedEvents.map((event) => {
+              const participants = (event.participants || [])
+                .map((participant) => agents.find((agent) => agent.id === participant.agent_id)?.name)
+                .filter((name): name is string => Boolean(name));
+              return (
+                <article key={event.id} className="relative">
+                  <span className="absolute -left-[2rem] top-0 grid h-6 w-6 place-items-center rounded-full border border-[var(--gold)] bg-[var(--surface)] text-[var(--gold)]">
+                    <History className="h-3 w-3" />
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                    <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleDateString()}</time>
+                    <span className="text-[var(--gold)]">{eventCategory(event)}</span>
+                  </div>
+                  <h3 className="mt-1 font-serif text-lg font-bold text-[var(--text-primary)]">
+                    {typeof event.context?.headline === "string" ? event.context.headline : eventCategory(event)}
+                  </h3>
+                  <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">{eventMeaning(event)}</p>
+                  {participants.length > 0 && (
+                    <p className="mt-2 text-xs text-[var(--jade)]">Those involved: {participants.join(", ")}</p>
+                  )}
+                  <Link
+                    href={`/story-chains/${event.id}`}
+                    className="mt-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[var(--gold)] hover:underline"
+                  >
+                    <span>Read source thread</span>
+                    <ChevronRight className="h-3 w-3" />
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-sm text-[var(--text-muted)]">
+          The next page waits for the next canonical event.
+        </div>
+      )}
+    </ChronicleSection>
+  );
+}
+
 export function ArchiveScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
-  const { data: snapshots = [], isLoading: snapshotsLoading } = useSnapshots();
-  const { data: epochSummary, isLoading: epochLoading } = useEpochSummary();
-  const { data: dossier, isLoading: dossierLoading } = usePublicSectDossier(sect?.id);
+  const snapshotsQuery = useSnapshots();
+  const snapshots = snapshotsQuery.data || [];
+  const snapshotsLoading = snapshotsQuery.isPending;
+  const epochQuery = useEpochSummary();
+  const epochSummary = epochQuery.data;
+  const dossierQuery = usePublicSectDossier(sect?.id);
+  const dossier = dossierQuery.data;
+  const dossierMetric = (value?: number) => dossierQuery.isError || dossierQuery.isPending ? "—" : value ?? 0;
   const events = useEvents(sect?.id);
+  const agents = useAgents(sect?.id);
 
   const [activeArchiveTab, setActiveArchiveTab] = useState<"chronicles" | "dossier" | "ancestors">("chronicles");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
@@ -204,6 +281,19 @@ export function ArchiveScreen() {
           </button>
         </div>
 
+        {(snapshotsQuery.isError || epochQuery.isError || dossierQuery.isError || events.isError || agents.isError) && (
+          <div role="alert" className="space-y-3 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+            {snapshotsQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive snapshots could not be loaded{snapshots.length ? "; showing the last available records." : "."}</p><button type="button" onClick={() => void snapshotsQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><History className="h-4 w-4" /> Retry snapshots</button></div>}
+            {epochQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Epoch summary could not be loaded{epochSummary ? "; showing the last available summary." : "."}</p><button type="button" onClick={() => void epochQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><History className="h-4 w-4" /> Retry epoch summary</button></div>}
+            {dossierQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Public sect dossier could not be loaded{dossier ? "; showing the last available dossier." : "."}</p><button type="button" onClick={() => void dossierQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><Crown className="h-4 w-4" /> Retry dossier</button></div>}
+            {events.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive events could not be refreshed{events.data?.length ? "; showing the last available events." : "."}</p><button type="button" onClick={() => void events.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><History className="h-4 w-4" /> Retry events</button></div>}
+            {agents.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive participant names could not be refreshed{agents.data?.length ? "; showing the last available roster." : "."}</p><button type="button" onClick={() => void agents.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><History className="h-4 w-4" /> Retry roster</button></div>}
+          </div>
+        )}
+        {(snapshotsLoading && !snapshotsQuery.data || epochQuery.isPending && !epochSummary || dossierQuery.isPending && !dossier) && (
+          <p role="status" className="text-xs text-[var(--text-secondary)]">Loading archive records…</p>
+        )}
+
         {activeArchiveTab === "ancestors" ? (
           <MemorialHall sectName={sect?.name} onSelectEra={handleSelectAncestorEra} />
         ) : activeArchiveTab === "dossier" ? (
@@ -218,7 +308,7 @@ export function ArchiveScreen() {
                       Public Sect Dossier
                     </span>
                     <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--jade)]">
-                      {dossier?.tradition_stage ? `${titleCase(dossier.tradition_stage)} Stage` : "Emerging"}
+                      {dossier?.tradition_stage ? `${titleCase(dossier.tradition_stage)} Stage` : dossierQuery.isError ? "Stage unavailable" : dossierQuery.isPending ? "Loading stage…" : "Emerging"}
                     </span>
                   </div>
 
@@ -226,11 +316,11 @@ export function ArchiveScreen() {
                     {dossier?.sect_name || sect?.name || "The Living Sect"}
                   </h2>
                   <p className="font-serif italic text-sm text-[var(--gold)]">
-                    &ldquo;{dossier?.historical_title || "Emerging Mountain Hermitage"}&rdquo;
-                  </p>
+                    &ldquo;{dossier?.historical_title || (dossierQuery.isError ? "Historical title unavailable" : dossierQuery.isPending ? "Loading historical title…" : "No historical title recorded")}&rdquo;
+                    </p>
                   <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-                    {dossier?.world_reputation_summary ||
-                      "The sect's renown is recognized across the Nine Provinces for its growing traditions and memory-forged disciples."}
+                      {dossier?.world_reputation_summary ||
+                        (dossierQuery.isError ? "Public reputation summary unavailable." : dossierQuery.isPending ? "Loading public reputation summary…" : "No public reputation summary has entered the record yet.")}
                   </p>
                 </div>
 
@@ -239,10 +329,10 @@ export function ArchiveScreen() {
                     Accumulated Prestige
                   </span>
                   <p className="font-mono text-3xl font-bold text-[var(--gold)] mt-1">
-                    {Math.round(dossier?.accumulated_prestige || 0)}
+                    {dossierQuery.isError || dossierQuery.isPending ? "—" : Math.round(dossier?.accumulated_prestige || 0)}
                   </p>
                   <p className="text-[11px] text-[var(--text-secondary)] mt-1">
-                    {titleCase(dossier?.tier || sect?.tier || "Mortal")} Tier Footprint
+                    {dossierQuery.isError ? "Dossier unavailable" : dossierQuery.isPending ? "Loading dossier…" : `${titleCase(dossier?.tier || sect?.tier || "Mortal")} Tier Footprint`}
                   </p>
                 </div>
               </div>
@@ -253,35 +343,35 @@ export function ArchiveScreen() {
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
                 <Handshake className="h-5 w-5 mx-auto text-[var(--jade)] mb-1" />
                 <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
-                  {dossier?.active_treaties_count || 0}
+                  {dossierMetric(dossier?.active_treaties_count)}
                 </span>
                 <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Active Accords</p>
               </div>
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
                 <Landmark className="h-5 w-5 mx-auto text-[var(--gold)] mb-1" />
                 <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
-                  {dossier?.landmarks_controlled_count || 0}
+                  {dossierMetric(dossier?.landmarks_controlled_count)}
                 </span>
                 <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Landmarks Held</p>
               </div>
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
                 <Trophy className="h-5 w-5 mx-auto text-[var(--gold)] mb-1" />
                 <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
-                  {dossier?.tournaments_won_count || 0}
+                  {dossierMetric(dossier?.tournaments_won_count)}
                 </span>
                 <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Tourney Laurels</p>
               </div>
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
                 <Compass className="h-5 w-5 mx-auto text-[var(--cinnabar)] mb-1" />
                 <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
-                  {dossier?.ruins_conquered_count || 0}
+                  {dossierMetric(dossier?.ruins_conquered_count)}
                 </span>
                 <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Ruins Conquered</p>
               </div>
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 col-span-2 sm:col-span-1">
                 <Swords className="h-5 w-5 mx-auto text-[#8bb0c2] mb-1" />
                 <span className="font-mono text-xl font-bold text-[var(--text-primary)]">
-                  {dossier?.feuds_won_count || 0}
+                  {dossierMetric(dossier?.feuds_won_count)}
                 </span>
                 <p className="text-[10px] font-mono uppercase text-[var(--text-muted)] mt-0.5">Feuds Resolved</p>
               </div>
@@ -295,9 +385,9 @@ export function ArchiveScreen() {
                   Rivalry &amp; Alliance World Impact
                 </h3>
               </div>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed sm:text-sm">
-                {dossier?.alliance_rivalry_summary ||
-                  "The sect actively balances diplomatic pacts and boundary vigilance across the Nine Provinces."}
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed sm:text-sm">
+                    {dossier?.alliance_rivalry_summary ||
+                      (dossierQuery.isError ? "Alliance and rivalry summary unavailable." : dossierQuery.isPending ? "Loading alliance and rivalry summary…" : "No alliance or rivalry summary has entered the record yet.")}
               </p>
             </section>
 
@@ -313,7 +403,9 @@ export function ArchiveScreen() {
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                {(dossier?.legacy_milestones || []).map((milestone, idx) => (
+                {dossierQuery.isError || dossierQuery.isPending ? (
+                  <p className="text-xs text-[var(--text-muted)]">{dossierQuery.isError ? "Historical milestones are unavailable." : "Loading historical milestones…"}</p>
+                ) : (dossier?.legacy_milestones || []).map((milestone, idx) => (
                   <div
                     key={idx}
                     className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4"
@@ -377,6 +469,13 @@ export function ArchiveScreen() {
           </div>
         ) : (
           <div className="space-y-8">
+            {events.isPending && !events.data && <p role="status" className="text-xs text-[var(--text-secondary)]">Loading canonical archive events…</p>}
+            {events.isError && !events.data?.length ? (
+              <p className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-sm text-[var(--text-muted)]">The timeline is unavailable until canonical events can be read.</p>
+            ) : !events.isPending ? (
+              <ArchiveMilestoneTimeline events={events.data || []} agents={agents.data || []} />
+            ) : null}
+
             {/* Epoch Overview Hero Banner */}
             {epochSummary && (
               <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-gradient-to-r from-[rgba(217,160,91,0.12)] via-[var(--surface)] to-[rgba(118,170,152,0.08)] p-6 shadow-md sm:p-8">
@@ -459,7 +558,9 @@ export function ArchiveScreen() {
           <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
             {snapshotsLoading ? (
               <div className="py-6 text-xs text-[var(--text-muted)]">Loading historical chronicles...</div>
-            ) : filteredSnapshots.length === 0 ? (
+              ) : snapshotsQuery.isError && snapshots.length === 0 ? (
+                <div role="alert" className="py-6 text-xs text-[var(--text-muted)]">Snapshot state is unavailable until the archive can be read.</div>
+              ) : filteredSnapshots.length === 0 ? (
               <div className="py-6 text-xs text-[var(--text-muted)] italic">No snapshots for selected filter.</div>
             ) : (
               filteredSnapshots.map((s) => {

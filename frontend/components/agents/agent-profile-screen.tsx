@@ -18,6 +18,7 @@ import {
   Link2,
   Medal,
   Mountain,
+  RefreshCw,
   Shield,
   Sparkles,
   Swords,
@@ -25,7 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
 import { deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
@@ -89,10 +90,6 @@ function EventTimeline({ events }: { events: Event[] }) {
                   ? event.context.consequence
                   : typeof event.context?.story_hook === "string"
                   ? event.context.story_hook
-                  : event.event_type === "discovery"
-                  ? "Uncovered a forgotten martial scroll in the mountain archives."
-                  : event.event_type.includes("expedition")
-                  ? "Braved the frontier wilderness in service of the sect."
                   : "No account of this deed has been written yet."}
               </p>
             </article>
@@ -319,7 +316,7 @@ function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) 
           ? latest.context.consequence
           : typeof latest.context?.scene === "string"
             ? latest.context.scene
-            : `${agent.name} entered a new chapter of the sect’s living story.`;
+            : "No account of this milestone has been written yet.";
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
@@ -352,7 +349,6 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const sect = player.data?.sects[0];
   const agentsQuery = useAgents(sect?.id);
   const eventsQuery = useEvents(sect?.id);
-  const chroniclesQuery = useChronicles(sect?.id);
   const relationshipsQuery = useRelationshipHistory(sect?.id);
   const sectDay = getSectDay(sect);
 
@@ -437,9 +433,24 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </header>
 
           <CharacterVignetteCard agent={agent} />
-          <MilestoneSummary agent={agent} events={events} />
-          <EventTimeline events={events} />
-          <CurrentThreadPanel events={events} />
+          {eventsQuery.isPending && !eventsQuery.data && (
+            <p role="status" className="text-sm text-[var(--text-secondary)]">Loading recorded deeds…</p>
+          )}
+          {eventsQuery.isError && (
+            <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+              <p>Event history could not be refreshed. Available recorded deeds are preserved below.</p>
+              <button type="button" onClick={() => void eventsQuery.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                <RefreshCw className="h-4 w-4" /> Retry
+              </button>
+            </div>
+          )}
+          {(!eventsQuery.isError || events.length > 0) && !eventsQuery.isPending && (
+            <>
+              <MilestoneSummary agent={agent} events={events} />
+              <EventTimeline events={events} />
+              <CurrentThreadPanel events={events} />
+            </>
+          )}
         </div>
 
         {/* Sidebar Dossier Panels: Temperament, Aspirations & Social Ties */}
@@ -450,7 +461,11 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
               What the record knows
             </h3>
             <div className="space-y-2">
-              {events.length ? (
+              {eventsQuery.isPending && !eventsQuery.data ? (
+                <p role="status" className="text-xs text-[var(--text-secondary)]">Loading event context…</p>
+              ) : eventsQuery.isError && !events.length ? (
+                <p className="text-xs text-[var(--text-secondary)]">Event context is unavailable until the record can be read.</p>
+              ) : events.length ? (
                 <>
                   <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
                     <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
@@ -477,7 +492,25 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </section>
 
           {/* Social Relationships */}
-          {milestoneState.hasFirstRelationship ? (
+          {relationshipsQuery.isPending && !relationshipsQuery.data ? (
+            <section className="space-y-3">
+              <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
+              <p role="status" className="text-xs text-[var(--text-secondary)]">Loading relationship record…</p>
+            </section>
+          ) : relationshipsQuery.isError ? (
+            <section className="space-y-3">
+              <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
+              <div role="alert" className="text-xs text-[var(--text-secondary)]">
+                <p>Relationship history could not be refreshed. No conclusion can be drawn from this read failure.</p>
+                <button type="button" onClick={() => void relationshipsQuery.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                  <RefreshCw className="h-4 w-4" /> Retry
+                </button>
+              </div>
+              {relationshipsQuery.data?.length ? (
+                <RelationshipsPanel agent={agent} agents={agentsQuery.data || []} relationships={relationshipsQuery.data} />
+              ) : null}
+            </section>
+          ) : milestoneState.hasFirstRelationship ? (
             <RelationshipsPanel
               agent={agent}
               agents={agentsQuery.data || []}

@@ -199,9 +199,7 @@ export function useProposeTreaty() {
 				sharedMastery,
 				idempotencyKey,
 			}),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ["diplomacy"] });
-		},
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diplomacy"] }),
 		throwOnError: false,
 	});
 }

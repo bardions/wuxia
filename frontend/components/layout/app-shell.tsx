@@ -136,9 +136,9 @@ export function AppShell({
     ? [
         { href: "/", label: "Today", icon: Home },
         { href: "/chronicles", label: "Chronicle", icon: BookOpen },
-        { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
         { href: "/sect", label: "Sect", icon: Mountain },
         { href: "/agents", label: "People", icon: Users },
+        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
       ]
     : [
         { href: "/", label: "Today", icon: Home },
@@ -330,6 +330,7 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href as never}
+                aria-current={active ? "page" : undefined}
                 className={`group flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium transition-colors ${
                   active
                     ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)] shadow-inner"
@@ -535,6 +536,7 @@ export function AppShell({
             <Link
               key={item.href}
               href={item.href as never}
+              aria-current={active ? "page" : undefined}
               className={`flex flex-col items-center justify-center gap-1 px-3 py-1.5 text-[10px] font-medium transition-colors active:scale-95 ${
                 active
                   ? "text-[var(--jade)]"

@@ -1,6 +1,7 @@
 # Frontend Prototype Audit and Evolution Plan
 
 **Date**: 2026-09-24  
+**Last reviewed**: 2026-09-28
 **Reference prototype**: `https://chronicles-of-the-unknown-ui.v0.build/`  
 **Product source of truth**: `docs/package/01_PROJECT_VISION.md` and `docs/architecture/frontend-living-chronicle-implementation-plan.md`
 
@@ -16,27 +17,45 @@ The target frontend question remains:
 
 > What happened today, who changed, what does it mean, and what can I carry into tomorrow?
 
-## Implementation Checkpoint
+## Current Implementation State
 
-Slice 1 has started:
+Reviewed 2026-09-28. The presentation roadmap slices are implemented across Today, Chronicle, People, Annals, Sect, and the shared navigation shell:
 
-- added the shared `ChronicleSection` editorial primitive
-- changed Today to use a server-backed temporal masthead (`Dawn N · Founding Year`)
-- structured Today around `The Situation Now`, `Those Present`, and `One Decision`
-- applied the shared editorial section treatment to the full Chronicle Newspaper surface, including `The Daily Record` and `Looking Ahead`
-- grouped the People roster into `Founders & Elders` and `The Disciples` using existing canonical role traits
-- replaced generic People card filler with the latest participant event's `what_changed`, `consequence`, or `scene`, falling back to deterministic identity vignettes only when no event behavior exists
-- added separate `Read the source thread` links to each card's canonical event id, avoiding nested interactive links
-- preserved canonical event context, server-projected response options, and existing founding mutation behavior
+- Today and Chronicle use shared editorial framing, server-backed event/chronicle text, and explicit missing-record states instead of invented scene details.
+- People is role-grouped and behavior-led; event-derived behavior links to its source thread, with deterministic authored identity vignettes used only when no event behavior exists.
+- Annals presents a chronological event timeline while retaining seasonal snapshots, epoch summaries, tournament annals, memorial navigation, and exports.
+- Sect is an interpretation surface for identity, people, traditions, institutions, reputation, and milestones; missing values are presented as not recorded rather than inferred lore.
+- Mobile navigation uses Today, Chronicle, Sect, People, and Annals when unlocked. Active destinations expose `aria-current="page"`; reveal gating remains milestone-aware.
+- Narrative QA removed unsupported regions, omens, prices, obligations, and external reputation claims from short-read fallbacks. Canonical event, dossier, evolution, and deterministic identity sources remain authoritative.
+- Short-read contract regression coverage now verifies factual empty states on Today, Chronicle, and Sect; desktop/mobile current-page semantics; Day 1 hiding Annals and Decisions; and mobile content clearance below the fixed navigation.
+- The empty-dossier regression exposed a client-derived Sect historical title. `/sect` now shows `No historical title recorded` unless the public dossier supplies a title.
+- People and Story Thread provenance coverage now verifies latest participant-event behavior and exact source-thread targets, selected-event relationship/chronicle association, and explicit-memory-only rendering.
+- Removed invented Story Thread memories derived from participant roles and fixed event-type prose from People timelines; when canonical memory or event narrative is absent, the UI uses a factual empty state.
+- Cross-surface event parity now has a shared route fixture that follows one event across Today, Chronicle, People, the person dossier, and Story Thread, checking its consequence, unresolved question, relationship hook, chronicle text, and event-ID links.
+- Chronicle detail now selects the event matching the persisted chronicle's `event_id` before rendering immediate event context, preventing a newer unrelated event from being paired with that chronicle.
+- Missing-projection resilience now has independent route coverage for absent explicit memories, absent chronicles, and absent relationship transitions. Tests assert that event scene/consequence and any still-present projections remain visible, while the missing section uses a neutral absence state.
+- The relationship-absence case also covers the person dossier: its event timeline remains visible while the relationship panel reports that no relationship has entered the story.
+- Loading/read-failure semantics now distinguish pending and failed event, chronicle, and relationship reads from authoritative empty states on Story Thread, the Chronicle reader, and person dossiers.
+- Story Thread detail and index, Chronicle, and profile surfaces expose retry actions; already-loaded canonical facts/projections remain visible during a refresh failure, and empty cached data is not mislabeled as authoritative absence.
+- Route-state consistency now extends to People roster, Sect overview/evolution, and Annals snapshots, public dossier, event timeline, and participant names. Pending, failure, successful-empty, and recovered states are distinct; retry preserves available canonical roster/archive data.
+- Notifications now separates unread-summary and inbox-page failures from a quiet inbox, offers independent retries, and retains successfully loaded notifications when the summary fails.
+- Diplomacy now reports treaty, rival, realm-feed, landmark, and source-event read failures independently; failed reads do not become empty-record claims, available sibling projections remain visible, and tab counts use loading/unavailable markers instead of false zeroes.
+- Recovery coverage confirms notification acknowledge and dismiss mutations still execute after query recovery and treaty proposal remains available during treaty-read failure.
+- Post-mutation reconciliation tests verify acknowledge updates unread count, dismiss removes only its target row, and treaty proposal returns one server-confirmed treaty that remains singular after tab navigation.
+- Treaty proposal mutation awaits Diplomacy query invalidation so async completion includes active treaty projection reconciliation.
 
-Verification:
+Recorded verification includes frontend typecheck, the earlier 19-test route baseline, focused founding-flow and People/profile tests, and the Chronicle responsive check at 390px and 768px. The People/Sect/Annals route-state matrix passed 10 tests. The final Notifications/Diplomacy group passed 7 tests, including BFF and breach/expiration coverage, independent sibling-query failures, and post-mutation reconciliation checks. Playwright continues to log backend `ECONNREFUSED 127.0.0.1:18000` from the frontend server while route fixtures intercept data; these logs have not represented route-test failures.
 
-- frontend typecheck passed
-- focused founding-flow Playwright tests passed: 2
-- Chronicle responsive Playwright coverage passed at 390px and 768px with no horizontal overflow
-- focused People/profile Playwright tests passed: 2
+## Next Roadmap Slice: Mutation Failure and Idempotent Retry
 
-Next patch: continue the editorial treatment on People, replacing remaining generic roster framing with role-grouped, behavior-led sections and source-event links.
+Successful writes now reconcile against server-backed read projections. Next, verify recoverable write failures and retry behavior without duplicate notification actions or treaty proposals.
+
+- Simulate a failed acknowledge/dismiss response followed by a successful retry; verify the same event receives one effective state change and the mutation error remains distinct from query errors.
+- Simulate a failed treaty proposal followed by a retry using the same idempotency key; verify at most one canonical treaty appears after projection refresh.
+- Confirm pending controls prevent accidental duplicate submissions while retrying.
+- Retain all route-state, event-parity, missing-projection, era-gate, and responsive Chronicle tests.
+
+**Acceptance**: retrying a failed write with its original idempotency key produces one authoritative state change and one reflected record, with mutation failures clearly distinct from read failures. No simulation, event projection, or gameplay behavior changes are in scope.
 
 ## Prototype Audit
 
@@ -252,14 +271,15 @@ The prototype uses `Notices` as a compact daily-return destination with an unrea
 - The first hall is presented as discovery -> explanation -> choice.
 - No local score or guessed future is presented as a canonical fact.
 
-### Slice 6: Navigation and Mobile Rhythm
+### Slice 6: Navigation and Mobile Rhythm (Implemented)
 
 **Goal**: Match the prototype's calm five-item mobile navigation while preserving Wuxia's milestone gates.
 
 **Work**:
 
-- Use Today, People, Annals, Sect, and Notices as the primary mobile information architecture when each destination is available.
-- Keep route labels short and stable; use badges only for unread notices.
+- Use Today, Chronicle, Sect, People, and Annals as the primary mobile destinations when each route is available.
+- Keep notifications reachable from the shared header and desktop navigation; show unread state there rather than displacing a core mobile reading destination.
+- Keep route labels short and stable; use badges only for unread notifications.
 - Keep locked destinations hidden or replace them with one clear progress reason, never a dead clickable page.
 - Validate 390px, 768px, and desktop layouts with screenshots and no-horizontal-overflow checks.
 - Validate keyboard order, visible focus, 44px minimum touch targets, and meaningful accessible names.

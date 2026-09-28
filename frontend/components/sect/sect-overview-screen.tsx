@@ -14,6 +14,7 @@ import {
   History,
   Landmark,
   Mountain,
+  RefreshCw,
   Scroll,
   Shield,
   Sparkles,
@@ -24,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import {
   mutationMessage,
   useAgents,
@@ -35,22 +37,6 @@ import {
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-function getReputationTier(prestige: number, tier: string): { title: string; subtitle: string; stars: number } {
-  if (prestige > 500 || tier === "immortal") {
-    return { title: "Legendary Immortal Sanctuary", subtitle: "Revered throughout the Nine Provinces", stars: 5 };
-  }
-  if (prestige > 250 || tier === "golden_core") {
-    return { title: "Renowned Regional Sect", subtitle: "Respected by all provincial lords", stars: 4 };
-  }
-  if (prestige > 100 || tier === "foundation") {
-    return { title: "Established Provincial Power", subtitle: "Feared and sought across the mountain passes", stars: 3 };
-  }
-  if (prestige > 30) {
-    return { title: "Emerging Local Sect", subtitle: "Known in nearby villages and valleys", stars: 2 };
-  }
-  return { title: "Unknown Grotto", subtitle: "A cloistered mountain hermitage", stars: 1 };
-}
 
 export function SectOverviewScreen() {
   const player = usePlayer();
@@ -64,9 +50,6 @@ export function SectOverviewScreen() {
   const [newSectName, setNewSectName] = useState("");
   const [nameError, setNameError] = useState("");
 
-  const rawPrestige = (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 45;
-  const reputation = getReputationTier(rawPrestige, sect?.tier || "mortal");
-
   const momentumPercentage =
     sect && sect.momentum_cap > 0
       ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
@@ -77,7 +60,11 @@ export function SectOverviewScreen() {
     identity?.identity_name ||
     identity?.composite_identity ||
     sect?.identity_summary?.identity_name ||
-    "Emergent Daoist Heritage";
+    (evolution.isError || dossier.isError
+      ? "Identity record unavailable"
+      : evolution.isPending || dossier.isPending
+        ? "Loading identity record…"
+        : "Identity not yet recorded");
 
   const specializationName = (sect as { specialization?: string })?.specialization || "Balanced";
 
@@ -117,9 +104,54 @@ export function SectOverviewScreen() {
     );
   };
 
+  const foundingElders = (agents.data || []).filter((agent) => {
+    const role = (agent.traits?.[0] as any)?.role;
+    return role === "founding_elder" || role === "sect_master" || agent.name.toLowerCase().includes("elder");
+  });
+
+  const identityHighlights = [
+    evolution.data?.identity_summary?.identity_name,
+    identityName,
+    dossier.data?.identity_name,
+    sect?.identity_summary?.identity_name,
+  ].filter((value): value is string => Boolean(value && value.trim()));
+
+  const traditions = (
+    evolution.data?.identity_summary?.dominant_masteries?.length
+      ? evolution.data.identity_summary.dominant_masteries
+      : dossier.data?.active_traditions?.length
+        ? dossier.data.active_traditions
+        : [
+            evolution.isError || dossier.isError
+              ? "Traditions could not be loaded."
+              : evolution.isPending || dossier.isPending
+                ? "Loading traditions…"
+                : "No tradition has entered the record yet.",
+          ]
+  ) as string[];
+
+  const institutions = dossier.data?.active_traditions?.length
+    ? ["No institution has been separately recorded yet."]
+    : [
+        dossier.isError
+          ? "Institution records could not be loaded."
+          : dossier.isPending
+            ? "Loading institution records…"
+            : "No institutions have entered the record yet.",
+      ];
+
   return (
     <AppShell headerTitle={sect?.name || "Your Sect"} headerSubtitle="Traditions & Legacy">
-      {/* Sect Banner */}
+      {(evolution.isError || dossier.isError || agents.isError) && (
+        <div role="alert" className="mb-6 space-y-3 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+          {evolution.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect evolution could not be loaded.</p><button type="button" onClick={() => void evolution.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry evolution</button></div>}
+          {dossier.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect dossier could not be loaded.</p><button type="button" onClick={() => void dossier.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry dossier</button></div>}
+          {agents.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>People records could not be loaded.</p><button type="button" onClick={() => void agents.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry people</button></div>}
+        </div>
+      )}
+      {(evolution.isPending && !evolution.data || dossier.isPending && !dossier.data || agents.isPending && !agents.data) && (
+        <p role="status" className="mb-6 text-xs text-[var(--text-secondary)]">Loading sect records…</p>
+      )}
       <section className="mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-6 shadow-md">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
@@ -174,170 +206,150 @@ export function SectOverviewScreen() {
         </div>
       </section>
 
-      {/* Grid: 4 Core Pillars */}
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Pillar 1: Current Attention & Historical Burden */}
-        <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-          <div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-              <span className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
-                Current Burden
-              </span>
-              <span className="font-mono text-xs font-semibold text-[var(--jade)]">
-                {momentumPercentage}% Focused
-              </span>
+      <div className="space-y-8">
+        <ChronicleSection eyebrow="Character" title="The Character of the Sect">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.9fr)]">
+            <div className="space-y-3 text-sm leading-6 text-[var(--text-secondary)]">
+              <p>
+                {dossier.data?.alliance_rivalry_summary ||
+                  (dossier.isError
+                    ? "Public character summary is unavailable."
+                    : dossier.isPending
+                      ? "Loading public character summary…"
+                      : "No public character summary has entered the record yet.")}
+              </p>
+              <p>
+                {identityName} is the current recorded identity. Further interpretation will follow canonical events and evolution state.
+              </p>
             </div>
-            <h2 className="mt-4 font-serif text-xl font-bold text-[var(--text-primary)]">
-              The Sect&apos;s Present Attention
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              The sect never moves as a ledger alone. It leans toward the work its people keep returning to, the vows they repeat, and the events that continue to reshape the hall.
-            </p>
-            <div className="mt-4 meter-track h-2 w-full">
-              <div className="meter-fill" style={{ width: `${momentumPercentage}%` }} />
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Current identity</p>
+              <h3 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">{identityName}</h3>
+              <ul className="mt-3 space-y-2 text-xs text-[var(--text-secondary)]">
+                {identityHighlights.slice(0, 3).map((value) => (
+                  <li key={value} className="flex items-start gap-2">
+                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                    <span>{value}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
-          <Link
-            href={"/decisions" as never}
-            className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
-          >
-            Review current priorities <ChevronRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        </ChronicleSection>
 
-        {/* Pillar 2: Recognized Evolution & Identity */}
-        <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-          <div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-              <span className="text-[11px] uppercase tracking-widest text-[var(--gold)]">
-                Emergent Identity
-              </span>
-              <span className="text-xs text-[var(--text-muted)]">
-                {titleCase(identity?.stage || "Latent")} Stage
-              </span>
-            </div>
-            <h2 className="mt-4 font-serif text-xl font-bold text-[var(--text-primary)]">
-              {identityName}
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {evolution.data?.identity_trend?.headline ||
-                "Your sect forms its identity organically through disciples' habits and major discoveries."}
-            </p>
-          </div>
-          <Link
-            href={"/sect/evolution" as never}
-            className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--gold)] hover:underline"
-          >
-            Inspect Mastery Evolution <ChevronRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        {/* Pillar 3: Active Traditions & Masteries */}
-        <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-          <div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-              <span className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
-                Traditions
-              </span>
-              <span className="text-xs text-[var(--text-muted)]">
-                {evolution.data?.mastery_states?.length || 0} tracks
-              </span>
-            </div>
-            <h2 className="mt-4 font-serif text-xl font-bold text-[var(--text-primary)]">
-              Schools of Mastery
-            </h2>
-            <div className="mt-3 space-y-2.5">
-              {(evolution.data?.mastery_states || []).slice(0, 3).map((state) => (
-                <div key={state.kind} className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[var(--text-secondary)]">
-                    {titleCase(state.kind)} ({titleCase(state.evolution_tier)})
-                  </span>
-                  <span className="font-mono text-[var(--jade)]">{Math.round(state.score)} pts</span>
+        <ChronicleSection eyebrow="Who holds the line" title="Founders & Elders">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {foundingElders.length > 0 ? (
+              foundingElders.map((agent) => (
+                <div key={agent.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <Link href={`/agents/${agent.id}`} className="font-serif text-lg font-bold text-[var(--text-primary)] hover:text-[var(--jade)]">
+                      {agent.name}
+                    </Link>
+                    <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono uppercase tracking-[0.16em] text-[var(--gold)]">
+                      {titleCase((agent.traits?.[0] as any)?.role || "elder")}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                    {agent.cultivation_stage || "Stage not recorded"} · {agent.goals?.[0] ? String(agent.goals[0].description || "Goal not recorded.") : "No current goal is recorded."}
+                  </p>
                 </div>
-              ))}
-            </div>
+              ))
+            ) : agents.isError ? (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-6 text-sm text-[var(--text-muted)] sm:col-span-2">
+                Elder records are unavailable until the roster can be read.
+              </div>
+            ) : agents.isPending ? (
+              <div role="status" className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-6 text-sm text-[var(--text-muted)] sm:col-span-2">
+                Loading founding elders…
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-6 text-sm text-[var(--text-muted)] sm:col-span-2">
+                No founding elders are yet recorded. The sect is still gathering the names it will remember.
+              </div>
+            )}
           </div>
-          <Link
-            href={"/sect/evolution" as never}
-            className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
-          >
-            View full mastery ladder <ChevronRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        </ChronicleSection>
 
-        {/* Pillar 4: Disciples & Community */}
-        <div className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-          <div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-              <span className="text-[11px] uppercase tracking-widest text-[var(--text-muted)]">
-                Lineage
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                {agents.data?.length || 0} Disciples
-              </span>
-            </div>
-            <h2 className="mt-4 font-serif text-xl font-bold text-[var(--text-primary)]">
-              The Keepers & Disciples
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Each member carries unique traits, personal loyalty, memory grudges, and aspirations.
-            </p>
+        <ChronicleSection eyebrow="What it teaches" title="Traditions">
+          <div className="grid gap-3 sm:grid-cols-3">
+            {traditions.map((tradition) => (
+              <div key={tradition} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+                <div className="flex items-center gap-2 text-[var(--gold)]">
+                  <BookOpen className="h-4 w-4" />
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em]">Tradition</span>
+                </div>
+                <p className="mt-3 font-serif text-lg font-bold text-[var(--text-primary)]">{titleCase(String(tradition))}</p>
+              </div>
+            ))}
           </div>
-          <Link
-            href={"/agents" as never}
-            className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
-          >
-            Browse disciples & elders <ChevronRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        </ChronicleSection>
+
+        <ChronicleSection eyebrow="How it functions" title="Institutions">
+          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 text-sm leading-6 text-[var(--text-secondary)]">
+            {institutions.map((institution) => (
+              <p key={institution}>{institution}</p>
+            ))}
+          </div>
+        </ChronicleSection>
+
+        <ChronicleSection eyebrow="How the world names it" title="Reputation">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Historical title</p>
+              <p className="mt-2 font-serif text-lg font-bold text-[var(--text-primary)]">{dossier.data?.historical_title || (dossier.isError ? "Historical title unavailable" : dossier.isPending ? "Loading historical title…" : "No historical title recorded")}</p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">World reputation</p>
+              <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                {dossier.data?.world_reputation_summary || (dossier.isError ? "World reputation is unavailable." : dossier.isPending ? "Loading world reputation…" : "The world is still learning how to name this sect.")}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)]">Alliance & rivalry</p>
+              <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
+                {dossier.data?.alliance_rivalry_summary || (dossier.isError ? "Alliance and rivalry records are unavailable." : dossier.isPending ? "Loading alliance and rivalry records…" : "No broad conflict has yet settled over the sect's name.")}
+              </p>
+            </div>
+          </div>
+        </ChronicleSection>
+
+        <ChronicleSection eyebrow="The record" title="Historical Milestones">
+          <div className="space-y-3">
+            {(dossier.data?.legacy_milestones?.length ? dossier.data.legacy_milestones : [dossier.isError ? "Historical milestones could not be loaded." : dossier.isPending ? "Loading historical milestones…" : "The sect has not yet recorded a milestone worth naming."]).map((milestone) => (
+              <div key={milestone} className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 text-sm leading-6 text-[var(--text-secondary)]">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
+                <span>{milestone}</span>
+              </div>
+            ))}
+          </div>
+        </ChronicleSection>
+
+        <ChronicleSection eyebrow="The next turn" title="What We Are Becoming">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
+            <p className="text-sm leading-7 text-[var(--text-secondary)]">
+              {evolution.data?.identity_trend?.headline ||
+                dossier.data?.alliance_rivalry_summary ||
+                "The sect is still becoming itself. The next chapter will be written by the choices made in the hall and the lessons no one forgets."}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link
+                href={"/sect/evolution" as never}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[var(--jade-deep)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)]"
+              >
+                Mastery Ladder
+              </Link>
+              <Link
+                href={"/archive" as never}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-[var(--border-strong)] px-4 py-2 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]"
+              >
+                Archive of memory
+              </Link>
+            </div>
+          </div>
+        </ChronicleSection>
       </div>
 
-      {dossier.data && (
-        <section className="mt-8 space-y-5 rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-md sm:p-8">
-          <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Public Legacy Record</p>
-              <h2 className="mt-1 font-serif text-2xl font-bold text-[var(--text-primary)]">What this sect is becoming</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">{dossier.data.alliance_rivalry_summary}</p>
-            </div>
-            <Link href="/archive" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--gold)] hover:underline">
-              Open full legacy dossier <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">Historical title</p>
-              <p className="mt-2 font-serif text-base font-semibold text-[var(--gold)]">{dossier.data.historical_title}</p>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">Remembered traditions</p>
-              <p className="mt-2 text-sm leading-5 text-[var(--text-primary)]">{dossier.data.active_traditions.join(", ") || "Founding customs are still forming."}</p>
-            </div>
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">World reputation</p>
-              <p className="mt-2 text-sm leading-5 text-[var(--text-primary)]">{dossier.data.world_reputation_summary}</p>
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">Legacy milestones</h3>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">{dossier.data.legacy_milestones.length} recorded</span>
-            </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {dossier.data.legacy_milestones.slice(0, 4).map((milestone) => (
-                <div key={milestone} className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
-                  <span>{milestone}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Rename Sect Dialog Modal */}
       {isEditingName && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
           <div

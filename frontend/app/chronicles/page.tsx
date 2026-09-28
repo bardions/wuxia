@@ -10,6 +10,7 @@ import {
   LayoutTemplate,
   Mountain,
   Newspaper,
+  RefreshCw,
   Scroll,
   Share2,
   Sparkles,
@@ -44,7 +45,9 @@ export default function ChroniclesPage() {
 
   const chronicle = chronicles.data?.[0];
   const discovery = events.data?.find((event) => event.event_type === "discovery");
-  const immediateEvent = events.data?.find((event) => typeof event.context?.consequence === "string");
+  const immediateEvent = chronicle
+    ? events.data?.find((event) => event.id === chronicle.event_id)
+    : events.data?.[0];
 
   return (
     <AppShell
@@ -129,6 +132,22 @@ export default function ChroniclesPage() {
                 fontSize === "large" ? "text-base sm:text-lg leading-relaxed" : "text-sm sm:text-base leading-relaxed"
               }`}
             >
+                {chronicles.isError && (
+                  <div role="alert" className="mb-5 border-l-2 border-[var(--cinnabar)] pl-4 text-xs text-[var(--text-secondary)]">
+                    <p>Chronicle refresh failed{chronicles.data ? "; showing the last available record." : "."}</p>
+                    <button type="button" onClick={() => void chronicles.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                      <RefreshCw className="h-4 w-4" /> Retry
+                    </button>
+                  </div>
+                )}
+                {events.isError && (
+                  <div role="alert" className="mb-5 border-l-2 border-[var(--cinnabar)] pl-4 text-xs text-[var(--text-secondary)]">
+                    <p>Source events could not be refreshed{events.data?.length ? "; available event facts remain shown." : "."}</p>
+                    <button type="button" onClick={() => void events.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                      <RefreshCw className="h-4 w-4" /> Retry events
+                    </button>
+                  </div>
+                )}
               {immediateEvent && (
                 <div className="mb-6 border-l-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4">
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--jade)]">A fresh turn in the story</p>
@@ -136,7 +155,19 @@ export default function ChroniclesPage() {
                   <p className="mt-2 text-xs text-[var(--text-muted)]">The full chronicle will gather this event with the rest of today&apos;s account.</p>
                 </div>
               )}
-              {chronicle ? (
+              {chronicles.isPending && !chronicles.data ? (
+                <div role="status" className="space-y-3 py-8 text-center text-xs text-[var(--text-secondary)]">
+                  <p className="font-serif text-base text-[var(--text-primary)]">Loading the canonical chronicle…</p>
+                </div>
+              ) : chronicles.isError && !chronicles.data ? (
+                <div role="alert" className="space-y-3 py-8 text-center text-xs text-[var(--text-secondary)]">
+                  <p className="font-serif text-base text-[var(--text-primary)]">The chronicle could not be loaded.</p>
+                  <p>This read failure does not establish that no chronicle exists.</p>
+                  <button type="button" onClick={() => void chronicles.refetch()} className="mx-auto inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                    <RefreshCw className="h-4 w-4" /> Retry
+                  </button>
+                </div>
+              ) : chronicle ? (
                 <div className="chronicle-copy space-y-6 text-[var(--text-primary)]">
                   {chronicle.narrative.split(/\n+/).map((paragraph, index) => (
                     <InteractiveNarrative
@@ -222,7 +253,9 @@ export default function ChroniclesPage() {
                 Major Discoveries
               </h3>
             </div>
-            {discovery ? (
+            {events.isError && !events.data?.length ? (
+              <p className="mt-3 text-xs text-[var(--text-muted)]">Discovery data is unavailable because the event read failed.</p>
+            ) : discovery ? (
               <div className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
                 <p className="font-medium text-[var(--text-primary)]">
                   {(discovery.context?.summary as string) || "A new technique or truth surfaced."}
@@ -266,6 +299,15 @@ export default function ChroniclesPage() {
                     </span>
                   </div>
                 ))
+              ) : events.isPending && !events.data ? (
+                <p role="status" className="text-xs text-[var(--text-muted)]">Loading source events…</p>
+              ) : events.isError && !events.data?.length ? (
+                <div role="alert" className="text-xs text-[var(--text-muted)]">
+                  <p>Source events could not be loaded.</p>
+                  <button type="button" onClick={() => void events.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                    <RefreshCw className="h-4 w-4" /> Retry events
+                  </button>
+                </div>
               ) : (
                 <p className="text-xs text-[var(--text-muted)]">No source events yet.</p>
               )}

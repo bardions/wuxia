@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, CircleHelp, Compass, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, Compass, RefreshCw, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 
@@ -78,13 +78,31 @@ export function StoryChainsIndexScreen() {
         </div>
       )}
 
-      {!events.isLoading && !chains.length && (
+      {events.isError && (
+        <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-5 text-sm text-[var(--text-secondary)]">
+          <p>Story thread refresh failed{events.data ? "; showing the last available event list." : "."}</p>
+          <button type="button" onClick={() => void events.refetch()} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
+        </div>
+      )}
+
+      {!events.isLoading && !events.isError && !chains.length && (
         <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
           <CircleHelp className="mx-auto h-6 w-6 text-[var(--gold)]" />
           <p className="mt-3 font-serif text-lg font-semibold">No active chains</p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             New story threads emerge as meaningful disciple interactions leave their mark on the sect.
           </p>
+        </div>
+      )}
+
+      {events.isError && (
+        <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-5 text-sm text-[var(--text-secondary)]">
+          <p>Story threads could not be loaded. No conclusion can be drawn from this read failure.</p>
+          <button type="button" onClick={() => void events.refetch()} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
         </div>
       )}
 
@@ -151,6 +169,33 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
   const chronicle = (chronicles.data || []).find((item) => item.event_id === eventId);
   const allAgents = agents.data || [];
 
+  if (!event && events.isPending) {
+    return (
+      <AppShell headerTitle="Story Thread" headerSubtitle="Loading Record">
+        <p role="status" className="py-16 text-center text-sm text-[var(--text-secondary)]">
+          Loading canonical event record…
+        </p>
+      </AppShell>
+    );
+  }
+
+  if (!event && events.isError) {
+    return (
+      <AppShell headerTitle="Story Thread" headerSubtitle="Record Unavailable">
+        <div role="alert" className="py-16 text-center">
+          <CircleHelp className="mx-auto h-8 w-8 text-[var(--gold)]" />
+          <h1 className="mt-4 font-serif text-2xl">Event record unavailable</h1>
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            The event could not be read. This does not mean it is absent from the sect timeline.
+          </p>
+          <button type="button" onClick={() => void events.refetch()} className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
+        </div>
+      </AppShell>
+    );
+  }
+
   if (!event) {
     return (
       <AppShell headerTitle="Story Thread" headerSubtitle="Thread Not Found">
@@ -175,26 +220,21 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
   const consequence = typeof event.context?.consequence === "string" ? event.context.consequence : undefined;
   const nextQuestion = typeof event.context?.next_question === "string" ? event.context.next_question : undefined;
 
-  // Derive disciple memory traces if explicit memories array is not provided
-  const memoryTraces = rawMemories.length > 0
-    ? rawMemories.map((m) => {
-        const ag = allAgents.find((a) => a.id === m.agent_id);
+  const memoryTraces = rawMemories.flatMap((memory) => {
+        const description =
+          typeof memory.description === "string" && memory.description.trim()
+            ? memory.description
+            : typeof memory.summary === "string" && memory.summary.trim()
+              ? memory.summary
+              : undefined;
+        if (!description) return [];
+        const ag = allAgents.find((a) => a.id === memory.agent_id);
         return {
-          agentId: (m.agent_id as string) || "",
-          agentName: ag?.name || (m.agent_name as string) || "Disciple",
-          memoryType: (m.memory_type as string) || "Impression",
-          description: (m.description as string) || (m.summary as string) || consequence || "Carries the memory of this day.",
-          importance: typeof m.importance === "number" ? m.importance : 0.7,
-        };
-      })
-    : participants.map((p) => {
-        const ag = allAgents.find((a) => a.id === p.agent_id);
-        return {
-          agentId: p.agent_id,
-          agentName: ag?.name || "Cultivator",
-          memoryType: p.role === "mentor" ? "Guidance Record" : p.role === "disciple" || p.role === "student" ? "Formative Lesson" : "Witness Memory",
-          description: consequence || `Participated as ${p.role} during the ${titleCase(event.event_type)}.`,
-          importance: 0.75,
+          agentId: typeof memory.agent_id === "string" ? memory.agent_id : "",
+          agentName: ag?.name || (typeof memory.agent_name === "string" ? memory.agent_name : "Disciple"),
+          memoryType: typeof memory.memory_type === "string" ? memory.memory_type : "Recorded Memory",
+          description,
+          importance: typeof memory.importance === "number" ? memory.importance : 0.7,
         };
       });
 
@@ -212,6 +252,14 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
       </Link>
 
       <div className="max-w-3xl space-y-6">
+        {events.isError && event && (
+          <div role="alert" className="rounded-lg border border-[var(--cinnabar)] p-3 text-xs text-[var(--text-secondary)]">
+            Event refresh failed. The event details shown below are the last available record.
+            <button type="button" onClick={() => void events.refetch()} className="ml-2 inline-flex min-h-10 items-center gap-1 font-semibold text-[var(--jade)]">
+              <RefreshCw className="h-3.5 w-3.5" /> Retry
+            </button>
+          </div>
+        )}
         <header className="mb-6">
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Causal Record</p>
           <h1 className="mt-1 font-serif text-3xl font-bold">{titleCase(event.event_type)}</h1>
@@ -267,7 +315,19 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
             )}
           </div>
 
-          {chronicleParagraphs.length > 0 ? (
+          {chronicles.isError && (
+            <div role="alert" className="mb-3 text-xs text-[var(--text-secondary)]">
+              Chronicle refresh failed{chronicles.data ? "; showing the last available projection." : "."}
+              <button type="button" onClick={() => void chronicles.refetch()} className="ml-2 inline-flex min-h-10 items-center gap-1 font-semibold text-[var(--jade)]">
+                <RefreshCw className="h-3.5 w-3.5" /> Retry
+              </button>
+            </div>
+          )}
+          {chronicles.isPending && !chronicles.data ? (
+            <p role="status" className="text-xs text-[var(--text-secondary)]">Loading chronicle excerpt…</p>
+          ) : chronicles.isError && !chronicle?.narrative ? (
+            <p className="text-xs text-[var(--text-secondary)]">The chronicle excerpt could not be loaded.</p>
+          ) : chronicleParagraphs.length > 0 ? (
             <div className="space-y-3 font-serif text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
               {chronicleParagraphs.map((para, idx) => (
                 <p key={idx} className="italic text-[var(--text-primary)] leading-6">
@@ -334,7 +394,19 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
           <h2 className="font-serif text-base font-bold">Linked Relationship Changes</h2>
           <div className="mt-3 space-y-2.5">
-            {relationshipChanges.length ? (
+            {relationships.isError && (
+              <div role="alert" className="mb-3 text-xs text-[var(--text-secondary)]">
+                Relationship refresh failed{relationships.data ? "; showing the last available projection." : "."}
+                <button type="button" onClick={() => void relationships.refetch()} className="ml-2 inline-flex min-h-10 items-center gap-1 font-semibold text-[var(--jade)]">
+                  <RefreshCw className="h-3.5 w-3.5" /> Retry
+                </button>
+              </div>
+            )}
+            {relationships.isPending && !relationships.data ? (
+              <p role="status" className="text-xs text-[var(--text-secondary)]">Loading relationship transitions…</p>
+              ) : relationships.isError && relationshipChanges.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)]">Relationship transitions could not be loaded.</p>
+            ) : relationshipChanges.length ? (
               relationshipChanges.map((entry) => {
                 const source = allAgents.find((a) => a.id === entry.source_agent_id);
                 const target = allAgents.find((a) => a.id === entry.target_agent_id);

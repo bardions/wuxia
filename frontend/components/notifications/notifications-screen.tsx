@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, X } from "lucide-react";
+import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, RefreshCw, X } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   mutationMessage,
@@ -121,13 +121,23 @@ export function NotificationsScreen() {
           Canonical discoveries, tradition advances, and identity changes that give future chronicles their shape.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)]">
-          <span>{summary.data?.unread_count ?? unreadOnPage} unread</span>
+          <span>{summary.isError && !summary.data ? "Unread count unavailable" : summary.isPending && !summary.data ? "Loading unread count…" : `${summary.data?.unread_count ?? unreadOnPage} unread`}</span>
           <span>·</span>
           <span>Page {page}</span>
           <span>·</span>
           <span>{includeDismissed ? "Showing dismissed" : "Active notices"}</span>
         </div>
       </header>
+
+      {(notifications.isError || summary.isError) && (
+        <div role="alert" className="mb-6 space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+          {notifications.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Notifications could not be loaded{notifications.data?.length ? "; showing the last available page." : "."}</p><button type="button" onClick={() => void notifications.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry notifications</button></div>}
+          {summary.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Unread count could not be refreshed{summary.data ? "; showing the last available count." : "."}</p><button type="button" onClick={() => void summary.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry unread count</button></div>}
+        </div>
+      )}
+      {((notifications.isPending && !notifications.data) || (summary.isPending && !summary.data)) && (
+        <p role="status" className="mb-4 text-xs text-[var(--text-secondary)]">Loading notification records…</p>
+      )}
 
       {featuredNotification && (
         <section className="mb-6 rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(29,25,19,0.96),rgba(18,22,24,0.96))] p-5 shadow-sm">
@@ -202,7 +212,11 @@ export function NotificationsScreen() {
       </div>
 
       <div className="space-y-4">
-        {items.length ? (
+        {notifications.isPending && !notifications.data ? (
+          <div role="status" className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-secondary)]">Loading notifications…</div>
+        ) : notifications.isError && !notifications.data?.length ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-secondary)]">The inbox is unavailable until notifications can be read.</div>
+        ) : items.length ? (
           items.map((notification) => (
             <NotificationItem
               notification={notification}

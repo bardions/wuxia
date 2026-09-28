@@ -13,6 +13,7 @@ import {
   Info,
   Layers,
   Mountain,
+  RefreshCw,
   Shield,
   Sparkles,
   Swords,
@@ -156,6 +157,17 @@ export function SectEvolutionScreen() {
         </div>
       </header>
 
+      {(evolution.isError || events.isError || agents.isError) && (
+        <div role="alert" className="mb-6 space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
+          {evolution.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect evolution data could not be loaded.</p><button type="button" onClick={() => void evolution.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry evolution</button></div>}
+          {events.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Discovery events could not be refreshed{events.data?.length ? "; available discoveries remain shown." : "."}</p><button type="button" onClick={() => void events.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry events</button></div>}
+          {agents.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>People records could not be refreshed{agents.data?.length ? "; available names remain shown." : "."}</p><button type="button" onClick={() => void agents.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry people</button></div>}
+        </div>
+      )}
+      {(evolution.isPending && !evolution.data || events.isPending && !events.data || agents.isPending && !agents.data) && (
+        <p role="status" className="mb-6 text-xs text-[var(--text-secondary)]">Loading evolution records…</p>
+      )}
+
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           {/* Current Recognized Identity */}
@@ -165,16 +177,16 @@ export function SectEvolutionScreen() {
                 Recognized Daoist Essence
               </span>
               <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase text-[var(--gold)]">
-                {titleCase(identity?.stage || "Emerging")} Stage
+                {evolution.isError ? "Unavailable" : evolution.isPending ? "Loading" : `${titleCase(identity?.stage || "Emerging")} Stage`}
               </span>
             </div>
 
             <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
-              {identity?.identity_name || identity?.composite_identity || "Emergent Daoist Heritage"}
+              {identity?.identity_name || identity?.composite_identity || (evolution.isError ? "Identity record unavailable" : evolution.isPending ? "Loading identity record…" : "Emergent Daoist Heritage")}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
               {evolution.data?.identity_trend?.headline ||
-                "Your disciples' training and expeditions are actively shaping the outward recognition of your lineage."}
+                (evolution.isError ? "Identity trajectory is unavailable." : evolution.isPending ? "Loading identity trajectory…" : "Your disciples' training and expeditions are actively shaping the outward recognition of your lineage.")}
             </p>
           </section>
 
@@ -250,7 +262,11 @@ export function SectEvolutionScreen() {
             </p>
 
             <div className="space-y-3 pt-1">
-              {masteryStates.length === 0 ? (
+              {evolution.isError && !evolution.data ? (
+                <p className="text-xs text-[var(--text-muted)] italic">Mastery tracks are unavailable until evolution data can be read.</p>
+              ) : evolution.isPending && !evolution.data ? (
+                <p role="status" className="text-xs text-[var(--text-muted)] italic">Loading mastery tracks…</p>
+              ) : masteryStates.length === 0 ? (
                 <p className="text-xs text-[var(--text-muted)] italic">No active mastery tracks established yet.</p>
               ) : (
                 masteryStates.map((state) => {
@@ -308,7 +324,13 @@ export function SectEvolutionScreen() {
               </span>
             </div>
 
-            {unlockedHallCandidates.length === 0 ? (
+            {evolution.isError && !evolution.data || events.isError && !events.data ? (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-6 text-center text-xs text-[var(--text-muted)] leading-relaxed">
+                <p className="font-serif font-medium text-[var(--text-primary)]">Sanctuary state is unavailable until evolution data can be read.</p>
+              </div>
+            ) : evolution.isPending && !evolution.data || events.isPending && !events.data ? (
+              <p role="status" className="rounded-xl border border-dashed border-[var(--border-strong)] p-6 text-center text-xs text-[var(--text-muted)]">Loading sanctuary discovery state…</p>
+            ) : unlockedHallCandidates.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-6 text-center text-xs text-[var(--text-muted)] leading-relaxed">
                 <Layers className="mx-auto h-6 w-6 text-[var(--text-muted)] mb-2 opacity-50" />
                 <p className="font-serif font-medium text-[var(--text-primary)]">No Sanctuaries Emerged Yet</p>

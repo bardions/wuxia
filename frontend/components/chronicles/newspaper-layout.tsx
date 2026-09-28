@@ -35,7 +35,7 @@ interface NewspaperLayoutProps {
 }
 
 function formatDate(value?: string) {
-  if (!value) return "Autumn Month, Auspicious Day";
+  if (!value) return "Date not yet recorded";
   return new Intl.DateTimeFormat("en-US", {
     weekday: "long",
     month: "long",
@@ -78,13 +78,13 @@ export function ChronicleNewspaperLayout({
       {/* 1. BROADSHEET MASTHEAD */}
       <header className="border-b-4 border-double border-[var(--border-strong)] pb-4 text-center space-y-2">
         <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)] border-b border-[var(--border-subtle)] pb-1.5">
-          <span>Vol. IV • Realm Regional Annal</span>
-          <span className="hidden sm:inline">The Living Realm Record • Edition No. 108</span>
-          <span>Price: Two Copper Coins</span>
+          <span>Living Chronicle Record</span>
+          <span className="hidden sm:inline">Canonical event edition</span>
+          <span>Reading copy</span>
         </div>
 
         <h1 className="font-serif text-3xl font-extrabold tracking-tight uppercase sm:text-5xl lg:text-6xl text-[var(--gold)]">
-          The Realm Chronicle
+          The Chronicle
         </h1>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-1.5 text-[11px] font-mono text-[var(--text-secondary)]">
@@ -98,7 +98,7 @@ export function ChronicleNewspaperLayout({
           </div>
           <div className="flex items-center gap-1.5">
             <Compass className="h-3.5 w-3.5 text-[var(--gold)]" />
-            <span>Omen: Auspicious Winds from Mount Hua</span>
+            <span>Current record</span>
           </div>
         </div>
       </header>
@@ -110,10 +110,10 @@ export function ChronicleNewspaperLayout({
           {/* Main Headline */}
           <ChronicleSection eyebrow="The Daily Record" title={chronicle ? "What the day gathered" : "Waiting upon the chronicler's ink"}>
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--cinnabar)]">
-              ★ Exclusive Dispatch From The Grand Realm ★
+              Event-backed dispatch
             </span>
             <p className="mt-1 text-xs font-mono text-[var(--text-muted)]">
-              Recorded by the Grand Scribe • Confirmed by Canonical Event Sourcing
+              Rendered from the current chronicle and event record
             </p>
           </ChronicleSection>
 
@@ -177,7 +177,7 @@ export function ChronicleNewspaperLayout({
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3 space-y-1">
                 <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">What Shifted Today</p>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
-                  {whatChanged || "The sect maintained internal discipline across the training grounds."}
+                  {whatChanged || "No canonical shift has been recorded for this entry."}
                 </p>
                 {whoChanged && (
                   <p className="text-[10px] font-mono text-[var(--jade)] pt-1">
@@ -189,7 +189,7 @@ export function ChronicleNewspaperLayout({
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-3 space-y-1">
                 <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Why It Matters</p>
                 <p className="text-[var(--text-secondary)] leading-relaxed">
-                  {whyItMatters || "Today's choices define the foundation the disciples carry into future trials."}
+                  {whyItMatters || "No canonical interpretation has been recorded for this entry."}
                 </p>
               </div>
             </div>
@@ -263,7 +263,7 @@ export function ChronicleNewspaperLayout({
             <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2">
               <Swords className="h-4 w-4 text-[var(--cinnabar)]" />
               <h3 className="font-serif text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Frontier Murmurs
+                Recent Events
               </h3>
             </div>
 
@@ -281,19 +281,19 @@ export function ChronicleNewspaperLayout({
                 ))
               ) : (
                 <p className="text-xs text-[var(--text-muted)] italic">
-                  No skirmishes or omens reported in the frontier today.
+                  No canonical events are recorded for this dispatch.
                 </p>
               )}
             </div>
           </div>
 
-          {/* Box 3: Classified Notices */}
+          {/* Box 3: Record note */}
           <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-3 text-[11px] text-[var(--text-muted)] space-y-2">
             <span className="font-mono font-bold uppercase text-[var(--gold)] block">
-              Notice of the Grand Hall
+              Record note
             </span>
             <p className="italic leading-relaxed">
-              &ldquo;Disciples seeking spiritual breakthrough must present ten Spirit Jade stones before the Northern Pavilion by sunset.&rdquo;
+              No additional canonical notice is attached to this chronicle.
             </p>
           </div>
         </aside>

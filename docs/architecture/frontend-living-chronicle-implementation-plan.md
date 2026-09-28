@@ -52,8 +52,6 @@ Visible destinations:
 
 Today order:
 
-1. Arrival Letter, only until completed
-2. Chronicle of the Day
 3. People in the account, or Founding Circle when no event participants exist
 4. One response to the current human situation
 5. Immediate consequence
@@ -66,16 +64,6 @@ Hidden:
 - Operations
 - Evolution dashboards
 - Sect dashboard
-- Story Threads
-- Gossip page
-- Fog of War
-- Annals
-- halls, schools, traditions, affinity scores, reputation, loyalty, Qi, and Momentum as primary UI
-
-### Day 3-4: Bonds
-
-Visible destinations remain Today and People. Bonds appear inside People and inside relevant Chronicle entries. There is no Social destination.
-
 ### Day 5-9: Prose hints
 
 Affinity and identity are expressed only through observed prose:
@@ -93,12 +81,6 @@ Annals becomes available as a living archive:
 - people who joined
 - important events
 - past chronicles
-- discoveries as narrative omens
-
-No hall readiness score or system dashboard is shown.
-
-### Day 20+: Sect history
-
 Sect becomes available as a historical interpretation surface:
 
 - What this sect has become
@@ -106,54 +88,47 @@ Sect becomes available as a historical interpretation surface:
 - institutions that emerged from deeds
 - traditions that survived repetition
 - discoveries that changed its direction
-
-Evolution is nested under Sect. The first hall is presented as:
-
-```text
-Narrative -> server discovery -> historical explanation -> player choice
 ```
 
 It is never presented as a local client score.
 
-## Next Implementation Slice: Authenticated Era-Gate Coverage & Discovery Enforcement
+## Established Validation Baseline: Era Gates & Discovery Enforcement
 
-The highest-value validation passes have proven the product contract at the exact reveal boundaries and tied institution reveals to server discoveries:
+The route suite covers Day 1, Day 3, Day 10, and Day 20 reveal boundaries, direct-route gating, and server-declared discovery requirements for hall charters. Keep these checks as regression coverage; reveal policy remains server-authoritative.
 
-Completed verification assertions:
+## Established Slice: Cross-Surface Event Provenance
 
-- Day 1: `/` presents *Today* with human scene, disciple interaction, immediate consequence, and clean 44px touch targets without premature destinations
-- Day 3: `/agents` shows people, social continuity, and lineage tree; dossier timeline and bonds deep-link directly into canonical `/story-chains/[eventId]`
-- Day 10: `/archive` shows the living archive hero, epoch narrative, turning points, and remembered sect continuity; Sect history remains hidden
-- Day 20: `/sect` and `/sect/evolution` show historical interpretation; Sanctuaries and Hall charters remain disabled until a specific server-declared discovery event is present in the sect's record
-- Story Chains: `/story-chains/[eventId]` surfaces disciple memory traces, narrative scene tension, next question, linked relationship state transitions, and chronicle excerpt snapshots
-- Martial Circuits & Tournaments: `/archive` presents seasonal tournament annals with match records, victor laurels, and direct links to duel story chains
-- Dynamic Reading Time: Hero chronicles, daily accounts, and seasonal annals estimate reading length (e.g., `1 min read`, `2 min read`) to support comfortable reading rhythms
-- Theme & Accessibility Contrast: Light/dark palettes enforce strict WCAG AA contrast for text-primary, text-secondary, jade, gold, and cinnabar tokens
-- Delayed Missions: Day 20+ decisions and dashboard mandates render dynamic return countdowns and dawn timestamp projections (`expected_return_at`)
-- Memorial Hall: Ancestor milestone plaques wire directly to historical epoch annals (`onSelectEra`)
-- Gossip & Rumors: `/gossip` exclusively projects real relationship tension/admiration delta shifts and witnessed event tensions into grounded rumors linking back to `/story-chains/[eventId]`
-- Diplomacy Chronicles: `/diplomacy` attaches narrative breach/fulfillment chronicles, impending expiration warnings, and provincial hegemony transition story threads to landmarks
-- Offline Mode Indicator: [AppShell](frontend/components/layout/app-shell.tsx) displays an elegant status banner (*"Reading from Ancestral Memory"*) when disconnected, gracefully serving cached chronicles
-- Admin Telemetry Deep-Links: Operational alerts on `/operations` link directly to chronicle and story queue pipeline traces
-- Cost Minimization: Server-side engagement telemetry storage and log analytics ingestion are disabled by default (`ENABLE_SERVER_TELEMETRY=false`, `ENABLE_LOG_ANALYTICS=false`) to eliminate database write volume and monitoring spend until live release
-- Offline PWA Reflection: Service worker caches historical chronicles, dossiers, relationship logs, and archive snapshots for offline reading rhythm
-- Mobile (<380px): Viewports preserve 44px touch targets, readable scene layouts, and wrap without horizontal overflow
+The populated path is implemented and covered by a shared route fixture that follows one canonical event through Today, Chronicle, People, the person dossier, and its Story Thread. Chronicle detail resolves immediate event context by the persisted chronicle's `event_id`; People/profile and Story Thread assertions verify matching source links, relationship transitions, explicit memories, and chronicle excerpts.
 
-Required backend contract assertions:
+## Established Slice: Missing-Projection Resilience
 
-- `sect_age` or `chronicle_day` remains the sole authority for reveal gates
-- People surfaces read only canonical current thread and relationship continuity data
-- Annals surfaces read only epoch narrative, major turning points, and remembered sect continuity
-- Sect history surfaces read only institutions, traditions, and deeds that the server has already declared
+Route coverage now independently omits explicit memories, chronicle text, and relationship transitions while retaining the canonical Story Thread event. The no-relationship case also verifies the person profile preserves its event timeline and presents a neutral missing-relationship state. The populated event-parity path remains covered separately.
 
-Required product rule:
+## Established Slice: Loading and Read-Failure Semantics
 
-- if the server has not yet declared a discovery or institution, the UI must show a missing or not-yet-written state, never a guessed story
+Story Thread, Chronicle, and person-profile surfaces now distinguish pending and failed event/chronicle/relationship reads from successful empty results. Retry actions recover the projections, and already-loaded canonical event facts remain visible when optional reads fail. Coverage includes pending event detail, failed event read and retry, optional chronicle/relationship failures with recovery, Chronicle reader retry, and profile history retry.
+
+## Established Slice: Route-State Consistency Audit
+
+People roster, Sect overview/evolution, and Annals snapshots, dossier, and event timeline now distinguish pending, failed, successful-empty, and recovered reads. Retry controls preserve available records and empty-state copy is reserved for successful empty responses. The focused route matrix passed 10 tests, including existing Day 10/20 access behavior.
+
+## Established Slice: Notifications and Diplomacy Read States
+
+Notifications separates inbox and unread-summary pending/failure states and preserves a loaded inbox when the summary fails. Diplomacy independently reports treaty, rival, feed, landmark, and event query failures, preserves healthy sibling data, and does not show failed reads as authoritative zero/empty state. Focused coverage includes notification acknowledge/dismiss after recovery and treaty proposal availability during a failed treaty read; the focused route group passed 6 tests.
+
+## Established Slice: Post-Mutation Projection Reconciliation
+
+Notifications acknowledge/dismiss route tests verify server-backed unread count and row reconciliation, with dismiss removing only its target. Treaty proposal coverage verifies a server-confirmed treaty appears once and remains singular after tab changes. The treaty mutation hook now returns its Diplomacy query invalidation promise so async completion waits for active treaty projection reconciliation. The final focused Notifications/Diplomacy group passed 7 tests.
+
+## Next Implementation Slice: Mutation Failure and Idempotent Retry
+
+Test recoverable write failures and retry behavior for notification acknowledge/dismiss and treaty proposals. Reuse each operation's idempotency key across retries, keep mutation errors distinct from read failures, and ensure pending controls prevent duplicate submissions.
+
+**Acceptance**: retrying a failed write with its original idempotency key produces one authoritative state change and one reflected record. This remains a read/presentation validation; simulation, event authority, and reveal policy do not change.
 
 ## Implementation Phases
 
 ### Phase 0: Contract and measurement
-
 Files and surfaces:
 
 - `frontend/lib/early-game.ts`

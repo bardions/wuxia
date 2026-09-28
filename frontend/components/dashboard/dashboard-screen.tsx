@@ -54,18 +54,18 @@ const titleCase = (value: string) =>
 
 function getReputationTier(prestige: number, tier: string): { title: string; subtitle: string; stars: number } {
   if (prestige > 500 || tier === "immortal") {
-    return { title: "Legendary Immortal Sanctuary", subtitle: "Revered throughout the Nine Provinces", stars: 5 };
+    return { title: "Legendary Immortal Sanctuary", subtitle: "Derived from recorded prestige", stars: 5 };
   }
   if (prestige > 250 || tier === "golden_core") {
-    return { title: "Renowned Regional Sect", subtitle: "Respected by all provincial lords", stars: 4 };
+    return { title: "Renowned Regional Sect", subtitle: "Derived from recorded prestige", stars: 4 };
   }
   if (prestige > 100 || tier === "foundation") {
-    return { title: "Established Provincial Power", subtitle: "Feared and sought across the mountain passes", stars: 3 };
+    return { title: "Established Provincial Power", subtitle: "Derived from recorded prestige", stars: 3 };
   }
   if (prestige > 30) {
-    return { title: "Emerging Local Sect", subtitle: "Known in nearby villages and valleys", stars: 2 };
+    return { title: "Emerging Local Sect", subtitle: "Derived from recorded prestige", stars: 2 };
   }
-  return { title: "Unknown Grotto", subtitle: "A cloistered mountain hermitage", stars: 1 };
+  return { title: "Unknown Grotto", subtitle: "Derived from recorded prestige", stars: 1 };
 }
 
 function deriveKeyRole(agent: Agent): { title: string; isMaster: boolean; isElder: boolean } {
@@ -113,7 +113,7 @@ function ArrivalLetter({
         <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--gold)]">Arrival Letter</p>
         <h2 className="mt-3 font-serif text-3xl font-bold leading-tight text-[var(--text-primary)]">Your sect has a roof, a gate, and five names.</h2>
         <p className="mt-4 font-serif text-base leading-7 text-[var(--text-secondary)]">
-          {sectName || "This young sect"} is not a hall or a tradition yet. It is a small community gathered at the edge of the mountains, waiting to learn what kind of history its people will make together.
+          {sectName || "This young sect"} is still entering its first record. Its people and their choices will determine what the chronicle can say next.
         </p>
       </div>
 
@@ -136,7 +136,7 @@ function ArrivalLetter({
       </div>
 
       <div className="mt-7 flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">Something is already unsettled between the old hands and the young ones. Today, you will listen before you lead.</p>
+        <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">The first situation is waiting for your attention. Today, you will listen before you lead.</p>
         <button type="button" onClick={onEnter} className="min-h-11 shrink-0 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c]">Enter Today</button>
       </div>
     </section>
@@ -608,7 +608,7 @@ export function DashboardScreen() {
   return (
     <AppShell
       headerTitle={sect?.name || "The Living Sect"}
-      headerSubtitle="The Grand Sanctum • Morning Dispatch"
+      headerSubtitle="Morning Dispatch"
     >
       {/* 1. Interactive New Player Guidance Banner */}
       <NewPlayerGuide
@@ -676,7 +676,7 @@ export function DashboardScreen() {
               <InteractiveNarrative
                 text={
                   chronicle?.narrative ||
-                  "The morning mist clears over the mountain. Disciples have gathered before the incense burner to review today's forms and listen for news from the outer realm."
+                  "No chronicle has been recorded for this day yet. The next canonical event will give the record its next line."
                 }
                 agents={allAgents}
                 sectName={sect?.name}
@@ -715,7 +715,7 @@ export function DashboardScreen() {
             <div className="flex flex-wrap items-center gap-4 text-[var(--text-secondary)]">
               <span className="flex items-center gap-1.5">
                 <Users className="h-3.5 w-3.5 text-[var(--jade)]" />
-                <span>{allAgents.length} Cultivators in Harmony</span>
+                <span>{allAgents.length} Cultivators Recorded</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <Crown className="h-3.5 w-3.5 text-[var(--gold)]" />
