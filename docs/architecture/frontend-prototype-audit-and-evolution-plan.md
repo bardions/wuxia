@@ -42,7 +42,7 @@ The server replay contract is implemented for Arrival Letter and notification mu
 - Completed: PostgreSQL concurrency coverage for same-key/different-payload requests returns one stored result and one conflict with no extra replay record.
 - Completed: clean-schema drift triage added the missing runtime tables through revisions `0026`-`0029`; no missing tables remain. Existing type/constraint/index drift still requires compatibility review before `alembic check` can pass.
 - Completed: replay retention and bounded observability policy is documented in `docs/architecture/player-mutation-replay-retention-and-observability.md`.
-- Implement the 7-day cleanup job and fixed-cardinality replay metrics only after the remaining Alembic type/constraint drift is resolved.
+- Implemented and locally verified the bounded 7-day cleanup endpoint and fixed-cardinality replay metrics; production activation still requires the remaining Alembic type/constraint drift gate and the Azure staging rehearsal.
 
 **Acceptance**: clean and already-stamped PostgreSQL upgrade paths pass; no missing runtime tables remain; remaining Alembic type/constraint drift is resolved or explicitly approved; replay and mismatch tests preserve one authoritative effect; retention and observability policy is documented before cleanup or metrics are introduced. No simulation authority or gameplay behavior changes are in scope.
 

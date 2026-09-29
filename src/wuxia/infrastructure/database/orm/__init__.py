@@ -26,6 +26,7 @@ from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantO
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
+from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
@@ -58,6 +59,7 @@ from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, World
 __all__ = [
     "PlayerORM",
     "PlayerMutationIdempotencyORM",
+    "PlayerMutationReplayMetricORM",
     "PlayerNotificationORM",
     "PlayerEngagementEventORM",
     "SectORM",

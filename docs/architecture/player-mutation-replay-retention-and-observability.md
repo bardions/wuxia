@@ -29,6 +29,8 @@ Record bounded counters and latency histograms only:
 - `player_mutation_replay_lookup_latency_ms` by operation.
 - `player_mutation_replay_rows_expired_total` for cleanup activity.
 
+The first four counters are exposed through the admin replay-metrics endpoint; cleanup returns the expired-row count and emits no player-facing event. Operation values are the existing fixed mutation operation names, not caller-controlled labels.
+
 Allowed dimensions are operation and outcome. Do not include player IDs, idempotency keys, request hashes, event IDs, payloads, access tokens, or response bodies.
 
 Replay hits and conflicts are operational signals, not gameplay events and must not enter engagement or retention metrics.
@@ -39,3 +41,5 @@ Replay hits and conflicts are operational signals, not gameplay events and must 
 - Cleanup is dry-run tested against rows inside and outside the retention window.
 - Metrics cardinality is bounded to the fixed operation vocabulary.
 - The staging rehearsal confirms replay hits and conflicts do not change canonical event counts.
+
+The cleanup entry point is `POST /api/v1/admin/events/player-mutation-replay/cleanup`; its default retention is 7 days and its batch size is bounded. Metrics are available from `GET /api/v1/admin/events/metrics/player-mutation-replay`.

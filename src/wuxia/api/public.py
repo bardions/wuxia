@@ -1,6 +1,7 @@
 """Public backend endpoints with injected services and repository-backed use cases."""
 import hashlib
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -57,6 +58,7 @@ from wuxia.api.schemas import (
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
+from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
@@ -447,6 +449,7 @@ async def _get_player_mutation_replay(
     idempotency_key: str,
     request_payload: dict[str, object],
 ) -> dict[str, object] | None:
+    started_at = time.perf_counter()
     lock_identity = f"{player_id}:{operation}:{idempotency_key}"
     await session.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_identity, 0))"),
@@ -463,11 +466,17 @@ async def _get_player_mutation_replay(
         return None
     request_hash = _mutation_request_hash(request_payload)
     if record.request_hash != request_hash:
+        _record_player_mutation_metric(session, operation, "key_conflict", started_at)
+        await session.flush()
+        commit = getattr(session, "commit", None)
+        if commit is not None:
+            await commit()
         raise ApiError(
             code="IDEMPOTENCY_KEY_CONFLICT",
             message="Idempotency-Key was reused with a different mutation payload.",
             status=409,
         )
+    _record_player_mutation_metric(session, operation, "replay_hit", started_at)
     return dict(record.response_payload)
 
 
@@ -480,6 +489,7 @@ async def _store_player_mutation_response(
     request_payload: dict[str, object],
     response_payload: dict[str, object],
 ) -> None:
+    _record_player_mutation_metric(session, operation, "first_commit", time.perf_counter())
     session.add(
         PlayerMutationIdempotencyORM(
             player_id=player_id,
@@ -491,6 +501,22 @@ async def _store_player_mutation_response(
         )
     )
     await session.flush()
+
+
+def _record_player_mutation_metric(
+    session: DB,
+    operation: str,
+    outcome: str,
+    started_at: float,
+) -> None:
+    session.add(
+        PlayerMutationReplayMetricORM(
+            operation=operation,
+            outcome=outcome,
+            latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
+            occurred_at=datetime.now(tz=UTC),
+        )
+    )
 
 
 async def _load_owned_notification_event(

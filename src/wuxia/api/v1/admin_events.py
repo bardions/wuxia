@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, DB, EventAdminSvc, MetricsSvc
+from wuxia.application.player_mutation_replay_service import PlayerMutationReplayService
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
 from wuxia.infrastructure.database.orm.players import PlayerORM
@@ -30,6 +31,16 @@ class OutboxHealthResponse(BaseModel):
 class RequeueResponse(BaseModel):
     outbox_id: uuid.UUID
     requeued: bool
+
+
+class ReplayCleanupResponse(BaseModel):
+    deleted_rows: int
+
+
+class ReplayMetricsResponse(BaseModel):
+    replay_hits: int
+    key_conflicts: int
+    first_commits: int
 
 
 class DailyMetricsResponse(BaseModel):
@@ -177,6 +188,34 @@ class RehearsalSeedSectsResponse(BaseModel):
 
 
 router = APIRouter(prefix="/admin/events", tags=["admin-events"])
+
+
+@router.post("/player-mutation-replay/cleanup", response_model=ReplayCleanupResponse)
+async def cleanup_player_mutation_replay(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    session: DB,
+    retention_days: int = Query(default=7, ge=1, le=30),
+    batch_size: int = Query(default=500, ge=1, le=5000),
+) -> ReplayCleanupResponse:
+    deleted_rows = await PlayerMutationReplayService(session).cleanup_expired(
+        retention_days=retention_days,
+        batch_size=batch_size,
+    )
+    return ReplayCleanupResponse(deleted_rows=deleted_rows)
+
+
+@router.get("/metrics/player-mutation-replay", response_model=ReplayMetricsResponse)
+async def player_mutation_replay_metrics(
+    _: CurrentPrincipal,
+    __: AdminGuard,
+    session: DB,
+    metric_date: date,
+) -> ReplayMetricsResponse:
+    metrics = await PlayerMutationReplayService(session).metrics(
+        metric_date=datetime.combine(metric_date, datetime.min.time(), tzinfo=UTC),
+    )
+    return ReplayMetricsResponse(**metrics)
 
 
 @router.post("/replay", response_model=ReplayResponse, status_code=status.HTTP_202_ACCEPTED)
