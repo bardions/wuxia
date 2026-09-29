@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, RefreshCw, X } from "lucide-react";
@@ -23,7 +23,7 @@ function NotificationItem({
   deepLinked,
 }: {
   notification: Notification;
-  onAction: (eventId: string, action: "acknowledge" | "dismiss", idempotencyKey: string) => void;
+  onAction: (eventId: string, action: "acknowledge" | "dismiss") => void;
   pending: boolean;
   deepLinked?: boolean;
 }) {
@@ -61,7 +61,7 @@ function NotificationItem({
           </p>
           <div className="mt-4 flex gap-2">
             <button
-              onClick={() => onAction(notification.event_id, "acknowledge", crypto.randomUUID())}
+              onClick={() => onAction(notification.event_id, "acknowledge")}
               disabled={pending}
               className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -69,7 +69,7 @@ function NotificationItem({
               {pending ? "Updating..." : "Acknowledge"}
             </button>
             <button
-              onClick={() => onAction(notification.event_id, "dismiss", crypto.randomUUID())}
+              onClick={() => onAction(notification.event_id, "dismiss")}
               disabled={pending}
               aria-label="Dismiss notification"
               title="Dismiss notification"
@@ -93,6 +93,8 @@ export function NotificationsScreen() {
   const summary = useNotificationSummary();
   const mutation = useSetNotificationState();
   const batchMutation = useSetNotificationsBatchState();
+  const notificationActionKeys = useRef(new Map<string, string>());
+  const batchActionKeys = useRef(new Map<string, string>());
   const items = notifications.data || [];
   const unreadOnPage = items.filter((notification) => notification.unread).length;
   const canGoNext = items.length === PAGE_SIZE;
@@ -102,7 +104,23 @@ export function NotificationsScreen() {
   const runBatchAction = (action: "acknowledge" | "dismiss") => {
     const eventIds = items.map((notification) => notification.event_id);
     if (!eventIds.length) return;
-    batchMutation.mutate({ eventIds, action, idempotencyKey: crypto.randomUUID() });
+    const actionKey = `${action}:${[...eventIds].sort().join(",")}`;
+    const idempotencyKey = batchActionKeys.current.get(actionKey) || crypto.randomUUID();
+    batchActionKeys.current.set(actionKey, idempotencyKey);
+    batchMutation.mutate(
+      { eventIds, action, idempotencyKey },
+      { onSuccess: () => batchActionKeys.current.delete(actionKey) },
+    );
+  };
+
+  const runNotificationAction = (eventId: string, action: "acknowledge" | "dismiss") => {
+    const actionKey = `${eventId}:${action}`;
+    const idempotencyKey = notificationActionKeys.current.get(actionKey) || crypto.randomUUID();
+    notificationActionKeys.current.set(actionKey, idempotencyKey);
+    mutation.mutate(
+      { eventId, action, idempotencyKey },
+      { onSuccess: () => notificationActionKeys.current.delete(actionKey) },
+    );
   };
 
   return (
@@ -222,9 +240,7 @@ export function NotificationsScreen() {
               notification={notification}
               pending={isPending}
               deepLinked={Boolean(deepLinkedEventId && deepLinkedEventId === notification.event_id)}
-              onAction={(eventId, action, idempotencyKey) =>
-                mutation.mutate({ eventId, action, idempotencyKey })
-              }
+              onAction={runNotificationAction}
               key={notification.event_id}
             />
           ))

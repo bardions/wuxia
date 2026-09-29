@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState, useMemo } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -34,6 +34,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { LandmarkHeatmap } from "@/components/diplomacy/landmark-heatmap";
 import {
+  mutationMessage,
   useEvents,
   usePlayer,
   useProposeTreaty,
@@ -124,6 +125,8 @@ export function DiplomacyScreen() {
   const [durationDays, setDurationDays] = useState<number>(30);
   const [sharedMastery, setSharedMastery] = useState<string>("scholar");
   const [proposalSuccess, setProposalSuccess] = useState<string | null>(null);
+  const [proposalError, setProposalError] = useState<string | null>(null);
+  const proposalAttempt = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
 
   const openProposalForRival = (rival: RivalSectRelation) => {
     setTargetSectId(rival.rival_id);
@@ -133,20 +136,33 @@ export function DiplomacyScreen() {
 
   const handlePropose = async () => {
     if (!sect) return;
-    const idempotencyKey = `treaty-propose-${Date.now()}`;
-    await proposeMutation.mutateAsync({
-      initiatorSectId: sect.id,
-      targetSectId,
-      kind: treatyKind,
-      durationDays,
-      sharedMastery: treatyKind === "research_union" ? sharedMastery : undefined,
-      idempotencyKey,
-    });
-    setProposalSuccess(`Successfully enacted ${kindLabel(treatyKind)} with ${targetSectName}!`);
-    setTimeout(() => {
-      setProposalSuccess(null);
-      setIsProposeOpen(false);
-    }, 2000);
+    const sharedMasteryValue = treatyKind === "research_union" ? sharedMastery : undefined;
+    const fingerprint = JSON.stringify({ sectId: sect.id, targetSectId, kind: treatyKind, durationDays, sharedMastery: sharedMasteryValue });
+    if (!proposalAttempt.current || proposalAttempt.current.fingerprint !== fingerprint) {
+      proposalAttempt.current = {
+        fingerprint,
+        idempotencyKey: globalThis.crypto?.randomUUID?.() || `treaty-propose-${Date.now()}`,
+      };
+    }
+    setProposalError(null);
+    try {
+      await proposeMutation.mutateAsync({
+        initiatorSectId: sect.id,
+        targetSectId,
+        kind: treatyKind,
+        durationDays,
+        sharedMastery: sharedMasteryValue,
+        idempotencyKey: proposalAttempt.current.idempotencyKey,
+      });
+      proposalAttempt.current = null;
+      setProposalSuccess(`Successfully enacted ${kindLabel(treatyKind)} with ${targetSectName}!`);
+      setTimeout(() => {
+        setProposalSuccess(null);
+        setIsProposeOpen(false);
+      }, 2000);
+    } catch (error) {
+      setProposalError(mutationMessage(error));
+    }
   };
 
   return (
@@ -913,6 +929,11 @@ export function DiplomacyScreen() {
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>{proposalSuccess}</span>
                 </div>
+              )}
+              {proposalError && (
+                <p role="alert" className="rounded-lg border border-[var(--cinnabar)] bg-[rgba(145,69,63,0.12)] p-3 text-xs text-[var(--cinnabar)]">
+                  Treaty proposal could not be saved. {proposalError} Retry to send this same proposal safely.
+                </p>
               )}
 
               <div className="space-y-4 text-xs">

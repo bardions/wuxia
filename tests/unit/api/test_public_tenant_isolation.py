@@ -12,6 +12,8 @@ from wuxia.api import public
 from wuxia.application.auth_service import Principal
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import SectTier
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
+from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.main import app
 
 
@@ -114,9 +116,16 @@ class _NotificationSessionStub:
         self._rows = rows
         self._unread_count = unread_count if unread_count is not None else len(rows)
         self._states_by_event_id: dict[uuid.UUID, SimpleNamespace] = {}
+        self._mutation_records: dict[tuple[uuid.UUID, str, str], PlayerMutationIdempotencyORM] = {}
         self.engagement_event_types: list[str] = []
+        self.player = SimpleNamespace(id=uuid.UUID(int=1), arrival_letter_completed_at=None)
 
-    async def execute(self, query):
+    async def get(self, model, ident):
+        if model is PlayerORM and ident == self.player.id:
+            return self.player
+        return None
+
+    async def execute(self, query, *args, **kwargs):
         class _Result:
             def __init__(self, rows):
                 self._rows = rows
@@ -128,6 +137,8 @@ class _NotificationSessionStub:
                 return self._rows[0] if self._rows else None
 
         query_text = str(query)
+        if "pg_advisory_xact_lock" in query_text:
+            return _Result([])
         if "LEFT OUTER JOIN" in query_text and "player_notifications" in query_text:
             result_rows = []
             for event, sect_name in self._rows:
@@ -142,6 +153,11 @@ class _NotificationSessionStub:
 
     async def scalar(self, query):
         query_text = str(query)
+        entity = getattr(query, "column_descriptions", [{}])[0].get("entity")
+        if entity is PlayerMutationIdempotencyORM:
+            params = query.compile().params
+            key = (params["player_id_1"], params["operation_1"], params["idempotency_key_1"])
+            return self._mutation_records.get(key)
         if "count(" in query_text:
             return self._unread_count
         for event, _sect_name in self._rows:
@@ -150,6 +166,10 @@ class _NotificationSessionStub:
         return None
 
     def add(self, obj):
+        if isinstance(obj, PlayerMutationIdempotencyORM):
+            key = (obj.player_id, obj.operation, obj.idempotency_key)
+            self._mutation_records[key] = obj
+            return
         event_type = getattr(obj, "event_type", None)
         if isinstance(event_type, str):
             self.engagement_event_types.append(event_type)
@@ -606,6 +626,51 @@ async def test_chronicle_endpoint_skips_telemetry_when_disabled() -> None:
 
 
 @pytest.mark.asyncio
+async def test_arrival_letter_completion_replays_original_response() -> None:
+    owner_player_id = uuid.uuid4()
+    session = _NotificationSessionStub([], unread_count=0)
+    session.player.id = owner_player_id
+
+    async def _principal_override() -> Principal:
+        return Principal(user_id=uuid.uuid4(), player_id=owner_player_id, session_id=uuid.uuid4(), jti=uuid.uuid4())
+
+    async def _session_override() -> _NotificationSessionStub:
+        return session
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            headers = {"Idempotency-Key": "arrival-letter-replay-001"}
+            first = await client.post("/api/v1/player/onboarding/arrival-letter", headers=headers)
+            first_payload = first.json()
+            # Simulate the caller losing the successful response and retrying the same key.
+            replay = await client.post("/api/v1/player/onboarding/arrival-letter", headers=headers)
+
+        assert first.status_code == 200
+        assert replay.status_code == 200
+        assert replay.json() == first_payload
+        assert session.player.arrival_letter_completed_at.isoformat().replace("+00:00", "Z") == first_payload["completed_at"].replace("+00:00", "Z")
+        assert len(session._mutation_records) == 1
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_arrival_letter_completion_requires_idempotency_key() -> None:
+    async def _principal_override() -> Principal:
+        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/v1/player/onboarding/arrival-letter")
+        assert response.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
 async def test_notification_summary_acknowledge_and_dismiss_flow() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
@@ -651,8 +716,22 @@ async def test_notification_summary_acknowledge_and_dismiss_flow() -> None:
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             summary_response = await client.get("/api/v1/notifications/summary")
-            acknowledge_response = await client.post(f"/api/v1/notifications/{event_id}/acknowledge")
-            dismiss_response = await client.post(f"/api/v1/notifications/{event_id}/dismiss")
+            acknowledge_response = await client.post(
+                f"/api/v1/notifications/{event_id}/acknowledge",
+                headers={"Idempotency-Key": "notice-ack-key-001"},
+            )
+            dismiss_response = await client.post(
+                f"/api/v1/notifications/{event_id}/dismiss",
+                headers={"Idempotency-Key": "notice-dismiss-key-001"},
+            )
+            acknowledge_replay = await client.post(
+                f"/api/v1/notifications/{event_id}/acknowledge",
+                headers={"Idempotency-Key": "notice-ack-key-001"},
+            )
+            acknowledge_conflict = await client.post(
+                f"/api/v1/notifications/{uuid.uuid4()}/acknowledge",
+                headers={"Idempotency-Key": "notice-ack-key-001"},
+            )
         assert summary_response.status_code == 200
         assert summary_response.json()["unread_count"] == 1
         assert acknowledge_response.status_code == 200
@@ -661,6 +740,27 @@ async def test_notification_summary_acknowledge_and_dismiss_flow() -> None:
         assert dismiss_response.status_code == 200
         assert dismiss_response.json()["dismissed_at"] is not None
         assert dismiss_response.json()["acknowledged_at"] is not None
+        assert acknowledge_replay.status_code == 200
+        assert acknowledge_replay.json() == acknowledge_response.json()
+        assert acknowledge_conflict.status_code == 409
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_notification_mutation_requires_idempotency_key() -> None:
+    event_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            single = await client.post(f"/api/v1/notifications/{event_id}/acknowledge")
+            batch = await client.post("/api/v1/notifications/dismiss/batch", json={"event_ids": [str(event_id)]})
+        assert single.status_code == 422
+        assert batch.status_code == 422
     finally:
         app.dependency_overrides.clear()
 
@@ -731,10 +831,22 @@ async def test_notification_batch_acknowledge_and_dismiss_flow() -> None:
             acknowledge_response = await client.post(
                 "/api/v1/notifications/acknowledge/batch",
                 json={"event_ids": [str(first_event_id), str(first_event_id), str(second_event_id)]},
+                headers={"Idempotency-Key": "notice-batch-ack-key-001"},
             )
             dismiss_response = await client.post(
                 "/api/v1/notifications/dismiss/batch",
                 json={"event_ids": [str(first_event_id), str(second_event_id)]},
+                headers={"Idempotency-Key": "notice-batch-dismiss-key-001"},
+            )
+            acknowledge_replay = await client.post(
+                "/api/v1/notifications/acknowledge/batch",
+                json={"event_ids": [str(second_event_id), str(first_event_id)]},
+                headers={"Idempotency-Key": "notice-batch-ack-key-001"},
+            )
+            acknowledge_conflict = await client.post(
+                "/api/v1/notifications/acknowledge/batch",
+                json={"event_ids": [str(first_event_id)]},
+                headers={"Idempotency-Key": "notice-batch-ack-key-001"},
             )
 
         assert acknowledge_response.status_code == 200
@@ -755,5 +867,8 @@ async def test_notification_batch_acknowledge_and_dismiss_flow() -> None:
         for row in dismiss_body["updated"]:
             assert row["dismissed_at"] is not None
             assert row["acknowledged_at"] is not None
+        assert acknowledge_replay.status_code == 200
+        assert acknowledge_replay.json() == acknowledge_body
+        assert acknowledge_conflict.status_code == 409
     finally:
         app.dependency_overrides.clear()

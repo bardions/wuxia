@@ -1,9 +1,11 @@
 """Public backend endpoints with injected services and repository-backed use cases."""
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import aliased
 
 from wuxia.api.dependencies import (
@@ -56,6 +58,7 @@ from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
@@ -88,14 +91,36 @@ async def get_player(
 async def complete_arrival_letter(
     session: DB,
     principal: CurrentPrincipal,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> ArrivalLetterCompletionRead:
+    operation = "arrival_letter.complete"
+    request_payload: dict[str, object] = {}
+    replay = await _get_player_mutation_replay(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+    )
+    if replay is not None:
+        return ArrivalLetterCompletionRead.model_validate(replay)
+
     player = await session.get(PlayerORM, principal.player_id)
     if player is None:
         raise ApiError(code="PLAYER_NOT_FOUND", message="Player was not found.", status=404)
     completed_at = player.arrival_letter_completed_at or datetime.now(tz=UTC)
     player.arrival_letter_completed_at = completed_at
     await session.flush()
-    return ArrivalLetterCompletionRead(completed_at=completed_at)
+    response = ArrivalLetterCompletionRead(completed_at=completed_at)
+    await _store_player_mutation_response(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+        response_payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.get("/notifications", response_model=list[PlayerNotificationRead])
@@ -168,7 +193,19 @@ async def acknowledge_notification(
     event_id: UUID,
     session: DB,
     principal: CurrentPrincipal,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> PlayerNotificationStateMutationRead:
+    operation = "notification.acknowledge"
+    request_payload = {"event_id": str(event_id)}
+    replay = await _get_player_mutation_replay(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+    )
+    if replay is not None:
+        return PlayerNotificationStateMutationRead.model_validate(replay)
     event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
     state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
     state.acknowledged_at = datetime.now(tz=UTC)
@@ -179,11 +216,20 @@ async def acknowledge_notification(
         event_type="notification_acknowledge",
     )
     await session.flush()
-    return PlayerNotificationStateMutationRead(
+    response = PlayerNotificationStateMutationRead(
         event_id=event.id,
         acknowledged_at=state.acknowledged_at,
         dismissed_at=state.dismissed_at,
     )
+    await _store_player_mutation_response(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+        response_payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post(
@@ -194,7 +240,20 @@ async def acknowledge_notifications_batch(
     payload: PlayerNotificationBatchStateMutationRequest,
     session: DB,
     principal: CurrentPrincipal,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> PlayerNotificationBatchStateMutationRead:
+    operation = "notification.acknowledge.batch"
+    normalized_event_ids = sorted({str(event_id) for event_id in payload.event_ids})
+    request_payload = {"event_ids": normalized_event_ids}
+    replay = await _get_player_mutation_replay(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+    )
+    if replay is not None:
+        return PlayerNotificationBatchStateMutationRead.model_validate(replay)
     updated: list[PlayerNotificationStateMutationRead] = []
     missing_event_ids: list[UUID] = []
 
@@ -232,13 +291,22 @@ async def acknowledge_notifications_batch(
         )
 
     await session.flush()
-    return PlayerNotificationBatchStateMutationRead(
+    response = PlayerNotificationBatchStateMutationRead(
         requested_count=len(payload.event_ids),
         updated_count=len(updated),
         missing_count=len(missing_event_ids),
         updated=updated,
         missing_event_ids=missing_event_ids,
     )
+    await _store_player_mutation_response(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+        response_payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post("/notifications/{event_id}/dismiss", response_model=PlayerNotificationStateMutationRead)
@@ -246,7 +314,19 @@ async def dismiss_notification(
     event_id: UUID,
     session: DB,
     principal: CurrentPrincipal,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> PlayerNotificationStateMutationRead:
+    operation = "notification.dismiss"
+    request_payload = {"event_id": str(event_id)}
+    replay = await _get_player_mutation_replay(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+    )
+    if replay is not None:
+        return PlayerNotificationStateMutationRead.model_validate(replay)
     event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
     state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
     now = datetime.now(tz=UTC)
@@ -259,11 +339,20 @@ async def dismiss_notification(
         event_type="notification_dismiss",
     )
     await session.flush()
-    return PlayerNotificationStateMutationRead(
+    response = PlayerNotificationStateMutationRead(
         event_id=event.id,
         acknowledged_at=state.acknowledged_at,
         dismissed_at=state.dismissed_at,
     )
+    await _store_player_mutation_response(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+        response_payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post(
@@ -274,7 +363,20 @@ async def dismiss_notifications_batch(
     payload: PlayerNotificationBatchStateMutationRequest,
     session: DB,
     principal: CurrentPrincipal,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> PlayerNotificationBatchStateMutationRead:
+    operation = "notification.dismiss.batch"
+    normalized_event_ids = sorted({str(event_id) for event_id in payload.event_ids})
+    request_payload = {"event_ids": normalized_event_ids}
+    replay = await _get_player_mutation_replay(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+    )
+    if replay is not None:
+        return PlayerNotificationBatchStateMutationRead.model_validate(replay)
     updated: list[PlayerNotificationStateMutationRead] = []
     missing_event_ids: list[UUID] = []
 
@@ -314,13 +416,81 @@ async def dismiss_notifications_batch(
         )
 
     await session.flush()
-    return PlayerNotificationBatchStateMutationRead(
+    response = PlayerNotificationBatchStateMutationRead(
         requested_count=len(payload.event_ids),
         updated_count=len(updated),
         missing_count=len(missing_event_ids),
         updated=updated,
         missing_event_ids=missing_event_ids,
     )
+    await _store_player_mutation_response(
+        session=session,
+        player_id=principal.player_id,
+        operation=operation,
+        idempotency_key=idempotency_key,
+        request_payload=request_payload,
+        response_payload=response.model_dump(mode="json"),
+    )
+    return response
+
+
+def _mutation_request_hash(payload: dict[str, object]) -> str:
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+async def _get_player_mutation_replay(
+    *,
+    session: DB,
+    player_id: UUID,
+    operation: str,
+    idempotency_key: str,
+    request_payload: dict[str, object],
+) -> dict[str, object] | None:
+    lock_identity = f"{player_id}:{operation}:{idempotency_key}"
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_identity, 0))"),
+        {"lock_identity": lock_identity},
+    )
+    record = await session.scalar(
+        select(PlayerMutationIdempotencyORM).where(
+            PlayerMutationIdempotencyORM.player_id == player_id,
+            PlayerMutationIdempotencyORM.operation == operation,
+            PlayerMutationIdempotencyORM.idempotency_key == idempotency_key,
+        )
+    )
+    if record is None:
+        return None
+    request_hash = _mutation_request_hash(request_payload)
+    if record.request_hash != request_hash:
+        raise ApiError(
+            code="IDEMPOTENCY_KEY_CONFLICT",
+            message="Idempotency-Key was reused with a different mutation payload.",
+            status=409,
+        )
+    return dict(record.response_payload)
+
+
+async def _store_player_mutation_response(
+    *,
+    session: DB,
+    player_id: UUID,
+    operation: str,
+    idempotency_key: str,
+    request_payload: dict[str, object],
+    response_payload: dict[str, object],
+) -> None:
+    session.add(
+        PlayerMutationIdempotencyORM(
+            player_id=player_id,
+            operation=operation,
+            idempotency_key=idempotency_key,
+            request_hash=_mutation_request_hash(request_payload),
+            response_payload=response_payload,
+            created_at=datetime.now(tz=UTC),
+        )
+    )
+    await session.flush()
 
 
 async def _load_owned_notification_event(

@@ -84,10 +84,10 @@ export function useUpdateSectName() {
 	return useMutation({
 		mutationFn: ({ sectId, name }: { sectId: string; name: string }) =>
 			updateSectName({ sectId, name }),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.player });
-			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
-		},
+		onSuccess: () => Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.player }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+		]),
 		throwOnError: false,
 	});
 }
@@ -99,17 +99,15 @@ export function useExecuteSectAction(sectId?: string) {
 			if (!sectId) throw new Error("A sect is required before submitting this decision.");
 			return executeSectAction({ sectId, action, targetAgentId, responseKind, idempotencyKey });
 		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.player });
-			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) });
-			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) });
-			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) });
-			queryClient.invalidateQueries({ queryKey: queryKeys.relationships(sectId) });
-			queryClient.refetchQueries({ queryKey: queryKeys.events(sectId), type: "active" });
-			queryClient.refetchQueries({ queryKey: queryKeys.chronicles(sectId), type: "active" });
-			queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
-			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) });
-		},
+		onSuccess: () => Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.player }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.relationships(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) }),
+		]),
 		throwOnError: false,
 	});
 }

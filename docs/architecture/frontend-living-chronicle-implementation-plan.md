@@ -120,11 +120,29 @@ Notifications separates inbox and unread-summary pending/failure states and pres
 
 Notifications acknowledge/dismiss route tests verify server-backed unread count and row reconciliation, with dismiss removing only its target. Treaty proposal coverage verifies a server-confirmed treaty appears once and remains singular after tab changes. The treaty mutation hook now returns its Diplomacy query invalidation promise so async completion waits for active treaty projection reconciliation. The final focused Notifications/Diplomacy group passed 7 tests.
 
-## Next Implementation Slice: Mutation Failure and Idempotent Retry
+## Established Slice: Mutation Failure and Idempotent Retry
 
-Test recoverable write failures and retry behavior for notification acknowledge/dismiss and treaty proposals. Reuse each operation's idempotency key across retries, keep mutation errors distinct from read failures, and ensure pending controls prevent duplicate submissions.
+Notification acknowledge/dismiss and treaty proposal tests now simulate a failed write followed by a successful retry. They verify the original idempotency key is reused, pending controls block duplicate submissions, the server-backed projections settle to exactly one resulting state, and treaty proposal remains singular across tab changes. Notifications retains keys by event/action; Diplomacy retains a key for the unchanged proposal payload. The final focused route suite passed 9 tests and frontend typecheck passed.
 
-**Acceptance**: retrying a failed write with its original idempotency key produces one authoritative state change and one reflected record. This remains a read/presentation validation; simulation, event authority, and reveal policy do not change.
+## Established Slice: Mutation Recovery Audit
+
+Founding decision recovery now retains its idempotency key for an unchanged target/response after failure, disables duplicate submission while pending, and awaits owning projection invalidations. Sect rename recovery is covered for failed PATCH, same-name retry, pending protection, and refreshed player state; PATCH remains repeatable without adding a backend idempotency contract. The combined mutation recovery audit passed 11 focused route tests; frontend typecheck and diagnostics passed.
+
+## Established Slice: Arrival and Batch Mutation Recovery
+
+Arrival Letter completion now stays visible after request failure, preserves local completion state until server success, reuses its idempotency key on retry, and disables its submit control while pending. Batch notification acknowledge/dismiss now preserves the idempotency key for the same action/event set; failure/retry tests verify stable selected IDs, one final state change, and the reconciled server projection. The combined mutation recovery matrix passed 13 tests; frontend typecheck passed.
+
+## Established Slice: Durable Arrival and Notification Replay
+
+Arrival Letter completion and notification acknowledge/dismiss single and batch mutations now require an idempotency key and persist a player-scoped request hash and response in the same transaction as the mutation. Same-key/same-payload replay returns the stored response; same-key/different-payload reuse returns 409. Notification batch IDs are normalized before hashing. Sect-action and Treaty replay tests also cover committed-response-lost retries; Treaty replay returns the same result and creates exactly one treaty, event, and outbox row.
+
+The focused public API, sect-action, and Treaty route suites passed 23 tests. Both PostgreSQL 16 integration tests passed against a disposable instance, including concurrent same-key Arrival Letter requests returning identical responses with one persisted replay record. Revision `2026_09_29_0024` applied successfully from its declared parent and PostgreSQL recorded it as head. A full empty-database upgrade is blocked earlier at pre-existing revision `2026_09_15_0019`, which references `rival_sects` before it exists; the new revision was validated from its parent rather than through the full history. Backend compilation, offline SQL rendering, and CRLF-aware whitespace validation passed.
+
+## Next Implementation Slice: Idempotency Rollout Confidence
+
+Repair or reconcile the earlier migration dependency so a fresh database can upgrade through the complete history, then rerun migration validation. Extend PostgreSQL race coverage to simultaneous same-key/different-payload requests, and document record retention and privacy-conscious replay/conflict observability. Keep the retry window compatible with frontend stable-key behavior and do not log raw keys or request payloads.
+
+**Acceptance**: a clean PostgreSQL database upgrades through the complete migration history; replay and mismatch concurrency tests preserve one authoritative effect; retention and observability decisions are recorded before implementing cleanup or metrics. No gameplay decisions or reveal policy changes are in scope.
 
 ## Implementation Phases
 

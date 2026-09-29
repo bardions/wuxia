@@ -224,7 +224,9 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             first = await client.post("/api/v1/diplomacy/treaties/propose", headers={"Idempotency-Key": "same-key"}, json=payload)
             treaty = next(obj for obj in session.added if obj.__class__.__name__ == "TreatyORM")
+            first_payload = first.json()
             session.existing = treaty
+            # Simulate the client losing the first response after the write committed.
             replay = await client.post("/api/v1/diplomacy/treaties/propose", headers={"Idempotency-Key": "same-key"}, json=payload)
             conflict = await client.post(
                 "/api/v1/diplomacy/treaties/propose",
@@ -234,9 +236,10 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
         assert first.status_code == 201
         assert replay.status_code == 201
         assert conflict.status_code == 409
-        assert first.json()["id"] == replay.json()["id"]
-        assert any(obj.__class__.__name__ == "EventORM" for obj in session.added)
-        assert any(obj.__class__.__name__ == "EventOutboxORM" for obj in session.added)
+        assert replay.json() == first_payload
+        assert len([obj for obj in session.added if obj.__class__.__name__ == "TreatyORM"]) == 1
+        assert len([obj for obj in session.added if obj.__class__.__name__ == "EventORM"]) == 1
+        assert len([obj for obj in session.added if obj.__class__.__name__ == "EventOutboxORM"]) == 1
     finally:
         app.dependency_overrides.clear()
 

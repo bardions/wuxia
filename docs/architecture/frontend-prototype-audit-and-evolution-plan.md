@@ -1,7 +1,7 @@
 # Frontend Prototype Audit and Evolution Plan
 
 **Date**: 2026-09-24  
-**Last reviewed**: 2026-09-28
+**Last reviewed**: 2026-09-29
 **Reference prototype**: `https://chronicles-of-the-unknown-ui.v0.build/`  
 **Product source of truth**: `docs/package/01_PROJECT_VISION.md` and `docs/architecture/frontend-living-chronicle-implementation-plan.md`
 
@@ -19,43 +19,31 @@ The target frontend question remains:
 
 ## Current Implementation State
 
-Reviewed 2026-09-28. The presentation roadmap slices are implemented across Today, Chronicle, People, Annals, Sect, and the shared navigation shell:
+Reviewed 2026-09-28. The presentation roadmap slices are implemented across Today, Chronicle, People, Annals, Sect, and the shared navigation shell.
 
-- Today and Chronicle use shared editorial framing, server-backed event/chronicle text, and explicit missing-record states instead of invented scene details.
-- People is role-grouped and behavior-led; event-derived behavior links to its source thread, with deterministic authored identity vignettes used only when no event behavior exists.
-- Annals presents a chronological event timeline while retaining seasonal snapshots, epoch summaries, tournament annals, memorial navigation, and exports.
-- Sect is an interpretation surface for identity, people, traditions, institutions, reputation, and milestones; missing values are presented as not recorded rather than inferred lore.
-- Mobile navigation uses Today, Chronicle, Sect, People, and Annals when unlocked. Active destinations expose `aria-current="page"`; reveal gating remains milestone-aware.
-- Narrative QA removed unsupported regions, omens, prices, obligations, and external reputation claims from short-read fallbacks. Canonical event, dossier, evolution, and deterministic identity sources remain authoritative.
-- Short-read contract regression coverage now verifies factual empty states on Today, Chronicle, and Sect; desktop/mobile current-page semantics; Day 1 hiding Annals and Decisions; and mobile content clearance below the fixed navigation.
-- The empty-dossier regression exposed a client-derived Sect historical title. `/sect` now shows `No historical title recorded` unless the public dossier supplies a title.
-- People and Story Thread provenance coverage now verifies latest participant-event behavior and exact source-thread targets, selected-event relationship/chronicle association, and explicit-memory-only rendering.
-- Removed invented Story Thread memories derived from participant roles and fixed event-type prose from People timelines; when canonical memory or event narrative is absent, the UI uses a factual empty state.
-- Cross-surface event parity now has a shared route fixture that follows one event across Today, Chronicle, People, the person dossier, and Story Thread, checking its consequence, unresolved question, relationship hook, chronicle text, and event-ID links.
-- Chronicle detail now selects the event matching the persisted chronicle's `event_id` before rendering immediate event context, preventing a newer unrelated event from being paired with that chronicle.
-- Missing-projection resilience now has independent route coverage for absent explicit memories, absent chronicles, and absent relationship transitions. Tests assert that event scene/consequence and any still-present projections remain visible, while the missing section uses a neutral absence state.
-- The relationship-absence case also covers the person dossier: its event timeline remains visible while the relationship panel reports that no relationship has entered the story.
-- Loading/read-failure semantics now distinguish pending and failed event, chronicle, and relationship reads from authoritative empty states on Story Thread, the Chronicle reader, and person dossiers.
-- Story Thread detail and index, Chronicle, and profile surfaces expose retry actions; already-loaded canonical facts/projections remain visible during a refresh failure, and empty cached data is not mislabeled as authoritative absence.
-- Route-state consistency now extends to People roster, Sect overview/evolution, and Annals snapshots, public dossier, event timeline, and participant names. Pending, failure, successful-empty, and recovered states are distinct; retry preserves available canonical roster/archive data.
-- Notifications now separates unread-summary and inbox-page failures from a quiet inbox, offers independent retries, and retains successfully loaded notifications when the summary fails.
-- Diplomacy now reports treaty, rival, realm-feed, landmark, and source-event read failures independently; failed reads do not become empty-record claims, available sibling projections remain visible, and tab counts use loading/unavailable markers instead of false zeroes.
-- Recovery coverage confirms notification acknowledge and dismiss mutations still execute after query recovery and treaty proposal remains available during treaty-read failure.
-- Post-mutation reconciliation tests verify acknowledge updates unread count, dismiss removes only its target row, and treaty proposal returns one server-confirmed treaty that remains singular after tab navigation.
-- Treaty proposal mutation awaits Diplomacy query invalidation so async completion includes active treaty projection reconciliation.
+- Short-read copy and missing-data states remain grounded in canonical event, dossier, evolution, or deterministic identity sources.
+- Navigation exposes milestone-aware destinations and `aria-current="page"`; responsive Chronicle coverage remains at 390px and 768px.
+- People and Story Thread preserve event provenance, source links, relationship transitions, chronicle excerpts, and explicit memories; participation alone does not fabricate memory.
+- Cross-surface event parity binds Chronicle context to `chronicle.event_id` and follows one event through Today, Chronicle, People, profile, and Story Thread.
+- Pending, failed, successful-empty, and recovered reads are distinguished across Story Thread, Chronicle, People, Sect/evolution, Annals, Notifications, and Diplomacy; retries preserve available sibling projections.
+- Mutation recovery now covers founding decisions, Sect rename, individual and batch notification actions, treaty proposal, and Arrival Letter completion.
+- Notification and founding retries preserve idempotency keys per event/action or unchanged response payload; treaty proposal keys persist for unchanged payloads; Arrival Letter completion reuses its key and waits for server success before changing local completion state.
+- Successful notification/treaty mutations reconcile server projections; treaty proposals and batch/single notification actions are covered against duplicate rows/effects.
+- Durable, player-scoped server replay now covers Arrival Letter completion and notification acknowledge/dismiss single and batch mutations. Same-key/same-payload retries return the stored response; changed-payload reuse conflicts. The migration and ORM are registered, and frontend mutations forward stable keys.
+- Sect-action and Treaty replay tests cover committed-response-lost retries; Treaty replay returns the same result with exactly one treaty, event, and outbox record. PostgreSQL 16 integration now passes for sequential sect-action replay and concurrent Arrival Letter replay, with one durable replay row and matching responses.
 
-Recorded verification includes frontend typecheck, the earlier 19-test route baseline, focused founding-flow and People/profile tests, and the Chronicle responsive check at 390px and 768px. The People/Sect/Annals route-state matrix passed 10 tests. The final Notifications/Diplomacy group passed 7 tests, including BFF and breach/expiration coverage, independent sibling-query failures, and post-mutation reconciliation checks. Playwright continues to log backend `ECONNREFUSED 127.0.0.1:18000` from the frontend server while route fixtures intercept data; these logs have not represented route-test failures.
+Verification: the focused public API, sect-action, and Treaty route suites passed (23 tests); both Postgres integration tests passed against a disposable PostgreSQL 16 instance. Revision `2026_09_29_0024` applied successfully from its declared parent and PostgreSQL recorded it as head. A full upgrade from an empty database remains blocked in pre-existing revision `2026_09_15_0019`, which references `rival_sects` before that table exists; the new revision was therefore verified from its parent, not through the full historical chain. Backend compilation, offline SQL rendering, and CRLF-aware `git diff --check` passed. Frontend mutation recovery remains covered by the previously passing 13-test matrix and frontend typecheck. Earlier route-state matrices cover People/Sect/Annals (10 tests) and Notifications/Diplomacy (9 tests). Playwright's known `ECONNREFUSED 127.0.0.1:18000` logs are non-fatal under intercepted fixtures.
 
-## Next Roadmap Slice: Mutation Failure and Idempotent Retry
+## Next Roadmap Slice: Idempotency Rollout Confidence
 
-Successful writes now reconcile against server-backed read projections. Next, verify recoverable write failures and retry behavior without duplicate notification actions or treaty proposals.
+The server replay contract is implemented for Arrival Letter and notification mutations. The next step is operational confidence for the new persistence path, without changing simulation authority or gameplay behavior.
 
-- Simulate a failed acknowledge/dismiss response followed by a successful retry; verify the same event receives one effective state change and the mutation error remains distinct from query errors.
-- Simulate a failed treaty proposal followed by a retry using the same idempotency key; verify at most one canonical treaty appears after projection refresh.
-- Confirm pending controls prevent accidental duplicate submissions while retrying.
-- Retain all route-state, event-parity, missing-projection, era-gate, and responsive Chronicle tests.
+- Repair or reconcile the earlier migration dependency so a clean database can upgrade through the full history, then rerun the full-chain upgrade test.
+- Extend PostgreSQL concurrency coverage to same-key/different-payload requests and verify conflicts do not create extra state.
+- Define retention and cleanup policy for replay records, ensuring the supported client retry horizon is preserved.
+- Decide on bounded observability for replay hits and key conflicts without logging raw idempotency keys or sensitive payloads.
 
-**Acceptance**: retrying a failed write with its original idempotency key produces one authoritative state change and one reflected record, with mutation failures clearly distinct from read failures. No simulation, event projection, or gameplay behavior changes are in scope.
+**Acceptance**: a clean PostgreSQL database upgrades through the full migration history; concurrent replay and mismatch tests preserve one authoritative effect; retention and observability choices are documented before cleanup or metrics are introduced. No simulation authority or gameplay behavior changes are in scope.
 
 ## Prototype Audit
 

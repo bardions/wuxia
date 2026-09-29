@@ -250,6 +250,65 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Mei", { exact: true }).first()).toBeVisible();
   });
 
+  test("Arrival Letter stays open after completion failure and closes after retry succeeds", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    let arrivalCompletedAt: string | null = null;
+    let completionAttempts = 0;
+    const completionKeys: string[] = [];
+    let releaseArrival = () => {};
+    const arrivalGate = new Promise<void>((resolve) => { releaseArrival = resolve; });
+    let signalArrivalRetry = () => {};
+    const arrivalRetryReceived = new Promise<void>((resolve) => { signalArrivalRetry = resolve; });
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "player-1", username: "keeper", email: "keeper@example.com", arrival_letter_completed_at: arrivalCompletedAt, sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "sky", sect_age: 1, momentum_current: 72, momentum_cap: 100 }] }),
+      });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "agent-1", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", traits: [], goals: [] }]) });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/player/onboarding/arrival-letter", async (route) => {
+      completionAttempts += 1;
+      completionKeys.push(route.request().headers()["idempotency-key"] || "");
+      if (completionAttempts === 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "arrival completion failed" }) });
+        return;
+      }
+      signalArrivalRetry();
+      await arrivalGate;
+      arrivalCompletedAt = "2026-09-28T00:00:00Z";
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ completed_at: arrivalCompletedAt }) });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("Arrival Letter")).toBeVisible();
+    await page.getByRole("button", { name: "Enter Today" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "arrival completion failed" })).toBeVisible();
+    await expect(page.getByText("Arrival Letter")).toBeVisible();
+    expect(await page.evaluate(() => window.localStorage.getItem("wuxia_arrival_letter_seen"))).not.toBe("true");
+
+    await page.getByRole("button", { name: /Retry arrival completion/i }).click();
+    await arrivalRetryReceived;
+    await expect(page.getByRole("button", { name: "Recording arrival…" })).toBeDisabled();
+    expect(completionAttempts).toBe(2);
+    releaseArrival();
+    await expect(page.getByText("Arrival Letter")).toHaveCount(0);
+    expect(completionAttempts).toBe(2);
+    expect(completionKeys[0]).toBeTruthy();
+    expect(completionKeys[1]).toBe(completionKeys[0]);
+  });
+
   test("People, Sect, and Annals show pending state before declaring records empty", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let releaseAgents: (() => void) | undefined;
@@ -676,6 +735,66 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("The Recovered Title")).toBeVisible();
   });
 
+  test("Sect rename recovers from failed PATCH and refreshes player projection", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let sectName = "Cloud Peak Sect";
+    let renameAttempts = 0;
+    const renamePayloads: string[] = [];
+    let releaseRename = () => {};
+    const renameGate = new Promise<void>((resolve) => { releaseRename = resolve; });
+    let signalRenameRetry = () => {};
+    const renameRetryReceived = new Promise<void>((resolve) => { signalRenameRetry = resolve; });
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "player-1", username: "keeper", email: "keeper@example.com", arrival_letter_completed_at: "2026-09-01T00:00:00Z", sects: [{ id: "sect-1", name: sectName, tier: "sky", sect_age: 20, momentum_current: 72, momentum_cap: 100 }] }),
+      });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/name", async (route) => {
+      renameAttempts += 1;
+      const body = route.request().postDataJSON() as { name: string };
+      renamePayloads.push(body.name);
+      if (renameAttempts === 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "rename write failed" }) });
+        return;
+      }
+      signalRenameRetry();
+      await renameGate;
+      sectName = body.name;
+      await route.fulfill({ status: 204, body: "" });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/evolution", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sect_id: "sect-1", mastery_states: [], recent_discoveries: [], recent_identity_events: [] }) });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/public-dossier", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sect_id: "sect-1" }) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+
+    await page.goto("/sect");
+    await page.getByRole("button", { name: "Rename Sect" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const nameInput = page.getByRole("dialog").locator('input[type="text"]');
+    await nameInput.fill("Cloud Peak Reframed");
+    const saveButton = page.getByRole("button", { name: "Save Name" });
+    await saveButton.click();
+    await expect(page.getByRole("alert").filter({ hasText: "rename write failed" })).toBeVisible();
+    await expect(saveButton).toBeEnabled();
+
+    await saveButton.click();
+    await renameRetryReceived;
+    await expect(page.getByRole("button", { name: "Naming..." })).toBeDisabled();
+    releaseRename();
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Cloud Peak Reframed" })).toBeVisible();
+    expect(renameAttempts).toBe(2);
+    expect(renamePayloads).toEqual(["Cloud Peak Reframed", "Cloud Peak Reframed"]);
+  });
+
   test("Today and Chronicle empty states stay factual without canonical records", async ({ page, context }) => {
     await seedSession(page, context, 1);
     await page.route("**/api/backend/api/v1/events**", async (route) => {
@@ -813,6 +932,12 @@ test.describe("Alpha route smoke", () => {
   test("Founding response becomes the day's consequence", async ({ page, context }) => {
     await seedSession(page, context, 1);
     let actionResolved = false;
+    let actionAttempts = 0;
+    const actionKeys: string[] = [];
+    let releaseActionRetry = () => {};
+    const actionRetryGate = new Promise<void>((resolve) => { releaseActionRetry = resolve; });
+    let signalActionRetry = () => {};
+    const actionRetryReceived = new Promise<void>((resolve) => { signalActionRetry = resolve; });
 
     await page.route("**/api/backend/api/v1/events**", async (route) => {
       const events = actionResolved
@@ -866,6 +991,14 @@ test.describe("Alpha route smoke", () => {
       });
     });
     await page.route("**/api/backend/api/v1/sect-actions**", async (route) => {
+      actionAttempts += 1;
+      actionKeys.push(route.request().headers()["idempotency-key"] || "");
+      if (actionAttempts === 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "founding write failed" }) });
+        return;
+      }
+      signalActionRetry();
+      await actionRetryGate;
       actionResolved = true;
       await route.fulfill({
         status: 200,
@@ -893,6 +1026,13 @@ test.describe("Alpha route smoke", () => {
     await page.getByRole("button", { name: /Ask what they saw/ }).click();
     await expect(page.getByRole("button", { name: /Train Mei|Ask/ }).last()).toBeVisible();
     await page.getByRole("button", { name: /Train Mei|Ask/ }).last().click();
+    await expect(page.getByRole("alert").filter({ hasText: "founding write failed" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Train Mei|Ask/ }).last()).toBeEnabled();
+    await page.getByRole("button", { name: /Train Mei|Ask/ }).last().click();
+    await actionRetryReceived;
+    await expect(page.getByRole("button", { name: "Guiding the disciple..." })).toBeDisabled();
+    expect(actionAttempts).toBe(2);
+    releaseActionRetry();
     await expect(page.getByRole("article").getByText("The chosen disciple stayed after the others left.").first()).toBeVisible();
     await expect(page.getByText("The disciple and elder now carry this moment between them.").first()).toBeVisible();
     await expect(page.getByText("Freshly entered into the founding record")).toBeVisible();
@@ -901,6 +1041,9 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Founding Chapter 2/6").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: /Chapter Consequence/ }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Proceed to Chapter|Enter the Living Realm/ })).toBeVisible();
+    expect(actionAttempts).toBe(2);
+    expect(actionKeys[0]).toBeTruthy();
+    expect(actionKeys[1]).toBe(actionKeys[0]);
   });
 
   test("People dossier links timeline and current thread directly to story chains", async ({ page, context }) => {
@@ -2015,6 +2158,82 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Server-confirmed proposal record.")).toHaveCount(1);
   });
 
+  test("Failed treaty proposal retry reuses idempotency key and creates one treaty", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let proposalAttempts = 0;
+    let proposal: Record<string, unknown> | undefined;
+    const idempotencyKeys: string[] = [];
+    let releaseProposalRetry = () => {};
+    const proposalRetryGate = new Promise<void>((resolve) => { releaseProposalRetry = resolve; });
+    let signalProposalRetry = () => {};
+    const proposalRetryReceived = new Promise<void>((resolve) => { signalProposalRetry = resolve; });
+    await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        proposalAttempts += 1;
+        idempotencyKeys.push(request.headers()["idempotency-key"] || "");
+        if (proposalAttempts === 1) {
+          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "proposal write failed" }) });
+          return;
+        }
+        signalProposalRetry();
+        await proposalRetryGate;
+        proposal = {
+          id: "treaty-idempotent-retry",
+          kind: "trade_agreement",
+          initiator_sect_id: "sect-1",
+          initiator_sect_name: "Cloud Peak Sect",
+          target_sect_id: "rival-1",
+          target_sect_name: "Azure Crane Pavilion",
+          status: "active",
+          proposed_at: "2026-09-28T00:00:00Z",
+          expires_at: "2026-10-28T00:00:00Z",
+          duration_days: 30,
+          days_remaining: 30,
+          trade_yield_bonus: 0.15,
+          breach_penalty_score: 20,
+          notes: "One treaty created by an idempotent retry.",
+        };
+        await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(proposal) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(proposal ? [proposal] : []) });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/landmarks", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/rivals**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/realm/world-feed**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+
+    await page.goto("/diplomacy");
+    await page.getByRole("button", { name: "Propose Diplomatic Treaty" }).click();
+    const submitButton = page.getByRole("button", { name: "Seal & Dispatch Treaty" });
+    await submitButton.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Treaty proposal could not be saved" })).toBeVisible();
+    await expect(submitButton).toBeEnabled();
+    await submitButton.click();
+    await proposalRetryReceived;
+    await expect(page.getByRole("button", { name: "Submitting..." })).toBeDisabled();
+    expect(proposalAttempts).toBe(2);
+    releaseProposalRetry();
+
+    await expect(page.getByText("One treaty created by an idempotent retry.")).toBeVisible();
+    expect(proposalAttempts).toBe(2);
+    expect(idempotencyKeys[0]).toBeTruthy();
+    expect(idempotencyKeys[1]).toBe(idempotencyKeys[0]);
+    await expect(page.getByText("One treaty created by an idempotent retry.")).toHaveCount(1);
+    await page.getByRole("button", { name: /Recognized Rivals/ }).click();
+    await page.getByRole("button", { name: /Treaties/ }).click();
+    await expect(page.getByText("One treaty created by an idempotent retry.")).toHaveCount(1);
+  });
+
   test("Notifications preserves inbox when unread summary fails", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let allowSummary = false;
@@ -2037,6 +2256,153 @@ test.describe("Alpha route smoke", () => {
     allowSummary = true;
     await page.getByRole("button", { name: /Retry unread count/i }).click();
     await expect(page.getByText("1 unread")).toBeVisible();
+  });
+
+  test("Failed notification acknowledge retry reuses its idempotency key", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let acknowledgeAttempts = 0;
+    let dismissAttempts = 0;
+    let acknowledged = false;
+    let dismissed = false;
+    const acknowledgeKeys: string[] = [];
+    const dismissKeys: string[] = [];
+    let releaseAcknowledge = () => {};
+    const acknowledgeGate = new Promise<void>((resolve) => { releaseAcknowledge = resolve; });
+    let signalAcknowledgeRetry = () => {};
+    const acknowledgeRetryReceived = new Promise<void>((resolve) => { signalAcknowledgeRetry = resolve; });
+    await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (request.method() === "POST" && url.pathname.endsWith("/notice-idempotent/acknowledge")) {
+        acknowledgeAttempts += 1;
+        acknowledgeKeys.push(request.headers()["idempotency-key"] || "");
+        if (acknowledgeAttempts === 1) {
+          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "acknowledgement write failed" }) });
+          return;
+        }
+        signalAcknowledgeRetry();
+        await acknowledgeGate;
+        acknowledged = true;
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (request.method() === "POST" && url.pathname.endsWith("/notice-idempotent/dismiss")) {
+        dismissAttempts += 1;
+        dismissKeys.push(request.headers()["idempotency-key"] || "");
+        if (dismissAttempts === 1) {
+          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "dismissal write failed" }) });
+          return;
+        }
+        dismissed = true;
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (url.pathname.endsWith("/summary")) {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unread_count: acknowledged && !dismissed ? 0 : dismissed ? 0 : 1 }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(dismissed ? [] : [{ event_id: "notice-idempotent", sect_name: "Cloud Peak Sect", occurred_at: "2026-09-08T00:00:00Z", notification_kind: "identity_discovery", headline: "Retry this acknowledgement", summary: "The server owns the final read state.", unread: !acknowledged }]),
+      });
+    });
+
+    await page.goto("/notifications");
+    const notice = page.getByRole("article").filter({ hasText: "Retry this acknowledgement" });
+    await notice.getByRole("button", { name: "Acknowledge" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "acknowledgement write failed" })).toBeVisible();
+    await notice.getByRole("button", { name: "Acknowledge" }).click();
+    await acknowledgeRetryReceived;
+    await expect(notice.getByRole("button", { name: "Updating..." })).toBeDisabled();
+    releaseAcknowledge();
+
+    await expect(page.getByText("0 unread")).toBeVisible();
+    await expect(page.getByRole("article").filter({ hasText: "Retry this acknowledgement" })).toHaveCount(1);
+
+    const recoveredNotice = page.getByRole("article").filter({ hasText: "Retry this acknowledgement" });
+    await recoveredNotice.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "dismissal write failed" })).toBeVisible();
+    await recoveredNotice.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(page.locator("#notification-notice-idempotent")).toHaveCount(0);
+
+    expect(acknowledgeAttempts).toBe(2);
+    expect(acknowledgeKeys[0]).toBeTruthy();
+    expect(acknowledgeKeys[1]).toBe(acknowledgeKeys[0]);
+    expect(dismissAttempts).toBe(2);
+    expect(dismissKeys[0]).toBeTruthy();
+    expect(dismissKeys[1]).toBe(dismissKeys[0]);
+    expect(dismissKeys[0]).not.toBe(acknowledgeKeys[0]);
+  });
+
+  test("Batch notification retries preserve key and selected event set", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let acknowledgeAttempts = 0;
+    let dismissAttempts = 0;
+    let acknowledged = false;
+    let dismissed = false;
+    const batchKeys: Record<string, string[]> = { acknowledge: [], dismiss: [] };
+    const batchEventSets: Record<string, string[][]> = { acknowledge: [], dismiss: [] };
+    await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (request.method() === "POST" && url.pathname.endsWith("/acknowledge/batch")) {
+        acknowledgeAttempts += 1;
+        batchKeys.acknowledge.push(request.headers()["idempotency-key"] || "");
+        batchEventSets.acknowledge.push((request.postDataJSON() as { event_ids: string[] }).event_ids);
+        if (acknowledgeAttempts === 1) {
+          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "batch acknowledge failed" }) });
+          return;
+        }
+        acknowledged = true;
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (request.method() === "POST" && url.pathname.endsWith("/dismiss/batch")) {
+        dismissAttempts += 1;
+        batchKeys.dismiss.push(request.headers()["idempotency-key"] || "");
+        batchEventSets.dismiss.push((request.postDataJSON() as { event_ids: string[] }).event_ids);
+        if (dismissAttempts === 1) {
+          await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "batch dismiss failed" }) });
+          return;
+        }
+        dismissed = true;
+        await route.fulfill({ status: 204, body: "" });
+        return;
+      }
+      if (url.pathname.endsWith("/summary")) {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unread_count: acknowledged && !dismissed ? 0 : dismissed ? 0 : 2 }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(dismissed ? [] : [
+          { event_id: "batch-notice-1", sect_name: "Cloud Peak Sect", occurred_at: "2026-09-08T00:00:00Z", notification_kind: "identity_discovery", headline: "Batch notice one", summary: "First selected notice.", unread: !acknowledged },
+          { event_id: "batch-notice-2", sect_name: "Cloud Peak Sect", occurred_at: "2026-09-08T00:01:00Z", notification_kind: "relationship_consequence", headline: "Batch notice two", summary: "Second selected notice.", unread: !acknowledged },
+        ]),
+      });
+    });
+
+    await page.goto("/notifications");
+    await page.getByRole("button", { name: "Acknowledge Page (2)" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "batch acknowledge failed" })).toBeVisible();
+    await page.getByRole("button", { name: "Acknowledge Page (2)" }).click();
+    await expect(page.getByText("0 unread")).toBeVisible();
+    expect(acknowledgeAttempts).toBe(2);
+    expect(batchKeys.acknowledge[1]).toBe(batchKeys.acknowledge[0]);
+    expect(batchEventSets.acknowledge[1]).toEqual(batchEventSets.acknowledge[0]);
+    await expect(page.getByRole("article").filter({ hasText: "Batch notice one" })).toHaveCount(1);
+    await expect(page.getByRole("article").filter({ hasText: "Batch notice two" })).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Dismiss Page" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "batch dismiss failed" })).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss Page" }).click();
+    await expect(page.getByText("The archive is quiet")).toBeVisible();
+    expect(dismissAttempts).toBe(2);
+    expect(batchKeys.dismiss[1]).toBe(batchKeys.dismiss[0]);
+    expect(batchEventSets.dismiss[1]).toEqual(batchEventSets.dismiss[0]);
+    expect(batchKeys.dismiss[0]).not.toBe(batchKeys.acknowledge[0]);
   });
 
   test("Diplomacy reports independent rival, feed, and landmark read failures", async ({ page, context }) => {

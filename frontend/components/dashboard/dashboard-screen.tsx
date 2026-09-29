@@ -100,10 +100,14 @@ function ArrivalLetter({
   sectName,
   agents,
   onEnter,
+  pending,
+  error,
 }: {
   sectName?: string;
   agents: Agent[];
   onEnter: () => void;
+  pending: boolean;
+  error: string;
 }) {
   const foundingCast = agents.slice(0, 5);
 
@@ -137,7 +141,12 @@ function ArrivalLetter({
 
       <div className="mt-7 flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">The first situation is waiting for your attention. Today, you will listen before you lead.</p>
-        <button type="button" onClick={onEnter} className="min-h-11 shrink-0 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c]">Enter Today</button>
+        <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+          {error && <p role="alert" className="max-w-sm text-xs text-[var(--cinnabar)]">{error}</p>}
+          <button type="button" onClick={onEnter} disabled={pending} className="min-h-11 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c] disabled:cursor-not-allowed disabled:opacity-60">
+            {pending ? "Recording arrival…" : error ? "Retry arrival completion" : "Enter Today"}
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -157,14 +166,17 @@ function DayOneToday({
   arrivalLetterCompletedAt?: string | null;
 }) {
   const [showArrival, setShowArrival] = React.useState(false);
+  const [arrivalError, setArrivalError] = React.useState("");
   const [chosenAgent, setChosenAgent] = React.useState<Agent | undefined>(
     agents.find((agent) => !deriveKeyRole(agent).isElder) || agents[0],
   );
   const [responseKind, setResponseKind] = React.useState("stay_with_them");
   const [result, setResult] = React.useState<SectActionResult>();
   const [error, setError] = React.useState("");
+  const actionAttempt = React.useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
   const mutation = useExecuteSectAction(sect?.id);
   const arrivalMutation = useCompleteArrivalLetter();
+  const arrivalIdempotencyKey = React.useRef<string | null>(null);
   const relationshipHistory = useRelationshipHistory(sect?.id);
   const currentEvent = events[0];
   const mentionedIds = new Set(currentEvent?.participants?.map((participant) => participant.agent_id) || []);
@@ -209,18 +221,35 @@ function DayOneToday({
   }, [arrivalLetterCompletedAt]);
 
   function enterToday() {
-    window.localStorage.setItem("wuxia_arrival_letter_seen", "true");
-    arrivalMutation.mutate();
-    setShowArrival(false);
+    setArrivalError("");
+    arrivalIdempotencyKey.current ||= globalThis.crypto?.randomUUID?.() || `${Date.now()}-arrival-letter`;
+    arrivalMutation.mutate(arrivalIdempotencyKey.current, {
+      onSuccess: () => {
+        arrivalIdempotencyKey.current = null;
+        window.localStorage.setItem("wuxia_arrival_letter_seen", "true");
+        setShowArrival(false);
+      },
+      onError: (error) => setArrivalError(mutationMessage(error)),
+    });
   }
 
   function supportChosenAgent() {
     if (!chosenAgent) return;
     setError("");
+    const fingerprint = JSON.stringify({ action: "train_disciple", sectId: sect?.id, targetAgentId: chosenAgent.id, responseKind });
+    if (!actionAttempt.current || actionAttempt.current.fingerprint !== fingerprint) {
+      actionAttempt.current = {
+        fingerprint,
+        idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-founding-mission`,
+      };
+    }
     mutation.mutate(
-      { action: "train_disciple", targetAgentId: chosenAgent.id, responseKind, idempotencyKey: globalThis.crypto?.randomUUID?.() || `${Date.now()}-founding-mission` },
+      { action: "train_disciple", targetAgentId: chosenAgent.id, responseKind, idempotencyKey: actionAttempt.current.idempotencyKey },
       {
-        onSuccess: (nextResult) => setResult(nextResult),
+        onSuccess: (nextResult) => {
+          actionAttempt.current = null;
+          setResult(nextResult);
+        },
         onError: (nextError) => setError(mutationMessage(nextError)),
       },
     );
@@ -229,7 +258,7 @@ function DayOneToday({
   return (
     <AppShell headerTitle={sect?.name || "The Founding Chapter"} headerSubtitle="Today">
       <div className="space-y-8">
-        {showArrival && <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} />}
+        {showArrival && <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} pending={arrivalMutation.isPending} error={arrivalError} />}
         <header className="border-b border-[var(--border-strong)] pb-6">
           <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--gold)]">
             Dawn {getSectDay(sect)} · Founding Year

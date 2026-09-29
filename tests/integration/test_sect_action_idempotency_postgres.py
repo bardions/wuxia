@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from datetime import UTC, datetime, timezone
@@ -19,6 +20,7 @@ from wuxia.application.auth_service import Principal
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
@@ -57,6 +59,7 @@ async def clean_sect_action_tables(session_factory):
                 """
                 TRUNCATE TABLE
                     sect_action_idempotency,
+                    player_mutation_idempotency,
                     sects,
                     players
                 RESTART IDENTITY CASCADE
@@ -71,6 +74,7 @@ async def clean_sect_action_tables(session_factory):
                 """
                 TRUNCATE TABLE
                     sect_action_idempotency,
+                    player_mutation_idempotency,
                     sects,
                     players
                 RESTART IDENTITY CASCADE
@@ -153,11 +157,13 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             first = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+            first_payload = first.json()
+            # Simulate a committed request whose response was lost by discarding it before retry.
             second = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
 
         assert first.status_code == 201, first.text
         assert second.status_code == 201, second.text
-        assert second.json() == first.json()
+        assert second.json() == first_payload
 
         async with session_factory() as session:
             rows = (
@@ -173,5 +179,84 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
         assert rows[0].sect_id == sect_id
         assert rows[0].request_hash
         assert rows[0].response_payload["action"] == "train_disciple"
+
+        async with session_factory() as session:
+            persisted_sect = await session.get(SectORM, sect_id)
+
+        assert persisted_sect is not None
+        assert persisted_sect.momentum_current == first_payload["momentum_after"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_arrival_letter_concurrent_same_key_requests_replay_once(
+    session_factory,
+    clean_sect_action_tables,
+) -> None:
+    player_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    async with session_factory() as session:
+        session.add(
+            PlayerORM(
+                id=player_id,
+                username=f"arrival-{uuid.uuid4().hex[:8]}",
+                email=f"arrival-{uuid.uuid4().hex[:8]}@example.com",
+                created_at=now,
+                last_active_at=now,
+            )
+        )
+        await session.commit()
+
+    async def _session_override() -> AsyncSession:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    app = main_module.app
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+
+    try:
+        headers = {"Idempotency-Key": "arrival-concurrent-001"}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            first, second = await asyncio.gather(
+                client.post("/api/v1/player/onboarding/arrival-letter", headers=headers),
+                client.post("/api/v1/player/onboarding/arrival-letter", headers=headers),
+            )
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 200, second.text
+        assert second.json() == first.json()
+
+        async with session_factory() as session:
+            records = (
+                await session.execute(
+                    select(PlayerMutationIdempotencyORM).where(
+                        PlayerMutationIdempotencyORM.player_id == player_id,
+                        PlayerMutationIdempotencyORM.operation == "arrival_letter.complete",
+                        PlayerMutationIdempotencyORM.idempotency_key == "arrival-concurrent-001",
+                    )
+                )
+            ).scalars().all()
+            persisted_player = await session.get(PlayerORM, player_id)
+
+        assert len(records) == 1
+        assert records[0].response_payload == first.json()
+        assert persisted_player is not None
+        assert persisted_player.arrival_letter_completed_at is not None
     finally:
         app.dependency_overrides.clear()

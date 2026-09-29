@@ -201,9 +201,9 @@ export async function executeSectAction({ sectId, action, targetAgentId, respons
   });
 }
 
-export async function completeArrivalLetter(): Promise<{ completed_at: string }> {
+export async function completeArrivalLetter(idempotencyKey?: string): Promise<{ completed_at: string }> {
   if (demoMode) return { completed_at: new Date().toISOString() };
-  return requestMutation<{ completed_at: string }>({ path: "/api/v1/player/onboarding/arrival-letter" });
+  return requestMutation<{ completed_at: string }>({ path: "/api/v1/player/onboarding/arrival-letter", idempotencyKey });
 }
 
 export async function getActiveSectActions(sectId?: string): Promise<SectActionLifecycle[]> {

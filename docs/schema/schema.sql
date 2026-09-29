@@ -314,6 +314,26 @@ CREATE INDEX IF NOT EXISTS ix_player_notifications_unread
     ON player_notifications (player_id, dismissed_at, acknowledged_at);
 
 -- ---------------------------------------------------------------------------
+-- PLAYER_MUTATION_IDEMPOTENCY
+-- request/response replay records for player-facing mutation endpoints.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE player_mutation_idempotency (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id       UUID        NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+    operation       VARCHAR(80) NOT NULL,
+    idempotency_key VARCHAR(160) NOT NULL,
+    request_hash    VARCHAR(64) NOT NULL,
+    response_payload JSONB      NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_player_mutation_idempotency_operation_key
+        UNIQUE (player_id, operation, idempotency_key)
+);
+
+CREATE INDEX IF NOT EXISTS ix_player_mutation_idempotency_player_id
+    ON player_mutation_idempotency (player_id);
+
+-- ---------------------------------------------------------------------------
 -- SKILL_MODIFIERS (base skill stat effects)
 -- ---------------------------------------------------------------------------
 
