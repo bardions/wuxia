@@ -6,17 +6,20 @@ from datetime import date
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from wuxia.api.dependencies import (
     AdminGuard,
     AuthSvc,
     CurrentPrincipal,
+    DB,
     SimulationSchedulerSvc,
     SimulationWorkerSvc,
     enforce_sect_ownership,
 )
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.core.api_errors import ApiError
+from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 
 
 class EnqueueSimulationRequest(BaseModel):
@@ -49,6 +52,7 @@ class SimulationRunStatusResponse(BaseModel):
     simulation_date: date
     status: str
     attempts: int
+    chronicle_id: uuid.UUID | None = None
 
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
@@ -108,6 +112,7 @@ async def finalize_run_outputs(
 @router.get("/daily/runs/{run_id}", response_model=SimulationRunStatusResponse)
 async def get_daily_simulation_status(
     run_id: uuid.UUID,
+    session: DB,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
     worker: SimulationWorkerSvc,
@@ -116,12 +121,16 @@ async def get_daily_simulation_status(
     if run is None:
         raise ApiError(code="SIM_RUN_NOT_FOUND", message="Simulation run not found.", status=404)
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=run.sect_id)
+    chronicle_id = await session.scalar(
+        select(DailyChronicleORM.id).where(DailyChronicleORM.run_id == run.id)
+    )
     return SimulationRunStatusResponse(
         run_id=run.id,
         sect_id=run.sect_id,
         simulation_date=run.simulation_date,
         status=run.status,
         attempts=run.attempts,
+        chronicle_id=chronicle_id,
     )
 
 

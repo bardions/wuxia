@@ -286,7 +286,13 @@ jobs:
           print(json.loads(os.environ["RESPONSE_JSON"]).get("status", ""))
           PY
           )
-            if [[ "$STATUS" == "chronicle_pending" || "$STATUS" == "completed" ]]; then
+            CHRONICLE_ID=$(RESPONSE_JSON="$STATUS_RESPONSE" python - <<'PY'
+          import json
+          import os
+          print(json.loads(os.environ["RESPONSE_JSON"]).get("chronicle_id") or "")
+          PY
+          )
+            if [[ "$STATUS" == "completed" && -n "$CHRONICLE_ID" ]]; then
               break
             fi
             if [[ "$STATUS" == "dead_letter" || "$STATUS" == "failed" ]]; then
@@ -296,10 +302,11 @@ jobs:
             fi
             sleep 15
           done
-          if [[ "$STATUS" != "chronicle_pending" && "$STATUS" != "completed" ]]; then
-            echo "Synthetic simulation did not complete: $STATUS"
+          if [[ "$STATUS" != "completed" || -z "$CHRONICLE_ID" ]]; then
+            echo "Synthetic run did not persist its chronicle before timeout: status=$STATUS chronicle_id=${CHRONICLE_ID:-<empty>}"
             exit 1
           fi
+          echo "Synthetic run $RUN_ID completed with chronicle $CHRONICLE_ID"
           DASHBOARD=$(curl -fsS \
             -H "Authorization: Bearer $ACCESS_TOKEN" \
             -H "X-Admin-Key: $ADMIN_API_KEY" \

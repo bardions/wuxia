@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.core.api_errors import ApiError
@@ -464,7 +464,9 @@ class AuthService:
             raise
 
         token_row = await self._session.scalar(
-            select(RefreshTokenORM).where(RefreshTokenORM.token_hash == token_hash)
+            select(RefreshTokenORM)
+            .where(RefreshTokenORM.token_hash == token_hash)
+            .with_for_update()
         )
         if token_row is None:
             await self._log_audit(user_id=None, event_type="refresh_failed", metadata=metadata)
@@ -670,6 +672,11 @@ class AuthService:
 
     async def _apply_rate_limit(self, *, scope: str, bucket_key: str, limit: int) -> None:
         now = datetime.now(tz=timezone.utc)
+        lock_identity = f"auth-rate-limit:{scope}:{bucket_key}"
+        await self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_identity, 0))"),
+            {"lock_identity": lock_identity},
+        )
         bucket = await self._session.scalar(
             select(AuthRateLimitBucketORM)
             .where(

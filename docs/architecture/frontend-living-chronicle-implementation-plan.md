@@ -140,9 +140,9 @@ The focused public API, sect-action, and Treaty route suites passed 23 tests. Al
 
 ## Next Implementation Slice: Idempotency Rollout Confidence
 
-Triage the remaining `alembic check` output on a fresh database, separating real persistence gaps from intentional model-only differences, then resolve required drift. Document replay-record retention and privacy-conscious replay/conflict observability. Keep the retry window compatible with frontend stable-key behavior and do not log raw keys or request payloads.
+No missing runtime tables remain after forward migrations `0026`-`0029`; the remaining `alembic check` output is existing type/constraint/index drift that must be reviewed against the intended schema. Replay retention and privacy-conscious observability are documented in `docs/architecture/player-mutation-replay-retention-and-observability.md`. Keep the retry window compatible with frontend stable-key behavior and do not log raw keys or request payloads.
 
-**Acceptance**: clean and already-stamped PostgreSQL upgrades pass; Alembic drift is triaged and required differences are corrected; replay concurrency preserves one authoritative effect; retention and observability decisions are recorded before implementing cleanup or metrics. No gameplay decisions or reveal policy changes are in scope.
+**Acceptance**: clean and already-stamped PostgreSQL upgrades pass; no missing runtime tables remain; required Alembic type/constraint drift is corrected or approved; replay concurrency preserves one authoritative effect; retention and observability decisions are recorded before implementing cleanup or metrics. No gameplay decisions or reveal policy changes are in scope.
 
 ## Implementation Phases
 

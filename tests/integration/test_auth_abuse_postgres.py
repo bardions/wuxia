@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import wuxia.main as main_module
 import wuxia.infrastructure.database.session as session_module
 from wuxia.core.config import settings
-from wuxia.infrastructure.database.orm.auth import UserORM
+from wuxia.infrastructure.database.orm.auth import RefreshTokenFamilyORM, RefreshTokenORM, UserORM
 
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
@@ -349,3 +349,38 @@ async def test_concurrent_login_attack_triggers_protection(auth_client: AsyncCli
             )
         )
     assert int(rate_limited_events or 0) > 0
+
+
+@pytest.mark.asyncio
+async def test_concurrent_refresh_consumes_token_once_and_revokes_family(
+    auth_client: AsyncClient,
+) -> None:
+    ip = "203.0.113.44"
+    registration = await _register_user(
+        auth_client,
+        email="refresh-concurrent@example.com",
+        username="refresh_concurrent",
+        ip=ip,
+    )
+    initial_refresh = registration["refresh_token"]
+    payload = {"refresh_token": initial_refresh}
+
+    responses = await asyncio.gather(
+        auth_client.post("/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-1")),
+        auth_client.post("/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-2")),
+    )
+
+    successful = [response for response in responses if response.status_code == 200]
+    rejected = [response for response in responses if response.status_code == 401]
+    assert len(successful) == 1
+    assert len(rejected) == 1
+    assert rejected[0].json()["error"]["code"] == "AUTH_REFRESH_REUSED"
+
+    rotated_refresh = successful[0].json()["refresh_token"]
+    after_reuse = await auth_client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": rotated_refresh},
+        headers=_auth_headers(ip, "refresh-family-revoked"),
+    )
+    assert after_reuse.status_code == 401
+    assert after_reuse.json()["error"]["code"] == "AUTH_REFRESH_REVOKED"
