@@ -6,9 +6,11 @@ This document tracks the current product maturity, architectural readiness, rele
 
 It is meant to complement the roadmap, product vision, and execution plan rather than replace them. The goal is to keep product evolution, technical maturity, and launch-readiness aligned in a single source of truth.
 
-## Current Snapshot (2026-09-21)
+## Current Snapshot (2026-09-29)
 
-Project stage: Go for Closed Alpha with explicit early-loop clarity gates and resolved progression loop
+Project stage: Conditional Go for controlled internal testing; No-Go for wider closed-alpha expansion until migration/CI blockers and fresh staging evidence are cleared.
+
+Principal review summary (2026-09-29): At review start, pushed `main` was clean at `9934284`. The clean-database migration blocker at revision `2026_09_15_0019` is repaired: pristine PostgreSQL 16 now upgrades through head `2026_09_29_0025`, and a database stamped at `0024` but missing `rival_sects` is repaired by `0025`. The forward-only policy check also passes after adding markers to `0020`-`0023`. `alembic check` remains blocked by broad model/schema drift, including a missing `skills` table and existing constraint/type differences. Replay API and PostgreSQL concurrency tests remain green. Fresh active staging rehearsal evidence is still outstanding. The fix includes a narrowly scoped correction to historical `0019` because no later migration can execute before that revision fails on a pristine database; `0025` covers already-stamped databases.
 
 Principal review summary (2026-09-21): Root cause analysis of initial closed-alpha tester feedback conducted in `docs/package/26_CLOSED_ALPHA_ROOT_CAUSE_ANALYSIS_2026-09-21.md`. Discovered that UI dissatisfaction was 85% caused by UX and gating failures (hardcoded `sectDay < 20` lockouts and founding chapter stalling at Chapter 1/2) rather than surface visual issues. Resolved with dynamic 6-chapter narrative state machine, immediate living realm unlocking upon founding completion, clear "Choose Disciple to Train" copy, and upgraded luminous jade/obsidian contrast.
 
@@ -105,6 +107,19 @@ Closed Alpha candidate
 | Open Alpha | No-Go | Product and operational confidence are not yet broad enough for public exposure |
 | Beta | Conditional Go | Likely after retention proof, UX polish, and stronger production validation |
 | Version 1.0 | No-Go | Product and operational maturity still lag behind the long-term vision |
+
+### Current release blockers (2026-09-29)
+
+| Priority | Finding | Impact | Next action | Effort |
+|---|---|---|---|---|
+| P0 | `alembic check` reports broad model/schema drift on a freshly upgraded database, including a missing `skills` table plus existing type/constraint/index differences. | CI's migration drift gate remains red even though upgrade-to-head now succeeds. | Triage the reported drift against intended schema; add forward-only corrections for real database gaps and document intentional model-only differences. | Medium |
+| Resolved | Clean PostgreSQL upgrade previously failed at revision `2026_09_15_0019_npc_decision_persistence.py`, which referenced `rival_sects` before a migration created it. | Fresh environment provisioning was blocked. | Fixed pristine path in `0019` and added idempotent revision `2026_09_29_0025` for databases already stamped at `0024`; both paths passed disposable PostgreSQL 16 checks. | Complete |
+| Resolved | `scripts/check_forward_only.py` previously failed because revisions `0020`-`0023` lacked policy markers. | The required CI migration-policy step failed. | Added markers; the checker now passes. | Complete |
+| P1 | Refresh token consumption checks `consumed_at` before marking it consumed without an evident atomic single-consumer operation; current PostgreSQL test covers sequential reuse only. | Concurrent refresh requests may rotate the same token in parallel and weaken family reuse detection. | Make token consumption atomic and add a concurrent PostgreSQL regression test. | Small-Medium |
+| P1 | Production synthetic smoke accepts `chronicle_pending` and validates date-wide chronicle attempts rather than the specific synthetic run's persisted chronicle. | Deployment proof may pass while its own chronicle remains incomplete. | Await `completed` and assert the canonical chronicle by run identity, with a bounded timeout. | Small |
+| P1 | Active staging rehearsal is opt-in and no fresh report is recorded in this checkout. | Local test success does not establish live worker, outbox, and chronicle health for cohort exposure. | Run and archive the 50-100 user active rehearsal after local P0 gates pass. | Medium; requires Azure/rehearsal access |
+
+Latest validation: `.venv/bin/python scripts/check_forward_only.py` passes. PostgreSQL 16 full-history upgrade from an empty schema passes through head `2026_09_29_0025`; the stamped-at-`0024`/missing-table repair path also passes. `alembic check` still fails on broad drift; the repaired `rival_sects` columns no longer appear as type differences. PostgreSQL replay integration tests pass for sequential replay, concurrent same-key replay, and concurrent payload mismatch. No Azure workflow execution or live retention cohort was inspected in this review.
 
 ### Decision threshold
 

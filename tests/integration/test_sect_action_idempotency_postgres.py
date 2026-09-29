@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import wuxia.main as main_module
 import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.api import dependencies
+from wuxia.api.public import _get_player_mutation_replay, _store_player_mutation_response
 from wuxia.application.auth_service import Principal
+from wuxia.core.api_errors import ApiError
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.orm.players import PlayerORM
@@ -260,3 +262,78 @@ async def test_arrival_letter_concurrent_same_key_requests_replay_once(
         assert persisted_player.arrival_letter_completed_at is not None
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_player_mutation_concurrent_payload_mismatch_conflicts_once(
+    session_factory,
+    clean_sect_action_tables,
+) -> None:
+    player_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    async with session_factory() as session:
+        session.add(
+            PlayerORM(
+                id=player_id,
+                username=f"conflict-{uuid.uuid4().hex[:8]}",
+                email=f"conflict-{uuid.uuid4().hex[:8]}@example.com",
+                created_at=now,
+                last_active_at=now,
+            )
+        )
+        await session.commit()
+
+    async def submit(payload: dict[str, object]) -> tuple[str, dict[str, object] | None]:
+        async with session_factory() as session:
+            try:
+                replay = await _get_player_mutation_replay(
+                    session=session,
+                    player_id=player_id,
+                    operation="notification.acknowledge",
+                    idempotency_key="notification-race-001",
+                    request_payload=payload,
+                )
+                if replay is not None:
+                    await session.commit()
+                    return "replay", replay
+                response = {"accepted": True, "event_id": payload["event_id"]}
+                await _store_player_mutation_response(
+                    session=session,
+                    player_id=player_id,
+                    operation="notification.acknowledge",
+                    idempotency_key="notification-race-001",
+                    request_payload=payload,
+                    response_payload=response,
+                )
+                await session.commit()
+                return "stored", response
+            except ApiError as error:
+                await session.rollback()
+                if error.status != 409 or error.code != "IDEMPOTENCY_KEY_CONFLICT":
+                    raise
+                return "conflict", None
+
+    first_payload = {"event_id": str(uuid.uuid4())}
+    second_payload = {"event_id": str(uuid.uuid4())}
+    outcomes = await asyncio.gather(submit(first_payload), submit(second_payload))
+
+    assert sorted(outcome for outcome, _ in outcomes) == ["conflict", "stored"]
+    stored_response = next(response for outcome, response in outcomes if outcome == "stored")
+    assert stored_response in (
+        {"accepted": True, "event_id": first_payload["event_id"]},
+        {"accepted": True, "event_id": second_payload["event_id"]},
+    )
+
+    async with session_factory() as session:
+        records = (
+            await session.execute(
+                select(PlayerMutationIdempotencyORM).where(
+                    PlayerMutationIdempotencyORM.player_id == player_id,
+                    PlayerMutationIdempotencyORM.operation == "notification.acknowledge",
+                    PlayerMutationIdempotencyORM.idempotency_key == "notification-race-001",
+                )
+            )
+        ).scalars().all()
+
+    assert len(records) == 1
+    assert records[0].response_payload == stored_response

@@ -11,6 +11,7 @@ revision = "2026_09_16_0022"
 down_revision = "2026_09_16_0021"
 branch_labels = None
 depends_on = None
+FORWARD_ONLY = True
 
 
 def upgrade() -> None:

@@ -16,6 +16,24 @@ FORWARD_ONLY: bool = True
 
 
 def upgrade() -> None:
+    # Keep pristine installs viable; environments that already provisioned this table are unchanged.
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS rival_sects (
+            id UUID NOT NULL CONSTRAINT pk_rival_sects PRIMARY KEY,
+            name VARCHAR(120) NOT NULL CONSTRAINT uq_rival_sects_name UNIQUE,
+            tier sect_tier NOT NULL,
+            doctrine TEXT NOT NULL,
+            aggression DOUBLE PRECISION NOT NULL,
+            cunning DOUBLE PRECISION NOT NULL,
+            commerce DOUBLE PRECISION NOT NULL,
+            martial_pressure DOUBLE PRECISION NOT NULL,
+            qi_reserve DOUBLE PRECISION NOT NULL,
+            preferred_locale VARCHAR(16) NOT NULL,
+            created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL
+        )
+        """
+    )
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS npc_sect_decisions (
