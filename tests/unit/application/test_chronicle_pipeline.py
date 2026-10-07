@@ -12,6 +12,7 @@ from wuxia.application.chronicle_pipeline import (
 )
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind, SectSpecialization
+from wuxia.infrastructure.ai.storyteller import ChronicleResult, ChronicleStyle
 
 
 def _event(*, event_type: EventType, severity: float, minutes: int) -> Event:
@@ -116,7 +117,7 @@ async def test_pipeline_fallback_and_budgets() -> None:
 
 @pytest.mark.asyncio
 async def test_pipeline_uses_deterministic_renderer_for_low_value_days(monkeypatch) -> None:
-    event = _event(event_type=EventType.TRAINING, severity=0.1, minutes=0)
+    event = _event(event_type=EventType.TRAINING, severity=0.4, minutes=0)
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1))
 
     async def unexpected_llm_call(*args, **kwargs):
@@ -139,6 +140,103 @@ async def test_pipeline_uses_deterministic_renderer_for_low_value_days(monkeypat
     assert result.generation_mode == "deterministic_low_value"
     assert result.prompt_tokens == 0
     assert result.completion_tokens == 0
+
+
+@pytest.mark.asyncio
+async def test_pipeline_calls_storyteller_once_for_high_value_day(monkeypatch) -> None:
+    event = _event(event_type=EventType.BREAKTHROUGH, severity=0.8, minutes=0)
+    calls = 0
+
+    async def expected_llm_call(request):
+        nonlocal calls
+        calls += 1
+        return ChronicleResult(
+            narrative="The breakthrough changed the day's course.",
+            prompt_tokens=100,
+            completion_tokens=12,
+            model_deployment="test",
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+            event_ids=[event.id],
+        )
+
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_pipeline.generate_daily_chronicle",
+        expected_llm_call,
+    )
+    result = await ChroniclePipeline().generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=True,
+    )
+
+    assert calls == 1
+    assert result.generation_mode == "llm"
+    assert result.prompt_tokens == 100
+
+
+@pytest.mark.asyncio
+async def test_first_founding_scene_and_response_qualify_for_one_daily_chronicle_call(monkeypatch) -> None:
+    opening_scene = _event(event_type=EventType.RITUAL, severity=0.2, minutes=0)
+    opening_scene.context = {
+        "system": "founding_era",
+        "chapter": 1,
+        "resolution_mode": "founding_scene",
+        "scene": "The elder and disciple disagree before the circle.",
+    }
+    opening_scene.participants = [
+        EventParticipant(
+            event_id=opening_scene.id,
+            agent_id=uuid.uuid4(),
+            role=EventParticipantRole.WITNESS,
+        )
+        for _ in range(5)
+    ]
+    first_response = _event(event_type=EventType.TRAINING, severity=0.25, minutes=1)
+    first_response.context = {
+        "system": "founding_era",
+        "chapter": 1,
+        "resolution_mode": "immediate",
+        "response_kind": "invite_them_to_speak",
+        "what_changed": "The disciple answered before the circle.",
+    }
+    routine_training = _event(event_type=EventType.TRAINING, severity=0.2, minutes=2)
+    calls = 0
+    events = [opening_scene, first_response, routine_training]
+
+    async def expected_llm_call(request):
+        nonlocal calls
+        calls += 1
+        return ChronicleResult(
+            narrative="The opening disagreement and the disciple's answer entered the chronicle.",
+            prompt_tokens=110,
+            completion_tokens=18,
+            model_deployment="test",
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+            event_ids=[opening_scene.id, first_response.id],
+        )
+
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_pipeline.generate_daily_chronicle",
+        expected_llm_call,
+    )
+    result = await ChroniclePipeline().generate(
+        events=events,
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=True,
+    )
+
+    scores_by_id = {item.event.id: item.score for item in result.scoring_trace}
+    assert scores_by_id[opening_scene.id] >= 55
+    assert scores_by_id[first_response.id] >= 55
+    assert scores_by_id[routine_training.id] < 55
+    assert calls == 1
+    assert result.generation_mode == "llm"
 
 
 @pytest.mark.asyncio

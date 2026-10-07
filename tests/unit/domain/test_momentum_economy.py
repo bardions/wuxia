@@ -311,7 +311,27 @@ def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload(
         )
 
 
-def test_sect_action_service_writes_deterministic_reaction_fields() -> None:
+@pytest.mark.parametrize(
+    ("completed_actions", "response_kind", "expected_consequence", "expected_hook"),
+    [
+        (0, "stay_with_them", "You stayed beside Mei after the exchange.", "The next gathering will show whether Mei trusts the elder enough to speak again."),
+        (0, "ask_what_they_saw", "You asked the elder what concerned him.", "Will Mei feel heard after Elder Ren explains his concern?"),
+        (0, "invite_them_to_speak", "You invited Mei to answer before the circle.", "Will the other disciples support Mei's account?"),
+        (3, "stay_with_them", "Mei returned from the valley with valuable spirit materials and a clear chart of neighboring boundaries.", ""),
+        (4, "stay_with_them", "You heard Mei privately before the circle decided how to present itself beyond the gate.", "Will Mei still want to speak when the first visitors arrive?"),
+        (4, "ask_what_they_saw", "The elder explained his concern, and Mei heard why he hesitated to choose one speaker.", "Will the elder make room for Mei's account before the gate opens?"),
+        (4, "invite_them_to_speak", "Mei answered before the circle, and the founding members listened before deciding how to open the gate.", "Whose voice will represent the sect when the wider realm answers?"),
+        (5, "stay_with_them", "The founding charter of Replay Sect has been officially sealed!", "Which person from the founding circle will you trust to meet the first visitor?"),
+        (5, "ask_what_they_saw", "The sacred oath of brotherhood is sworn!", "What will the circle choose to carry beyond the mountain gate?"),
+        (5, "invite_them_to_speak", "The great bell of dawn resounds across the mountain valleys!", "Whose voice will represent the sect when the wider realm answers?"),
+    ],
+)
+def test_sect_action_service_writes_deterministic_reaction_fields(
+    completed_actions: int,
+    response_kind: str,
+    expected_consequence: str,
+    expected_hook: str,
+) -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
     target_agent_id = uuid.uuid4()
@@ -332,6 +352,11 @@ def test_sect_action_service_writes_deterministic_reaction_fields() -> None:
     target_agent = SimpleNamespace(id=target_agent_id, name="Mei")
     elder = SimpleNamespace(id=elder_id, name="Elder Ren")
     created_context = {}
+    existing_events = [
+        SimpleNamespace(context={"system": "founding_era", "resolution_mode": "immediate"})
+        for _ in range(completed_actions)
+    ]
+    next_scene_context = {}
 
     async def fake_get(sect_id_arg, for_update=False):
         assert sect_id_arg == sect_id
@@ -349,13 +374,14 @@ def test_sect_action_service_writes_deterministic_reaction_fields() -> None:
 
     class _EventRepo:
         async def list(self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int):
-            return []
+            return existing_events
 
         async def create_training_event(self, *, sect_id: uuid.UUID, agent_id: uuid.UUID, context: dict, severity: float, occurred_at):
             created_context.update(context)
             return SimpleNamespace(id=uuid.uuid4())
 
         async def create_founding_scene(self, **kwargs):
+            next_scene_context.update(kwargs["context"])
             return SimpleNamespace(id=uuid.uuid4())
 
     class _RelationshipService:
@@ -376,7 +402,7 @@ def test_sect_action_service_writes_deterministic_reaction_fields() -> None:
             sect_id=sect_id,
             action=MomentumAction.TRAIN_DISCIPLE,
             target_agent_id=target_agent_id,
-            response_kind="stay_with_them",
+            response_kind=response_kind,
             sect_size=1,
             efficiency_bonus=0.0,
         )
@@ -390,3 +416,17 @@ def test_sect_action_service_writes_deterministic_reaction_fields() -> None:
     assert "future_hook" in created_context
     assert "what_happens_next" in created_context
     assert "why_it_matters" in created_context
+    assert expected_consequence in created_context["consequence"]
+    assert created_context["response_kind"] == response_kind
+    if expected_hook:
+        assert expected_hook in created_context["future_hook"]
+    if completed_actions == 3:
+        assert next_scene_context["chapter"] == 5
+        assert "founding pillar" not in next_scene_context["next_question"].lower()
+        assert all(
+            path not in f"{option['label']} {option['description']}".lower()
+            for option in next_scene_context["response_options"]
+            for path in ("sword", "scholarly wisdom", "alchemical harmony")
+        )
+        assert "Mei" in next_scene_context["scene"]
+        assert "Elder Ren" in next_scene_context["scene"]

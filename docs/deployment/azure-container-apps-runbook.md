@@ -19,7 +19,10 @@ Use this profile whenever retention and engagement are not yet proven.
 Rules:
 - keep staging ephemeral: create -> validate -> destroy
 - avoid always-on cloud runtime for daily development
-- keep log ingestion quotas at minimum unless an incident requires temporary expansion
+- for the current pre-alpha stage, do not provision a Log Analytics workspace; set the Container Apps environment logs destination to `none`
+- staging deployment must fail closed unless `properties.appLogsConfiguration.destination` is `none`; application telemetry flags stay explicitly disabled
+- a daily ingestion cap (including the historical 0.023 GB/day setting) is not a no-cost setting: ingestion up to the cap can still be billable
+- enable Log Analytics only for an explicitly approved incident/rehearsal window, with a named owner and teardown date
 - keep AI generation to chronicle and summary paths only
 - never use AI for deterministic simulation outcomes
 

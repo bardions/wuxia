@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, status
-from sqlalchemy import func, select, text
+from sqlalchemy import String, cast, func, select, text
 from sqlalchemy.orm import aliased
 
 from wuxia.api.dependencies import (
@@ -148,7 +148,7 @@ async def list_notifications(
         )
         .where(
             SectORM.player_id == principal.player_id,
-            EventORM.event_type == EventType.DISCOVERY,
+            cast(EventORM.event_type, String) == EventType.DISCOVERY.value,
             EventORM.context["system"].as_string() == "sect_evolution",
         )
         .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
@@ -182,7 +182,7 @@ async def notifications_summary(
         )
         .where(
             SectORM.player_id == principal.player_id,
-            EventORM.event_type == EventType.DISCOVERY,
+            cast(EventORM.event_type, String) == EventType.DISCOVERY.value,
             EventORM.context["system"].as_string() == "sect_evolution",
             (state.id.is_(None)) | ((state.acknowledged_at.is_(None)) & (state.dismissed_at.is_(None))),
         )
@@ -532,7 +532,7 @@ async def _load_owned_notification_event(
             .where(
                 EventORM.id == event_id,
                 SectORM.player_id == player_id,
-                EventORM.event_type == EventType.DISCOVERY,
+                cast(EventORM.event_type, String) == EventType.DISCOVERY.value,
                 EventORM.context["system"].as_string() == "sect_evolution",
             )
         )

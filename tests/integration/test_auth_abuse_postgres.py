@@ -19,6 +19,8 @@ import wuxia.main as main_module
 import wuxia.infrastructure.database.session as session_module
 from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.auth import RefreshTokenFamilyORM, RefreshTokenORM, UserORM
+from wuxia.infrastructure.database.orm.events import EventParticipantORM, EventORM
+from wuxia.infrastructure.database.orm.agents import AgentORM
 
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
@@ -167,6 +169,80 @@ async def test_register_abuse_rate_limited_with_retry_after(auth_client: AsyncCl
     assert payload["code"] == "AUTH_RATE_LIMITED"
     assert payload["details"]["scope"] == "register_ip"
     assert payload["details"]["retry_after_seconds"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_new_player_notifications_read_on_clean_migrated_schema(auth_client: AsyncClient) -> None:
+    registration = await _register_user(
+        auth_client,
+        email="fresh-notices@example.com",
+        username="fresh_notices",
+    )
+    token = registration["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    inbox = await auth_client.get(
+        "/api/v1/notifications?page=1&page_size=25&include_dismissed=false",
+        headers=headers,
+    )
+    summary = await auth_client.get("/api/v1/notifications/summary", headers=headers)
+
+    assert inbox.status_code == 200, inbox.text
+    assert inbox.json() == []
+    assert summary.status_code == 200, summary.text
+    assert summary.json() == {"unread_count": 0}
+
+
+@pytest.mark.asyncio
+async def test_registration_persists_canonical_opening_scene_and_founding_cast(
+    auth_client: AsyncClient,
+    session_factory,
+) -> None:
+    registration = await _register_user(
+        auth_client,
+        email="fresh-opening-scene@example.com",
+        username="fresh_opening_scene",
+    )
+    token = registration["access_token"]
+    player_response = await auth_client.get(
+        "/api/v1/player",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert player_response.status_code == 200, player_response.text
+    sect_id = player_response.json()["sects"][0]["id"]
+
+    async with session_factory() as session:
+        opening_event = await session.scalar(
+            select(EventORM).where(
+                EventORM.sect_id == sect_id,
+                EventORM.context["system"].as_string() == "founding_era",
+                EventORM.context["resolution_mode"].as_string() == "founding_scene",
+            )
+        )
+        assert opening_event is not None
+        assert opening_event.context["scene"]
+        assert opening_event.context["next_question"]
+        assert len(opening_event.context["response_options"]) == 3
+        participant_rows = (
+            await session.execute(
+                select(EventParticipantORM, AgentORM)
+                .join(AgentORM, AgentORM.id == EventParticipantORM.agent_id)
+                .where(EventParticipantORM.event_id == opening_event.id)
+            )
+        ).all()
+        participant_roles = {
+            agent.traits[0]["founding_order"]: (agent.name, participant.role)
+            for participant, agent in participant_rows
+        }
+        assert len(participant_roles) == 5
+        assert len({name for name, _ in participant_roles.values()}) == 5
+        assert participant_roles[0][1] == "witness"
+        assert participant_roles[1][1] == "initiator"
+        assert participant_roles[2][1] == "target"
+        assert opening_event.context["who_noticed"] == participant_roles[1][0]
+        assert all(name in opening_event.context["scene"] for name, _ in participant_roles.values() if name != participant_roles[0][0])
+        assert opening_event.context["tension"]
+        assert participant_roles[2][0] in opening_event.context["response_options"][0]["label"]
 
 
 @pytest.mark.asyncio

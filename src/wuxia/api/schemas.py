@@ -224,6 +224,8 @@ class ChronicleRead(BaseModel):
     event_id: uuid.UUID
     sect_id: uuid.UUID
     narrative: str
+    generation_mode: str | None = None
+    used_fallback: bool | None = None
     prompt_tokens: int
     completion_tokens: int
     model_deployment: str

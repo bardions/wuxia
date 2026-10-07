@@ -39,6 +39,7 @@ async function seedSession(page: Page, context: BrowserContext, sectAge = 1) {
 
 test.describe("Alpha route smoke", () => {
   test("Today exposes the chronicle entry point", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await context.addCookies(
       localOrigins.flatMap((url) => [
         { name: "wuxia_access_token", value: "access-token", url },
@@ -73,9 +74,14 @@ test.describe("Alpha route smoke", () => {
             sect_id: "sect-1",
             event_type: "sect_founded",
             context: {
-              scene: "The founding members met by the mountain gate.",
-              tension: "The disciples are uncertain what path the sect will take.",
-              story_hook: "Who will step forward first?",
+              scene: "At the first gathering, Elder Ren challenges Mei's account of what happened in the courtyard. Mei insists an important detail was missed; Li Shen watches as the circle falls quiet.",
+              tension: "Mei wants the detail heard. Elder Ren wants to keep the circle disciplined without dismissing a useful observation.",
+              story_hook: "Will Mei explain the missed detail when the circle responds?",
+              what_changed: "Mei's objection interrupted the elder's account.",
+              why_it_matters: "The first disagreement is now part of the founding record.",
+              actor_reaction: "Mei waits to see whether anyone will let her finish.",
+              witness_reaction: "Li Shen watches the elder before choosing where to stand.",
+              future_hook: "Will Li Shen support Mei when she answers?",
               consequence: "The first step was taken together.",
               response_options: [
                 { kind: "stay_with_them", label: "Stay with them", description: "Quietly observe." },
@@ -89,10 +95,19 @@ test.describe("Alpha route smoke", () => {
       });
     });
     await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
-    });
-    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "chronicle-opening-1",
+          event_id: "event-founding-1",
+          sect_id: "sect-1",
+          narrative: "The first gathering remembered Mei's account and Elder Ren's pause before answering.",
+          generation_mode: "llm",
+          used_fallback: false,
+          generated_at: "2026-09-01T08:00:00Z",
+        }]),
+      });
     });
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
@@ -110,8 +125,22 @@ test.describe("Alpha route smoke", () => {
     await page.getByRole("button", { name: "Enter Today" }).click();
 
     await expect(page.getByRole("heading", { name: "What happened today?" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Choose Disciple to Train" })).toBeVisible();
-    await expect(page.getByText(/How will you guide the training|How will you meet them/)).toBeVisible();
+    const inlineChronicle = page.getByTestId("today-chronicle-disclosure");
+    await expect(inlineChronicle.getByText("Read today's Chronicle")).toBeVisible();
+    await expect(inlineChronicle.getByText("Storyteller-rendered")).toBeVisible();
+    await expect(inlineChronicle.getByText("The first gathering remembered", { exact: false })).toBeHidden();
+    await inlineChronicle.getByText("Read today's Chronicle").click();
+    await expect(inlineChronicle.getByText("The first gathering remembered", { exact: false })).toBeVisible();
+    await expect(page.getByText("Response needed")).toBeVisible();
+    await expect(page.getByText(/Elder Ren challenges Mei's account/)).toBeVisible();
+    await expect(page.getByText(/Mei wants the detail heard/)).toBeVisible();
+    await expect(page.getByText("Still unresolved: Will Mei explain the missed detail when the circle responds?", { exact: true })).toBeVisible();
+    await expect(page.getByText("Li Shen watches the elder before choosing where to stand.")).toBeHidden();
+    await page.getByText("More from this account").click();
+    await expect(page.getByText("Li Shen watches the elder before choosing where to stand.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Choose who to respond to" })).toBeVisible();
+    await expect(page.getByText("Who will you stand with?")).toBeVisible();
+    await expect(page.getByText("How will you respond?")).toBeVisible();
     await expect(page.getByRole("button", { name: /Stay with them/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Ask what they saw/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Invite them to speak/ })).toBeVisible();
@@ -123,7 +152,40 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("link", { name: /Operations/i })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Story Threads/i })).toHaveCount(0);
     await expect(page.getByText("Emerging Sect DNA")).toHaveCount(0);
-    await expect(page.getByText("Daily Decisions")).toHaveCount(0);
+    await expect(page.getByText("Daily Decisions").last()).toBeHidden();
+  });
+
+  test("Today labels deterministic Chronicle fallback without claiming storyteller authorship", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "chronicle-fallback-1",
+          event_id: "event-routine-1",
+          sect_id: "sect-1",
+          narrative: "The record keeps a quiet account of the day's practice.",
+          generation_mode: "deterministic_low_value",
+          used_fallback: true,
+          generated_at: "2026-09-01T08:00:00Z",
+        }]),
+      });
+    });
+
+    await page.goto("/");
+    const disclosure = page.getByTestId("today-chronicle-disclosure");
+    await expect(disclosure.getByText("Deterministic account")).toBeVisible();
+    await expect(disclosure.getByText("Storyteller-rendered")).toHaveCount(0);
   });
 
   test("Day 1 deep links remain brief until their chapter arrives", async ({ page, context }) => {
@@ -198,6 +260,27 @@ test.describe("Alpha route smoke", () => {
   test("Day 3 shows People bonds and hides the social destination", async ({ page, context }) => {
     await seedSession(page, context, 3);
 
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "event-latest",
+          sect_id: "sect-1",
+          event_type: "teaching_exchange",
+          severity: 0.7,
+          context: {
+            consequence: "Mei kept the lesson open for another student.",
+            next_question: "Will she teach the next novice?",
+          },
+          occurred_at: "2026-09-07T08:00:00Z",
+          participants: [{ agent_id: "agent-1", role: "teacher" }, { agent_id: "agent-2", role: "student" }],
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -223,6 +306,10 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("button", { name: "Lineage Tree" })).toBeVisible();
     await expect(page.getByText(/Founders & Elders/)).toBeVisible();
     await expect(page.getByRole("link", { name: /Elder Ren/i })).toBeVisible();
+    await expect(page.getByText("“”", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Relationship changed").first()).toBeVisible();
+    await expect(page.getByText("Distant to Respectful").first()).toBeVisible();
+    await expect(page.getByText("Will she teach the next novice?").first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Social & Gossip/i })).toHaveCount(0);
   });
 
@@ -246,7 +333,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("People could not be loaded.")).toBeVisible();
 
     allowAgents = true;
-    await page.getByRole("button", { name: /Retry/i }).click();
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(page.getByText("Mei", { exact: true }).first()).toBeVisible();
   });
 
@@ -498,14 +585,30 @@ test.describe("Alpha route smoke", () => {
       });
     });
     await page.route("**/api/backend/api/v1/events**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "event-old", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { headline: "Earlier turning point", consequence: "The hall first gathered." }, occurred_at: "2026-09-01T00:00:00Z", participants: [{ agent_id: "agent-1", role: "witness" }] },
+          { id: "event-new", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.7, context: { headline: "Latest turning point", consequence: "Mei passed the lesson onward." }, occurred_at: "2026-09-14T00:00:00Z", participants: [{ agent_id: "agent-2", role: "teacher" }] },
+        ]),
+      });
     });
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.9, qi_affinity: 0.7, traits: [], goals: [] },
+          { id: "agent-2", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", loyalty: 0.8, qi_affinity: 0.6, traits: [], goals: [] },
+        ]),
+      });
     });
 
     await page.goto("/archive");
     await expect(page.getByRole("heading", { name: "The Living Timeline" })).toBeVisible();
+    await expect(page.getByTestId("annals-turning-point").first().getByRole("heading", { name: "Latest turning point" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Mei" })).toHaveAttribute("href", "/agents/agent-2");
     await expect(page.getByRole("heading", { name: "Annals of the Living Realm" })).toBeVisible();
     await expect(page.getByText("Major Historical Turning Points")).toBeVisible();
     await expect(page.getByText("What the sects became")).toBeVisible();
@@ -815,6 +918,8 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText(/morning mist|incense burner|outer realm|old hands/i)).toHaveCount(0);
 
     await page.goto("/chronicles");
+    await expect(page.getByText("undefined", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("No canonical events have entered the chronicle yet.")).toBeVisible();
     await page.locator('button[title="Regional Annal Newspaper View"]').click();
     await expect(page.getByText("No canonical shift has been recorded for this entry.")).toBeVisible();
     await expect(page.getByText("No canonical interpretation has been recorded for this entry.")).toBeVisible();
@@ -932,6 +1037,7 @@ test.describe("Alpha route smoke", () => {
   test("Founding response becomes the day's consequence", async ({ page, context }) => {
     await seedSession(page, context, 1);
     let actionResolved = false;
+    let allowRelationshipHistory = false;
     let actionAttempts = 0;
     const actionKeys: string[] = [];
     let releaseActionRetry = () => {};
@@ -1006,8 +1112,10 @@ test.describe("Alpha route smoke", () => {
         body: JSON.stringify({
           action: "train_disciple",
           applied: true,
+          target_agent_id: "agent-2",
           consequence: "The chosen disciple stayed after the others left.",
           relationship_consequence: "The disciple and elder now carry this moment between them.",
+          relationship_event_id: "relationship-event-1",
         }),
       });
     });
@@ -1015,35 +1123,228 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
     await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+      if (actionResolved && !allowRelationshipHistory) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "relationship read failed" }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(actionResolved ? [{
+          id: "relationship-change-1",
+          sect_id: "sect-1",
+          source_agent_id: "agent-2",
+          target_agent_id: "agent-1",
+          relationship_event_id: "relationship-event-1",
+          interaction_kind: "public_praise",
+          score_before: 20,
+          score_after: 26,
+          delta: 6,
+          old_type: "distant",
+          new_type: "respectful",
+          story_hook: "Mei's public voice earned Elder Ren's respect.",
+          occurred_at: "2026-09-01T08:00:00Z",
+        }] : []),
+      });
     });
 
     await page.goto("/");
-    if (await page.getByRole("button", { name: "Enter Today" }).isVisible()) {
-      await page.getByRole("button", { name: "Enter Today" }).click();
-    }
+    await expect(page.getByRole("heading", { name: "Choose who to respond to" })).toBeVisible();
     await page.getByRole("button", { name: /Select this disciple|Choose this person/ }).first().click();
     await page.getByRole("button", { name: /Ask what they saw/ }).click();
-    await expect(page.getByRole("button", { name: /Train Mei|Ask/ }).last()).toBeVisible();
-    await page.getByRole("button", { name: /Train Mei|Ask/ }).last().click();
+    await expect(page.getByRole("button", { name: /Respond to Mei/ })).toBeVisible();
+    await page.getByRole("button", { name: /Respond to Mei/ }).click();
     await expect(page.getByRole("alert").filter({ hasText: "founding write failed" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Train Mei|Ask/ }).last()).toBeEnabled();
-    await page.getByRole("button", { name: /Train Mei|Ask/ }).last().click();
+    await expect(page.getByRole("button", { name: /Respond to Mei/ })).toBeEnabled();
+    await page.getByRole("button", { name: /Respond to Mei/ }).click();
     await actionRetryReceived;
-    await expect(page.getByRole("button", { name: "Guiding the disciple..." })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Recording your response..." })).toBeDisabled();
     expect(actionAttempts).toBe(2);
     releaseActionRetry();
-    await expect(page.getByRole("article").getByText("The chosen disciple stayed after the others left.").first()).toBeVisible();
-    await expect(page.getByText("The disciple and elder now carry this moment between them.").first()).toBeVisible();
+    await expect(page.getByText("The chosen disciple stayed after the others left.").first()).toBeVisible();
+    const relationshipStatus = page.getByRole("region", { name: "Relationship status" });
+    await expect(relationshipStatus.getByText("Relationship moment recorded")).toBeVisible();
+    await expect(relationshipStatus.getByText("The relationship record could not be refreshed.")).toBeVisible();
+    await expect(relationshipStatus.getByText("Distant")).toHaveCount(0);
+    allowRelationshipHistory = true;
+    await page.getByRole("button", { name: /Retry relationships/i }).click();
+    await expect(relationshipStatus.getByText("Distant")).toBeVisible();
+    await expect(relationshipStatus.getByText("Respectful")).toBeVisible();
+    await expect(relationshipStatus.getByText("Mei's public voice earned Elder Ren's respect.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Read why it changed" })).toHaveAttribute("href", "/story-chains/relationship-event-1");
     await expect(page.getByText("Freshly entered into the founding record")).toBeVisible();
-    await expect(page.getByText("What changed today")).toBeVisible();
-    await expect(page.getByText("What happens next")).toBeVisible();
+    await expect(page.getByText("What changed today")).toHaveCount(0);
     await expect(page.getByText("Founding Chapter 2/6").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: /Chapter Consequence/ }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /Proceed to Chapter|Enter the Living Realm/ })).toBeVisible();
     expect(actionAttempts).toBe(2);
     expect(actionKeys[0]).toBeTruthy();
     expect(actionKeys[1]).toBe(actionKeys[0]);
+  });
+
+  test("Chapter 5 asks how to handle representation, not which sect foundation to choose", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "founding-scene-5",
+            sect_id: "sect-1",
+            event_type: "founding_scene",
+            occurred_at: "2026-09-05T06:00:00Z",
+            context: {
+              system: "founding_era",
+              chapter: 5,
+              resolution_mode: "founding_scene",
+              scene: "As the founding circle prepares to open the gate, Mei asks to speak for the sect. Elder Ren hesitates, concerned that one voice should not carry everyone's account.",
+              tension: "Mei wants the circle to be heard. Elder Ren is unsure whether the disciple should speak for everyone.",
+              next_question: "How will you respond to Mei's request to represent the circle?",
+              response_options: [
+                { kind: "stay_with_them", label: "Hear Mei privately", description: "Make room for her concern before deciding what the circle should say." },
+                { kind: "ask_what_they_saw", label: "Ask Elder Ren what worries him", description: "Understand why he hesitates to choose one speaker." },
+                { kind: "invite_them_to_speak", label: "Let Mei answer the circle", description: "Give Mei a chance to speak while the others listen." },
+              ],
+            },
+            participants: [{ agent_id: "agent-2", role: "target" }, { agent_id: "agent-1", role: "witness" }],
+          },
+          ...Array.from({ length: 4 }, (_, index) => ({
+            id: `founding-action-${index + 1}`,
+            sect_id: "sect-1",
+            event_type: "training",
+            occurred_at: `2026-09-0${index + 1}T05:00:00Z`,
+            context: { system: "founding_era", chapter: index + 1, resolution_mode: "immediate" },
+            participants: [{ agent_id: `agent-${index + 2}`, role: "target" }],
+          })),
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", traits: [{ role: "founding_elder" }], goals: [] },
+          { id: "agent-2", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+          { id: "agent-3", sect_id: "sect-1", name: "Li Shen", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+          { id: "agent-4", sect_id: "sect-1", name: "Tao Qing", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("Founding Chapter 5/6").first()).toBeVisible();
+    const interpersonalScene = page.getByText(/Mei asks to speak for the sect/).first();
+    await expect(interpersonalScene).toBeVisible();
+    await expect(page.getByText("Choose how to respond to the people in this scene.")).toBeVisible();
+    await expect(page.getByText(/Mei asks to speak for the sect/)).toHaveCount(1);
+    await expect(page.getByText("How will you respond to Mei's request to represent the circle?").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Hear Mei privately/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Ask Elder Ren what worries him/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Let Mei answer the circle/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Way of the Sword|Scholarly Wisdom|Alchemical Harmony|founding pillar/i })).toHaveCount(0);
+  });
+
+  test("Chapter 6 closes with an evidence-backed founding recap, not an identity choice", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    let actionResolved = false;
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      const events = [
+        {
+          id: "founding-scene-6",
+          sect_id: "sect-1",
+          event_type: "founding_scene",
+          occurred_at: "2026-09-06T06:00:00Z",
+          context: {
+            system: "founding_era",
+            chapter: 6,
+            resolution_mode: "founding_scene",
+            scene: "The founding circle gathers before the gate.",
+            next_question: "Will the circle enter the wider realm together?",
+            response_options: [
+              { kind: "stay_with_them", label: "Seal the charter", description: "Record the circle's founding." },
+              { kind: "ask_what_they_saw", label: "Hear one another", description: "Let each person speak." },
+              { kind: "invite_them_to_speak", label: "Ring the bell", description: "Announce the circle's arrival." },
+            ],
+          },
+          participants: ["agent-1", "agent-2", "agent-3", "agent-4", "agent-5"].map((agent_id) => ({ agent_id, role: "witness" })),
+        },
+        ...Array.from({ length: 5 }, (_, index) => ({
+          id: `founding-action-${index + 1}`,
+          sect_id: "sect-1",
+          event_type: "training",
+          occurred_at: `2026-09-0${index + 1}T05:00:00Z`,
+          context: { system: "founding_era", chapter: index + 1, resolution_mode: "immediate", response_kind: "stay_with_them" },
+          participants: [{ agent_id: `agent-${Math.min(index + 2, 5)}`, role: "target" }],
+        })),
+        ...(actionResolved ? [{
+          id: "founding-action-6",
+          sect_id: "sect-1",
+          event_type: "training",
+          occurred_at: "2026-09-06T06:01:00Z",
+          context: { system: "founding_era", chapter: 6, resolution_mode: "immediate", response_kind: "invite_them_to_speak", consequence: "The circle heard Mei's account.", future_hook: "Whose voice will represent the sect when the wider realm answers?" },
+          participants: [{ agent_id: "agent-2", role: "target" }],
+        }] : []),
+      ];
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(events) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Patriarch", cultivation_stage: "Foundation", traits: [{ role: "sect_master" }], goals: [] },
+          { id: "agent-2", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+          { id: "agent-3", sect_id: "sect-1", name: "Li Shen", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+          { id: "agent-4", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", traits: [{ role: "founding_elder" }], goals: [] },
+          { id: "agent-5", sect_id: "sect-1", name: "Tao Qing", cultivation_stage: "Breath Gathering", traits: [{ role: "disciple" }], goals: [] },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      const history = [
+        { id: "rel-1", sect_id: "sect-1", source_agent_id: "agent-2", target_agent_id: "agent-4", relationship_event_id: "relationship-1", interaction_kind: "public_praise", score_before: 20, score_after: 28, delta: 8, old_type: "distant", new_type: "respectful", story_hook: "Mei's account earned Elder Ren's attention.", occurred_at: "2026-09-04T05:00:00Z" },
+        { id: "rel-2", sect_id: "sect-1", source_agent_id: "agent-3", target_agent_id: "agent-2", relationship_event_id: "relationship-2", interaction_kind: "shared_training", score_before: 24, score_after: 32, delta: 8, old_type: "neutral", new_type: "friend", story_hook: "Li Shen stayed to help Mei finish the drill.", occurred_at: "2026-09-05T05:00:00Z" },
+        ...(actionResolved ? [{ id: "rel-3", sect_id: "sect-1", source_agent_id: "agent-2", target_agent_id: "agent-4", relationship_event_id: "relationship-final", interaction_kind: "public_praise", score_before: 28, score_after: 36, delta: 8, old_type: "respectful", new_type: "trusted_companion", story_hook: "Elder Ren listened as Mei answered before the circle.", occurred_at: "2026-09-06T06:01:00Z" }] : []),
+      ];
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(history) });
+    });
+    await page.route("**/api/backend/api/v1/sect-actions**", async (route) => {
+      actionResolved = true;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          action: "train_disciple",
+          applied: true,
+          target_agent_id: "agent-2",
+          response_kind: "invite_them_to_speak",
+          consequence: "The circle heard Mei's account.",
+          relationship_event_id: "relationship-final",
+          relationship_consequence: "Mei and Elder Ren's exchange was recorded.",
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("Founding Chapter 6/6").first()).toBeVisible();
+    await page.getByRole("button", { name: /Mei.*Select this disciple/ }).click();
+    await page.getByRole("button", { name: /Ring the bell/ }).click();
+    await page.getByRole("button", { name: /Respond to Mei/ }).click();
+
+    await expect(page.getByRole("region", { name: "Founding record summary" })).toBeVisible();
+    const recap = page.getByRole("region", { name: "Founding record summary" });
+    await expect(recap.getByText("6 responses recorded")).toBeVisible();
+    await expect(recap.getByRole("link", { name: "Mei" })).toHaveAttribute("href", "/agents/agent-2");
+    await expect(recap.getByRole("link", { name: "Li Shen" })).toHaveAttribute("href", "/agents/agent-3");
+    await expect(recap.getByText("Li Shen stayed to help Mei finish the drill.")).toBeVisible();
+    await expect(recap.getByText("Whose voice will represent the sect when the wider realm answers?")).toBeVisible();
+    await expect(page.getByText("Will the circle enter the wider realm together?")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /foundation|tradition|alignment|establish/i })).toHaveCount(0);
   });
 
   test("People dossier links timeline and current thread directly to story chains", async ({ page, context }) => {
@@ -1128,10 +1429,8 @@ test.describe("Alpha route smoke", () => {
     );
   });
 
-  test("Sect Evolution requires server-declared discovery event before unlocking hall charter", async ({ page, context }) => {
+  test("Sect Evolution does not claim a pattern without canonical discovery", async ({ page, context }) => {
     await seedSession(page, context, 20);
-
-    // Initial state: mastery tier tradition, but NO server-declared discovery event yet -> no sanctuary charter
     await page.route("**/api/backend/api/v1/sects/**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -1139,8 +1438,7 @@ test.describe("Alpha route smoke", () => {
         body: JSON.stringify({
           sect_id: "sect-1",
           mastery_states: [{ kind: "scholar", score: 60, stage: "tradition", evolution_tier: "tradition" }],
-          identity_summary: { dominant_masteries: ["scholar"], composite_identity: null, stage: "tradition", identity_name: "The Listening Tradition", tradition_score: 60, support_masteries: [], tradition_scores: { scholar: 60 }, mastery_focus_tier: "tradition" },
-          identity_trend: { direction: "rising", headline: "The sect remembers lessons.", source: "identity_event", stage: "tradition" },
+          identity_summary: { dominant_masteries: ["scholar"], stage: "latent", identity_name: null, tradition_score: 0 },
           recent_discoveries: [],
           recent_identity_events: [],
         }),
@@ -1149,16 +1447,43 @@ test.describe("Alpha route smoke", () => {
     await page.route("**/api/backend/api/v1/events**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
     await page.goto("/sect/evolution");
-    await expect(page.getByRole("heading", { name: "How the Sect Becomes Itself" })).toBeVisible();
-    await expect(page.getByText("No Sanctuaries Emerged Yet")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Establish Scholar Hall/i })).toHaveCount(0);
+    await expect(page.getByText("No tradition has formed yet.")).toBeVisible();
+    await expect(page.getByText("Pattern recorded")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Establish Scholar Hall|Remain Generalist/i })).toHaveCount(0);
+  });
 
-    // Now declare a canonical server discovery event -> sanctuary charter becomes ready
+  test("Sect Evolution shows a server-declared identity pattern with its source", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "disc-1",
+          sect_id: "sect-1",
+          event_type: "identity_discovery",
+          context: { mastery: "scholar", summary: "The disciples gathered to preserve the old scripts." },
+          occurred_at: "2026-09-06T08:00:00Z",
+          participants: [],
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+
     await page.route("**/api/backend/api/v1/sects/**", async (route) => {
       await route.fulfill({
         status: 200,
@@ -1184,9 +1509,41 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
-    await page.reload();
-    await expect(page.getByText("The Scholar Sanctuary")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Establish Scholar Hall/i })).toBeVisible();
+    await page.goto("/sect/evolution");
+    await expect(page.getByText("Scholar is part of the sect's history")).toBeVisible();
+    await expect(page.getByText("Pattern recorded")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Read the recorded discovery" })).toHaveAttribute("href", "/story-chains/disc-1");
+    await expect(page.getByRole("button", { name: /Establish Scholar Hall|Remain Generalist/i })).toHaveCount(0);
+  });
+
+  test("Today reports an emerging identity as status instead of a foundation choice", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/sects/**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          mastery_states: [{ kind: "scholar", score: 24, stage: "latent", evolution_tier: "individual" }],
+          identity_summary: { dominant_masteries: [], composite_identity: null, stage: "latent", identity_name: null, tradition_score: 0, support_masteries: [], tradition_scores: {}, mastery_focus_tier: "individual" },
+          identity_trend: { direction: "latent", headline: "No sect identity pattern has surfaced yet.", source: "summary", stage: "latent" },
+          recent_discoveries: [],
+          recent_identity_events: [],
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("Not yet formed")).toBeVisible();
+    await expect(page.getByText("No tradition has formed yet.").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Read the history" })).toHaveAttribute("href", "/sect/evolution");
+    await expect(page.getByRole("link", { name: "Establish Sanctuary Now" })).toHaveCount(0);
   });
 
   test("Chronicle shell preserves editorial layout at 390px and 768px", async ({ page, context }) => {

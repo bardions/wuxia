@@ -1,7 +1,7 @@
 # Frontend Prototype Audit and Evolution Plan
 
 **Date**: 2026-09-24  
-**Last reviewed**: 2026-09-29
+**Last reviewed**: 2026-10-03
 **Reference prototype**: `https://chronicles-of-the-unknown-ui.v0.build/`  
 **Product source of truth**: `docs/package/01_PROJECT_VISION.md` and `docs/architecture/frontend-living-chronicle-implementation-plan.md`
 
@@ -19,7 +19,7 @@ The target frontend question remains:
 
 ## Current Implementation State
 
-Reviewed 2026-09-28. The presentation roadmap slices are implemented across Today, Chronicle, People, Annals, Sect, and the shared navigation shell.
+Reviewed against a fresh local player journey on 2026-10-03. The presentation roadmap slices are implemented across Today, Chronicle, People, Annals, Sect, and the shared navigation shell, but the first-player path still has release-significant correctness and trust defects.
 
 - Short-read copy and missing-data states remain grounded in canonical event, dossier, evolution, or deterministic identity sources.
 - Navigation exposes milestone-aware destinations and `aria-current="page"`; responsive Chronicle coverage remains at 390px and 768px.
@@ -31,20 +31,97 @@ Reviewed 2026-09-28. The presentation roadmap slices are implemented across Toda
 - Successful notification/treaty mutations reconcile server projections; treaty proposals and batch/single notification actions are covered against duplicate rows/effects.
 - Durable, player-scoped server replay now covers Arrival Letter completion and notification acknowledge/dismiss single and batch mutations. Same-key/same-payload retries return the stored response; changed-payload reuse conflicts. The migration and ORM are registered, and frontend mutations forward stable keys.
 - Sect-action and Treaty replay tests cover committed-response-lost retries; Treaty replay returns the same result with exactly one treaty, event, and outbox record. PostgreSQL 16 integration now passes for sequential sect-action replay and concurrent Arrival Letter replay, with one durable replay row and matching responses.
+- Fresh-player local playthrough on PostgreSQL 16 initially exposed a missing opening event caused by registration querying unflushed seeded agents. Registration now explicitly flushes the deterministic roster before writing the founding scene; PostgreSQL regression verifies the event, five participants, tension/question, and server response options. Today/Arrival are server-gated, unsupported biography inference is removed, relationship rows/labels are reconciled, and the consequence is shown once.
+- Annals displayed literal `undefined` while also showing `chronicle is gathering`; Notices returned HTTP 500 on a fresh account because its event-type predicate compared the migration-created `VARCHAR` column to a PostgreSQL enum bind. The API error was reproduced immediately after fresh registration.
+- At 390px, the page had no horizontal overflow, but Today exceeded 5,000px of document height and repeated the same consequence in multiple sections. The shared mobile header also showed weak sect-name contrast in the tested light theme. The Next.js dev badge overlapped the bottom navigation during local development; verify production separately before treating that as a release defect.
 
 Verification: the focused public API, sect-action, and Treaty route suites passed (23 tests); all three replay Postgres tests and the sequential/concurrent refresh Postgres tests passed. A pristine PostgreSQL 16 database upgrades through `2026_09_29_0029`; no missing runtime tables remain. The forward-only checker passes with one head. `alembic check` still reports legacy type/constraint/index drift, so the CI drift gate remains open. The historical `0019` correction is a deliberate exception to append-only practice because its missing prerequisite prevented any later corrective revision from running; `0025` preserves the already-stamped upgrade path. The simulation status now exposes a run-specific persisted `chronicle_id`, and production smoke requires `completed` plus that ID. Backend unit tests (332), frontend typecheck, focused simulation tests, compilation, and whitespace checks passed. Azure preflight found no `wuxia-api-staging` app, so no active rehearsal report exists.
 
-## Next Roadmap Slice: Idempotency Rollout Confidence
+## Fresh-Player Remediation Roadmap (2026-10-03)
 
-The server replay contract is implemented for Arrival Letter and notification mutations. The next step is operational confidence for the new persistence path, without changing simulation authority or gameplay behavior.
+### Next Product Sprint: People Before Sect (2026-10-06)
 
-- Completed: repair the `rival_sects` prerequisite for pristine upgrades and add a head-side repair for databases already stamped at `0024`; full-chain PostgreSQL upgrade and the compatibility path pass.
-- Completed: PostgreSQL concurrency coverage for same-key/different-payload requests returns one stored result and one conflict with no extra replay record.
-- Completed: clean-schema drift triage added the missing runtime tables through revisions `0026`-`0029`; no missing tables remain. Existing type/constraint/index drift still requires compatibility review before `alembic check` can pass.
-- Completed: replay retention and bounded observability policy is documented in `docs/architecture/player-mutation-replay-retention-and-observability.md`.
-- Implemented and locally verified the bounded 7-day cleanup endpoint and fixed-cardinality replay metrics; production activation still requires the remaining Alembic type/constraint drift gate and the Azure staging rehearsal.
+Five new players reported weak choice meaning, text-heavy screens, a premature sect-foundation decision at founding completion, insufficient character attachment, and a management-game feel after the tutorial. Treat this as directional qualitative evidence, not a retention estimate. The next four-week implementation plan is [`people-before-sect-sprint-plan.md`](people-before-sect-sprint-plan.md).
 
-**Acceptance**: clean and already-stamped PostgreSQL upgrade paths pass; no missing runtime tables remain; remaining Alembic type/constraint drift is resolved or explicitly approved; replay and mismatch tests preserve one authoritative effect; retention and observability policy is documented before cleanup or metrics are introduced. No simulation authority or gameplay behavior changes are in scope.
+**Interaction constraint:** Every core interaction must deliver useful value in under 60 seconds. A return visit should answer “What happened to Mei?” with a person-specific status and source; deeper reading is optional, not required to understand the change. The timed acceptance protocol is defined in `frontend-living-chronicle-implementation-plan.md` and the sprint plan.
+
+The sprint changes the founding finish from identity selection to an evidence-backed recap, and makes concise status indicators accompany story text across the first-session flow. Status must summarize canonical state, not invent scores or outcomes. Priority order: one relationship-first opening and visible consequence; two deterministic persisted cast variants; then early chronicle rendering and Playtest #3. Do not build scenario breadth before the first complete slice passes comprehension testing.
+
+**Implementation update (2026-10-06):** First identity/status slice is complete: removed the non-persisted Sect Evolution establish/decline picker and the duplicate Today sanctuary nudge; replaced them with evidence-backed pattern status, explicit not-yet-formed state, and source-history links. Typecheck and three focused Playwright regressions pass. Relationship-first opening, Chapter 6 recap, text/status component pattern, cast variation, and Playtest #3 remain open.
+
+**Opening scenario update (2026-10-06):** The persisted founding event now stages a disagreement between the elder and disciple, identifies a watching disciple, states the participants' competing concerns, and offers three distinct social responses. The first-step server outcomes now reflect private solidarity, hearing the elder's concern, or inviting the disciple to answer. Response-specific backend unit tests, focused browser routes, and frontend typecheck pass. The PostgreSQL registration regression was updated but skipped because this environment has no integration database configured.
+
+**Status UI update (2026-10-06):** Added a shared icon + label + tone `StoryStatus` component and used it for recorded relationship state on Today, People cards, and person dossiers. Relationship prose and event links remain available, while primary status is easier to scan and negative movement has a distinct warning tone. Typecheck and three focused Today/People/profile Playwright tests pass.
+
+**Chapter 6 recap update (2026-10-06):** Completed founding now has a persistent dashboard recap of canonical response count, linked participants, earlier relationship transitions, and the last recorded question. The resolved opening-scene question is no longer shown as active future pressure. Chapter 6 now records distinct response-specific final consequences/questions. Six backend response cases, the Chapter 6 browser test, frontend typecheck, and diff check pass; PostgreSQL registration remains unverified here because its integration database is unavailable.
+
+**Founding cast update (2026-10-06):** Registration now composes five unique named characters deterministically from the persisted sect UUID, curated names, role coverage, and authored personality/conflict profiles. The chosen generation version and seed are persisted in character traits; repeat provisioning preserves the existing cast. The lead disciple profile selects a matching opening conflict template. Unit coverage verifies same-seed stability, cross-seed name variation, uniqueness, required role/data fields, and idempotency. Sixteen scoped backend unit tests, typecheck, and focused Today/People/Chapter 6 browser tests pass. The PostgreSQL registration integration remains skipped because no integration DB is configured in this environment.
+
+**Cast sampling update (2026-10-07):** Automated coverage now samples 256 sect seeds, checking per-cast name uniqueness, role/order and profile completeness, stable metadata, valid opening-scene interpolation, and variation across casts/scenarios. Seventeen affected backend unit tests pass. This establishes generator consistency only; comparative player attachment and replay preference remain unvalidated.
+
+**Role provenance update (2026-10-07):** Today, People, and Sect now use persisted role metadata only; role-like personal names no longer imply elder/master status. Missing role metadata is presented neutrally as Cultivator. Focused name-collision/missing-role tests, Today/People routes, typecheck, and whitespace validation pass.
+
+**Concise first-session update (2026-10-06):** Day 1 now keeps the scene, response-needed status, tension, unresolved question, and choice visible, while moving explanatory reactions and secondary event facts into a native disclosure. The key consequence and relationship status remain visible after submission. The 390px opening regression verifies the primary flow and disclosure behavior; related route tests and typecheck pass.
+
+**Early chronicle update (2026-10-06):** The canonical Chapter 1 scene and first committed response can now meet the existing storyteller priority threshold through a bounded narrative-only bonus. A regression verifies both can qualify, routine training remains below threshold, and the pipeline makes one call for the day. This proves eligibility and call budgeting only; actual AI availability, latency, quality, fallbacks, and token cost still require a configured provider environment.
+
+**Inline Chronicle update (2026-10-06):** When a persisted chronicle is available, the Day 1 Today scene offers it inline behind a collapsed disclosure; empty state stays free of decorative Chronicle prose. Deterministic situation/consequence remains primary and is not gated on generation. Populated and empty route regressions pass. The current Chronicle API does not expose generation mode, so the UI calls this a recorded account and does not claim it is necessarily AI-written.
+
+**Chronicle provenance update (2026-10-06):** The Chronicle API now returns its stored `generation_mode` and `used_fallback`. Today distinguishes verified storyteller rendering from deterministic fallback and retains a neutral recorded-account label for old records without those fields. API serialization, both UI provenance cases, frontend typecheck, and scoped route tests pass.
+**Decision**: pause feature expansion. Fix fresh-account correctness and canonical character trust before adding more simulation breadth. The local playthrough used a disposable PostgreSQL database and synthetic accounts; Azure staging was unavailable, so these findings are verified locally, not in production.
+
+### P0: Make the fresh-player path work
+
+1. **Completed: Notifications clean-schema query.** `src/wuxia/api/public.py` casts the persisted event type to text before comparing with the discovery value.
+	- Verified: PostgreSQL integration covers fresh-account inbox and summary reads after a clean migration; unit route suite remains green.
+2. **Completed: Arrival Letter gate.** Today and founding choices remain locked until server completion is known; successful completion unlocks the current session and re-login restores the persisted timestamp.
+	- Verified: Arrival failure/retry, Today entry, and founding-consequence browser regressions pass.
+3. **Completed: Annals missing-field and pending-state fix.** Missing consequence text cannot render as `undefined`; empty event history is distinguished from events waiting on chronicle prose.
+	- Verified: factual Today/Chronicle empty-state browser test passes.
+
+### P1: Restore narrative trust and causal readability
+
+4. **Completed: Remove unsupported character biography inference.** `frontend/lib/agent-identity.ts` now returns only explicit persisted vignette fields and role labels; profile and Arrival surfaces show an honest no-history state when fields are absent.
+	- Exit: test all five clean founding agents; every displayed biographical claim traces to a persisted authored field or canonical event/memory/goal; no name-only archetype inference remains.
+5. **Completed: Relationship labels and reciprocity.** Copy separates bond-score movement from type transition, hides raw scores from primary narrative UI, and deduplicates reciprocal rows for one event/pair.
+	- Exit: tests cover positive/negative score change with unchanged type, type transition, reciprocal records, and missing history; copy states the actual change.
+6. **Completed: Single primary consequence.** Today leads with scene/tension and renders the committed consequence once in the outcome section.
+	- Exit: one canonical event has one primary consequence statement; all secondary details reference the same event; first viewport shows scene, actor, choice/next action, and one CTA.
+
+### P2: Improve the reading experience after truth is reliable
+
+7. **Compress Today for mobile.** Reduce repeated sections and long vertical scroll; preserve the full story for readers who want it. Target a first-screen comprehension pass, not a fixed page-height quota.
+8. **Fix light-theme header contrast.** Verify sect identity, navigation, and focus states against WCAG AA; distinguish this from the local Next.js dev indicator, which must be retested in a production build before filing as a product defect.
+9. **Make People and Annals reward return visits.** Show current concern, latest canonical deed, relationship change, and unresolved hook; Annals should foreground turning points and people, not empty placeholders or raw rows.
+> **Status (2026-10-04):** Items 7–9 implemented. Header background is now a themed `--header-bg` token (it was hardcoded near-black, causing dark-on-dark text in light theme); light-theme `--text-muted` (4.54:1), `--gold` (5.00:1), and `--jade` (5.08:1) were darkened to meet AA on the page background. Today hides the secondary mandate card and Living Continuity panel below the `sm` breakpoint so one choice leads on mobile. People cards surface each person&apos;s latest recorded bond change and unresolved event hook; Annals leads with the newest canonical turning point and links named participants to their dossiers. Empty Annals now explicitly says when no canonical turning points are recorded. Typecheck and all 64 Chromium tests pass, including focused People and Annals return-visit regressions.
+
+### Delivery Sequence
+
+| Window | Work | Required evidence |
+|---|---|---|
+| Completed 2026-10-03 | Fix Notifications type mismatch; fix Annals `undefined`/pending state; add clean-schema route regression. | PostgreSQL fresh-account inbox/summary test and factual empty-state browser regression pass. |
+| Completed 2026-10-03 | Gate Today/founding action on server-confirmed Arrival Letter completion. | Today entry and Arrival failure/retry browser regressions pass; founding action test uses persisted-completion fixture. |
+| Completed 2026-10-03 | Remove unsupported identity inference; correct relationship labels; deduplicate reciprocal rows and consequence copy. | Identity helper tests and founding consequence browser test pass; frontend typecheck passes. |
+| Completed 2026-10-03 | Persist a deterministic founding scene during registration after flushing the seeded roster. | PostgreSQL regression verifies one canonical event, five participant links, server-authored response options, and future question; the opening scene requires no AI call. |
+| Completed 2026-10-03 | Run full backend/frontend suites after the first remediation pass. | 333 backend unit tests and 64 Chromium E2E tests pass; frontend typecheck, clean PostgreSQL Notices/opening-scene regressions, forward-only check, and single-head check pass. |
+| Next | Conduct 5-10 moderated mobile/desktop playtests against the persisted opening scene. | Clean account completes onboarding and follows scene→choice→consequence→hook; record recall, causality, and expectation results verbatim. |
+| After comprehension pass | Restore staging API/worker, clear migration drift, run active cohort rehearsal. | Clean upgrade and `alembic check` green or explicitly approved; archived staging samples/report; no cohort expansion on local-only evidence. |
+
+### Playtest Exit Metrics
+
+- At least 80% can name the primary character after the opening session.
+- At least 70% can explain what changed and which choice caused it.
+- At least 70% can distinguish authored starting identity from later simulation-earned facts.
+- At least 60% can state a specific unresolved future question.
+- No fresh-player P0 route failure, misleading relationship label, or unsupported biography claim.
+
+Do not add diplomacy breadth, PvP, more progression systems, or new AI-generated identity until these checks pass. Replay cleanup/metrics remain operational maintenance; they are not the next player-value milestone.
+
+**Acceptance**: clean account can register, complete Arrival Letter, make a consequential choice, return without apparent rewind, read a valid People dossier and Annals state, and use Notices without server error. Every character claim has provenance, and the primary consequence is singular and causally legible.
+
+### AI Cost Optimization Update
+
+The chronicle pipeline's default `ai_llm_min_priority_score` is now 55 instead of 30. Routine training and low-priority days remain deterministic; high-priority events can still request one sect-day synthesis call. Pipeline tests assert zero calls below threshold and exactly one call for a high-value event. Expected call volume is lower, but actual spend savings remain unmeasured until token telemetry is enabled in a controlled environment. Registration's opening scene is deterministic and does not call AI. No AI-generated character biography was added; unsupported identity fallbacks were removed.
 
 ## Prototype Audit
 

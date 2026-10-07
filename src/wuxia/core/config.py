@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     jwt_refresh_ttl_days: int = 14
     ai_prompt_cost_per_1k_tokens_usd: float = 0.0015
     ai_completion_cost_per_1k_tokens_usd: float = 0.0020
-    ai_llm_min_priority_score: float = 30.0
+    ai_llm_min_priority_score: float = 55.0
     simulation_scheduler_mode: SimulationSchedulerMode = SimulationSchedulerMode.LEGACY
     worker_poll_seconds: float = 2.0
     worker_lease_seconds: int = 60

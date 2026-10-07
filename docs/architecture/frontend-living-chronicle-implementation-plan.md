@@ -23,11 +23,6 @@ After five minutes, a new player can answer:
 3. What changed between them?
 4. What can I respond to now?
 5. What question should I carry into the next visit?
-
-A successful alpha tester describes a living record of people and consequences, not an administrative control panel.
-
-## Target Session Loop
-
 ```text
 Arrive
   -> read one concrete event
@@ -40,6 +35,35 @@ Arrive
 ```
 
 The first session is not a tour of systems. It is one witnessed moment in a community.
+
+## Under-60-Second Interaction Constraint
+
+Every core interaction must deliver useful value in under 60 seconds. A player should be able to open the game, answer “What happened to Mei?”, see the canonical status and source, and choose whether to follow up without committing to a long session.
+
+- Optimize for a brief check-in, not an assumed multi-hour play session. Do not imply that meaningful progress requires the player to stay online, clear a checklist, or wait through a long sequence.
+- Returning-player path: show what changed for a person, who else was involved, and one useful next action within 60 seconds of opening Today or Notices.
+- New-player path: put one understandable person/conflict/choice on the first screen and keep the first response reachable within 60 seconds.
+- Keep deeper chronicle reading, dossiers, archives, and system exploration available as optional continuations. The time constraint applies to reaching the core value, not to limiting a player's chosen session length.
+- Do not use countdowns, streak pressure, forced waits, or urgency copy to meet the target. Simulation timing remains server-authoritative and the interface must state pending/quiet states honestly.
+
+Acceptance is measured in moderated sessions: start timing when the route is usable; stop when a player can correctly name the person or event that changed and identify the source or next action. At least 80% of first-time and returning participants should reach that point within 60 seconds without moderator prompting. Record outliers and where time was spent; do not optimize only for a median that hides confused players.
+
+## People-Before-Sect Opening Contract
+
+The founding path must introduce people and their conflict before asking players to interpret the sect. The player responds to a person or relationship; the server records the action and canonical consequence; the UI makes the changed state visible and leaves one supported unresolved question.
+
+- Do not ask the player to select a sect foundation, trait, philosophy, alignment, or tradition anywhere in the founding arc, including the former Chapter 5 “founding pillar” moment or Chapter 6 completion. Use people/relationship decisions during founding; show identity only as a later evidence-backed projection.
+- At Chapter 6 completion, replace any identity prompt with a concise evidence recap and a way to continue.
+- Sect identity and traditions remain derived from sustained behavior, existing deterministic evolution rules, and canonical discovery provenance. Never turn the reveal into a class selection.
+- Do not present client-only establish/decline identity controls as gameplay choices. Identity status is read-only unless a canonical server mutation is deliberately designed, persisted, and validated.
+- Use mixed story and status presentation: one concise human sentence paired with a compact status label that is derived from canonical event/relationship state or clearly marks data unavailable/not yet formed.
+- A status label is a presentation of existing state, not a new score, prediction, or gameplay rule. Use icon, text, and color together; do not rely on color alone.
+- Relationship before/after visuals must identify the actual characters and source event. Do not imply a player-character relationship unless that relation is persisted in the canonical model.
+- Keep longer explanation optional, but do not hide essential story facts on mobile. The primary flow remains situation -> choice -> consequence.
+- The immediate consequence is deterministic and never waits on AI. The existing storyteller may render a qualifying committed event under the one-call-per-sect-day budget; deterministic fallback remains complete and usable.
+- When Chronicle provenance is available, label model-rendered prose only when `generation_mode` is `llm` and `used_fallback` is false; label fallback output deterministic. If older records lack provenance, use a neutral recorded-account label and never infer AI authorship.
+
+See [`people-before-sect-sprint-plan.md`](people-before-sect-sprint-plan.md) for the four-week implementation sequence and playtest gate.
 
 ## Information Architecture
 
@@ -64,8 +88,6 @@ Hidden:
 - Operations
 - Evolution dashboards
 - Sect dashboard
-### Day 5-9: Prose hints
-
 Affinity and identity are expressed only through observed prose:
 
 > Li Shen has begun showing unusual interest in sword practice.
@@ -76,11 +98,6 @@ No scores, meters, labels, DNA, or hidden-vector explanations are shown.
 
 Annals becomes available as a living archive:
 
-- Year 1
-- Sect founded
-- people who joined
-- important events
-- past chronicles
 Sect becomes available as a historical interpretation surface:
 
 - What this sect has become
@@ -93,18 +110,8 @@ Sect becomes available as a historical interpretation surface:
 It is never presented as a local client score.
 
 ## Established Validation Baseline: Era Gates & Discovery Enforcement
-
-The route suite covers Day 1, Day 3, Day 10, and Day 20 reveal boundaries, direct-route gating, and server-declared discovery requirements for hall charters. Keep these checks as regression coverage; reveal policy remains server-authoritative.
-
-## Established Slice: Cross-Surface Event Provenance
-
 The populated path is implemented and covered by a shared route fixture that follows one canonical event through Today, Chronicle, People, the person dossier, and its Story Thread. Chronicle detail resolves immediate event context by the persisted chronicle's `event_id`; People/profile and Story Thread assertions verify matching source links, relationship transitions, explicit memories, and chronicle excerpts.
 
-## Established Slice: Missing-Projection Resilience
-
-Route coverage now independently omits explicit memories, chronicle text, and relationship transitions while retaining the canonical Story Thread event. The no-relationship case also verifies the person profile preserves its event timeline and presents a neutral missing-relationship state. The populated event-parity path remains covered separately.
-
-## Established Slice: Loading and Read-Failure Semantics
 
 Story Thread, Chronicle, and person-profile surfaces now distinguish pending and failed event/chronicle/relationship reads from successful empty results. Retry actions recover the projections, and already-loaded canonical event facts remain visible when optional reads fail. Coverage includes pending event detail, failed event read and retry, optional chronicle/relationship failures with recovery, Chronicle reader retry, and profile history retry.
 
@@ -136,13 +143,23 @@ Arrival Letter completion now stays visible after request failure, preserves loc
 
 Arrival Letter completion and notification acknowledge/dismiss single and batch mutations now require an idempotency key and persist a player-scoped request hash and response in the same transaction as the mutation. Same-key/same-payload replay returns the stored response; same-key/different-payload reuse returns 409. Notification batch IDs are normalized before hashing. Sect-action and Treaty replay tests also cover committed-response-lost retries; Treaty replay returns the same result and creates exactly one treaty, event, and outbox row.
 
-The focused public API, sect-action, and Treaty route suites passed 23 tests. All three PostgreSQL 16 replay integration tests passed, including concurrent same-key replay and concurrent payload mismatch (one stored result plus one 409). A pristine PostgreSQL 16 database upgrades through the current migration head, and the replay metrics migration is idempotent. The forward-only checker passes. `alembic check` remains red on broader schema/model drift after all missing runtime tables were added. Atomic refresh rotation, the production run-specific chronicle status contract, 332 backend unit tests, frontend typecheck, and the production frontend build pass. Replay retention/observability policy and bounded cleanup/metrics endpoints are implemented. Azure preflight still cannot find `wuxia-api-staging`, so no active rehearsal report exists.
+The focused public API, sect-action, and Treaty route suites passed 23 tests. Three PostgreSQL replay integration tests pass, including concurrent replay and changed-payload conflict. A pristine PostgreSQL 16 database upgrades through migration head `2026_09_29_0030`; no missing runtime tables remain, though `alembic check` remains red on legacy type/constraint/index drift. Atomic refresh rotation, the run-specific chronicle status contract, 332 backend unit tests, frontend typecheck, and production build have passed. Replay cleanup/metrics are implemented. Azure staging is absent, so no active rehearsal report exists.
 
-## Next Implementation Slice: Idempotency Rollout Confidence
+## Established Slice: Fresh-Player Correctness and Narrative Trust
 
-No missing runtime tables remain after forward migrations `0026`-`0029`; the remaining `alembic check` output is existing type/constraint/index drift that must be reviewed against the intended schema. Replay retention and privacy-conscious observability are documented in `docs/architecture/player-mutation-replay-retention-and-observability.md`. Keep the retry window compatible with frontend stable-key behavior and do not log raw keys or request payloads.
+The 2026-10-03 local playthrough exposed a clean-schema Notifications 500, Annals `undefined` during pending generation, role/name-based invented biographies, contradictory relationship wording, duplicate consequence copy, and a first-choice path that could bypass server-confirmed Arrival completion. Implemented fixes: notification event-type casts, server-confirmed Arrival gate, factual Annals pending/empty copy, explicit-only character vignette fields, relationship type/score distinction with reciprocal event deduplication, and one primary consequence presentation. Registration now flushes the seeded roster before persisting its deterministic opening event; PostgreSQL regression verifies five participants, server response options, and a future question. The fresh-player Notices regression and focused first-session browser tests pass.
 
-**Acceptance**: clean and already-stamped PostgreSQL upgrades pass; no missing runtime tables remain; required Alembic type/constraint drift is corrected or approved; replay concurrency preserves one authoritative effect; retention and observability decisions are recorded before implementing cleanup or metrics. No gameplay decisions or reveal policy changes are in scope.
+AI cost policy is deterministic-first: `ai_llm_min_priority_score` now defaults to 55, routine events use deterministic prose, and pipeline tests verify no LLM call below threshold and one call for a high-value day. Token savings have not yet been measured in production.
+
+## Established Slice: Canonical Opening Scene
+
+Registration persists one deterministic founding scene after flushing the five seeded people, including participant links, tension, response options, and a future question. This bounded opening content requires no LLM call.
+
+**Acceptance**: PostgreSQL registration regression verifies the persisted opening event, all five participant links, server response options, and future question. Arrival/founding browser regressions, 333 backend unit tests, and 64 Chromium E2E tests pass; preserve the Arrival Letter completion gate and migration/data ownership contracts.
+
+## Next Implementation Slice: Moderated First-Session Validation
+
+Run 5-10 moderated mobile/desktop sessions against the persisted opening scene. Measure recall of the primary person, comprehension of the chosen consequence, attribution of cause to the player's choice, and the specificity of the future expectation. Capture confusion and abandonment verbatim. Do not add feature breadth until the acceptance thresholds in `frontend-prototype-audit-and-evolution-plan.md` pass. Remaining release gates include legacy Alembic type/constraint/index drift and a real Azure staging rehearsal.
 
 ## Implementation Phases
 

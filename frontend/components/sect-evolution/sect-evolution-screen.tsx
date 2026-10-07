@@ -1,23 +1,20 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Compass,
   Crown,
   Flame,
   History,
-  Info,
   Layers,
   Mountain,
   RefreshCw,
   Shield,
   Sparkles,
   Swords,
-  X,
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -103,10 +100,7 @@ export function SectEvolutionScreen() {
 
   const masteryStates = evolution.data?.mastery_states || [];
 
-  // Local state for established vs declined sanctuaries; a hall can also still be ready for a choice.
-  const [establishedHalls, setEstablishedHalls] = useState<Record<string, "ready" | "established" | "declined">>({});
-
-  // Filter masteries that have a canonical server-declared discovery event and have advanced beyond individual tier
+  // Only present identity patterns supported by both an advanced mastery and canonical discovery evidence.
   const unlockedHallCandidates = useMemo(() => {
     return masteryStates.filter((m) => {
       if (m.evolution_tier === "individual") return false;
@@ -124,18 +118,10 @@ export function SectEvolutionScreen() {
     });
   }, [masteryStates, allDiscoveries, allDiscoveryEvents]);
 
-  const handleEstablish = (kind: string) => {
-    setEstablishedHalls((prev) => ({ ...prev, [kind]: "established" }));
-  };
-
-  const handleDecline = (kind: string) => {
-    setEstablishedHalls((prev) => ({ ...prev, [kind]: "declined" }));
-  };
-
   return (
     <AppShell
-      headerTitle="Sect DNA &amp; Evolution"
-      headerSubtitle="Emergent Mastery &amp; Sanctuary Establishment"
+      headerTitle="Sect History &amp; Evolution"
+      headerSubtitle="Identity from repeated practice"
     >
       <Link
         href="/sect"
@@ -152,7 +138,7 @@ export function SectEvolutionScreen() {
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">{sect?.name || "The Living Sect"}</p>
           <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">How the Sect Becomes Itself</h1>
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-            Identity emerges organically under the hood from your disciples&apos; daily deeds. When a profound resonance unlocks, you hold the authority to establish a dedicated Sanctuary or preserve a cloistered generalist hermitage.
+            The sect&apos;s identity emerges from its people&apos;s repeated deeds. This record shows patterns only when sustained history and canonical events support them; nothing is selected at founding.
           </p>
         </div>
       </header>
@@ -310,17 +296,17 @@ export function SectEvolutionScreen() {
             </div>
           </section>
 
-          {/* UNLOCKED SANCTUARIES & ESTABLISHMENT DECISIONS (UNDER-THE-HOOD UNLOCKS) */}
+          {/* Identity is reported from evidence; this surface does not ask players to select it. */}
           <section className="space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[var(--gold)]" />
                 <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                  Unlocked Sanctuaries &amp; Hall Charters
+                  Patterns Emerging from History
                 </h2>
               </div>
               <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                {unlockedHallCandidates.length} Emerged
+                {unlockedHallCandidates.length ? `${unlockedHallCandidates.length} recorded` : "Not yet formed"}
               </span>
             </div>
 
@@ -333,85 +319,53 @@ export function SectEvolutionScreen() {
             ) : unlockedHallCandidates.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-6 text-center text-xs text-[var(--text-muted)] leading-relaxed">
                 <Layers className="mx-auto h-6 w-6 text-[var(--text-muted)] mb-2 opacity-50" />
-                <p className="font-serif font-medium text-[var(--text-primary)]">No Sanctuaries Emerged Yet</p>
+                <p className="font-serif font-medium text-[var(--text-primary)]">No tradition has formed yet.</p>
                 <p className="mt-1">
-                  Affinities mature silently under the hood as disciples train and explore. Once a martial path reaches critical resonance, a charter choice will appear here.
+                  The sect&apos;s identity remains open while its people build a shared history.
                 </p>
               </div>
             ) : (
               <div className="space-y-4">
                 {unlockedHallCandidates.map((mastery) => {
                   const colors = getMasteryColor(mastery.kind);
-                  const status = establishedHalls[mastery.kind] || "ready";
+                  const discovery = allDiscoveries.find(
+                    (item) => item.mastery?.toLowerCase() === mastery.kind.toLowerCase()
+                      || item.discovery_type?.toLowerCase().includes(mastery.kind.toLowerCase()),
+                  );
+                  const discoveryEvent = allDiscoveryEvents.find(
+                    (event) => (event.context?.mastery as string | undefined)?.toLowerCase() === mastery.kind.toLowerCase()
+                      || (event.context?.discovery_type as string | undefined)?.toLowerCase().includes(mastery.kind.toLowerCase()),
+                  );
+                  const sourceEventId = discovery?.event_id || discoveryEvent?.id;
 
                   return (
                     <div
                       key={mastery.kind}
-                      className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-5 space-y-4 shadow-sm"
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 space-y-3"
                     >
                       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
                         <div>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${colors.bg} ${colors.text} ${colors.border}`}
                           >
-                            Resonance Converged: {titleCase(mastery.evolution_tier)} Tier
+                            <Sparkles className="h-3 w-3" /> Pattern recorded
                           </span>
-                          <h3 className="mt-2 font-serif text-lg font-bold text-[var(--text-primary)]">
-                            The {titleCase(mastery.kind)} Sanctuary
+                          <h3 className="mt-2 font-serif text-base font-bold text-[var(--text-primary)]">
+                            {titleCase(mastery.kind)} is part of the sect&apos;s history
                           </h3>
                         </div>
-
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase ${
-                            status === "established"
-                              ? "border-[var(--jade)] text-[var(--jade)] bg-[rgba(118,170,152,0.15)]"
-                              : status === "declined"
-                              ? "border-[var(--border-strong)] text-[var(--text-muted)] bg-[var(--surface-raised)]"
-                              : "border-[var(--gold)] text-[var(--gold)] bg-[rgba(217,160,91,0.15)]"
-                          }`}
-                        >
-                          {status === "established" ? "Established" : status === "declined" ? "Cloistered" : "Ready to Form"}
-                        </span>
                       </div>
 
                       <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                        Through repeated martial cultivation, your disciples have manifested the deep tenets of the {titleCase(mastery.kind)} Dao.
-                        Establishing this hall will formally charter dedicated mentorship and specialized lineage forms.
+                        {discovery?.summary || (typeof discoveryEvent?.context?.summary === "string"
+                          ? discoveryEvent.context.summary
+                          : "Repeated deeds have left a canonical record of this path.")}
                       </p>
-
-                      {status === "ready" && (
-                        <div className="flex flex-wrap items-center gap-3 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => handleEstablish(mastery.kind)}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-[#5f8f80] active:scale-95 transition-all"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            <span>Establish {titleCase(mastery.kind)} Hall</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDecline(mastery.kind)}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition-all"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            <span>Decline / Remain Generalist</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {status === "established" && (
-                        <div className="flex items-center gap-2 text-xs text-[var(--jade)] font-mono">
-                          <Check className="h-4 w-4" />
-                          <span>Sanctuary officially chartered into the living sect record.</span>
-                        </div>
-                      )}
-
-                      {status === "declined" && (
-                        <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-mono">
-                          <Info className="h-4 w-4" />
-                          <span>Declined specialization; lineage remains generalist and open.</span>
-                        </div>
+                      {sourceEventId && (
+                        <Link href={`/story-chains/${sourceEventId}`} className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[var(--jade)] hover:underline">
+                          <span>Read the recorded discovery</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </Link>
                       )}
                     </div>
                   );

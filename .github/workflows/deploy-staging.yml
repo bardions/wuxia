@@ -43,6 +43,20 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Enforce zero Log Analytics ingestion
+        run: |
+          set -euo pipefail
+          LOGS_DESTINATION=$(az containerapp env show \
+            --name wuxia-staging-aca-env \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.appLogsConfiguration.destination -o tsv)
+          if [ "$LOGS_DESTINATION" != "none" ]; then
+            echo "Refusing staging deployment: Container Apps logs destination is '$LOGS_DESTINATION', expected 'none'."
+            echo "Do not attach or provision a Log Analytics workspace for this alpha stage."
+            exit 1
+          fi
+          echo "Verified staging Container Apps logs destination: none"
+
       - name: Build image in ACR
         run: |
           az acr build \
@@ -78,6 +92,8 @@ jobs:
             --set-env-vars \
               DATABASE_URL=secretref:database-url \
               SECRET_KEY=secretref:secret-key \
+              ENABLE_SERVER_TELEMETRY=false \
+              ENABLE_LOG_ANALYTICS=false \
               AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
               AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
               AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT"
@@ -152,6 +168,8 @@ jobs:
               SECRET_KEY=secretref:secret-key \
               DATABASE_URL=secretref:database-url \
               ADMIN_API_KEY=secretref:admin-api-key \
+              ENABLE_SERVER_TELEMETRY=false \
+              ENABLE_LOG_ANALYTICS=false \
               AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
               AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
               AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \
@@ -177,6 +195,8 @@ jobs:
               DEBUG=false \
               SECRET_KEY=secretref:secret-key \
               DATABASE_URL=secretref:database-url \
+              ENABLE_SERVER_TELEMETRY=false \
+              ENABLE_LOG_ANALYTICS=false \
               AZURE_OPENAI_ENDPOINT="$AOAI_ENDPOINT" \
               AZURE_OPENAI_API_KEY=secretref:aoai-api-key \
               AZURE_OPENAI_DEPLOYMENT="$AOAI_DEPLOYMENT" \

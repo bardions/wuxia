@@ -454,7 +454,7 @@ export function AppShell({
       {/* Main Column Wrapper */}
       <div className="flex flex-1 flex-col lg:pl-64">
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(13,17,19,0.92)] px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--header-bg)] px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={"/" as never}

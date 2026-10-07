@@ -65,6 +65,8 @@ export type Chronicle = {
   event_id: string;
   sect_id: string;
   narrative: string;
+  generation_mode?: string | null;
+  used_fallback?: boolean | null;
   generated_at: string;
   event?: { id: string; event_type: string; severity: number; occurred_at: string } | null;
 };

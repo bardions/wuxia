@@ -233,6 +233,8 @@ async def seed() -> None:
 
         agents = []
         for name, stage, loyalty, qi_aff, traits, goals in disciples_data:
+            trait_records = [{"title": trait} for trait in traits]
+            goal_records = [{"description": goal} for goal in goals]
             existing = await session.execute(
                 select(AgentORM).where(AgentORM.sect_id == sect.id, AgentORM.name == name)
             )
@@ -245,12 +247,15 @@ async def seed() -> None:
                     cultivation_stage=stage,
                     loyalty=loyalty,
                     qi_affinity=qi_aff,
-                    traits=traits,
-                    goals=goals,
+                    traits=trait_records,
+                    goals=goal_records,
                     created_at=now_naive - timedelta(days=5),
                 )
                 session.add(ag)
                 await session.flush()
+            else:
+                ag.traits = trait_records
+                ag.goals = goal_records
             agents.append(ag)
 
         # 5. Create Events

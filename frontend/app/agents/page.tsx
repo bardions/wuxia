@@ -6,28 +6,38 @@ import { ChevronRight, Crown, GitFork, LayoutGrid, RefreshCw, Shield, Sparkles, 
 import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
+import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
-import type { Agent, Event } from "@/lib/types";
+import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
-import { deriveAgentVignette } from "@/lib/agent-identity";
+import { deriveAgentRole, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
+
+function titleCase(value: string): string {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
 
 function isLeader(agent: Agent): boolean {
-  const role = (agent.traits?.[0] as any)?.role;
-  if (role === "sect_master" || role === "founding_elder") return true;
-  const name = agent.name.toLowerCase();
-  return name.includes("elder") || name.includes("master");
+  const role = deriveAgentRole(agent);
+  return role.isMaster || role.isElder;
 }
 
 function getRoleLabel(agent: Agent): string {
-  const role = (agent.traits?.[0] as any)?.role;
-  if (role === "sect_master") return "Sect Master";
-  if (role === "founding_elder") return "Founding Elder";
-  if (agent.name.toLowerCase().includes("master")) return "Sect Master";
-  if (agent.name.toLowerCase().includes("elder")) return "Founding Elder";
-  return "Disciple";
+  return deriveAgentRole(agent).label;
 }
 
-function AgentCard({ agent, leader, latestEvent }: { agent: Agent; leader?: boolean; latestEvent?: Event }) {
+function AgentCard({
+  agent,
+  leader,
+  latestEvent,
+  latestRelationship,
+  relatedAgentName,
+}: {
+  agent: Agent;
+  leader?: boolean;
+  latestEvent?: Event;
+  latestRelationship?: RelationshipHistoryEntry;
+  relatedAgentName?: string;
+}) {
   const roleLabel = getRoleLabel(agent);
   const vignette = deriveAgentVignette(agent);
   const eventContext = latestEvent?.context || {};
@@ -35,6 +45,12 @@ function AgentCard({ agent, leader, latestEvent }: { agent: Agent; leader?: bool
     [eventContext.what_changed, eventContext.consequence, eventContext.scene].find(
       (value): value is string => typeof value === "string" && value.trim().length > 0,
     ) || vignette.summary;
+  const unresolvedHook = [eventContext.future_hook, eventContext.next_question, eventContext.story_hook].find(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
+  const relationshipMeaning = latestRelationship
+    ? deriveRelationshipMeaning(latestRelationship)
+    : undefined;
   const sourceEventId = latestEvent?.id;
 
   return (
@@ -78,10 +94,31 @@ function AgentCard({ agent, leader, latestEvent }: { agent: Agent; leader?: bool
       </div>
 
       <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 space-y-1.5 text-xs text-[var(--text-secondary)]">
-        <p className="font-medium text-[var(--text-primary)]">{observedBehavior}</p>
-        <p className="font-serif italic leading-relaxed text-[var(--text-muted)]">&ldquo;{vignette.openingLine}&rdquo;</p>
+        {observedBehavior && <p className="font-medium text-[var(--text-primary)]">{observedBehavior}</p>}
+        {vignette.openingLine && (
+          <p className="font-serif italic leading-relaxed text-[var(--text-muted)]">
+            &ldquo;{vignette.openingLine}&rdquo;
+          </p>
+        )}
+        {unresolvedHook && (
+          <p className="border-l-2 border-[var(--gold)] pl-2 font-serif italic text-[var(--text-secondary)]">
+            {unresolvedHook}
+          </p>
+        )}
       </div>
       </Link>
+      {latestRelationship && (
+        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
+          <StoryStatus
+            label={relationshipMeaning?.directionLabel || "Relationship recorded"}
+            tone={relationshipMeaning?.directionTone === "negative" ? "caution" : relationshipMeaning?.directionTone || "neutral"}
+          />
+          <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
+            {relatedAgentName || "Another cultivator"}: {titleCase(latestRelationship.old_type)} to {titleCase(latestRelationship.new_type)}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{latestRelationship.story_hook}</p>
+        </div>
+      )}
       {sourceEventId && (
         <Link
           href={`/story-chains/${sourceEventId}`}
@@ -117,9 +154,33 @@ export default function AgentsPage() {
   const latestEventByAgent = new Map<string, Event>();
   for (const event of events.data || []) {
     for (const participant of event.participants || []) {
-      if (!latestEventByAgent.has(participant.agent_id)) latestEventByAgent.set(participant.agent_id, event);
+      const existing = latestEventByAgent.get(participant.agent_id);
+      if (!existing || new Date(event.occurred_at).getTime() > new Date(existing.occurred_at).getTime()) {
+        latestEventByAgent.set(participant.agent_id, event);
+      }
     }
   }
+  const latestRelationshipByAgent = new Map<string, RelationshipHistoryEntry>();
+  for (const relationship of relationships.data || []) {
+    for (const agentId of [relationship.source_agent_id, relationship.target_agent_id]) {
+      const existing = latestRelationshipByAgent.get(agentId);
+      if (!existing || new Date(relationship.occurred_at).getTime() > new Date(existing.occurred_at).getTime()) {
+        latestRelationshipByAgent.set(agentId, relationship);
+      }
+    }
+  }
+  const getLatestRelationshipProps = (agent: Agent) => {
+    const relationship = latestRelationshipByAgent.get(agent.id);
+    const otherAgentId = relationship
+      ? relationship.source_agent_id === agent.id
+        ? relationship.target_agent_id
+        : relationship.source_agent_id
+      : undefined;
+    return {
+      latestRelationship: relationship,
+      relatedAgentName: allAgents.find((candidate) => candidate.id === otherAgentId)?.name,
+    };
+  };
 
   return (
     <AppShell
@@ -205,8 +266,8 @@ export default function AgentsPage() {
           {leaders.length > 0 && (
             <ChronicleSection eyebrow="Who holds the sect together" title={`Founders & Elders (${leaders.length})`}>
               <div className="grid gap-4 sm:grid-cols-2">
-                {leaders.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} leader latestEvent={latestEventByAgent.get(agent.id)} />
+                  {leaders.map((agent) => (
+                  <AgentCard key={agent.id} agent={agent} leader latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
                 ))}
               </div>
             </ChronicleSection>
@@ -217,7 +278,7 @@ export default function AgentsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               {disciples.length > 0 ? (
                 disciples.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} latestEvent={latestEventByAgent.get(agent.id)} />
+                  <AgentCard key={agent.id} agent={agent} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
                 ))
               ) : allAgents.length === 0 && !agents.isPending && !agents.isError ? (
                 <div className="col-span-2 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">

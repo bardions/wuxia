@@ -26,10 +26,11 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
-import { deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
+import { dedupeRelationshipHistory, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -162,6 +163,14 @@ function CurrentThreadPanel({ events }: { events: Event[] }) {
 
 function CharacterVignetteCard({ agent }: { agent: Agent }) {
   const vignette = deriveAgentVignette(agent);
+  const recordedDetails = [
+    vignette.dilemma,
+    vignette.fear,
+    vignette.ambition,
+    vignette.relationshipStake,
+    vignette.behaviorCue,
+    vignette.openingLine,
+  ].some(Boolean);
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 shadow-sm space-y-5">
@@ -169,8 +178,14 @@ function CharacterVignetteCard({ agent }: { agent: Agent }) {
         <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">
           Character Dossier & Stakes
         </p>
-        <span className="text-[11px] font-medium text-[var(--jade)]">{vignette.title}</span>
+        {vignette.title && <span className="text-[11px] font-medium text-[var(--jade)]">{vignette.title}</span>}
       </div>
+
+      {!recordedDetails && (
+        <p className="text-sm italic leading-6 text-[var(--text-secondary)]">
+          No personal history has entered the record yet.
+        </p>
+      )}
 
       {vignette.openingLine && (
         <blockquote className="rounded-xl border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4 font-serif text-sm italic leading-6 text-[var(--text-primary)]">
@@ -178,27 +193,14 @@ function CharacterVignetteCard({ agent }: { agent: Agent }) {
         </blockquote>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">Personal Dilemma</p>
-          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.dilemma}</p>
+      {recordedDetails && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {vignette.dilemma && <IdentityDetail label="Personal Dilemma" tone="gold" value={vignette.dilemma} />}
+          {vignette.fear && <IdentityDetail label="Fear & Pressure" tone="cinnabar" value={vignette.fear} />}
+          {vignette.ambition && <IdentityDetail label="Ambition" tone="jade" value={vignette.ambition} />}
+          {vignette.relationshipStake && <IdentityDetail label="Social Stake" tone="gold" value={vignette.relationshipStake} />}
         </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--cinnabar)]">Fear & Pressure</p>
-          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.fear}</p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Ambition</p>
-          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.ambition}</p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--gold)]">Social Stake</p>
-          <p className="text-xs leading-5 text-[var(--text-secondary)]">{vignette.relationshipStake}</p>
-        </div>
-      </div>
+      )}
 
       {vignette.behaviorCue && (
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-4 py-2.5 text-xs text-[var(--text-secondary)]">
@@ -206,6 +208,16 @@ function CharacterVignetteCard({ agent }: { agent: Agent }) {
         </div>
       )}
     </section>
+  );
+}
+
+function IdentityDetail({ label, tone, value }: { label: string; tone: "gold" | "cinnabar" | "jade"; value: string }) {
+  const toneClass = tone === "cinnabar" ? "text-[var(--cinnabar)]" : tone === "jade" ? "text-[var(--jade)]" : "text-[var(--gold)]";
+  return (
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-1">
+      <p className={`text-[10px] font-mono uppercase tracking-wider ${toneClass}`}>{label}</p>
+      <p className="text-xs leading-5 text-[var(--text-secondary)]">{value}</p>
+    </div>
   );
 }
 
@@ -218,8 +230,9 @@ function RelationshipsPanel({
   agents: Agent[];
   relationships: RelationshipHistoryEntry[];
 }) {
-  const related = relationships.filter(
-    (item) => item.source_agent_id === agent.id || item.target_agent_id === agent.id
+  const related = dedupeRelationshipHistory(
+    relationships.filter((item) => item.source_agent_id === agent.id || item.target_agent_id === agent.id),
+    agent.id,
   );
 
   return (
@@ -246,18 +259,12 @@ function RelationshipsPanel({
                     >
                       {other?.name || "Fellow Cultivator"}
                     </Link>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                          meaning.directionTone === "positive"
-                            ? "text-[var(--jade)]"
-                            : meaning.directionTone === "negative"
-                            ? "text-[var(--cinnabar)]"
-                            : "text-[var(--gold)]"
-                        }`}
-                      >
-                        {meaning.directionLabel} · {titleCase(item.new_type)}
-                      </span>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <StoryStatus
+                        label={meaning.directionLabel}
+                        tone={meaning.directionTone === "negative" ? "caution" : meaning.directionTone}
+                      />
+                      <span className="text-[11px] text-[var(--text-secondary)]">{titleCase(item.new_type)}</span>
                     </div>
                   </div>
                   {eventId && (
@@ -276,8 +283,7 @@ function RelationshipsPanel({
                   &ldquo;{meaning.meaningText}&rdquo;
                 </p>
 
-                <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[10px] font-mono text-[var(--text-muted)]">
-                  <span>{meaning.scoreSummary}</span>
+                <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2 text-[10px] font-mono text-[var(--text-muted)]">
                   <span>{formatDate(item.occurred_at)}</span>
                 </div>
               </article>

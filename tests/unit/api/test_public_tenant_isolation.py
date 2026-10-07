@@ -462,6 +462,8 @@ async def test_chronicle_endpoint_records_open_telemetry(monkeypatch: pytest.Mon
             event_id=event_id,
             sect_id=sect_id,
             narrative="The sect archives a meaningful day.",
+            generation_mode="llm",
+            used_fallback=False,
             prompt_tokens=120,
             completion_tokens=80,
             model_deployment="gpt-story",
@@ -494,6 +496,8 @@ async def test_chronicle_endpoint_records_open_telemetry(monkeypatch: pytest.Mon
 
         assert response.status_code == 200
         assert len(response.json()) == 1
+        assert response.json()[0]["generation_mode"] == "llm"
+        assert response.json()[0]["used_fallback"] is False
         assert session.engagement_event_types == ["chronicle_open"]
     finally:
         app.dependency_overrides.clear()

@@ -1,6 +1,7 @@
 """Authentication and authorization application service."""
 from __future__ import annotations
 
+import random
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from wuxia.core.security import (
     issue_refresh_token,
     verify_password,
 )
+from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import (
     SectSpecialization,
     SectSpecializationTier,
@@ -209,89 +211,8 @@ class AuthService:
         sect_id: uuid.UUID,
         created_at: datetime,
     ) -> None:
-        """Create the deterministic five-member cast for a new sect."""
-        from wuxia.domain.agents.models import CultivationStage
-
-        roster = (
-            (
-                "Sect Master",
-                CultivationStage.FOUNDATION,
-                {
-                    "role": "sect_master",
-                    "temperament": "balanced",
-                    "leadership": "high",
-                    "title": "Patriarch",
-                    "dilemma": "Must balance the immediate safety of raw recruits with the long-term survival of the mountain lineage.",
-                    "fear": "Failing the founding vow before the young disciples take root.",
-                    "ambition": "Forge an enduring legacy that outlasts the turmoil of the realm.",
-                    "behavior_cue": "Speaks with quiet, deliberate authority.",
-                    "relationship_stake": "Holds final responsibility for every soul sheltered under the sect roof.",
-                    "opening_line": "The mountain wind asks nothing of us. Our disciples, however, will ask for everything we have.",
-                },
-            ),
-            (
-                "Founding Elder",
-                CultivationStage.FOUNDATION,
-                {
-                    "role": "founding_elder",
-                    "temperament": "mentor",
-                    "cultivation_rank": "high",
-                    "latent_discipline": "alchemy",
-                    "title": "Elder Ren",
-                    "dilemma": "Watched an ancient archive burn in his youth; insists on disciplined rigor lest forgotten mistakes be repeated.",
-                    "fear": "Seeing eager youths break their meridians on reckless shortcuts.",
-                    "ambition": "Codify a pristine foundational canon and pass down uncorrupted techniques.",
-                    "behavior_cue": "Inspects hand stances with unblinking scrutiny before speaking.",
-                    "relationship_stake": "Demands obedience not out of pride, but out of memory of who was lost.",
-                    "opening_line": "Form without discipline is mere flailing. Let us see if their breath matches their resolve.",
-                },
-            ),
-            (
-                "Martial Seed Disciple",
-                CultivationStage.QI_CONDENSATION,
-                {
-                    "role": "disciple",
-                    "latent_affinity": {"category": "weapon", "value": "spear"},
-                    "title": "Mei",
-                    "dilemma": "Fled a disgraced merchant clan; practices past exhaustion because she has nowhere else to turn.",
-                    "fear": "Being dismissed as unworthy of the sect's deeper arts.",
-                    "ambition": "Master the soaring spear form and protect the first home that gave her sanctuary.",
-                    "behavior_cue": "Wraps calloused knuckles tightly and avoids meeting an elder's gaze when uncertain.",
-                    "relationship_stake": "Seeks Elder Ren's approval while quietly dreading his disappointment.",
-                    "opening_line": "If I repeat the form ten more times before sundown, my hands will remember what my fear forgets.",
-                },
-            ),
-            (
-                "Elemental Seed Disciple",
-                CultivationStage.QI_CONDENSATION,
-                {
-                    "role": "disciple",
-                    "latent_affinity": {"category": "element", "value": "fire"},
-                    "title": "Li Shen",
-                    "dilemma": "Carries an unpredictable fiery qi talent that surges when challenged; torn between cautious restraint and blazing ambition.",
-                    "fear": "Losing control during a breakthrough and injuring a fellow disciple.",
-                    "ambition": "Tame the inner flame and forge a signature technique recognized across the provinces.",
-                    "behavior_cue": "Constantly rolls a warm copper token between his fingers when meditating.",
-                    "relationship_stake": "Competes with Mei for first honors while secretly watching her back during drills.",
-                    "opening_line": "The fire inside does not want to wait for tomorrow. But I will hold it if the Master commands.",
-                },
-            ),
-            (
-                "Discipline Seed Disciple",
-                CultivationStage.QI_CONDENSATION,
-                {
-                    "role": "disciple",
-                    "latent_affinity": {"category": "discipline", "value": "scholar"},
-                    "title": "Han Zhen",
-                    "dilemma": "Prefers ancient commentary and diagram study over brute drills; feels out of place among weapon masters.",
-                    "fear": "Being judged as fragile or useless in times of sect conflict.",
-                    "ambition": "Decipher forgotten cultivation treatises and unlock the tactical edge of the lineage.",
-                    "behavior_cue": "Annotates parchment margins even while resting between martial sets.",
-                    "relationship_stake": "Relies on fellow disciples for physical protection while offering them strategic counsel.",
-                    "opening_line": "Every stance is an equation written in balance. If the angle is correct, the strike cannot fail.",
-                },
-            ),
-        )
+        """Create a stable, sect-seeded cast from authored character components."""
+        roster = self._compose_founder_roster(sect_id)
         existing_names = set(
             (
                 await self._session.scalars(
@@ -315,6 +236,178 @@ class AuthService:
         ]
         if agents:
             self._session.add_all(agents)
+            await self._session.flush()
+
+    @staticmethod
+    def _compose_founder_roster(
+        sect_id: uuid.UUID,
+    ) -> tuple[tuple[str, CultivationStage, dict[str, object]], ...]:
+        """Compose one reproducible cast; persisted sect identity is the seed."""
+        names = (
+            "Shen Tao", "Lan Mei", "Qiu Ren", "Bao Lin", "Jia Wen",
+            "Yun Zhao", "Wei Fang", "Hai Rong", "Mu Chen", "Lei Jun",
+            "Lin Yue", "Guo An", "Su Nian", "Duan Yi", "He Qiao",
+            "Zhou Min", "Feng Rui", "Tang Xue", "Xu Bo", "Yan Ke",
+            "Luo Xin", "Bai He", "Chen Yu", "Song Li", "Ren Xia",
+            "Mo Zhen", "Jiang Ning", "Pei An", "Lu Wen", "Xie Lan",
+            "Gao Shun", "Cai Ning", "Huo Yan", "Zhuo Qing", "Fan Yi",
+        )
+        master_profiles: tuple[dict[str, object], ...] = (
+            {
+                "temperament": "measured",
+                "leadership": "deliberate",
+                "dilemma": "Must protect a fragile new community without deciding every matter for them.",
+                "fear": "That the first hard disagreement will scatter the circle.",
+                "ambition": "Build a home where capable people can disagree and still remain.",
+                "behavior_cue": "Waits for everyone to finish before answering.",
+                "relationship_stake": "Feels responsible for keeping the circle together without silencing it.",
+                "opening_line": "A roof can shelter us. Only what we do for one another can make this a home.",
+            },
+            {
+                "temperament": "restless",
+                "leadership": "protective",
+                "dilemma": "Wants the sect to act boldly but fears the cost of moving before everyone is heard.",
+                "fear": "A preventable mistake becoming the first story outsiders tell about the sect.",
+                "ambition": "Let the circle earn respect through the way it faces difficult moments.",
+                "behavior_cue": "Paces the gate whenever a decision is left unresolved.",
+                "relationship_stake": "Needs the elder's judgment and the disciples' trust to pull in the same direction.",
+                "opening_line": "We need not agree at once. We do need to hear what the disagreement is protecting.",
+            },
+        )
+        elder_profiles: tuple[dict[str, object], ...] = (
+            {
+                "temperament": "cautious mentor",
+                "cultivation_rank": "high",
+                "latent_discipline": "defense",
+                "dilemma": "A past failure taught this elder to question confident claims before the group acts.",
+                "fear": "That an overlooked risk will harm someone who trusted the circle.",
+                "ambition": "Teach the disciples to challenge an idea without humiliating its speaker.",
+                "behavior_cue": "Counts each person present before giving advice.",
+                "relationship_stake": "Wants the disciples' trust, but does not know when caution sounds like dismissal.",
+                "opening_line": "Tell me what you noticed. Then tell me what you think it means.",
+            },
+            {
+                "temperament": "exacting archivist",
+                "cultivation_rank": "high",
+                "latent_discipline": "scholar",
+                "dilemma": "Keeps correcting the record so carefully that others sometimes mistake precision for distrust.",
+                "fear": "That a careless account will turn a small mistake into lasting harm.",
+                "ambition": "Preserve a history honest enough for the next generation to question.",
+                "behavior_cue": "Rewrites a sentence whenever one word claims more than the evidence.",
+                "relationship_stake": "Respects honest disagreement, though rarely shows it at first.",
+                "opening_line": "A clear account can survive correction. Let us make this one clear together.",
+            },
+            {
+                "temperament": "warm mediator",
+                "cultivation_rank": "high",
+                "latent_discipline": "medicine",
+                "dilemma": "Can read hurt in a room but hesitates to name the conflict directly.",
+                "fear": "That a disagreement will become a wound no apology can reach.",
+                "ambition": "Help the circle repair trust before pride makes repair difficult.",
+                "behavior_cue": "Offers tea to the quietest person before opening a discussion.",
+                "relationship_stake": "Often bridges people, but worries both sides will see that as taking neither seriously.",
+                "opening_line": "Let us hear the whole account before we decide what it asks of us.",
+            },
+        )
+        disciple_profiles: tuple[dict[str, object], ...] = (
+            {
+                "latent_affinity": {"category": "weapon", "value": "spear"},
+                "temperament": "observant challenger",
+                "dilemma": "Noticed a detail others missed and must decide whether speaking up is worth appearing disrespectful.",
+                "fear": "Being dismissed before finishing the explanation.",
+                "ambition": "Be trusted for judgment as well as effort.",
+                "behavior_cue": "Recreates a movement in the dirt when words fail.",
+                "relationship_stake": "Wants the elder's respect without giving up the right to question them.",
+                "opening_line": "I may have the detail wrong, but I do not think we should leave it out.",
+                "opening_scene": "At the first gathering, {elder} challenges {lead}'s account of what happened in the courtyard. {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.",
+                "opening_tension": "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+                "opening_question": "Will {lead} explain the missed detail when the circle responds?",
+            },
+            {
+                "latent_affinity": {"category": "discipline", "value": "scholar"},
+                "temperament": "protective skeptic",
+                "dilemma": "Questioned a decision after seeing a younger disciple put at risk, but fears being blamed for slowing the group.",
+                "fear": "That caution will be called cowardice after someone is hurt.",
+                "ambition": "Earn a place as the person others trust to notice danger early.",
+                "behavior_cue": "Checks every knot and latch twice before leaving camp.",
+                "relationship_stake": "Protects the others first and explains the reason only when challenged.",
+                "opening_line": "I am not trying to stop us. I am asking who carries the cost if this goes wrong.",
+                "opening_scene": "At the first gathering, {lead} questions the elder's plan after spotting a risk to one of the younger disciples. {elder} asks whether the danger is real; {witness} waits for the answer.",
+                "opening_tension": "{lead} wants the risk taken seriously. {elder} wants to know whether caution should change the plan.",
+                "opening_question": "Will the circle treat {lead}'s warning as care or hesitation?",
+            },
+            {
+                "latent_affinity": {"category": "element", "value": "water"},
+                "temperament": "quiet truth-teller",
+                "dilemma": "Knows the public account left someone out and must choose whether to correct it in front of the whole circle.",
+                "fear": "That telling the truth will cost a friendship they need.",
+                "ambition": "Make sure the people who did the work are named in the record.",
+                "behavior_cue": "Keeps a small list of names in the sleeve of their robe.",
+                "relationship_stake": "Wants fairness between peers but dislikes being made the judge between them.",
+                "opening_line": "Before we praise the work, can we remember who actually carried it?",
+                "opening_scene": "At the first gathering, {lead} interrupts the elder's account to say another disciple's work has gone unmentioned. {elder} asks them to explain; {witness} looks toward the absent name in the record.",
+                "opening_tension": "{lead} wants the missing person acknowledged. {elder} wants to know whether the omission was careless or deliberate.",
+                "opening_question": "Will the circle correct the record while the person left out is still listening?",
+            },
+            {
+                "latent_affinity": {"category": "discipline", "value": "craft"},
+                "temperament": "restless improviser",
+                "dilemma": "Changed a shared plan without asking because the original method seemed to be failing.",
+                "fear": "That the group will value obedience more than a useful result.",
+                "ambition": "Prove there is room in the sect for people who solve problems differently.",
+                "behavior_cue": "Takes apart broken tools to see which piece still has a use.",
+                "relationship_stake": "Wants freedom to improvise and a team that will still trust them afterwards.",
+                "opening_line": "I changed the plan because it was failing. I should have told you first.",
+                "opening_scene": "At the first gathering, {elder} confronts {lead} for changing a shared plan without permission. {lead} says the original method was failing; {witness} knows the work still got done.",
+                "opening_tension": "{lead} wants the result considered. {elder} wants the breach of trust acknowledged.",
+                "opening_question": "Can the circle recognize the useful result without excusing the broken trust?",
+            },
+            {
+                "latent_affinity": {"category": "element", "value": "fire"},
+                "temperament": "earnest rival",
+                "dilemma": "Publicly challenged a peer for taking credit, then realized the peer may not know they caused harm.",
+                "fear": "That an honest rivalry will turn into a lasting feud.",
+                "ambition": "Become strong without having to make a friend smaller.",
+                "behavior_cue": "Practices a difficult move only when someone else is watching.",
+                "relationship_stake": "Competes fiercely with a peer and quietly wants their approval.",
+                "opening_line": "I wanted them to admit I could do it too. I did not mean to make them look small.",
+                "opening_scene": "At the first gathering, {elder} asks {lead} to explain why they mocked a peer's failed attempt in the courtyard. {lead} says they wanted a fair chance; {witness} saw the peer leave hurt.",
+                "opening_tension": "{lead} wants recognition. The peer wants an apology that does not erase the rivalry.",
+                "opening_question": "Will the peer accept an apology if the competition continues?",
+            },
+        )
+
+        rng = random.Random(sect_id.int)
+        cast_names = rng.sample(names, 5)
+        master_profile = dict(rng.choice(master_profiles))
+        elder_profile = dict(rng.choice(elder_profiles))
+        disciple_profile_indices = rng.sample(range(len(disciple_profiles)), 3)
+        disciple_profiles = [dict(disciple_profiles[index]) for index in disciple_profile_indices]
+        profile_templates = (master_profile, elder_profile, *disciple_profiles)
+        stages = (
+            CultivationStage.FOUNDATION,
+            CultivationStage.FOUNDATION,
+            CultivationStage.QI_CONDENSATION,
+            CultivationStage.QI_CONDENSATION,
+            CultivationStage.QI_CONDENSATION,
+        )
+        roles = ("sect_master", "founding_elder", "disciple", "disciple", "disciple")
+        role_labels = ("Sect Master", "Founding Elder", "Disciple", "Disciple", "Disciple")
+        roster_items = []
+        for founding_order, (name, stage, role, role_label, profile) in enumerate(
+            zip(cast_names, stages, roles, role_labels, profile_templates, strict=True)
+        ):
+            traits: dict[str, object] = {
+                "role": role,
+                "founding_order": founding_order,
+                "title": role_label,
+                "cast_generation_version": 1,
+                "cast_seed": str(sect_id),
+                **profile,
+            }
+            roster_items.append((name, stage, traits))
+
+        return tuple(roster_items)
 
     async def _record_foundation_scene(self, *, sect_id: uuid.UUID, occurred_at: datetime) -> None:
         agents = list(
@@ -326,20 +419,47 @@ class AuthService:
         )
         if len(agents) < 5:
             return
+        agents.sort(
+            key=lambda agent: (
+                int((agent.traits or [{}])[0].get("founding_order", 99)),
+                str(agent.id),
+            )
+        )
+        participant_names = [
+            agent.name
+            for agent in agents
+        ]
+        elder_name, first_disciple_name = participant_names[1:3]
+        second_disciple_name = participant_names[3]
+        lead_profile = (agents[2].traits or [{}])[0]
+        format_scene = lambda key, fallback: str(lead_profile.get(key, fallback)).format(
+            elder=elder_name,
+            lead=first_disciple_name,
+            witness=second_disciple_name,
+        )
         event = EventORM(
             sect_id=sect_id,
             event_type=EventType.RITUAL,
             severity=0.2,
             context={
                 "system": "founding_era",
-                "scene": "Before the first lesson, the founding circle gathered beneath the new roof. The elder corrected a disciple's stance while two others watched from the steps.",
-                "tension": "The young disciples are waiting to learn whether this place will ask them to obey, compete, or speak.",
-                "who_noticed": agents[1].name,
-                "next_question": f"Who will you meet first, and how will you meet them?",
+                "scene": format_scene(
+                    "opening_scene",
+                    "At the first gathering, {elder} challenges {lead}'s account. {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.",
+                ),
+                "tension": format_scene(
+                    "opening_tension",
+                    "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+                ),
+                "who_noticed": elder_name,
+                "next_question": format_scene(
+                    "opening_question",
+                    "Will {lead} explain the missed detail when the circle responds?",
+                ),
                 "response_options": [
-                    {"kind": "stay_with_them", "label": "Stay with them", "description": "Remain after practice and let them try again."},
-                    {"kind": "ask_what_they_saw", "label": "Ask what they saw", "description": "Listen for what the elder may have missed."},
-                    {"kind": "invite_them_to_speak", "label": "Invite them to speak", "description": "Give their first honest opinion room to be heard."},
+                    {"kind": "stay_with_them", "label": f"Stand beside {first_disciple_name}", "description": "Stay with them after the exchange and hear the detail they were trying to explain."},
+                    {"kind": "ask_what_they_saw", "label": f"Hear {elder_name}'s concern", "description": "Ask what the elder was trying to protect before taking a side."},
+                    {"kind": "invite_them_to_speak", "label": f"Invite {first_disciple_name} to answer", "description": "Give them room to explain their observation to the whole circle."},
                 ],
                 "resolution_mode": "founding_scene",
             },
@@ -347,7 +467,13 @@ class AuthService:
         )
         self._session.add(event)
         await self._session.flush()
-        roles = [EventParticipantRole.INITIATOR, EventParticipantRole.WITNESS, EventParticipantRole.TARGET, EventParticipantRole.TARGET, EventParticipantRole.TARGET]
+        roles = [
+            EventParticipantRole.WITNESS,
+            EventParticipantRole.INITIATOR,
+            EventParticipantRole.TARGET,
+            EventParticipantRole.WITNESS,
+            EventParticipantRole.WITNESS,
+        ]
         for agent, role in zip(agents, roles, strict=False):
             self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent.id, role=role))
         await self._session.flush()

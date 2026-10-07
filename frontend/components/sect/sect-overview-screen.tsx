@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
+import { deriveAgentRole } from "@/lib/agent-identity";
 import {
   mutationMessage,
   useAgents,
@@ -105,8 +106,8 @@ export function SectOverviewScreen() {
   };
 
   const foundingElders = (agents.data || []).filter((agent) => {
-    const role = (agent.traits?.[0] as any)?.role;
-    return role === "founding_elder" || role === "sect_master" || agent.name.toLowerCase().includes("elder");
+    const role = deriveAgentRole(agent);
+    return role.isElder || role.isMaster;
   });
 
   const identityHighlights = [

@@ -71,6 +71,8 @@ _SPECIALIZATION_EVENT_BONUS: dict[SectSpecialization, dict[EventType, float]] = 
     },
 }
 
+_FOUNDING_OPENING_NARRATIVE_BONUS = 25.0
+
 
 @dataclass(frozen=True)
 class ChronicleBudget:
@@ -80,7 +82,7 @@ class ChronicleBudget:
     max_journal_entries: int = 6
     max_journal_words: int = 70
     llm_max_paragraphs: int = 4
-    llm_min_priority_score: float = 30.0
+    llm_min_priority_score: float = 55.0
 
 
 @dataclass(frozen=True)
@@ -346,6 +348,10 @@ class ChroniclePipeline:
             score += participant_bonus
             reasons.append(f"participant_bonus={participant_bonus:.2f}")
 
+            founding_opening_bonus = self._founding_opening_bonus(event)
+            score += founding_opening_bonus
+            reasons.append(f"founding_opening_bonus={founding_opening_bonus:.2f}")
+
             prioritized.append(PrioritizedEvent(event=event, score=round(score, 3), reasons=tuple(reasons)))
 
         prioritized.sort(
@@ -356,6 +362,17 @@ class ChroniclePipeline:
             )
         )
         return prioritized
+
+    @staticmethod
+    def _founding_opening_bonus(event: Event) -> float:
+        """Make the authored opening and first player response chronicle-worthy."""
+        context = event.context if isinstance(event.context, dict) else {}
+        is_first_founding_beat = (
+            context.get("system") == "founding_era"
+            and context.get("chapter") == 1
+            and context.get("resolution_mode") in {"founding_scene", "immediate"}
+        )
+        return _FOUNDING_OPENING_NARRATIVE_BONUS if is_first_founding_beat else 0.0
 
     def _fit_budget(self, prioritized: Sequence[PrioritizedEvent]) -> list[PrioritizedEvent]:
         selected: list[PrioritizedEvent] = []

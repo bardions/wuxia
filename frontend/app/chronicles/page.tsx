@@ -48,6 +48,11 @@ export default function ChroniclesPage() {
   const immediateEvent = chronicle
     ? events.data?.find((event) => event.id === chronicle.event_id)
     : events.data?.[0];
+  const immediateConsequence = typeof immediateEvent?.context?.consequence === "string"
+    ? immediateEvent.context.consequence.trim()
+    : typeof immediateEvent?.context?.what_changed === "string"
+      ? immediateEvent.context.what_changed.trim()
+      : "";
 
   return (
     <AppShell
@@ -151,7 +156,9 @@ export default function ChroniclesPage() {
               {immediateEvent && (
                 <div className="mb-6 border-l-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-4">
                   <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--jade)]">A fresh turn in the story</p>
-                  <p className="mt-2 font-serif text-base leading-7 text-[var(--text-primary)]">{String(immediateEvent.context?.consequence)}</p>
+                  <p className="mt-2 font-serif text-base leading-7 text-[var(--text-primary)]">
+                    {immediateConsequence || "A canonical event is recorded, but it has no concise consequence summary yet."}
+                  </p>
                   <p className="mt-2 text-xs text-[var(--text-muted)]">The full chronicle will gather this event with the rest of today&apos;s account.</p>
                 </div>
               )}
@@ -183,10 +190,10 @@ export default function ChroniclesPage() {
                 <div className="space-y-4 py-8 text-center text-xs text-[var(--text-secondary)]">
                   <Sparkles className="mx-auto h-6 w-6 text-[var(--gold)]" />
                   <p className="font-serif text-base text-[var(--text-primary)]">
-                    The chronicle is gathering...
+                    {events.data?.length ? "The events are recorded; the chronicle prose is still being prepared." : "No canonical events have entered the chronicle yet."}
                   </p>
                   <p className="max-w-md mx-auto text-xs leading-relaxed text-[var(--text-muted)]">
-                    Disciples are currently acting in the daily simulation. When today resolves, the AI storyteller will translate canonical event facts into prose.
+                    {events.data?.length ? "The event record is authoritative. Narrative prose will appear when generation completes." : "The archive will begin when the first canonical event is recorded."}
                   </p>
                 </div>
               )}
