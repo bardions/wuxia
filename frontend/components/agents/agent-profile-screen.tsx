@@ -264,7 +264,9 @@ function RelationshipsPanel({
                         label={meaning.directionLabel}
                         tone={meaning.directionTone === "negative" ? "caution" : meaning.directionTone}
                       />
-                      <span className="text-[11px] text-[var(--text-secondary)]">{titleCase(item.new_type)}</span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        {titleCase(item.old_type)} to {titleCase(item.new_type)}
+                      </span>
                     </div>
                   </div>
                   {eventId && (

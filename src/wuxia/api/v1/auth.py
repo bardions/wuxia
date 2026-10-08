@@ -74,6 +74,7 @@ async def register(payload: RegisterRequest, service: AuthSvc, request: Request)
     except ApiError:
         await service.persist_security_side_effects()
         raise
+    await service.persist_security_side_effects()
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
@@ -85,6 +86,7 @@ async def login(payload: LoginRequest, service: AuthSvc, request: Request) -> Au
     except ApiError:
         await service.persist_security_side_effects()
         raise
+    await service.persist_security_side_effects()
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
@@ -96,6 +98,7 @@ async def refresh(payload: RefreshRequest, service: AuthSvc, request: Request) -
     except ApiError:
         await service.persist_security_side_effects()
         raise
+    await service.persist_security_side_effects()
     return AuthTokenResponse(access_token=tokens.access_token, refresh_token=tokens.refresh_token)
 
 
@@ -107,3 +110,4 @@ async def logout(payload: RefreshRequest, service: AuthSvc, request: Request) ->
     except ApiError:
         await service.persist_security_side_effects()
         raise
+    await service.persist_security_side_effects()

@@ -37,6 +37,9 @@ class _AuthServiceMetadataStub:
     async def logout(self, *, refresh_token: str, metadata=None) -> None:
         self.calls.append(("logout", metadata))
 
+    async def persist_security_side_effects(self) -> None:
+        self.calls.append(("persist", None))
+
 
 @pytest.mark.asyncio
 async def test_auth_routes_forward_hashed_request_metadata(client) -> None:
@@ -86,12 +89,23 @@ async def test_auth_routes_forward_hashed_request_metadata(client) -> None:
     assert refresh_response.status_code == 200
     assert logout_response.status_code == 204
 
-    assert [name for name, _ in stub.calls] == ["register", "login", "refresh", "logout"]
+    assert [name for name, _ in stub.calls] == [
+        "register",
+        "persist",
+        "login",
+        "persist",
+        "refresh",
+        "persist",
+        "logout",
+        "persist",
+    ]
 
     expected_ip_hash = hash_request_fingerprint("198.51.100.10", purpose="auth_ip")
     expected_ua_hash = hash_request_fingerprint("pytest-agent", purpose="auth_user_agent")
 
     for _, metadata in stub.calls:
+        if metadata is None:
+            continue
         assert metadata is not None
         assert metadata.request_id == "req-auth-123"
         assert metadata.ip_hash == expected_ip_hash

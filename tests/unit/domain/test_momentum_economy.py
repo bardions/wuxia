@@ -143,6 +143,8 @@ def test_sect_action_service_rejects_underfunded_momentum() -> None:
 def test_sect_action_service_replays_same_idempotency_key_without_double_spend() -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
+    target_agent_id = uuid.uuid4()
+    elder_id = uuid.uuid4()
     sect_row = SimpleNamespace(
         id=sect_id,
         player_id=player_id,
@@ -156,6 +158,17 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
         momentum_cap=100.0,
         momentum_last_updated=None,
     )
+    target_agent = SimpleNamespace(id=target_agent_id, name="Mei")
+    elder = SimpleNamespace(id=elder_id, name="Elder Ren")
+    existing_events = [
+        SimpleNamespace(context={"system": "founding_era", "resolution_mode": "immediate"})
+        for _ in range(4)
+    ]
+    event_contexts = []
+    founding_scenes = []
+    relationship_interactions = []
+    training_event_id = uuid.uuid4()
+    relationship_event_id = uuid.uuid4()
 
     async def fake_get(sect_id_arg, for_update=False):
         assert sect_id_arg == sect_id
@@ -163,6 +176,30 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
 
     async def fake_flush() -> None:
         return None
+
+    class _AgentRepo:
+        async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID):
+            return target_agent if agent_id == target_agent_id else None
+
+        async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID):
+            return elder
+
+    class _EventRepo:
+        async def list(self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int):
+            return existing_events
+
+        async def create_training_event(self, *, sect_id: uuid.UUID, agent_id: uuid.UUID, context: dict, severity: float, occurred_at):
+            event_contexts.append(context)
+            return SimpleNamespace(id=training_event_id)
+
+        async def create_founding_scene(self, **kwargs):
+            founding_scenes.append(kwargs)
+            return SimpleNamespace(id=uuid.uuid4())
+
+    class _RelationshipService:
+        async def apply_interaction(self, **kwargs):
+            relationship_interactions.append(kwargs)
+            return SimpleNamespace(event_id=relationship_event_id)
 
     class _IdempotencyRepo:
         def __init__(self) -> None:
@@ -194,6 +231,9 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
     idempotency_repo = _IdempotencyRepo()
     service = SectActionService(
         sect_repository=repo,
+        agent_repository=_AgentRepo(),
+        event_repository=_EventRepo(),
+        relationship_service=_RelationshipService(),
         idempotency_repository=idempotency_repo,
     )
 
@@ -205,6 +245,8 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             idempotency_key="decide-001",
             sect_size=1,
             efficiency_bonus=0.0,
+            target_agent_id=target_agent_id,
+            response_kind="invite_them_to_speak",
         )
     )
     momentum_after_first = sect_row.momentum_current
@@ -217,6 +259,8 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             idempotency_key="decide-001",
             sect_size=1,
             efficiency_bonus=0.0,
+            target_agent_id=target_agent_id,
+            response_kind="invite_them_to_speak",
         )
     )
 
@@ -226,6 +270,15 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
     assert second["cost"] == first["cost"]
     assert second["momentum_before"] == first["momentum_before"]
     assert second["momentum_after"] == first["momentum_after"]
+    assert second["consequence"] == first["consequence"]
+    assert "Mei answered before the circle" in str(second["consequence"])
+    assert second["event_id"] == str(training_event_id)
+    assert second["relationship_event_id"] == str(relationship_event_id)
+    assert len(event_contexts) == 1
+    assert event_contexts[0]["chapter"] == 5
+    assert event_contexts[0]["response_kind"] == "invite_them_to_speak"
+    assert len(founding_scenes) == 1
+    assert len(relationship_interactions) == 1
     assert momentum_after_first == 70.0
     assert sect_row.momentum_current == 70.0
 

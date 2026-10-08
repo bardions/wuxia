@@ -15,6 +15,8 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI narrative audit workflow surfaces: `.github/agents/narrative-audit.agent.md`, `.github/skills/narrative-audit/SKILL.md`
 - AI frontend UI/UX design workflow surfaces: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`
 - Living Chronicle frontend implementation plan: `docs/architecture/frontend-living-chronicle-implementation-plan.md`
+- People Before Sect sprint plan: `docs/architecture/people-before-sect-sprint-plan.md`
+- People Before Sect Playtest #3 protocol and capture sheet: `docs/architecture/people-before-sect-playtest-protocol.md`
 - Frontend functional prototype brief for product/UI design handoff: `docs/architecture/frontend-functional-prototype-brief.md`
 - AI ops & SRE workflow surfaces: `.github/agents/wuxia-ops.agent.md`, `.github/skills/wuxia-ops/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`

@@ -2095,6 +2095,8 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/agents");
     await expect(page.getByRole("link", { name: /Mei Realm: Breath Gathering/ }).getByText("Mei began the movement without prompting.")).toBeVisible();
+    await expect(page.getByText("Relationship changed").first()).toBeVisible();
+    await expect(page.getByText("Elder Ren: Distant to Respectful")).toBeVisible();
     await expect(page.getByRole("link", { name: "Read the source thread" }).first()).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",
@@ -2102,6 +2104,13 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/agents/agent-2");
     await expect(page.getByText("Elder Ren agreed to teach Mei the next form.").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Social Bonds" })).toBeVisible();
+    await expect(page.getByText("Relationship changed").first()).toBeVisible();
+    await expect(page.getByText("Distant to Respectful")).toBeVisible();
+    await expect(page.getByRole("link", { name: "View cause" })).toHaveAttribute(
+      "href",
+      "/story-chains/event-parity-42",
+    );
     await expect(page.getByRole("link", { name: /Follow this story thread/i })).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",

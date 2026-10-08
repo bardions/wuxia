@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 import pytest_asyncio
@@ -19,10 +19,15 @@ from wuxia.api import dependencies
 from wuxia.api.public import _get_player_mutation_replay, _store_player_mutation_response
 from wuxia.application.auth_service import Principal
 from wuxia.core.api_errors import ApiError
+from wuxia.domain.agents.models import CultivationStage
+from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
@@ -185,6 +190,189 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
         async with session_factory() as session:
             persisted_sect = await session.get(SectORM, sect_id)
 
+        assert persisted_sect is not None
+        assert persisted_sect.momentum_current == first_payload["momentum_after"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_chapter_five_response_persists_and_replays_once_with_real_db_session(
+    session_factory,
+    clean_sect_action_tables,
+) -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    elder_id = uuid.uuid4()
+    disciple_id = uuid.uuid4()
+    now = datetime.now(timezone.utc)
+    now_naive = now.replace(tzinfo=None)
+
+    async with session_factory() as session:
+        session.add(
+            PlayerORM(
+                id=owner_player_id,
+                username=f"chapter-five-{uuid.uuid4().hex[:8]}",
+                email=f"chapter-five-{uuid.uuid4().hex[:8]}@example.com",
+                created_at=now,
+                last_active_at=now,
+            )
+        )
+        session.add(
+            SectORM(
+                id=sect_id,
+                player_id=owner_player_id,
+                name=f"Founding Circle {uuid.uuid4().hex[:6]}",
+                tier=SectTier.MORTAL,
+                qi_current=200.0,
+                qi_lifetime_total=500.0,
+                qi_last_updated=now,
+                created_at=now,
+                momentum_current=80.0,
+                momentum_cap=100.0,
+                momentum_last_updated=now,
+            )
+        )
+        session.add_all(
+            [
+                AgentORM(
+                    id=elder_id,
+                    sect_id=sect_id,
+                    name="Elder Ren",
+                    cultivation_stage=CultivationStage.QI_CONDENSATION,
+                    qi_affinity=1.0,
+                    loyalty=0.8,
+                    traits=[{"role": "founding_elder"}],
+                    goals=[],
+                    created_at=now_naive - timedelta(seconds=1),
+                ),
+                AgentORM(
+                    id=disciple_id,
+                    sect_id=sect_id,
+                    name="Mei",
+                    cultivation_stage=CultivationStage.QI_CONDENSATION,
+                    qi_affinity=1.0,
+                    loyalty=0.7,
+                    traits=[{"role": "disciple"}],
+                    goals=[],
+                    created_at=now_naive,
+                ),
+            ]
+        )
+        session.add_all(
+            [
+                EventORM(
+                    sect_id=sect_id,
+                    event_type=EventType.RITUAL,
+                    severity=0.2,
+                    context={
+                        "system": "founding_era",
+                        "chapter": chapter,
+                        "resolution_mode": "immediate",
+                    },
+                    occurred_at=now_naive - timedelta(minutes=chapter),
+                )
+                for chapter in range(1, 5)
+            ]
+        )
+        await session.commit()
+
+    async def _session_override() -> AsyncSession:
+        async with session_factory() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    class _AuthServiceNoop:
+        async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:
+            return
+
+    app = main_module.app
+    app.dependency_overrides[dependencies.get_session] = _session_override
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = lambda: _AuthServiceNoop()
+
+    try:
+        payload = {
+            "sect_id": str(sect_id),
+            "action": "train_disciple",
+            "sect_size": 1,
+            "efficiency_bonus": 0,
+            "target_agent_id": str(disciple_id),
+            "response_kind": "invite_them_to_speak",
+        }
+        headers = {"Idempotency-Key": "chapter-five-public-response-001"}
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            first = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+            first_payload = first.json()
+            second = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+
+        assert first.status_code == 201, first.text
+        assert second.status_code == 201, second.text
+        assert second.json() == first_payload
+        assert first_payload["response_kind"] == "invite_them_to_speak"
+        assert first_payload["consequence"] == (
+            "Mei answered before the circle, and the founding members listened before deciding how to open the gate."
+        )
+        assert "relationship_event_id" in first_payload
+
+        async with session_factory() as session:
+            idempotency_rows = (
+                await session.execute(
+                    select(SectActionIdempotencyORM).where(
+                        SectActionIdempotencyORM.player_id == owner_player_id,
+                        SectActionIdempotencyORM.idempotency_key == "chapter-five-public-response-001",
+                    )
+                )
+            ).scalars().all()
+            events = (
+                await session.execute(select(EventORM).where(EventORM.sect_id == sect_id))
+            ).scalars().all()
+            relationship_changes = (
+                await session.execute(
+                    select(RelationshipChangeORM).where(
+                        RelationshipChangeORM.relationship_event_id == uuid.UUID(first_payload["relationship_event_id"])
+                    )
+                )
+            ).scalars().all()
+            persisted_sect = await session.get(SectORM, sect_id)
+
+        chapter_five_responses = [
+            event for event in events
+            if event.context.get("system") == "founding_era"
+            and event.context.get("chapter") == 5
+            and event.context.get("resolution_mode") == "immediate"
+        ]
+        chapter_six_scenes = [
+            event for event in events
+            if event.context.get("system") == "founding_era"
+            and event.context.get("chapter") == 6
+            and event.context.get("resolution_mode") == "founding_scene"
+        ]
+        relationship_events = [
+            event for event in events
+            if event.context.get("system") == "relationship"
+        ]
+
+        assert len(idempotency_rows) == 1
+        assert idempotency_rows[0].response_payload["consequence"] == first_payload["consequence"]
+        assert len(chapter_five_responses) == 1
+        assert chapter_five_responses[0].context["response_kind"] == "invite_them_to_speak"
+        assert len(chapter_six_scenes) == 1
+        assert len(relationship_events) == 1
+        assert len(relationship_changes) == 2
         assert persisted_sect is not None
         assert persisted_sect.momentum_current == first_payload["momentum_after"]
     finally:
