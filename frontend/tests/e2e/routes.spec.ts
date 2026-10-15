@@ -35,6 +35,13 @@ async function seedSession(page: Page, context: BrowserContext, sectAge = 1) {
   await page.route("**/api/backend/api/v1/notifications", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
   });
+  // Defaults for reads that every test does not care about; a test's own route overrides these.
+  await page.route("**/api/backend/api/v1/daily-chronicles**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
+  await page.route("**/api/backend/api/v1/agents/*/memories**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
 }
 
 test.describe("Alpha route smoke", () => {
@@ -1514,6 +1521,114 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Pattern recorded")).toBeVisible();
     await expect(page.getByRole("link", { name: "Read the recorded discovery" })).toHaveAttribute("href", "/story-chains/disc-1");
     await expect(page.getByRole("button", { name: /Establish Scholar Hall|Remain Generalist/i })).toHaveCount(0);
+  });
+
+  test("Sect Evolution presents contested Memory readings with canonical provenance", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    const eventId = "00000000-0000-4000-8000-000000000101";
+    const characterId = "00000000-0000-4000-8000-000000000201";
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: characterId, sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "foundation", loyalty: 0.9, qi_affinity: 0.7 },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/evolution", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          mastery_states: [],
+          identity_summary: {
+            dominant_masteries: [],
+            stage: "latent",
+            tradition_score: 0,
+            support_masteries: [],
+            tradition_scores: {},
+            mastery_focus_tier: "individual",
+            memory_interpretation: {
+              concept_key: "memory",
+              status: "contested",
+              selected_key: null,
+              evaluated_at: "2026-10-12T12:00:00Z",
+              schema_version: 1,
+              candidates: [
+                {
+                  key: "living_legacy",
+                  score: 7,
+                  supporting_event_ids: [eventId],
+                  contradicting_event_ids: [],
+                  supporting_character_ids: [characterId],
+                  evidence_kinds: ["loss", "memory"],
+                },
+                {
+                  key: "open_knowledge",
+                  score: 8,
+                  supporting_event_ids: [eventId],
+                  contradicting_event_ids: [eventId],
+                  supporting_character_ids: [characterId],
+                  evidence_kinds: ["knowledge", "memory"],
+                },
+              ],
+            },
+          },
+          identity_trend: { direction: "latent", headline: "History remains open.", source: "summary", stage: "latent" },
+          recent_discoveries: [],
+          recent_identity_events: [],
+        }),
+      });
+    });
+
+    await page.goto("/sect/evolution");
+    await expect(page.getByRole("heading", { name: "Memory Interpretations" })).toBeVisible();
+    await expect(page.getByText("Contested", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Evaluated /)).toBeVisible();
+    await expect(page.getByText("The record leaves the question unresolved.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Living Legacy" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open Knowledge" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /View event/ }).first()).toHaveAttribute(
+      "href",
+      `/story-chains/${eventId}`,
+    );
+    await expect(page.getByRole("link", { name: "Elder Ren" }).first()).toHaveAttribute(
+      "href",
+      `/agents/${characterId}`,
+    );
+  });
+
+  test("Sect Evolution marks legacy interpretation data as absent", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/evolution", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          mastery_states: [],
+          identity_summary: { dominant_masteries: [], stage: "latent", tradition_score: 0 },
+          identity_trend: { direction: "latent", headline: "No pattern yet.", source: "summary", stage: "latent" },
+          recent_discoveries: [],
+          recent_identity_events: [],
+        }),
+      });
+    });
+
+    await page.goto("/sect/evolution");
+    await expect(page.getByText("No interpretation record is available for this history yet.")).toBeVisible();
+    await expect(page.getByText("No reading currently has enough independent event and character evidence.")).toHaveCount(0);
   });
 
   test("Today reports an emerging identity as status instead of a foundation choice", async ({ page, context }) => {

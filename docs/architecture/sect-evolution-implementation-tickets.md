@@ -279,6 +279,140 @@ Current status:
 6. Tests and tuning.
 7. Documentation synchronization.
 
+## Additive History Interpretation Tickets (2026-10-12)
+
+These tickets extend the completed mastery implementation. They do not reopen its original domain, persistence, scoring, or discovery work.
+
+### 10. Wire validated evidence producers
+
+Status: in progress
+
+Priority: P1
+
+Goal: Select deterministic canonical event producers for evidence tags, define each tag's participant-role semantics, and wire only tags supported by persisted event facts. Reject arbitrary/free-form values and never derive tags from narrative text.
+
+Acceptance criteria:
+- tag names and actor-role semantics are documented and validated at producer boundaries
+- `evidence_types` is a JSON array capped at 8 values; each kind and domain enum is validated, qualifiers are lowercase identifier tokens capped at 40 characters, and non-finite memory importance is rejected
+- extraction remains based on committed source event identity and deterministic memory hooks
+- producer tests prove unrecognized tags and prose cannot create evidence
+- only selected canonical producers emit supported tags; no prose-generation path can emit them
+- each producer has a focused test proving canonical provenance and replay behavior
+- generic `DISCOVERY` events do not imply knowledge; death loss evidence is attributed only to canonical witnesses, otherwise kept unattributed
+- scheduled research completion now accepts an optional sect-owned `acting_agent_id`, includes it in idempotency, persists it as the event `INITIATOR`, and atomically updates the evidence projection in the action-lifecycle worker
+- unassigned legacy research remains valid and untagged; Daily Decisions now offers an optional sect-scoped research actor selector and preserves the selected actor across retries
+- expeditions remain untagged until both acting-agent provenance and deterministic knowledge outcome semantics are materialized; an optional `TARGET` does not establish who performed the action
+
+### 11. Expose Memory interpretation through an authenticated read model
+
+Status: complete
+
+Priority: P1
+
+Depends on: 10
+
+Goal: Expose the bounded projection through the existing authenticated sect-evolution read model, including candidate provenance and contested status.
+
+Acceptance criteria:
+- read access is sect-owner scoped and does not expose another sect's event/character data
+- candidate sources link only to authorized canonical event/read surfaces
+- legacy or insufficient evidence is represented as unavailable/none, not inferred from mastery totals
+- contested candidates are all preserved and no winner is selected by the API or narrative layer
+- malformed source UUIDs and unknown candidate keys are omitted, while candidate and source arrays remain bounded
+
+### 12. Add player-facing evidence trail
+
+Status: complete
+
+Priority: P2
+
+Depends on: 11
+
+Goal: Present Memory interpretations as a historical evidence trail, not a class choice or power progression screen.
+
+Acceptance criteria:
+- support, contradiction, evaluation time, and character provenance are distinguishable
+- contested state is explicit and does not imply an uncommitted schism or gameplay consequence
+- UI handles unavailable/legacy projections without filling missing causes
+- source links use only owner-scoped canonical event and agent routes
+
+### 13. Design historical backfill and rediscovery semantics
+
+Status: queued
+
+Priority: P2
+
+Depends on: 10, 11
+
+Goal: Decide whether canonical historical events can seed the projection and define lost-discovery/rediscovery rules before implementing additional concepts.
+
+Acceptance criteria:
+- backfill is deterministic, bounded, replay-safe, and does not mutate canonical events
+- event provenance and cutoff rules are explicit
+- gameplay effects, PvE/PvP effects, and automatic schisms are excluded unless a separate approved deterministic design is produced
+
+### 14. Persist canonical historical sites and player-selected expedition inputs
+
+Status: in progress (partial: first-slice contract, passive site persistence, explicit owner-validated archive-fire producer, projection worker, authenticated site reads, and owner-validated expedition input receipts are implemented and tested. Archive-fire producer remains unscheduled; submission returns pending and does not invoke the resolver; other source families remain disabled.)
+
+Priority: P1
+
+Depends on: existing deterministic ruins outcome resolver
+
+Goal: Implement the approved contract for canonical historical-site creation and player-selected expedition rosters. The current `RuinSpec` and `ExpeditionOutcome` types are domain-only; there is no production ruin persistence, creation source, selection API, or resolver caller.
+
+Acceptance criteria:
+- inventory each approved source family against actual canonical producers; adjacent event types/services do not count as a site producer without all qualifying structured facts
+- only the approved source families create sites: sect collapse, civil war, world disaster, legendary character death, verified discovery, major political event, regional catastrophe, cultural migration, foreign arrival, or lost discovery
+- implement the minimum structured predicate for each source family in Section B of `historical-sites-discoveries-and-expeditions.md`; ordinary death/arrival/discovery events do not qualify by event type alone
+- keep a source family disabled if its owning producer cannot provide the full predicate; do not synthesize missing fields from prose or current state guesses
+- each site stores its canonical source event, stable identity, lifecycle/version, region, origin, ownership/visibility scope, and replay key
+- default sect-origin site/evidence visibility to sect-private; elevate site existence only when source facts explicitly establish public exposure, without making private evidence public
+- the authenticated site/expedition contract is owner-scoped; private evidence is not leaked by public site visibility
+- `GET /api/v1/sects/{sect_id}/historical-sites` checks sect ownership before reading and returns only the sect's private sites plus regional/world-visible sites; this route is not added to service-worker caching
+- `POST /api/v1/sects/{sect_id}/historical-sites/{site_id}/expeditions` accepts a visible `ruin` site and a duplicate-free owned roster containing its leader, persists strategy/inputs under per-player idempotency (`2026_10_13_0033`), and returns `resolution_status=pending`; no resolver or gameplay outcome is implied
+- identical expedition submission replay returns the same receipt; a changed request under the same key is rejected; private site visibility, leader inclusion, non-owned agents, and invalid strategies are covered
+- the player explicitly selects an eligible sect-owned leader, roster, and strategy; foreign/missing agents and missing/ineligible sites are rejected
+- team power, strategy, mentor presence, mastery match, preparation bonus, and deterministic seed/roll source are persisted or reproducibly derived from canonical state
+- action idempotency binds the selected ruin, leader, team, and strategy
+- migrations are forward-only, and existing scheduled expeditions remain valid without fabricated ruin outcomes
+- tests cover ownership, deterministic reconstruction, idempotency, and rejection of missing or foreign ruin/agent references
+- every source family has positive, near-miss, and duplicate/replay predicate tests; unsupported producers remain disabled instead of inferring from prose
+- the archive-fire projection adapter validates required structured fields and commits the site write with outbox publication in the caller's transaction; malformed payloads remain retryable/dead-letterable and valid nonqualifying payloads publish without a site
+- the worker claims archive-impact rows with `FOR UPDATE SKIP LOCKED`, isolates each projection with a savepoint, and has PostgreSQL rollback/replay coverage proving site state and outbox publication are atomic
+- explicit `WorldHistoryService.record_archive_fire` appends the linked disaster and archive-impact facts with outbox entries through `PostgresEventStore.append_many`; stable event ids bind idempotency key and sect, and the command is never scheduled or automatically invoked
+- mobile PWA site/expedition mutations remain online and server-authoritative; no offline mutation queue is added
+- private site evidence is never placed in service-worker caches; any public summary cache waits on account partitioning/logout purge and cross-account isolation tests for existing user-scoped caches
+
+### 15. Materialize ruin expedition outcomes and evidence
+
+Status: blocked on canonical profile provenance/population and agent resolver inputs (submission receipts remain `resolution_status=pending`)
+
+Priority: P1
+
+Depends on: 10, 14
+
+Goal: Invoke the deterministic ruins resolver from its owning lifecycle worker and persist its canonical outcome with evidence atomically.
+
+An optional versioned site-resolution profile is now stored in `HistoricalSiteORM.resolution_profile` (migration `2026_10_14_0034`). It contains the `RuinSpec` site facts: name, danger tier, primary mastery affinity, base required power, discovered time, artifact catalogue, and investigation progress. `WorldHistoryService.record_archive_fire` can carry this only when an explicit structured profile is provided; old/absent profiles remain NULL, and no production caller currently supplies one. Define which fields are source-event facts and which come from an explicit deterministic generation policy, then add positive/near-miss/replay tests before populating profiles. Do not infer values from site kind, archive-fire severity, prose, or submitted roster. `has_resolution_profile` does not mean a complete expedition is resolvable; submissions remain pending.
+
+Resolver input provenance must also be explicit: combat power can use `calculate_combat_power` only after persisted agent attributes and skill-to-weapon/element mappings are defined; mentor presence must come from canonical relationship rows; mastery match requires the persisted site's primary affinity and canonical agent mastery; investigation bonus requires persisted canonical investigation state; seeded roll must be derived from a persisted stable seed. Missing any required value must prevent resolution rather than silently substituting a guessed score or reward.
+
+Pre-implementation decision checklist:
+- define the versioned deterministic policy/authorized producer that supplies `SiteResolutionProfile` to `ArchiveDestroyed`, with provenance for every field; the payload/storage contract exists, but no automatic caller populates it
+- define canonical agent combat attributes and stable skill-to-weapon/element mastery mappings, or explicitly narrow/remove resolver modifiers that lack canonical backing
+- define investigation progress as persisted event-derived state, with replay-safe updates and a clear maximum/decay rule
+- define a stable per-submission seed derivation and store its source/version before any random factor is applied
+- only then add an input builder that returns a complete immutable resolver input or a typed `not_ready` result; do not default absent facts to zero/false where those defaults alter outcomes
+
+Producer contract and acceptance criteria:
+- persist the selected expedition leader as the canonical event `INITIATOR`; never substitute an optional `TARGET`
+- persist ruin/outcome identifiers and structured result facts, including recovered artifact UUIDs
+- emit `evidence_types=["knowledge"]` with a fixed lower-snake-case qualifier only when `outcome.success` is true and `outcome.artifacts_acquired` is non-empty
+- failures and successful outcomes without recovered artifacts emit no knowledge evidence
+- commit event, participants, and evidence projection atomically and replay-idempotently
+- never derive outcome or evidence from `chronicle_summary`
+
 ## Dependency order for direct execution
 
 1. Domain state and helpers in the sect aggregate.

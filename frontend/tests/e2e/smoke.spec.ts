@@ -29,7 +29,7 @@ test("login route has no critical accessibility violations", async ({ page }) =>
   expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
 });
 
-test("daily decisions reuses idempotency key on retry and sends CSRF header", async ({
+test("research actor selection survives retry and sends CSRF header", async ({
   page,
   context,
 }) => {
@@ -70,8 +70,38 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
     });
   });
 
+  await page.route("**/api/backend/api/v1/agents*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          id: "agent-researcher-1",
+          sect_id: "sect-1",
+          name: "Elder Ren",
+          cultivation_stage: "foundation",
+          loyalty: 0.9,
+          qi_affinity: 0.7,
+        },
+      ]),
+    });
+  });
+
   await page.route("**/api/backend/api/v1/events**", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          id: "event-decision-unlock",
+          sect_id: "sect-1",
+          event_type: "decision",
+          severity: 0,
+          context: { system: "decision" },
+          occurred_at: "2026-10-12T00:00:00Z",
+        },
+      ]),
+    });
   });
   await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
@@ -109,10 +139,12 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
 
   const idempotencyKeys: string[] = [];
   const csrfHeaders: string[] = [];
+  const actionBodies: Record<string, unknown>[] = [];
   let actionAttempts = 0;
 
   await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
     const headers = route.request().headers();
+    actionBodies.push(route.request().postDataJSON() as Record<string, unknown>);
     idempotencyKeys.push(headers["idempotency-key"] || "");
     csrfHeaders.push(headers["x-csrf-token"] || "");
     actionAttempts += 1;
@@ -132,10 +164,11 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
       body: JSON.stringify({
         sect_id: "sect-1",
         player_id: "player-1",
-        action: "train_disciple",
-        cost: 10,
+        action: "research",
+        acting_agent_id: "agent-researcher-1",
+        cost: 20,
         momentum_before: 80,
-        momentum_after: 70,
+        momentum_after: 60,
         qi_current: 0,
         momentum_current: 70,
         occurred_at: "2026-09-07T00:00:00Z",
@@ -144,8 +177,9 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
   });
 
   await page.goto("/decisions");
-  await expect(page.getByRole("button", { name: "Fund Sword Hall" })).toBeVisible();
-  await page.getByRole("button", { name: "Fund Sword Hall" }).click();
+  await expect(page.getByRole("button", { name: "Support Archive Research" })).toBeVisible();
+  await page.getByRole("button", { name: "Support Archive Research" }).click();
+  await page.getByLabel("Research led by").selectOption("agent-researcher-1");
   await page.getByRole("button", { name: "Confirm decision" }).click();
 
   await expect(
@@ -158,6 +192,8 @@ test("daily decisions reuses idempotency key on retry and sends CSRF header", as
   expect(actionAttempts).toBe(2);
   expect(idempotencyKeys[0]).not.toEqual("");
   expect(idempotencyKeys[1]).toEqual(idempotencyKeys[0]);
+  expect(actionBodies[0].acting_agent_id).toEqual("agent-researcher-1");
+  expect(actionBodies[1].acting_agent_id).toEqual("agent-researcher-1");
   expect(csrfHeaders[0]).toEqual("csrf-test-token");
   expect(csrfHeaders[1]).toEqual("csrf-test-token");
 });
@@ -515,4 +551,95 @@ test("session expiry redirects to session-expired with return path", async ({
 
   const loginLink = page.getByRole("link", { name: "Sign in" });
   await expect(loginLink).toHaveAttribute("href", /\/login\?next=%2F$/);
+});
+
+test("session expiry purges the user-scoped data cache", async ({ page, context }) => {
+  await page.goto("/login");
+  await page.evaluate(async () => {
+    const cache = await caches.open("wuxia-data-cache-v2");
+    await cache.put("/api/v1/player", new Response("{}"));
+  });
+
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      { name: "wuxia_access_token", value: "expired-access-token", url },
+      { name: "wuxia_csrf_token", value: "csrf-expired-token", url },
+    ])
+  );
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: "token expired" }) });
+  });
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/session-expired/);
+  await expect
+    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
+    .toBe(false);
+});
+
+test("a different signed-in player purges the previous account's data cache", async ({ page, context }) => {
+  await page.goto("/login");
+  await page.evaluate(async () => {
+    localStorage.setItem("wuxia_cache_owner", "player-old");
+    const cache = await caches.open("wuxia-data-cache-v2");
+    await cache.put("/api/v1/player", new Response("{}"));
+  });
+
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      { name: "wuxia_access_token", value: "access-token", url },
+      { name: "wuxia_csrf_token", value: "csrf-test-token", url },
+    ])
+  );
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "player-new", username: "keeper", email: "keeper@example.com", sects: [] }),
+    });
+  });
+
+  await page.goto("/");
+  await expect
+    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
+    .toBe(false);
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("wuxia_cache_owner")))
+    .toBe("player-new");
+});
+
+test("sign out purges the user-scoped data cache", async ({ page, context }) => {
+  await page.goto("/login");
+  await page.evaluate(async () => {
+    const cache = await caches.open("wuxia-data-cache-v2");
+    await cache.put("/api/v1/player", new Response("{}"));
+  });
+
+  await context.addCookies(
+    localOrigins.flatMap((url) => [
+      { name: "wuxia_access_token", value: "access-token", url },
+      { name: "wuxia_csrf_token", value: "csrf-test-token", url },
+    ])
+  );
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "player-1", username: "keeper", email: "keeper@example.com", sects: [] }),
+    });
+  });
+  await page.route("**/api/auth/logout", async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto("/settings");
+  await page.evaluate(async () => {
+    const cache = await caches.open("wuxia-data-cache-v2");
+    await cache.put("/api/v1/agents", new Response("{}"));
+  });
+  await page.getByRole("button", { name: /Sign out/ }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect
+    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
+    .toBe(false);
 });

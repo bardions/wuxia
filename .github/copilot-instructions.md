@@ -8,6 +8,8 @@ Canonical AI policy: `docs/ai/wuxia-ai-operating-contract.md`. Read it when the 
 - **Architecture Boundaries**: Follow FastAPI + SQLAlchemy async + PostgreSQL + outbox event sourcing. Migrations are forward-only and idempotent.
 - **Story-Chain Pipeline**: Root event -> relationship pressure -> memory/goal influence -> scheduled steps -> materialized events -> chronicle summary. Chroniclers must consume facts, never invent missing causes.
 - **Culture & Presentation**: Culture packs and localization are strictly presentation-only.
+- **Sect History Evidence**: Interpretations derive only from deterministic, structured canonical event and participant/memory provenance. Never use prose/model output as evidence; preserve competing supported readings as contested, and do not infer gameplay or schism consequences.
+- **Historical Sites**: Only qualifying structured canonical events from approved source families create sites; expeditions only discover/visit existing sites and never spawn them. The player selects eligible expedition rosters; the server validates ownership. Follow the per-family predicates and private-by-default evidence visibility in `docs/architecture/historical-sites-discoveries-and-expeditions.md`; never infer missing source facts.
 
 ## Verification & Execution Standards
 - **Virtual Environment**: Always use repo `.venv` (`.venv/bin/pytest`).
@@ -17,6 +19,8 @@ Canonical AI policy: `docs/ai/wuxia-ai-operating-contract.md`. Read it when the 
 ## AI Agents & Workflows
 - **Narrative & Audit**: Use `storyteller` for chronicle rendering and `narrative-audit` for causal/fact validation.
 - **Sect Identity & Progression**: Use the owning deterministic domain service first; use `sect-evolution` or `sect-specialization` only for design review.
+- **History Interpretation**: Start with `src/wuxia/domain/sect/evidence.py`, `docs/architecture/emergent-sect-identity.md`, and `.github/skills/sect-evolution/SKILL.md`; the owner-scoped evolution API and Sect Evolution UI expose the current bounded Memory interpretation without resolving contested candidates.
+- **Historical Sites & Expeditions**: Start with `docs/architecture/historical-sites-discoveries-and-expeditions.md` and `.github/skills/post-alpha-shared-world/SKILL.md`; distinguish the pure ruins resolver from production persistence/materialization.
 - **Ops & Deployment**: Use `wuxia-ops` for Postgres, migrations, and Azure Container Apps troubleshooting.
 - **Token Efficiency**: Use `token-sentry-wuxia` for bounded evidence rounds (max 2 files/round) and delta-only handoffs.
 

@@ -1,3 +1,5 @@
+import { purgeUserDataCache } from "@/lib/purge-user-cache";
+
 export type ApiErrorBody = {
   code?: string;
   message?: string;
@@ -51,6 +53,7 @@ async function parseErrorBody(response: Response): Promise<ApiErrorBody | undefi
 
 function redirectSessionExpired(): void {
   if (typeof window === "undefined") return;
+  void purgeUserDataCache();
   window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
 }
 

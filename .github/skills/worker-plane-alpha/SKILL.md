@@ -13,6 +13,8 @@ Use this skill when the task is to operationalize simulation execution, run fina
 - leasing, advisory locks, and stale lease recovery need review
 - rollout must stay inside Azure Container Apps without extra brokers
 - idempotency and replay safety must be proven before launch
+- Archive-fire site projection runs in the normal outbox cycle with row locks, per-row savepoints, retry/dead-letter transitions, and PostgreSQL rollback/replay coverage. Keep only the producer command explicit and unscheduled; preserve the same-session transaction between projection writes and outbox publication.
+- Historical sites may carry an optional source-supplied `resolution_profile`; null profiles and missing canonical agent power inputs must block resolver execution. A profile-presence flag is not proof that all resolver inputs are ready.
 
 ## Hard constraints
 - Reuse existing application services and pipelines.

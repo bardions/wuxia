@@ -22,6 +22,27 @@ Completed phases:
 Active phase:
 - Phase 6 validate and tune: in progress (focused tests passing; replay/ops verification remains a release gate)
 
+## History Interpretation Status (2026-10-12)
+
+The 2026-09-04 phases above describe the mastery and identity runtime rollout. The first additive history-interpretation slice is implemented separately:
+
+- deterministic evidence extraction is in `src/wuxia/domain/sect/evidence.py`
+- evidence and the `memory` interpretation persist as a bounded projection in `evolution_identity_summary`; no migration was added
+- source-event, participant-role, structured-context, and same-event memory provenance are retained
+- scheduled research emits typed knowledge evidence only when an explicitly assigned sect-owned agent is persisted as the event initiator; the action-lifecycle worker writes event and evidence projection in one transaction, while unassigned legacy research remains untagged
+- the API accepts `acting_agent_id`, but the Daily Decisions UI does not yet select or submit it; scheduled expeditions remain untagged until actor and outcome semantics are specified
+- replay stability, serialization compatibility, candidate counterfactuals, and worker wiring have focused unit coverage
+- independently supported `living_legacy` and `open_knowledge` readings remain contested, with no gameplay or social consequence
+- `GET /api/v1/sects/{sect_id}/evolution` exposes the optional interpretation and bounded support/contradiction UUID provenance after sect ownership validation
+- `/sect/evolution` renders candidate scores, evidence types, supporting/contradicting event links, contributing-person links, and explicit contested/absent states
+
+The existing fixed hall, school, tradition, and composite identity rules remain active. This prototype does not implement historical backfill, lost-discovery/rediscovery, the larger discovery catalog, or PvE/PvP effects.
+
+Next rollout slice:
+1. Implement the approved canonical site-source predicates and owner-scoped site/team persistence; the existing ruins resolver has no production persistence or caller.
+2. Add player-selected eligible roster/leader validation and deterministic outcome inputs, then materialize outcomes as canonical events; only successful outcomes with recovered artifact IDs qualify for knowledge evidence.
+3. Design historical backfill and rediscovery independently, keeping gameplay effects out until separately specified and tested.
+
 ## Implementation Roadmap
 
 ### Phase 1: lock the domain contract

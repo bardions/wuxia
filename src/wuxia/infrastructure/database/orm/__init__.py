@@ -23,6 +23,8 @@ from wuxia.infrastructure.database.orm.culture_packs import (
     SectCultureORM,
 )
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
+from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
@@ -57,6 +59,8 @@ from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChain
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 
 __all__ = [
+    "HistoricalSiteORM",
+    "ExpeditionSubmissionORM",
     "PlayerORM",
     "PlayerMutationIdempotencyORM",
     "PlayerMutationReplayMetricORM",

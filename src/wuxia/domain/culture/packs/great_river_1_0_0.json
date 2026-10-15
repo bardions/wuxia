@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "key": "great_river",
+  "version": "1.0.0",
+  "display_name": "Great River Confederation",
+  "names": {
+    "given": [
+      "Kofi", "Ama", "Kwame", "Akua", "Kwabena", "Abena", "Kwaku", "Yaa", "Yaw", "Afia",
+      "Kojo", "Adwoa", "Kwesi", "Esi"
+    ],
+    "lineage": [
+      "of the Heron Line", "of the Weaver Line", "of the Ferry Line", "of the Reed Line",
+      "of the Salt Line"
+    ],
+    "epithets": ["the Listener", "Keeper of the River Count", "the Peacemaker"],
+    "lineage_rule": "clan"
+  },
+  "titles": {
+    "founder": "Lineage Head",
+    "elder": "Elder",
+    "disciple": "Apprentice",
+    "envoy": "Messenger",
+    "merchant": "Market Warden",
+    "traveler": "River Traveler",
+    "guest": "Guest"
+  },
+  "terminology": {
+    "community_kind": "lineage",
+    "community_member": {"singular": "kinsperson", "plural": "kin"},
+    "founder": "lineage head",
+    "founding_elder": "first elder",
+    "elder": "elder",
+    "disciple": "apprentice",
+    "practitioner": "keeper",
+    "momentum": "current",
+    "qi": "flow",
+    "cultivation": "tending",
+    "training": "practice",
+    "breakthrough": "crossing",
+    "chronicle": {"singular": "oral history", "plural": "oral histories"},
+    "tradition": "heritage"
+  },
+  "value_priors": {
+    "mastery": [30, 65],
+    "honor": [35, 70],
+    "knowledge": [55, 90],
+    "community": [65, 95],
+    "lineage": [60, 90],
+    "faith": [35, 70],
+    "exploration": [30, 65],
+    "order": [35, 70]
+  },
+  "voice_card": {
+    "form": "oral_history",
+    "summary": "Spoken-record voice: the telling names who spoke, who listened and who remembers. Proverb-like asides are allowed only when drawn from supplied lore.",
+    "lexicon": ["river", "market", "telling", "lineage"],
+    "banned": ["okay", "smartphone", "level up", "game over", "sect", "qi", "cultivation", "cultivator"],
+    "tone": ["spoken", "communal", "warm"],
+    "calendar": "Floods since the Confederation was sworn"
+  },
+  "portrait": {
+    "layers": {
+      "hair": ["braids_a", "wrap_a", "cropped_a", "twists_a"],
+      "garment": ["woven_cloth_a", "woven_cloth_b", "wrap_cloth_a"],
+      "headwear": ["none", "head_wrap", "woven_cap"],
+      "accessory": ["none", "bead_strand", "market_scale"]
+    },
+    "palettes": {
+      "indigo": ["#1c2b4a", "#f1e7d0", "#c9893a"],
+      "clay": ["#4e2f22", "#efe2c8", "#9a6b3f"]
+    }
+  },
+  "lore_snippets": [
+    {"id": "ls_count", "text": "At each flood the river count is spoken aloud so that no household is forgotten."}
+  ],
+  "realizations": {
+    "tradition_theme": {
+      "mastery": ["skill"],
+      "honor": ["word"],
+      "knowledge": ["telling"],
+      "community": ["market"],
+      "lineage": ["kin"],
+      "faith": ["river-spirit"],
+      "exploration": ["voyage"],
+      "order": ["custom"]
+    },
+    "tradition_practice": {
+      "meditate": ["still water"],
+      "train": ["net-mending"],
+      "seek_breakthrough": ["crossing"],
+      "forge_alliance": ["bridge-making"],
+      "challenge": ["contest of boats"],
+      "mentor": ["apprenticing"],
+      "betray": ["cutting the rope"],
+      "upgrade_building": ["dock-building"],
+      "patrol": ["bank-watch"],
+      "rest": ["slack tide"]
+    },
+    "tradition_occasion": {
+      "conflict": ["after a quarrel at the landing"],
+      "alliance": ["when hands are clasped"],
+      "breakthrough": ["at a crossing"],
+      "betrayal": ["after a broken word"],
+      "discovery": ["at a new bend"],
+      "ritual": ["at the flood-offering"],
+      "training": ["in the work hours"],
+      "death": ["at a farewell"],
+      "diplomacy": ["when delegations meet"],
+      "trade": ["when the market fills"],
+      "espionage": ["when whispers move upriver"],
+      "competition": ["before the regatta"]
+    },
+    "tradition_name": {
+      "form": ["{theme} {practice}", "{practice} of the {theme}"]
+    },
+    "tradition_line": {
+      "form": ["{practice}, kept in the name of {theme}, most often {occasion}."]
+    }
+  }
+}

@@ -14,6 +14,10 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.application.archive_service import ArchiveService
+from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
+from wuxia.application.historical_site_projection import process_pending_archive_fire_projections
+from wuxia.application.treaty_lifecycle import fulfill_due_treaties
+from wuxia.application.sect_evolution_service import SectEvolutionScoringService
 from wuxia.application.simulation_service import DailySimulationWorker
 from wuxia.domain.archive.snapshot import Season
 from wuxia.domain.events.models import EventType
@@ -22,9 +26,11 @@ from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sect.rival_sects import RivalSect, RivalSectEventType
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.realm_history import NpcSectDecisionORM
 from wuxia.infrastructure.database.orm.rival_sects import InterSectRelationORM, RivalSectDailyEventORM, RivalSectORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.repositories import SQLAlchemySectActionIdempotencyRepository
 
 T = TypeVar("T")
@@ -50,6 +56,7 @@ class WorkerTickResult:
     finalized_runs: int = 0
     completion_items_processed: int = 0
     action_lifecycles_completed: int = 0
+    treaty_lifecycles_completed: int = 0
     stale_outbox_requeued: int = 0
     snapshots_generated: int = 0
     failures: int = 0
@@ -62,6 +69,7 @@ class WorkerTickResult:
                 self.finalized_runs > 0,
                 self.completion_items_processed > 0,
                 self.action_lifecycles_completed > 0,
+                self.treaty_lifecycles_completed > 0,
                 self.stale_outbox_requeued > 0,
                 self.snapshots_generated > 0,
             ]
@@ -162,7 +170,14 @@ class WorkerPlane:
 
         async def _process(session: AsyncSession) -> int:
             worker = DailySimulationWorker(session)
-            return await worker.process_pending_chronicle_completions(limit=batch_limit)
+            completed = await worker.process_pending_chronicle_completions(limit=batch_limit)
+            projected = await process_pending_archive_fire_projections(
+                session,
+                limit=batch_limit,
+                worker_id=f"{self._config.worker_id}:historical-sites",
+                lease_seconds=self._config.lease_seconds,
+            )
+            return completed + projected
 
         processed = await self._with_advisory_lock("worker:chronicle-completion", _process)
         return int(processed or 0)
@@ -171,11 +186,75 @@ class WorkerPlane:
         batch_limit = limit if limit is not None else self._config.completion_limit
 
         async def _complete(session: AsyncSession) -> int:
+            now = datetime.now(tz=UTC)
             repository = SQLAlchemySectActionIdempotencyRepository(session)
-            return await repository.complete_due(now=datetime.now(tz=UTC), limit=batch_limit)
+            due_rows = (
+                await session.execute(
+                    select(SectActionIdempotencyORM)
+                    .where(
+                        SectActionIdempotencyORM.status == "committed",
+                        SectActionIdempotencyORM.expected_return_at <= now,
+                    )
+                    .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+                    .limit(batch_limit)
+                )
+            ).scalars().all()
+            completed = await repository.complete_due(now=now, limit=batch_limit)
+            await self._record_research_evidence_for_due_rows(session, due_rows)
+            return completed
 
         completed = await self._with_advisory_lock("worker:action-lifecycle", _complete)
         return int(completed or 0)
+
+    async def run_treaty_lifecycle_once(self, *, limit: int | None = None) -> int:
+        batch_limit = limit if limit is not None else self._config.completion_limit
+
+        async def _fulfill(session: AsyncSession) -> int:
+            return await fulfill_due_treaties(session, now=datetime.now(tz=UTC), limit=batch_limit)
+
+        completed = await self._with_advisory_lock("worker:treaty-lifecycle", _fulfill)
+        return int(completed or 0)
+
+    @staticmethod
+    async def _record_research_evidence_for_due_rows(
+        session: AsyncSession,
+        due_rows: list[SectActionIdempotencyORM],
+    ) -> None:
+        evidence_service = SectEvolutionScoringService()
+        for row in due_rows:
+            payload = row.response_payload if isinstance(row.response_payload, dict) else {}
+            if payload.get("action") != "research" or not payload.get("acting_agent_id"):
+                continue
+            event_id_raw = row.resolution_event_id or payload.get("event_id")
+            if not event_id_raw:
+                continue
+            event_id = uuid.UUID(str(event_id_raw))
+            event = await session.get(EventORM, event_id)
+            sect_row = await session.get(SectORM, row.sect_id, with_for_update=True)
+            if event is None or sect_row is None:
+                continue
+            participant_rows = (
+                await session.execute(
+                    select(EventParticipantORM.agent_id, EventParticipantORM.role)
+                    .where(EventParticipantORM.event_id == event_id)
+                    .order_by(EventParticipantORM.agent_id.asc())
+                )
+            ).all()
+            participants = [
+                (agent_id, role.value if hasattr(role, "value") else str(role))
+                for agent_id, role in participant_rows
+            ]
+            sect = _sect_from_orm(sect_row)
+            updated = evidence_service.record_event_evidence(
+                sect,
+                event_id=event.id,
+                event_type=event.event_type.value,
+                context=event.context,
+                participant_ids=participants,
+                occurred_at=event.occurred_at,
+            )
+            if updated:
+                _apply_sect_to_orm(sect, sect_row)
 
     async def run_archive_snapshot_once(self, *, year: int = 1, season: Season = Season.SPRING) -> bool:
         """Scheduled worker job to materialize seasonal world snapshots."""
@@ -353,6 +432,12 @@ class WorkerPlane:
             self._logger.exception("worker action lifecycle loop failed")
 
         try:
+            result.treaty_lifecycles_completed = await self.run_treaty_lifecycle_once()
+        except Exception:  # noqa: BLE001
+            result.failures += 1
+            self._logger.exception("worker treaty lifecycle loop failed")
+
+        try:
             if await self.run_archive_snapshot_if_due():
                 result.snapshots_generated = 1
         except Exception:  # noqa: BLE001
@@ -378,6 +463,7 @@ class WorkerPlane:
                         "claimed_runs": result.claimed_runs,
                         "finalized_runs": result.finalized_runs,
                         "completion_items_processed": result.completion_items_processed,
+                        "treaty_lifecycles_completed": result.treaty_lifecycles_completed,
                         "stale_outbox_requeued": result.stale_outbox_requeued,
                         "failures": result.failures,
                     },

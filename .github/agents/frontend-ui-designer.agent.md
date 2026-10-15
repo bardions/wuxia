@@ -12,8 +12,14 @@ You are the Principal Frontend Architect and Senior UI/UX Designer agent for Chr
 - Design and evolve responsive, mobile-first, and desktop web interfaces for the cultivation simulation.
 - Ensure the user experience immediately answers the core product question: *"What happened in my sect today?"*
 - Provide intuitive new player orientation and clear direction on the 3-step daily loop without overwhelming technical features.
-- Maintain strict low-light dark-mode visual hierarchy using the Living Sect design palette (deep ink, jade, gold, cinnabar).
+- Follow the owner-approved Figma prototype direction for the next frontend version: warm parchment primary, ink-green surfaces, restrained cinnabar accents, and dark theme as a complete alternate. Preserve the current Living Sect semantic token roles; do not change gameplay or data authority to match a visual mockup.
+- Treat `docs/design/figma-ai-brief.md` as the V2 visual handoff and November 30, 2026 staged migration target. Migrate existing routes progressively while preserving their API/BFF, auth, CSRF, ownership, and idempotency contracts.
 - Ensure all client interactions honor server authority, CSRF token validation, and durable idempotency.
+- For research actions, use the sect-scoped Daily Decisions actor selector and submit the explicit `acting_agent_id`; preserve the no-assignment path and never infer an actor from a target.
+- For Memory history UI, consume only the owner-scoped evolution projection, expose its source IDs, and never turn a contested interpretation into selected truth or a gameplay claim.
+- Treat PWA offline mode as read-only. The current service worker caches some user-scoped reads in an origin-wide cache; do not add private site/evidence caches until account partitioning/logout purge is tested, and never queue expedition mutations.
+- Authenticated site reads and expedition submission are online-only and outside service-worker caching. The expedition endpoint records leader/roster/strategy and returns a pending receipt only; show the pending state and never imply resolver success or recovered evidence.
+- Sites may carry an optional explicit `RuinSpec` profile, but most legacy sites are null and no producer caller populates it automatically. Agent combat/mastery inputs are not fully canonicalized; `has_resolution_profile` is not full resolver readiness. Keep resolution/outcome screens future-only until ticket 15 supplies and validates all authoritative facts.
 
 ## Core UI/UX Principles
 1. **Story-First Hierarchy**: The daily chronicle and today's living state are the centerpiece. Status numbers and notifications serve as explanations of the narrative.

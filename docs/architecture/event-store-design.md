@@ -45,6 +45,8 @@ Post-alpha expansion rule:
 3. replay workers rebuild projections from `world_events.global_position`
 4. checkpoint table records last applied position per projection
 
+Historical-site producer example: `WorldHistoryService.record_archive_fire` uses `PostgresEventStore.append_many` to append a `world.disaster.occurred` fact and causally linked `world.disaster.archive_destroyed` consequence, with one outbox row for each, in a single transaction. The command validates sect ownership and stable idempotency input but has no route or scheduler caller. The worker's normal outbox cycle consumes archive-destroyed rows with a savepoint per row; site persistence and publication share the worker session transaction, covered by PostgreSQL rollback/replay tests.
+
 Replay modes:
 
 - stream replay: rebuild one aggregate timeline
@@ -89,6 +91,14 @@ Retry scheduling note:
 - Relationships: social transitions become replay-safe timeline events
 - Memories: source-event links remain stable across rebuilds
 - Events: stories generated from committed facts, never speculative writes
+
+Historical-site and discovery invariant:
+
+- site creation is a deterministic projection of an approved canonical world-history event, with the source event ID retained for idempotency and audit
+- expeditions reference existing site IDs; they never create a site as a completion side effect
+- expedition attempt inputs, outcome event, participant roles, recovered artifact IDs, and evidence projection commit atomically at the owning lifecycle boundary
+- replay rebuilds site/evidence projections from canonical events; narrative summaries are never replay inputs or evidence
+- see `historical-sites-discoveries-and-expeditions.md` for the site lifecycle, evidence, contest, loss, and rediscovery contracts
 
 ## Shared-World Event Direction
 

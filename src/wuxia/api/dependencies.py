@@ -18,6 +18,7 @@ from wuxia.application.backend_services import (
 	StepsService,
 )
 from wuxia.application.event_admin_service import EventAdminService
+from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.metrics_service import MetricsService
 from wuxia.application.relationship_service import RelationshipService
 from wuxia.application.simulation_service import DailySimulationScheduler, DailySimulationWorker, build_simulation_scheduler
@@ -82,6 +83,7 @@ def get_sect_action_service(session: DB) -> SectActionService:
 		event_repository=SQLAlchemyEventRepository(session),
 		relationship_service=RelationshipService(session),
 		idempotency_repository=SQLAlchemySectActionIdempotencyRepository(session),
+		memory_service=MemoryMaterializationService(session),
 	)
 
 

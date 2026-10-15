@@ -84,14 +84,9 @@ async def test_registration_persists_exact_founding_roster(registration_session_
         ).all()
 
     assert len(agents) == 5
-    assert {agent.name for agent in agents} == {
-        "Sect Master",
-        "Founding Elder",
-        "Martial Seed Disciple",
-        "Elemental Seed Disciple",
-        "Discipline Seed Disciple",
-    }
-    assert sum(agent.name == "Sect Master" for agent in agents) == 1
-    assert sum(agent.name == "Founding Elder" for agent in agents) == 1
-    assert sum(agent.name.endswith("Seed Disciple") for agent in agents) == 3
+    assert len({agent.name for agent in agents}) == 5
+    roles = sorted(agent.traits[0]["role"] for agent in agents)
+    assert roles == ["disciple"] * 3 + ["founding_elder", "sect_master"]
+    assert sorted(agent.traits[0]["founding_order"] for agent in agents) == [0, 1, 2, 3, 4]
+    assert all(agent.identity and agent.identity["display_forms"]["formal"] == agent.name for agent in agents)
     assert all(agent.sect_id == sect.id for agent in agents)

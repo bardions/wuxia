@@ -1,13 +1,26 @@
 """Pydantic schemas for the public FastAPI backend."""
 import uuid
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from wuxia.domain.agents.models import CultivationStage, RelationshipType
+from wuxia.domain.agents.models import CultivationStage, MemoryType, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
-from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectMasteryKind, SectTier
+from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
+    SectEvolutionStage,
+    SectMasteryKind,
+    SectTier,
+)
+from wuxia.domain.sect.evidence import (
+    ConfirmedMentorship,
+    ConfirmedSectDiscovery,
+    ConfirmedTreatyFulfillment,
+    EvidenceRecord,
+    build_sect_evolution_profile,
+)
 
 
 class SectMasteryStateRead(BaseModel):
@@ -16,6 +29,24 @@ class SectMasteryStateRead(BaseModel):
     stage: SectEvolutionStage
     evolution_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     last_reinforced_at: datetime | None = None
+
+
+class MemoryInterpretationCandidateRead(BaseModel):
+    key: str
+    score: int
+    supporting_event_ids: list[uuid.UUID] = Field(default_factory=list)
+    contradicting_event_ids: list[uuid.UUID] = Field(default_factory=list)
+    supporting_character_ids: list[uuid.UUID] = Field(default_factory=list)
+    evidence_kinds: list[str] = Field(default_factory=list)
+
+
+class MemoryInterpretationRead(BaseModel):
+    concept_key: str
+    status: str
+    selected_key: str | None = None
+    candidates: list[MemoryInterpretationCandidateRead] = Field(default_factory=list)
+    evaluated_at: datetime
+    schema_version: int = 1
 
 
 class SectIdentitySummaryRead(BaseModel):
@@ -34,6 +65,39 @@ class SectIdentitySummaryRead(BaseModel):
     discovered_schools: list[str] = Field(default_factory=list)
     school_history: dict[str, int] = Field(default_factory=dict)
     discovered_traditions: list[str] = Field(default_factory=list)
+    memory_interpretation: MemoryInterpretationRead | None = None
+
+
+class ProfileContributionRead(BaseModel):
+    profile_field: str
+    source_type: str
+    source_id: uuid.UUID
+    actor_id: uuid.UUID | None = None
+    related_actor_ids: list[uuid.UUID] = Field(default_factory=list)
+    source_event_id: uuid.UUID | None = None
+    attributes: dict[str, str] = Field(default_factory=dict)
+    contribution: int
+    occurred_at: datetime
+
+
+class ProfileMetricRead(BaseModel):
+    value: int
+    unit: str
+    sources: list[ProfileContributionRead] = Field(default_factory=list)
+    breakdown: dict[str, int] = Field(default_factory=dict)
+
+
+class SectEvolutionProfileRead(BaseModel):
+    sect_id: uuid.UUID
+    profile_version: int
+    as_of: datetime | None = None
+    source_scope: str
+    source_digest: str
+    research_profile: dict[str, ProfileMetricRead] = Field(default_factory=dict)
+    relationship_profile: dict[str, ProfileMetricRead] = Field(default_factory=dict)
+    discovery_profile: dict[str, ProfileMetricRead] = Field(default_factory=dict)
+    diplomacy_profile: dict[str, ProfileMetricRead] = Field(default_factory=dict)
+    unavailable_fields: list[str] = Field(default_factory=list)
 
 
 class SectIdentityTrendRead(BaseModel):
@@ -48,6 +112,7 @@ class SectEvolutionRead(BaseModel):
     sect_id: uuid.UUID
     mastery_states: list[SectMasteryStateRead] = Field(default_factory=list)
     identity_summary: SectIdentitySummaryRead = Field(default_factory=SectIdentitySummaryRead)
+    profile: SectEvolutionProfileRead
     identity_trend: SectIdentityTrendRead = Field(default_factory=lambda: SectIdentityTrendRead(
         direction="latent",
         headline="No sect identity pattern has surfaced yet.",
@@ -233,6 +298,37 @@ class ChronicleRead(BaseModel):
     event: ChronicleEventSummary | None = None
 
 
+class AgentJournalRead(BaseModel):
+    agent_id: uuid.UUID
+    agent_name: str
+    text: str
+    linked_event_id: uuid.UUID | None = None
+
+
+class DailyChronicleRead(BaseModel):
+    id: uuid.UUID
+    sect_id: uuid.UUID
+    simulation_date: date
+    narrative: str
+    generation_mode: str
+    used_fallback: bool
+    generated_at: datetime
+    journals: list[AgentJournalRead] = Field(default_factory=list)
+
+
+class AgentMemoryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    summary: str
+    memory_type: MemoryType
+    importance: float
+    emotional_weight: float
+    event_id: uuid.UUID | None = None
+    created_at: datetime
+
+
 class StepSubmissionRequest(BaseModel):
     sect_id: uuid.UUID
     steps: int = Field(gt=0)
@@ -306,6 +402,7 @@ class SectActionRequest(BaseModel):
     sect_size: int = Field(default=1, ge=1)
     efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
     target_agent_id: uuid.UUID | None = None
+    acting_agent_id: uuid.UUID | None = None
     response_kind: str | None = Field(default=None, min_length=1, max_length=40)
     occurred_at: datetime | None = None
 
@@ -343,6 +440,7 @@ class SectActionRead(BaseModel):
     occurred_at: datetime
     event_id: uuid.UUID | None = None
     target_agent_id: uuid.UUID | None = None
+    acting_agent_id: uuid.UUID | None = None
     consequence: str | None = None
     what_changed: str | None = None
     who_changed: str | None = None
@@ -497,6 +595,10 @@ def build_sect_identity_summary(raw_summary: object) -> SectIdentitySummaryRead:
         except (TypeError, ValueError):
             continue
 
+    memory_interpretation = _build_memory_interpretation_read(
+        raw_summary.get("memory_interpretation")
+    )
+
     tradition_scores: dict[str, float] = {}
     raw_tradition_scores = raw_summary.get("tradition_scores", {})
     if isinstance(raw_tradition_scores, dict):
@@ -539,7 +641,88 @@ def build_sect_identity_summary(raw_summary: object) -> SectIdentitySummaryRead:
         discovered_traditions=[item for item in raw_summary.get("discovered_traditions", []) if isinstance(item, str)]
         if isinstance(raw_summary.get("discovered_traditions", []), list)
         else [],
+        memory_interpretation=memory_interpretation,
     )
+
+
+def _build_memory_interpretation_read(raw: object) -> MemoryInterpretationRead | None:
+    if not isinstance(raw, dict):
+        return None
+    status = raw.get("status")
+    concept_key = raw.get("concept_key")
+    evaluated_at = _parse_datetime(raw.get("evaluated_at"))
+    if (
+        not isinstance(status, str)
+        or status not in {"none", "single", "contested"}
+        or not isinstance(concept_key, str)
+        or evaluated_at is None
+    ):
+        return None
+
+    raw_candidates = raw.get("candidates", [])
+    if not isinstance(raw_candidates, list):
+        raw_candidates = []
+    candidates: list[MemoryInterpretationCandidateRead] = []
+    for item in raw_candidates[:2]:
+        if (
+            not isinstance(item, dict)
+            or item.get("key") not in {"living_legacy", "open_knowledge"}
+        ):
+            continue
+        try:
+            score = int(item.get("score", 0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        candidates.append(
+            MemoryInterpretationCandidateRead(
+                key=item["key"],
+                score=score,
+                supporting_event_ids=_parse_uuid_list(item.get("supporting_event_ids")),
+                contradicting_event_ids=_parse_uuid_list(item.get("contradicting_event_ids")),
+                supporting_character_ids=_parse_uuid_list(
+                    item.get("supporting_character_ids")
+                ),
+                evidence_kinds=_bounded_strings(item.get("evidence_kinds"), limit=4),
+            )
+        )
+    selected_key = (
+        candidates[0].key
+        if status == "single" and len(candidates) == 1
+        else None
+    )
+    return MemoryInterpretationRead(
+        concept_key=concept_key,
+        status=status,
+        selected_key=selected_key if isinstance(selected_key, str) else None,
+        candidates=candidates,
+        evaluated_at=evaluated_at,
+        schema_version=_safe_int(raw.get("schema_version"), default=1),
+    )
+
+
+def _parse_uuid_list(raw: object) -> list[uuid.UUID]:
+    if not isinstance(raw, list):
+        return []
+    parsed: list[uuid.UUID] = []
+    for item in raw[:24]:
+        try:
+            parsed.append(uuid.UUID(str(item)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return parsed
+
+
+def _bounded_strings(raw: object, *, limit: int) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [value for value in raw[:limit] if isinstance(value, str)]
+
+
+def _safe_int(value: object, *, default: int) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
 
 
 def build_sect_mastery_states(raw_states: object) -> list[SectMasteryStateRead]:
@@ -575,13 +758,36 @@ def build_sect_evolution_read(
     sect: object,
     *,
     recent_discoveries: list["SectEvolutionDiscoveryRead"] | None = None,
+    confirmed_mentorships: Sequence[ConfirmedMentorship] = (),
+    sect_discoveries: Sequence[ConfirmedSectDiscovery] = (),
+    treaty_fulfillments: Sequence[ConfirmedTreatyFulfillment] = (),
 ) -> SectEvolutionRead:
     recent_identity_events = recent_discoveries or []
-    identity_summary = build_sect_identity_summary(getattr(sect, "evolution_identity_summary", {}) or {})
+    raw_summary = getattr(sect, "evolution_identity_summary", {}) or {}
+    identity_summary = build_sect_identity_summary(raw_summary)
+    profile_records: list[EvidenceRecord] = []
+    if isinstance(raw_summary, dict) and isinstance(raw_summary.get("evidence_records"), list):
+        for raw_record in raw_summary["evidence_records"]:
+            if not isinstance(raw_record, dict):
+                continue
+            try:
+                profile_records.append(EvidenceRecord.from_dict(raw_record))
+            except (KeyError, TypeError, ValueError, OverflowError):
+                continue
+    profile = SectEvolutionProfileRead.model_validate(
+        build_sect_evolution_profile(
+            sect.id,
+            profile_records,
+            confirmed_mentorships=confirmed_mentorships,
+            sect_discoveries=sect_discoveries,
+            treaty_fulfillments=treaty_fulfillments,
+        ).to_dict()
+    )
     return SectEvolutionRead(
         sect_id=sect.id,
         mastery_states=build_sect_mastery_states(getattr(sect, "evolution_mastery_states", {}) or {}),
         identity_summary=identity_summary,
+        profile=profile,
         identity_trend=build_sect_identity_trend(identity_summary, recent_identity_events=recent_identity_events),
         recent_discoveries=recent_identity_events,
         recent_identity_events=recent_identity_events,

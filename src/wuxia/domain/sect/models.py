@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from wuxia.core.exceptions import DomainError, InsufficientQiError
+from wuxia.domain.sect.evidence import EvidenceRecord, MemoryInterpretation
 
 # Qi decay constant.  Override via settings in application layer if needed.
 _QI_DECAY_RATE: float = 0.01
@@ -148,6 +149,8 @@ class SectIdentitySummary:
     discovered_schools: tuple[str, ...] = ()
     school_history: dict[str, int] = field(default_factory=dict)
     discovered_traditions: tuple[str, ...] = ()
+    evidence_records: tuple[EvidenceRecord, ...] = ()
+    memory_interpretation: MemoryInterpretation | None = None
 
 
 class BuildingType(StrEnum):

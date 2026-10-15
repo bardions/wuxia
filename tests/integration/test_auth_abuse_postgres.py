@@ -240,7 +240,8 @@ async def test_registration_persists_canonical_opening_scene_and_founding_cast(
         assert participant_roles[1][1] == "initiator"
         assert participant_roles[2][1] == "target"
         assert opening_event.context["who_noticed"] == participant_roles[1][0]
-        assert all(name in opening_event.context["scene"] for name, _ in participant_roles.values() if name != participant_roles[0][0])
+        scene_names = [participant_roles[order][0] for order in (1, 2, 3)]
+        assert all(name in opening_event.context["scene"] for name in scene_names)
         assert opening_event.context["tension"]
         assert participant_roles[2][0] in opening_event.context["response_options"][0]["label"]
 

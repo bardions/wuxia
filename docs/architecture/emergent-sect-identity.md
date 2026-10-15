@@ -91,7 +91,36 @@ New JSON fields:
 
 No new table or migration is required for alpha because the persistence model already supports additive JSON payload evolution.
 
-## 8. Alpha Version
+## 8. History Evidence Prototype
+
+The first history-sensitive interpretation slice is a deterministic evidence ledger attached to the existing identity summary JSON. It is intentionally limited to the `memory` concept and does not replace mastery scoring, fixed hall/school naming, or tradition progression.
+
+- Evidence is extracted only from canonical event IDs and event types, allowlisted structured `evidence_types` context tags, participant IDs and roles, and materialized memory hooks tied to the same source event.
+- Explicit `evidence_types` must be a JSON array of no more than 8 exact evidence-kind values. The optional `evidence_qualifier` is a lower-snake-case identifier of at most 40 characters; discovery modes, event participant roles, and memory types must match their domain enums/contracts. Invalid or prose-like inputs are ignored.
+- The extractor enforces this producer contract. Scheduled research completion emits `evidence_types=["knowledge"]` with qualifier `research` only when an explicitly assigned, sect-owned actor is persisted as the event's `initiator`; the action-lifecycle worker updates the identity projection in the same transaction, while legacy unassigned actions remain untagged. Death events are attributed only to recorded witnesses, or kept unattributed when none exist, and source-linked materialized memory hooks remain evidence inputs. Generic `discovery` events do not imply knowledge because that event type also represents arrivals and social rescues. Expeditions remain untagged until actor and outcome provenance are defined.
+- Ruin-expedition evidence requires a canonical materialized `ExpeditionOutcome`, not scheduled completion alone. A future producer may emit knowledge only when `success` is true and `artifacts_acquired` is non-empty, with recovered artifact UUIDs in structured event context and an explicitly selected leader persisted as the event `initiator`. Failures and successful outcomes without recovered artifacts remain untagged; never infer findings from `chronicle_summary`.
+- Chronicle prose, summaries, and model output are never evidence. A free-form context string cannot create an evidence kind.
+- Evidence IDs are stable for an event, evidence kind, actor, and qualifier. The projection is sorted, replay-idempotent, and capped at 256 records; canonical event history remains authoritative.
+- The initial `living_legacy` and `open_knowledge` candidates require distinct supporting events and characters. Candidate support and contradiction event IDs remain inspectable in the projection.
+- When both candidates are independently supported, status is `contested` and no candidate is selected. The system does not settle ties through narrative text, choose a truth, or trigger schisms or gameplay effects.
+- Existing identity JSON without evidence fields deserializes to an empty ledger and no interpretation. No schema migration is required.
+- The authenticated `GET /api/v1/sects/{sect_id}/evolution` response includes optional `identity_summary.memory_interpretation`. Candidate event and character references are UUID-validated and bounded; contested status always has `selected_key: null`. Sect ownership is checked before loading the projection.
+- This is an API read contract only. The Sect Evolution player UI does not yet render Memory interpretations or link their evidence sources.
+
+This prototype establishes history-sensitive interpretation, not the full discovery catalog. Lost discoveries, rediscovery, rare combinations, regional artifacts, player-facing history UI, and deterministic PvE/PvP consequences remain later work. Fixed hall, school, tradition, and composite mappings also remain active during staged retirement; this slice does not add another mapping table.
+
+## 9. Sect Evolution Profile (bounded evidence projection)
+
+The authenticated evolution read now includes a deterministic `profile` projection built from the existing bounded `evidence_records` ledger. It does not add a profile table, scheduler, or mutation loop.
+
+- Version 1 supports `research_profile.investigations_completed`, derived from distinct `KNOWLEDGE` evidence records with qualifier `research` and role `initiator`; `relationship_profile.mentorship_density`, derived from reciprocal event-backed `MENTOR`/`DISCIPLE` rows; and `discovery_profile.discoveries_made`, derived from `system=sect_evolution` discovery events at discovered/established stage with an allowlisted discovery type. Its breakdown is by `discovery_type.stage`. Target actors, generic/arrival discoveries, drift transitions, latent candidates, and eventless mentor labels do not count.
+- Research contributions name the committed source event and initiating actor. Mentorship contributions name the mentor relationship row, shared source event, mentor, and disciple. Discovery contributions name the projection event ID and its root `source_event_id`. `source_digest` is computed after stable evidence dedupe/order and canonical sorted relationship/discovery provenance. Replaying or reordering identical inputs produces the same profile.
+- `as_of` is the latest included source-event timestamp, not wall-clock generation time. `source_scope=bounded_evidence_ledger` is explicit because the ledger is capped at 256 records; this metric is not a lifetime total.
+- `discoveries_made` counts eligible transition events, not distinct concepts, and uses only the most recent 256 canonical sect-evolution transitions. It is not a lifetime total and does not count archive inspections, verified discoveries, or rediscoveries. Producer audit found no production exploration event writer and no historical-scar materializer; archive-fire scar candidates remain pure facts, not persisted scars. Archive service materializes seasonal snapshots but no committed archive-inspection events. Those fields remain unavailable. Every other capability, behavior, relationship (internal conflict, loyalty, cohesion, social stability, succession strength), research, exploration, combat, leadership, and historical field is explicitly listed in `unavailable_fields`, not defaulted to zero or guessed from identity scores, prose, NPC traits, or culture.
+- Diplomacy profile fields remain unavailable. Treaty proposals emit canonical proposal events, but clean treaty fulfillment currently exists only as a pure `evaluate_treaty_lifecycle` result; no production caller persists the fulfilled transition with a canonical completion event. Do not count `TreatyORM.status` or seasonal snapshot treaty totals as event evidence. Add a diplomacy metric only after fulfillment/breach transitions are persisted with stable source event IDs and replay-safe ownership attribution.
+- This profile is for explanation/readback only. Do not use it as an expedition resolver input until field definitions, source producers, complete-history semantics, and resolver policy have their own approved deterministic contracts.
+
+## 10. Alpha Version
 
 - Implemented on top of current sect evolution scoring and discovery event flow.
 - Uses existing deterministic inputs only.
@@ -99,7 +128,7 @@ No new table or migration is required for alpha because the persistence model al
 - Surfaces identity fields through existing API and chronicle layers.
 - Keeps specialization, evolution, and narrative boundaries intact.
 
-## 9. Beta Version
+## 11. Beta Version
 
 - Add richer public-recognition pressure from rival sects and region reputation.
 - Persist ranked identity candidates for deeper analytics and UI.

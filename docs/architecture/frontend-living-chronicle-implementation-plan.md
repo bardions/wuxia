@@ -12,6 +12,10 @@ This is the implementation contract for turning the frontend into the product de
 - Identity driven
 - History driven
 
+## Prototype-Led Visual Migration
+
+The product owner approved the Figma prototype's warm parchment, ink-green surfaces, restrained cinnabar accents, and literary character-first presentation. For the next frontend version, parchment is the primary theme and the existing dark palette is the alternate. This is a presentation decision only: this plan remains canonical for routes, data truth, reveal timing, server authority, and gameplay behavior. Use `docs/design/figma-ai-brief.md` for the V2 design handoff and staged target to migrate the current Next.js frontend by November 30, 2026. Reuse existing App Router routes, BFF/API contracts, auth, CSRF, and idempotency; do not present future site/expedition concepts as live before their server lifecycle exists.
+
 The player should return because people changed, relationships sharpened, discoveries appeared, and the sect's history became more legible. The frontend must not lead with currencies, optimization, hoarding, dashboards, or hidden progression values.
 
 ## Product North Star

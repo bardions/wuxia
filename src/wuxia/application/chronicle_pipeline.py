@@ -1,15 +1,24 @@
 """Budget-aware chronicle pipeline with deterministic prioritization and fallback output."""
+
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Sequence
 
-from wuxia.domain.culture.rendering import render_event_text
+from wuxia.domain.chronicle import FactSet, enforce_grounding
+from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
 from wuxia.domain.events.models import Event, EventType
-from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage, SectIdentitySummary, SectMasteryKind, SectSpecialization
+from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
+    SectEvolutionStage,
+    SectIdentitySummary,
+    SectMasteryKind,
+    SectSpecialization,
+)
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
@@ -17,6 +26,18 @@ from wuxia.infrastructure.ai.storyteller import (
     StorytellerError,
     generate_daily_chronicle,
 )
+
+
+_logger = logging.getLogger(__name__)
+
+
+def _voice_terms(voice: VoiceDirective | None) -> tuple[str, ...]:
+    """Words a voice card may legitimately capitalize: its form, calendar and wording."""
+    if voice is None:
+        return ()
+    phrases = [voice.form_label, voice.calendar, *voice.lexicon]
+    phrases += [word for pair in voice.wording for word in pair]
+    return tuple(word for phrase in phrases for word in phrase.split())
 
 
 _EVENT_TYPE_WEIGHT: dict[EventType, int] = {
@@ -190,6 +211,7 @@ class ChroniclePipeline:
         sect_evolution: SectEvolutionSignal | SectIdentitySummary | object | None = None,
         regional_influence: Sequence[RegionalInfluenceMap] | None = None,
         sect_id: uuid.UUID | None = None,
+        voice: VoiceDirective | None = None,
     ) -> ChroniclePipelineResult:
         evolution_signal = self._normalize_sect_evolution(sect_evolution)
         prioritized = self._prioritize_events(
@@ -199,17 +221,24 @@ class ChroniclePipeline:
             sect_specialization=sect_specialization,
         )
         selected = self._fit_budget(prioritized)
-        selected_discoveries = self._selected_sect_evolution_discoveries([item.event for item in selected])
+        selected_discoveries = self._selected_sect_evolution_discoveries(
+            [item.event for item in selected]
+        )
 
-        what_changed, who_changed, why_it_matters, what_happens_next, future_pressure, unresolved_question = (
-            self._derive_daily_hooks(
-                events=[item.event for item in selected] if selected else events,
-                memories=memories,
-                relationships=relationships,
-                agent_names=agent_names,
-                sect_evolution=evolution_signal,
-                regional_influence=regional_influence,
-            )
+        (
+            what_changed,
+            who_changed,
+            why_it_matters,
+            what_happens_next,
+            future_pressure,
+            unresolved_question,
+        ) = self._derive_daily_hooks(
+            events=[item.event for item in selected] if selected else events,
+            memories=memories,
+            relationships=relationships,
+            agent_names=agent_names,
+            sect_evolution=evolution_signal,
+            regional_influence=regional_influence,
         )
 
         used_fallback = False
@@ -226,6 +255,7 @@ class ChroniclePipeline:
                     participant_names_by_event=participant_names_by_event or {},
                     style=style or self.default_style,
                     locale=effective_locale,
+                    voice=voice,
                 )
                 if not llm_result.narrative or not llm_result.narrative.strip():
                     raise StorytellerError("Azure OpenAI returned empty chronicle content.")
@@ -258,6 +288,31 @@ class ChroniclePipeline:
                 locale=effective_locale,
                 future_pressure=future_pressure,
             )
+        if generation_mode == "llm":
+            grounding = enforce_grounding(
+                daily,
+                FactSet.from_chronicle_inputs(
+                    events=list(events),
+                    agent_names=agent_names,
+                    relationships=list(relationships),
+                    allowed_terms=_voice_terms(voice),
+                    flavor_words=voice.lexicon if voice else (),
+                    participant_names_by_event=participant_names_by_event,
+                    locale=effective_locale,
+                ),
+                lambda: self._render_fallback_daily(
+                    [item.event for item in selected],
+                    agent_names,
+                    culture_slug=effective_culture,
+                    locale=effective_locale,
+                    future_pressure=future_pressure,
+                ),
+            )
+            if grounding.used_fallback:
+                used_fallback = True
+                generation_mode = "deterministic_ungrounded"
+                daily = grounding.text
+                _logger.warning("chronicle_ungrounded kinds=%s", ",".join(grounding.report.kinds()))
         daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
         daily = self._apply_regional_influence_overlay(daily, sect_id, regional_influence)
 
@@ -352,7 +407,9 @@ class ChroniclePipeline:
             score += founding_opening_bonus
             reasons.append(f"founding_opening_bonus={founding_opening_bonus:.2f}")
 
-            prioritized.append(PrioritizedEvent(event=event, score=round(score, 3), reasons=tuple(reasons)))
+            prioritized.append(
+                PrioritizedEvent(event=event, score=round(score, 3), reasons=tuple(reasons))
+            )
 
         prioritized.sort(
             key=lambda item: (
@@ -399,6 +456,7 @@ class ChroniclePipeline:
         participant_names_by_event: dict[str, list[str]],
         style: ChronicleStyle,
         locale: str,
+        voice: VoiceDirective | None = None,
     ) -> ChronicleResult:
         return await generate_daily_chronicle(
             ChronicleRequest(
@@ -408,6 +466,7 @@ class ChroniclePipeline:
                 locale=locale,
                 max_events=min(self.budget.max_events, len(events) or 1),
                 max_paragraphs=self.budget.llm_max_paragraphs,
+                voice=voice,
             )
         )
 
@@ -421,61 +480,44 @@ class ChroniclePipeline:
         future_pressure: str | None = None,
     ) -> str:
         if not events:
-            opening = render_event_text(
-                event_type="discovery",
-                subject="The sect",
-                target=None,
-                detail="quiet vigilance",
-                culture_slug=culture_slug,
-                locale=locale,
-            )
-            return f"{opening}. No notable incidents entered the annals today."
+            return "No events were recorded for this day."
 
-        lines = [
-            render_event_text(
-                event_type="discovery",
-                subject="Dawn",
-                target="the sect roofs",
-                detail="the day unfolding in measured rhythm",
-                culture_slug=culture_slug,
-                locale=locale,
-            ),
-        ]
+        lines: list[str] = []
+        explicit_pressure = {
+            value.strip()
+            for event in events[: self.budget.max_events]
+            if isinstance(event.context, dict)
+            for key in ("future_hook", "social_pressure")
+            if isinstance((value := event.context.get(key)), str) and value.strip()
+        }
         for event in events[: self.budget.max_events]:
-            if isinstance(event.context, dict) and event.context.get("system") == "rival_sect_feud":
-                summary = event.context.get("summary")
-                if summary:
-                    lines.append(str(summary))
-                    continue
+            context = event.context if isinstance(event.context, dict) else {}
+            summary = next(
+                (
+                    context[key].strip()
+                    for key in ("what_changed", "consequence", "summary", "headline")
+                    if (
+                        isinstance(context.get(key), str)
+                        and context[key].strip()
+                        and context[key].strip().casefold() != event.event_type.value.casefold()
+                    )
+                ),
+                None,
+            )
+            if summary:
+                lines.append(summary)
+                continue
             actor_names = [
                 agent_names.get(participant.agent_id, str(participant.agent_id)[:8])
                 for participant in event.participants
             ]
-            actor_text = ", ".join(actor_names) if actor_names else "unknown disciples"
+            actor_text = ", ".join(actor_names) if actor_names else "Participants were not recorded"
             lines.append(
-                render_event_text(
-                    event_type=event.event_type,
-                    subject=actor_text,
-                    target="the assembled sect",
-                    detail=f"a {event.severity:.2f} weight of circumstance",
-                    culture_slug=culture_slug,
-                    locale=locale,
-                )
+                f"{actor_text}: {event.event_type.value} recorded (severity {event.severity:.2f})."
             )
 
-        if future_pressure:
-            lines.append(f"As night settles over the mountain, tomorrow brings unresolved pressure: {future_pressure}")
-        else:
-            lines.append(
-                render_event_text(
-                    event_type="discovery",
-                    subject="Nightfall",
-                    target="the record of the sect",
-                    detail="the quiet settling of tomorrow's reckonings",
-                    culture_slug=culture_slug,
-                    locale=locale,
-                )
-            )
+        if future_pressure and future_pressure in explicit_pressure:
+            lines.append(f"Unresolved pressure: {future_pressure}")
         return self._truncate_words(" ".join(lines), self.budget.max_daily_words)
 
     def _derive_daily_hooks(
@@ -490,11 +532,17 @@ class ChroniclePipeline:
     ) -> tuple[str, str, str, str, str, str]:
         """Derive deterministic structured facts and forward-looking anticipation hooks for the day."""
         primary_event = events[0] if events else None
-        ctx = primary_event.context if primary_event and isinstance(primary_event.context, dict) else {}
+        ctx = (
+            primary_event.context
+            if primary_event and isinstance(primary_event.context, dict)
+            else {}
+        )
 
         # 1. Who changed
         if primary_event and primary_event.participants:
-            actor_names = [agent_names.get(p.agent_id, str(p.agent_id)[:8]) for p in primary_event.participants]
+            actor_names = [
+                agent_names.get(p.agent_id, str(p.agent_id)[:8]) for p in primary_event.participants
+            ]
             who_changed = ", ".join(actor_names) if actor_names else "The founding disciples"
         elif isinstance(ctx.get("who_changed"), str) and ctx.get("who_changed"):
             who_changed = str(ctx.get("who_changed"))
@@ -523,7 +571,9 @@ class ChroniclePipeline:
         elif primary_event is not None and primary_event.severity >= 0.5:
             why_it_matters = "This high-severity event directly shifts the lineage's social standing and martial foundation."
         else:
-            why_it_matters = "This foundation shapes how the disciples will meet the realm's next trial."
+            why_it_matters = (
+                "This foundation shapes how the disciples will meet the realm's next trial."
+            )
 
         # 4. Future pressure (deterministic projection for next cycle)
         if isinstance(ctx.get("future_hook"), str) and ctx.get("future_hook"):
@@ -532,13 +582,17 @@ class ChroniclePipeline:
             future_pressure = str(ctx.get("social_pressure"))
         elif regional_influence:
             landmark = regional_influence[0].landmark_name
-            future_pressure = f"Frontier scouts near {landmark} are watching the sect's movements closely."
+            future_pressure = (
+                f"Frontier scouts near {landmark} are watching the sect's movements closely."
+            )
         else:
             normalized_relationships = self._normalize_relationships(relationships)
             tense_rel = next((r for r in normalized_relationships if r.score < 0), None)
             if tense_rel is not None:
                 src_name = agent_names.get(tense_rel.agent_id, str(tense_rel.agent_id)[:8])
-                tgt_name = agent_names.get(tense_rel.target_agent_id, str(tense_rel.target_agent_id)[:8])
+                tgt_name = agent_names.get(
+                    tense_rel.target_agent_id, str(tense_rel.target_agent_id)[:8]
+                )
                 future_pressure = f"Unspoken tension between {src_name} and {tgt_name} will be tested during tomorrow's sparring."
             else:
                 future_pressure = "Dawn brings another test of discipline as rumors of the sect's rising momentum spread through the valley."
@@ -553,9 +607,18 @@ class ChroniclePipeline:
         if isinstance(ctx.get("next_question"), str) and ctx.get("next_question"):
             unresolved_question = str(ctx.get("next_question"))
         else:
-            unresolved_question = f"Will {who_changed} hold their ground when tomorrow's trials begin?"
+            unresolved_question = (
+                f"Will {who_changed} hold their ground when tomorrow's trials begin?"
+            )
 
-        return what_changed, who_changed, why_it_matters, what_happens_next, future_pressure, unresolved_question
+        return (
+            what_changed,
+            who_changed,
+            why_it_matters,
+            what_happens_next,
+            future_pressure,
+            unresolved_question,
+        )
 
     def _build_agent_journals(
         self,
@@ -591,8 +654,13 @@ class ChroniclePipeline:
             score = 0.0
             if agent_id in event_involvement:
                 score += max(0.0, min(1.0, event_involvement[agent_id].severity)) * 50.0
-            score += sum(max(0.0, min(1.0, memory.importance)) * 20.0 for memory in memory_by_agent.get(agent_id, [])[:3])
-            score += sum(abs(rel.score) * 0.15 for rel in relationship_by_agent.get(agent_id, [])[:3])
+            score += sum(
+                max(0.0, min(1.0, memory.importance)) * 20.0
+                for memory in memory_by_agent.get(agent_id, [])[:3]
+            )
+            score += sum(
+                abs(rel.score) * 0.15 for rel in relationship_by_agent.get(agent_id, [])[:3]
+            )
             scored_agents.append((agent_id, round(score, 3)))
 
         scored_agents.sort(key=lambda item: (-item[1], str(item[0])))
@@ -601,20 +669,31 @@ class ChroniclePipeline:
         for agent_id, _ in scored_agents[: self.budget.max_journal_entries]:
             event = event_involvement.get(agent_id)
             strongest_memory = self._strongest_memory(memory_by_agent.get(agent_id, []))
-            strongest_relationship = self._strongest_relationship(relationship_by_agent.get(agent_id, []))
+            strongest_relationship = self._strongest_relationship(
+                relationship_by_agent.get(agent_id, [])
+            )
             agent_name = agent_names.get(agent_id, f"Agent-{str(agent_id)[:8]}")
 
             clauses = [f"{agent_name} sealed today's thoughts in a narrow bamboo slip."]
             if event is not None:
-                if isinstance(event.context, dict) and event.context.get("system") == "rival_sect_feud":
+                if (
+                    isinstance(event.context, dict)
+                    and event.context.get("system") == "rival_sect_feud"
+                ):
                     outcome = event.context.get("outcome", "feud")
                     rival = event.context.get("rival_sect_name", "the rival sect")
                     if outcome == "public_win":
-                        clauses.append(f"They celebrated the sect's decisive victory over {rival} in the public feud.")
+                        clauses.append(
+                            f"They celebrated the sect's decisive victory over {rival} in the public feud."
+                        )
                     elif outcome == "public_loss":
-                        clauses.append(f"They bore the bitter shame of defeat against {rival}, vowing future reckoning.")
+                        clauses.append(
+                            f"They bore the bitter shame of defeat against {rival}, vowing future reckoning."
+                        )
                     elif outcome == "truce":
-                        clauses.append(f"They noted the fragile truce struck with {rival} under watchful eyes.")
+                        clauses.append(
+                            f"They noted the fragile truce struck with {rival} under watchful eyes."
+                        )
                     else:
                         clauses.append(f"They braced for the deepening feud with {rival}.")
                 else:
@@ -698,7 +777,9 @@ class ChroniclePipeline:
                 return primary.summary
         if sect_evolution is None:
             return None
-        masteries = [self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]]
+        masteries = [
+            self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]
+        ]
         if sect_evolution.identity_name and sect_evolution.stage in {
             SectEvolutionStage.DISCOVERED,
             SectEvolutionStage.ESTABLISHED,
@@ -715,12 +796,19 @@ class ChroniclePipeline:
                 f"Chroniclers now openly name the sect {sect_evolution.composite_identity}, "
                 f"after repeated evidence of {' and '.join(masteries)} traditions."
             )
-        if sect_evolution.composite_identity and sect_evolution.stage == SectEvolutionStage.STRONG and len(masteries) >= 2:
+        if (
+            sect_evolution.composite_identity
+            and sect_evolution.stage == SectEvolutionStage.STRONG
+            and len(masteries) >= 2
+        ):
             return (
                 f"Chroniclers increasingly note a composite identity forming around "
                 f"{' and '.join(masteries)} traditions."
             )
-        if sect_evolution.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED} and masteries:
+        if (
+            sect_evolution.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}
+            and masteries
+        ):
             return f"The sect is now plainly known for its {masteries[0]} tradition."
         if sect_evolution.stage == SectEvolutionStage.STRONG and masteries:
             return f"A strong {masteries[0]} pattern now threads through the sect's public record."
@@ -751,13 +839,19 @@ class ChroniclePipeline:
                 return f"They record the sect's {primary.mastery} tradition being named openly."
         if sect_evolution is None:
             return None
-        masteries = [self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]]
+        masteries = [
+            self._mastery_label(mastery) for mastery in sect_evolution.dominant_masteries[:2]
+        ]
         if sect_evolution.composite_identity and sect_evolution.stage in {
             SectEvolutionStage.DISCOVERED,
             SectEvolutionStage.ESTABLISHED,
         }:
             return f"Whispers now call the sect {sect_evolution.composite_identity}."
-        if sect_evolution.composite_identity and sect_evolution.stage == SectEvolutionStage.STRONG and len(masteries) >= 2:
+        if (
+            sect_evolution.composite_identity
+            and sect_evolution.stage == SectEvolutionStage.STRONG
+            and len(masteries) >= 2
+        ):
             return f"They sense {masteries[0]} and {masteries[1]} reinforcing one another."
         if masteries and sect_evolution.stage in {
             SectEvolutionStage.RISING,
@@ -782,7 +876,11 @@ class ChroniclePipeline:
             composite_identity = sect_evolution.composite_identity
             stage = sect_evolution.stage
             identity_name = sect_evolution.identity_name
-            identity_kind = sect_evolution.identity_kind.value if sect_evolution.identity_kind is not None else None
+            identity_kind = (
+                sect_evolution.identity_kind.value
+                if sect_evolution.identity_kind is not None
+                else None
+            )
             tradition_score = sect_evolution.tradition_score
         else:
             composite_identity = getattr(sect_evolution, "composite_identity", None)
@@ -793,11 +891,15 @@ class ChroniclePipeline:
         dominant_masteries: list[SectMasteryKind] = []
         for item in dominant_raw:
             try:
-                dominant_masteries.append(item if isinstance(item, SectMasteryKind) else SectMasteryKind(item))
+                dominant_masteries.append(
+                    item if isinstance(item, SectMasteryKind) else SectMasteryKind(item)
+                )
             except (TypeError, ValueError):
                 continue
         try:
-            normalized_stage = stage if isinstance(stage, SectEvolutionStage) else SectEvolutionStage(stage)
+            normalized_stage = (
+                stage if isinstance(stage, SectEvolutionStage) else SectEvolutionStage(stage)
+            )
         except (TypeError, ValueError):
             normalized_stage = SectEvolutionStage.LATENT
         return SectEvolutionSignal(
@@ -864,7 +966,9 @@ class ChroniclePipeline:
         )
         return discoveries
 
-    def _sect_evolution_discovery_from_event(self, event: Event) -> SectEvolutionDiscoverySignal | None:
+    def _sect_evolution_discovery_from_event(
+        self, event: Event
+    ) -> SectEvolutionDiscoverySignal | None:
         if event.event_type is not EventType.DISCOVERY:
             return None
         if not isinstance(event.context, dict):
@@ -883,7 +987,9 @@ class ChroniclePipeline:
             discovery_type=str(event.context.get("discovery_type", "discovery")),
             prior_stage=self._parse_evolution_stage(event.context.get("prior_stage")),
             is_drift=bool(event.context.get("is_drift", False)),
-            mastery=event.context.get("mastery") if isinstance(event.context.get("mastery"), str) else None,
+            mastery=event.context.get("mastery")
+            if isinstance(event.context.get("mastery"), str)
+            else None,
             composite_identity=(
                 event.context.get("composite_identity")
                 if isinstance(event.context.get("composite_identity"), str)
@@ -895,7 +1001,9 @@ class ChroniclePipeline:
                 else None
             ),
             mastery_tier=self._parse_mastery_tier(event.context.get("mastery_tier")),
-            prior_mastery_tier=self._parse_optional_mastery_tier(event.context.get("prior_mastery_tier")),
+            prior_mastery_tier=self._parse_optional_mastery_tier(
+                event.context.get("prior_mastery_tier")
+            ),
             occurred_at=event.occurred_at,
         )
 
@@ -976,7 +1084,9 @@ class ChroniclePipeline:
             ),
         )
 
-    def _strongest_relationship(self, relationships: Sequence[RelationshipSignal]) -> RelationshipSignal | None:
+    def _strongest_relationship(
+        self, relationships: Sequence[RelationshipSignal]
+    ) -> RelationshipSignal | None:
         if not relationships:
             return None
         return max(
@@ -1030,7 +1140,9 @@ class ChroniclePipeline:
             if isinstance(relationship, RelationshipSignal):
                 normalized.append(relationship)
                 continue
-            agent_id = getattr(relationship, "source_agent_id", None) or getattr(relationship, "target_agent_id", None)
+            agent_id = getattr(relationship, "source_agent_id", None) or getattr(
+                relationship, "target_agent_id", None
+            )
             target_agent_id = getattr(relationship, "target_agent_id", None)
             if not isinstance(agent_id, uuid.UUID) or not isinstance(target_agent_id, uuid.UUID):
                 continue

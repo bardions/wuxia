@@ -28,6 +28,7 @@ The screen also uses `GET /api/player` for sect selection and `GET /api/agents?s
 4. Discovery moments: canonical event-backed reveal or drift cards.
 5. Provenance: school and lineage projections when available; otherwise an explicit unavailable state.
 6. Elder contributions: links to agents with recorded goals and events; do not infer contribution counts without a server projection.
+7. Memory interpretations: show supported readings from `identity_summary.memory_interpretation`, including evaluation time, evidence types, scores, supporting/contradicting event links, and contributing-person links. Keep contested readings unresolved; distinguish absent legacy data from an explicit `none` result.
 
 ## Mobile behavior
 
@@ -54,5 +55,6 @@ The screen also uses `GET /api/player` for sect selection and `GET /api/agents?s
 - adapter and types: `frontend/lib/api.ts`, `frontend/lib/types.ts`
 
 ## Future read projections
-
 Dedicated schools, lineages, and elder-contribution projections can replace the current provenance states without changing the screen hierarchy. They must remain derived from canonical mastery states, events, memories, relationships, and chronicle anchors.
+
+The authenticated evolution API provides an optional Memory interpretation projection with owner-scoped candidate source IDs, support/contradiction provenance, and explicit `contested` / absent states. The screen renders a distinct history/evidence section from these fields and links only through authorized canonical event and agent surfaces. Never infer missing evidence from mastery totals, chronicles, or character prose, and never resolve contested interpretations or imply uncommitted gameplay effects.

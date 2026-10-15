@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
     BreakthroughEvent,
+    ArchiveDestroyedEvent,
     ConflictEvent,
     EventKind,
     EventMetadata,
@@ -16,6 +17,7 @@ from wuxia.domain.event_sourcing.events import (
     InvestigationEvent,
     PromotionEvent,
     TrainingEvent,
+    WorldDisasterOccurredEvent,
     WorldEvent,
 )
 from wuxia.domain.event_sourcing.store import (
@@ -34,6 +36,8 @@ _EVENT_CLASS = {
     EventKind.PROMOTION: PromotionEvent,
     EventKind.BREAKTHROUGH: BreakthroughEvent,
     EventKind.INVESTIGATION: InvestigationEvent,
+    EventKind.WORLD_DISASTER_OCCURRED: WorldDisasterOccurredEvent,
+    EventKind.ARCHIVE_DESTROYED: ArchiveDestroyedEvent,
 }
 
 

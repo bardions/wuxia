@@ -17,15 +17,15 @@ class _ScalarResult:
 
 class _SessionStub:
     def __init__(self) -> None:
-        self.names: list[str] = []
+        self.traits: list[list] = []
         self.added = []
 
     async def scalars(self, _query):
-        return _ScalarResult(self.names)
+        return _ScalarResult(self.traits)
 
     def add_all(self, agents) -> None:
         self.added.extend(agents)
-        self.names.extend(agent.name for agent in agents)
+        self.traits.extend(agent.traits for agent in agents)
 
     async def flush(self) -> None:
         return None
@@ -38,14 +38,18 @@ async def test_founder_roster_is_seeded_varied_and_idempotent() -> None:
     sect_id = uuid.uuid4()
     created_at = datetime.now(UTC)
 
-    first_composition = service._compose_founder_roster(sect_id)
-    same_seed_composition = service._compose_founder_roster(sect_id)
-    different_seed_composition = service._compose_founder_roster(uuid.uuid4())
+    first_composition = service._compose_founder_roster(sect_id, generation_version=1)
+    same_seed_composition = service._compose_founder_roster(sect_id, generation_version=1)
+    different_seed_composition = service._compose_founder_roster(uuid.uuid4(), generation_version=1)
     assert first_composition == same_seed_composition
     assert [entry[0] for entry in first_composition] != [entry[0] for entry in different_seed_composition]
 
-    await service._provision_founder_roster(sect_id=sect_id, created_at=created_at)
-    await service._provision_founder_roster(sect_id=sect_id, created_at=created_at)
+    await service._provision_founder_roster(
+        sect_id=sect_id, created_at=created_at, generation_version=1
+    )
+    await service._provision_founder_roster(
+        sect_id=sect_id, created_at=created_at, generation_version=1
+    )
 
     assert len(session.added) == 5
     assert [agent.name for agent in session.added] == [entry[0] for entry in first_composition]
@@ -80,7 +84,7 @@ def test_founder_cast_sampling_preserves_quality_and_varies_across_seeds() -> No
     expected_roles = ("sect_master", "founding_elder", "disciple", "disciple", "disciple")
 
     for seed in range(1, 257):
-        cast = AuthService._compose_founder_roster(uuid.UUID(int=seed))
+        cast = AuthService._compose_founder_roster(uuid.UUID(int=seed), generation_version=1)
         names = tuple(member[0] for member in cast)
         traits = tuple(member[2] for member in cast)
 

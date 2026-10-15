@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { getCsrfToken } from "@/lib/csrf";
+import { purgeUserDataCache } from "@/lib/purge-user-cache";
 
 export default function SettingsPage() {
   const [pending, setPending] = useState(false);
@@ -31,6 +32,7 @@ export default function SettingsPage() {
         headers: csrfToken ? { "x-csrf-token": csrfToken } : undefined,
       });
     } finally {
+      await purgeUserDataCache();
       window.location.href = "/login";
     }
   }

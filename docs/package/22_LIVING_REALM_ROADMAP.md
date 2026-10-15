@@ -364,6 +364,7 @@ Backend work:
 
 - extend sect evolution read models with milestone provenance
 - add identity drift cause summaries from canonical events
+- consider an authenticated Memory interpretation projection from the bounded evidence ledger, preserving competing readings as contested and linking every source to authorized canonical events
 
 Frontend work:
 
@@ -376,6 +377,7 @@ Gameplay work:
 Risks:
 
 - identity screens become stats-only and lose emotional framing
+- exposing the Memory interpretation projection before producer contracts and authorization-safe provenance links are stable
 
 Success metrics:
 
@@ -528,10 +530,15 @@ Backend work:
 
 - ruin state machine and expedition outcome evaluator
 - knowledge artifact and lineage record projections
+- design decision resolved (2026-10-12): only qualifying structured canonical events create sites; expeditions never spawn sites; players select eligible expedition members, leader, and strategy, with server-side ownership validation
+- production integration is still required: define exact source predicates and site visibility, then persist/authorize ruin selection, team, and leader inputs before invoking the evaluator from the owning worker
+- materialize canonical outcome events only after that contract exists
+- historical evidence may treat only successful outcomes with recovered structured artifact IDs as knowledge; scheduled action completion, failure, and generic discovery alone do not qualify
 
 Frontend work:
 
 - expedition planner, preparation score explainer, consequence recap
+- deliver the site dossier and expedition planner mobile-first for the installable PWA; offline mode may reflect approved public site summaries only, while private evidence and all expedition mutations remain online/server-authoritative
 
 Gameplay work:
 

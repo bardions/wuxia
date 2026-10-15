@@ -1,14 +1,20 @@
 """Deterministic hidden-affinity scoring for sect evolution."""
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from wuxia.domain.agents.memory_hooks import MemoryHook, MemoryCategory
+from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
 from wuxia.domain.agents.models import GoalType, MemoryType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
+from wuxia.domain.sect.evidence import (
+    append_evidence,
+    evaluate_memory_interpretation,
+    extract_event_evidence,
+)
 from wuxia.domain.sect.models import (
     MasteryEvolutionTier,
     Sect,
@@ -18,7 +24,6 @@ from wuxia.domain.sect.models import (
     SectMasteryKind,
     SectMasteryState,
 )
-
 
 HALL_UNLOCK_THRESHOLD = 100.0
 SCHOOL_HISTORY_THRESHOLD = 3
@@ -120,6 +125,8 @@ class SectEvolutionScoringService:
         event_type: str | None = None,
         event_context: dict[str, Any] | None = None,
         event_severity: float = 0.0,
+        source_event_id: uuid.UUID | None = None,
+        participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]] = (),
         now: datetime | None = None,
     ) -> SectEvolutionApplyResult:
         timestamp = now or datetime.now(UTC)
@@ -156,7 +163,24 @@ class SectEvolutionScoringService:
             discovered_schools=previous_summary.discovered_schools,
             school_history=dict(previous_summary.school_history),
             discovered_traditions=previous_summary.discovered_traditions,
+            evidence_records=previous_summary.evidence_records,
+            memory_interpretation=previous_summary.memory_interpretation,
         )
+        if source_event_id is not None:
+            memory_sources = tuple(
+                (hook.agent_id, hook.memory_type.value, hook.importance)
+                for hook in memory_hooks
+                if hook.source_event_id == source_event_id
+            )
+            self.record_event_evidence(
+                sect,
+                event_id=source_event_id,
+                event_type=event_type or "",
+                context=event_context,
+                participant_ids=participant_ids,
+                memory_sources=memory_sources,
+                occurred_at=timestamp,
+            )
         discoveries = self._discoveries_for_transition(
             previous_states=previous_states,
             previous_summary=previous_summary,
@@ -250,6 +274,41 @@ class SectEvolutionScoringService:
             sect.identity_summary = replace(sect.identity_summary, discovered_traditions=discovered_traditions)
         discoveries = tuple((*discoveries, *hall_discoveries, *school_discoveries, *tradition_discoveries))
         return SectEvolutionApplyResult(updated_states=updated, discoveries=discoveries)
+
+    def record_event_evidence(
+        self,
+        sect: Sect,
+        *,
+        event_id: uuid.UUID,
+        event_type: str,
+        context: dict[str, Any] | None,
+        participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]],
+        memory_sources: Sequence[tuple[uuid.UUID, str, float]] = (),
+        occurred_at: datetime,
+    ) -> bool:
+        """Project provenance evidence without changing mastery scores or decay."""
+        incoming = extract_event_evidence(
+            event_id=event_id,
+            event_type=event_type,
+            context=context,
+            participant_ids=participant_ids,
+            memory_sources=memory_sources,
+            occurred_at=occurred_at,
+        )
+        if not incoming:
+            return False
+        existing = sect.identity_summary.evidence_records
+        merged = append_evidence(existing, incoming)
+        if merged == existing:
+            return False
+        sect.identity_summary = replace(
+            sect.identity_summary,
+            evidence_records=merged,
+            memory_interpretation=evaluate_memory_interpretation(
+                merged, evaluated_at=occurred_at
+            ),
+        )
+        return True
 
     def score_signals(
         self,

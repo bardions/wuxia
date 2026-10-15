@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
+import wuxia.application.worker_plane as worker_plane_module
 from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
+from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.sect.models import SectTier
+from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class _ScalarResult:
@@ -170,6 +177,45 @@ async def test_with_advisory_lock_skips_when_not_acquired() -> None:
 
 
 @pytest.mark.asyncio
+async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monkeypatch):
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-sites", lease_seconds=45),
+    )
+    observed = {}
+
+    async def fake_chronicle(self, *, limit):
+        observed["chronicle_limit"] = limit
+        return 2
+
+    async def fake_projection(db_session, *, limit, worker_id, lease_seconds):
+        observed.update(
+            session=db_session,
+            limit=limit,
+            worker_id=worker_id,
+            lease_seconds=lease_seconds,
+        )
+        return 1
+
+    monkeypatch.setattr(
+        "wuxia.application.simulation_service.DailySimulationWorker.process_pending_chronicle_completions",
+        fake_chronicle,
+    )
+    monkeypatch.setattr(worker_plane_module, "process_pending_archive_fire_projections", fake_projection)
+
+    assert await plane.run_outbox_once(limit=7) == 3
+    assert observed == {
+        "chronicle_limit": 7,
+        "session": session,
+        "limit": 7,
+        "worker_id": "worker-sites:historical-sites",
+        "lease_seconds": 45,
+    }
+    assert session.commit_calls == 1
+
+
+@pytest.mark.asyncio
 async def test_with_advisory_lock_executes_and_unlocks() -> None:
     session = _SessionStub(acquired=True)
     plane = WorkerPlane(
@@ -186,3 +232,73 @@ async def test_with_advisory_lock_executes_and_unlocks() -> None:
     assert any("pg_try_advisory_lock" in sql for sql in session.executed)
     assert any("pg_advisory_unlock" in sql for sql in session.executed)
     assert session.commit_calls >= 1
+
+
+@pytest.mark.asyncio
+async def test_lifecycle_projects_research_evidence_idempotently() -> None:
+    now = datetime(2026, 10, 12, tzinfo=UTC)
+    sect_id, actor_id, event_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    event = EventORM(
+        id=event_id,
+        sect_id=sect_id,
+        event_type=EventType.DISCOVERY,
+        severity=0.35,
+        context={
+            "system": "sect_action_lifecycle",
+            "action": "research",
+            "evidence_types": ["knowledge"],
+            "evidence_qualifier": "research",
+        },
+        occurred_at=now,
+    )
+    sect_row = SimpleNamespace(
+        id=sect_id,
+        player_id=uuid.uuid4(),
+        name="Jade Archive Sect",
+        tier=SectTier.MORTAL,
+        qi_current=0.0,
+        qi_lifetime_total=0.0,
+        qi_last_updated=now,
+        created_at=now,
+        momentum_current=20.0,
+        momentum_cap=100.0,
+        momentum_last_updated=now,
+        specialization="balanced",
+        specialization_tier="founder",
+        evolution_mastery_states={},
+        evolution_identity_summary={},
+    )
+
+    class _Rows:
+        def all(self):
+            return [(actor_id, EventParticipantRole.INITIATOR)]
+
+    class _Session:
+        async def get(self, model, object_id, **_kwargs):
+            if model is EventORM and object_id == event_id:
+                return event
+            if model is SectORM and object_id == sect_id:
+                return sect_row
+            return None
+
+        async def execute(self, _query):
+            return _Rows()
+
+    due_row = SimpleNamespace(
+        response_payload={"action": "research", "acting_agent_id": str(actor_id)},
+        resolution_event_id=event_id,
+        sect_id=sect_id,
+    )
+
+    await WorkerPlane._record_research_evidence_for_due_rows(
+        _Session(), [due_row]  # type: ignore[arg-type]
+    )
+    first_projection = sect_row.evolution_identity_summary
+    await WorkerPlane._record_research_evidence_for_due_rows(
+        _Session(), [due_row]  # type: ignore[arg-type]
+    )
+
+    records = sect_row.evolution_identity_summary["evidence_records"]
+    assert len(records) == 1
+    assert records[0]["actor_id"] == str(actor_id)
+    assert first_projection == sect_row.evolution_identity_summary

@@ -28,7 +28,10 @@ from wuxia.api.dependencies import (
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
 from wuxia.api.schemas import (
+    AgentMemoryRead,
+    AgentJournalRead,
     AgentRead,
+    DailyChronicleRead,
     build_player_notification,
     build_sect_summary,
     ChronicleRead,
@@ -56,7 +59,10 @@ from wuxia.api.schemas import (
     StepSubmissionResponse,
 )
 from wuxia.domain.events.models import EventType
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
@@ -681,6 +687,90 @@ async def list_chronicle(
     return [ChronicleRead.model_validate(story) for story in stories]
 
 
+@router.get("/daily-chronicles", response_model=list[DailyChronicleRead])
+async def list_daily_chronicles(
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    sect_id: UUID,
+    limit: int = Query(default=14, ge=1, le=60),
+    offset: int = Query(default=0, ge=0),
+) -> list[DailyChronicleRead]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    chronicles = (
+        (
+            await session.execute(
+                select(DailyChronicleORM)
+                .where(DailyChronicleORM.sect_id == sect_id)
+                .order_by(
+                    DailyChronicleORM.simulation_date.desc(),
+                    DailyChronicleORM.generated_at.desc(),
+                )
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    journals_by_chronicle: dict[UUID, list[AgentJournalRead]] = {}
+    if chronicles:
+        rows = (
+            await session.execute(
+                select(AgentJournalORM, AgentORM.name)
+                .join(AgentORM, AgentORM.id == AgentJournalORM.agent_id)
+                .where(AgentJournalORM.chronicle_id.in_([c.id for c in chronicles]))
+                .order_by(AgentJournalORM.created_at.asc(), AgentORM.name.asc())
+            )
+        ).all()
+        for journal, agent_name in rows:
+            journals_by_chronicle.setdefault(journal.chronicle_id, []).append(
+                AgentJournalRead(
+                    agent_id=journal.agent_id,
+                    agent_name=agent_name,
+                    text=journal.entry_text,
+                    linked_event_id=journal.linked_event_id,
+                )
+            )
+    return [
+        DailyChronicleRead(
+            id=c.id,
+            sect_id=c.sect_id,
+            simulation_date=c.simulation_date,
+            narrative=c.narrative,
+            generation_mode=c.generation_mode,
+            used_fallback=c.used_fallback,
+            generated_at=c.generated_at,
+            journals=journals_by_chronicle.get(c.id, []),
+        )
+        for c in chronicles
+    ]
+
+
+@router.get("/agents/{agent_id}/memories", response_model=list[AgentMemoryRead])
+async def list_agent_memories(
+    agent_id: UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    limit: int = Query(default=10, ge=1, le=50),
+) -> list[AgentMemoryRead]:
+    await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=agent_id)
+    memories = (
+        (
+            await session.execute(
+                select(MemoryORM)
+                .where(MemoryORM.agent_id == agent_id)
+                .order_by(MemoryORM.importance.desc(), MemoryORM.created_at.desc())
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [AgentMemoryRead.model_validate(m) for m in memories]
+
+
 def _record_engagement_event(
     *,
     session: DB,
@@ -787,6 +877,7 @@ async def execute_sect_action(
         sect_size=payload.sect_size,
         efficiency_bonus=payload.efficiency_bonus,
         target_agent_id=payload.target_agent_id,
+        acting_agent_id=payload.acting_agent_id,
         response_kind=payload.response_kind,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
     )
@@ -798,6 +889,7 @@ async def execute_sect_action(
         metadata={
             "action": payload.action,
             "target_agent_id": str(payload.target_agent_id) if payload.target_agent_id else None,
+            "acting_agent_id": str(payload.acting_agent_id) if payload.acting_agent_id else None,
             "status": result.get("status", "committed"),
             "event_id": str(result["event_id"]) if result.get("event_id") else None,
         },

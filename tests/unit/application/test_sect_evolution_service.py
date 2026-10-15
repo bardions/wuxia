@@ -8,9 +8,10 @@ from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
 from wuxia.domain.agents.models import MemoryType
 from wuxia.domain.events.models import EventType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
+from wuxia.domain.sect.evidence import EvidenceKind
 from wuxia.domain.sect.models import (
-    MasteryEvolutionTier,
     SECT_DNA_DIMENSIONS,
+    MasteryEvolutionTier,
     Sect,
     SectEvolutionStage,
     SectIdentityKind,
@@ -508,3 +509,36 @@ def test_sect_evolution_service_applies_decay_and_emits_drift_transition() -> No
         and item.stage == SectEvolutionStage.STRONG
         for item in result.discoveries
     )
+
+
+def test_evolution_evidence_projection_is_replay_idempotent() -> None:
+    sect = _sect()
+    service = SectEvolutionScoringService()
+    event_id = uuid.uuid4()
+    actor_id = uuid.uuid4()
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    hook = MemoryHook(
+        agent_id=actor_id,
+        summary="Canonical event memory",
+        source_event_id=event_id,
+        importance=0.8,
+        emotional_weight=0.4,
+        timestamp=now,
+        memory_type=MemoryType.PROMOTION,
+        category=MemoryCategory.PROMOTION,
+    )
+
+    for _ in range(2):
+        service.apply_signals(
+            sect,
+            memory_hooks=[hook],
+            event_type="death",
+            source_event_id=event_id,
+            participant_ids=[(actor_id, "witness")],
+            now=now,
+        )
+
+    records = sect.identity_summary.evidence_records
+    assert len(records) == 2
+    assert {record.kind for record in records} == {EvidenceKind.LOSS, EvidenceKind.MEMORY}
+    assert {record.event_id for record in records} == {str(event_id)}

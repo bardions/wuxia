@@ -19,7 +19,12 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useEvents, usePlayer, useSectEvolution } from "@/lib/hooks";
-import type { SectEvolutionDiscovery, SectMasteryState } from "@/lib/types";
+import type {
+  MemoryInterpretation,
+  MemoryInterpretationCandidate,
+  SectEvolutionDiscovery,
+  SectMasteryState,
+} from "@/lib/types";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -70,6 +75,129 @@ function DiscoveryCard({ discovery }: { discovery: SectEvolutionDiscovery }) {
   );
 }
 
+function interpretationLabel(key: MemoryInterpretationCandidate["key"]): string {
+  return key === "living_legacy" ? "Living Legacy" : "Open Knowledge";
+}
+
+function MemoryInterpretationSection({
+  interpretation,
+  loading,
+  unavailable,
+  agentNames,
+}: {
+  interpretation?: MemoryInterpretation | null;
+  loading: boolean;
+  unavailable: boolean;
+  agentNames: Map<string, string>;
+}) {
+  return (
+    <section aria-labelledby="memory-interpretation-title" className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+        <div className="flex items-center gap-2">
+          <History className="h-4 w-4 text-[var(--gold)]" />
+          <h2 id="memory-interpretation-title" className="font-serif text-base font-bold text-[var(--text-primary)]">
+            Memory Interpretations
+          </h2>
+        </div>
+        {interpretation && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-mono text-[var(--text-muted)]">
+              Evaluated {formatDate(interpretation.evaluated_at)}
+            </span>
+            <span className={`rounded-full border px-2.5 py-1 text-[10px] font-mono font-semibold uppercase ${
+              interpretation.status === "contested"
+                ? "border-[var(--gold)] bg-[rgba(217,160,91,0.12)] text-[var(--gold)]"
+                : "border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-secondary)]"
+            }`}>
+              {interpretation.status === "contested" ? "Contested" : titleCase(interpretation.status)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {loading ? (
+        <p role="status" className="mt-4 text-xs text-[var(--text-secondary)]">Loading recorded interpretations…</p>
+      ) : unavailable ? (
+        <p role="alert" className="mt-4 text-xs text-[var(--text-secondary)]">Interpretation records could not be loaded.</p>
+      ) : !interpretation ? (
+        <p className="mt-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+          No interpretation record is available for this history yet.
+        </p>
+      ) : interpretation.status === "none" || interpretation.candidates.length === 0 ? (
+        <p className="mt-4 text-xs leading-relaxed text-[var(--text-secondary)]">
+          No reading currently has enough independent event and character evidence.
+        </p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {interpretation.status === "contested" && (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              More than one reading has support in the recorded history. The record leaves the question unresolved.
+            </p>
+          )}
+          {interpretation.status === "single" && interpretation.selected_key && (
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              Current supported reading: <span className="font-semibold text-[var(--text-primary)]">{interpretationLabel(interpretation.selected_key)}</span>.
+            </p>
+          )}
+          {interpretation.candidates.map((candidate) => (
+            <article key={candidate.key} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-serif text-sm font-semibold text-[var(--text-primary)]">{interpretationLabel(candidate.key)}</h3>
+                <span className="font-mono text-[10px] text-[var(--text-muted)]">Evidence score {candidate.score}</span>
+              </div>
+              <p className="mt-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Evidence types</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                {candidate.evidence_kinds.length ? candidate.evidence_kinds.map(titleCase).join(", ") : "Not recorded"}
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <EvidenceSourceList title="Supporting events" emptyLabel="No supporting event recorded." eventIds={candidate.supporting_event_ids} />
+                <EvidenceSourceList title="Contradicting events" emptyLabel="No contrary event recorded." eventIds={candidate.contradicting_event_ids} />
+              </div>
+              <div className="mt-3">
+                <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Contributing people</p>
+                {candidate.supporting_character_ids.length ? (
+                  <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    {candidate.supporting_character_ids.map((agentId) => (
+                      <li key={agentId}>
+                        <Link href={`/agents/${agentId}`} className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-[var(--jade)] hover:underline">
+                          {agentNames.get(agentId) || "Recorded sect member"}<ChevronRight className="h-3 w-3" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">No character source recorded.</p>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EvidenceSourceList({ title, emptyLabel, eventIds }: { title: string; emptyLabel: string; eventIds: string[] }) {
+  return (
+    <div>
+      <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">{title}</p>
+      {eventIds.length ? (
+        <ul className="mt-1 space-y-1">
+          {eventIds.map((eventId) => (
+            <li key={eventId}>
+              <Link href={`/story-chains/${eventId}`} className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-[var(--jade)] hover:underline">
+                View event <ChevronRight className="h-3 w-3" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-xs text-[var(--text-secondary)]">{emptyLabel}</p>
+      )}
+    </div>
+  );
+}
+
 export function SectEvolutionScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
@@ -78,6 +206,10 @@ export function SectEvolutionScreen() {
   const agents = useAgents(sect?.id);
 
   const identity = evolution.data?.identity_summary;
+  const agentNames = useMemo(
+    () => new Map((agents.data || []).map((agent) => [agent.id, agent.name])),
+    [agents.data],
+  );
   const discoveries =
     evolution.data?.recent_identity_events?.length
       ? evolution.data.recent_identity_events
@@ -375,6 +507,13 @@ export function SectEvolutionScreen() {
           </section>
 
           {/* Historical Discovery Log */}
+          <MemoryInterpretationSection
+            interpretation={identity?.memory_interpretation}
+            loading={evolution.isPending && !evolution.data}
+            unavailable={evolution.isError && !evolution.data}
+            agentNames={agentNames}
+          />
+
           <section className="space-y-3">
             <h2 className="font-serif text-base font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-2">
               Historical Discovery Record

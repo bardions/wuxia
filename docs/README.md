@@ -13,11 +13,14 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - AI and human contributor handoff format: `CONTRIBUTING_AI.md`
 - AI token-sentry workflow surfaces: `.github/agents/token-sentry-wuxia.agent.md`, `.github/skills/token-sentry-wuxia/SKILL.md`
 - AI narrative audit workflow surfaces: `.github/agents/narrative-audit.agent.md`, `.github/skills/narrative-audit/SKILL.md`
+- AI sect evolution workflow surfaces: `.github/agents/sect-evolution.agent.md`, `.github/skills/sect-evolution/SKILL.md`
 - AI frontend UI/UX design workflow surfaces: `.github/agents/frontend-ui-designer.agent.md`, `.github/skills/frontend-ui-designer/SKILL.md`
 - Living Chronicle frontend implementation plan: `docs/architecture/frontend-living-chronicle-implementation-plan.md`
+- Emergent sect identity, evidence ledger, and provenance-backed partial profile: `docs/architecture/emergent-sect-identity.md`
 - People Before Sect sprint plan: `docs/architecture/people-before-sect-sprint-plan.md`
 - People Before Sect Playtest #3 protocol and capture sheet: `docs/architecture/people-before-sect-playtest-protocol.md`
 - Frontend functional prototype brief for product/UI design handoff: `docs/architecture/frontend-functional-prototype-brief.md`
+- Figma AI V2 brief (approved parchment-first visual direction, mobile PWA screens, and November 2026 frontend migration target): `docs/design/figma-ai-brief.md`
 - AI ops & SRE workflow surfaces: `.github/agents/wuxia-ops.agent.md`, `.github/skills/wuxia-ops/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`
 - Product vision: `docs/package/01_PROJECT_VISION.md`
@@ -78,6 +81,7 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 - sect evolution system: `docs/architecture/sect-evolution-system.md`
 - mastery evolution design: `docs/architecture/mastery-evolution.md`
 - emergent sect identity design: `docs/architecture/emergent-sect-identity.md`
+- historical sites, evidence-first discovery, contested interpretations, and rediscovery architecture: `docs/architecture/historical-sites-discoveries-and-expeditions.md`
 - world interaction system: `docs/architecture/world-interaction-system.md`
 - post-alpha shared-world expansion: `docs/architecture/post-alpha-shared-world-expansion.md`
 - sect evolution rollout plan: `docs/architecture/sect-evolution-rollout-plan.md`

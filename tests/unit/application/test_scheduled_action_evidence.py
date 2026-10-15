@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+
+from wuxia.application.sect_evolution_service import SectEvolutionScoringService
+from wuxia.domain.events.models import EventParticipantRole
+from wuxia.domain.sect.evidence import EvidenceKind, extract_event_evidence
+from wuxia.domain.sect.models import Sect, SectTier
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.repositories import SQLAlchemySectActionIdempotencyRepository
+
+
+class _Result:
+    def __init__(self, rows: list[object]) -> None:
+        self._rows = rows
+
+    def scalars(self) -> _Result:
+        return self
+
+    def all(self) -> list[object]:
+        return self._rows
+
+
+class _Session:
+    def __init__(self, row: object) -> None:
+        self.row = row
+        self.added: list[object] = []
+
+    async def execute(self, _query: object) -> _Result:
+        return _Result([self.row])
+
+    def add(self, item: object) -> None:
+        self.added.append(item)
+
+    async def flush(self) -> None:
+        return None
+
+
+@pytest.mark.asyncio
+async def test_completed_research_persists_actor_and_typed_knowledge_provenance() -> None:
+    now = datetime(2026, 10, 12, tzinfo=UTC)
+    actor_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    row = SimpleNamespace(
+        status="committed",
+        expected_return_at=now,
+        response_payload={
+            "action": "research",
+            "acting_agent_id": str(actor_id),
+            "event_id": str(event_id),
+        },
+        resolution_event_id=event_id,
+        sect_id=uuid.uuid4(),
+        completed_at=None,
+    )
+    session = _Session(row)
+    repository = SQLAlchemySectActionIdempotencyRepository(session)  # type: ignore[arg-type]
+
+    completed = await repository.complete_due(now=now, limit=1)
+
+    (event,) = [item for item in session.added if isinstance(item, EventORM)]
+    (participant,) = [item for item in session.added if isinstance(item, EventParticipantORM)]
+    assert completed == 1
+    assert event.context["evidence_types"] == ["knowledge"]
+    assert event.context["evidence_qualifier"] == "research"
+    assert participant.agent_id == actor_id
+    assert participant.role is EventParticipantRole.INITIATOR
+    (record,) = extract_event_evidence(
+        event_id=event.id,
+        event_type=event.event_type.value,
+        context=event.context,
+        participant_ids=((participant.agent_id, participant.role.value),),
+        occurred_at=event.occurred_at,
+    )
+    assert record.kind is EvidenceKind.KNOWLEDGE
+    assert record.actor_id == str(actor_id)
+
+    sect = Sect(
+        id=row.sect_id,
+        player_id=uuid.uuid4(),
+        name="Research Sect",
+        tier=SectTier.MORTAL,
+        qi_current=0.0,
+        qi_lifetime_total=0.0,
+        qi_last_updated=now,
+        created_at=now,
+    )
+    service = SectEvolutionScoringService()
+    assert service.record_event_evidence(
+        sect,
+        event_id=event.id,
+        event_type=event.event_type.value,
+        context=event.context,
+        participant_ids=((participant.agent_id, participant.role.value),),
+        occurred_at=event.occurred_at,
+    )
+    assert sect.identity_summary.evidence_records == (record,)
+    assert not service.record_event_evidence(
+        sect,
+        event_id=event.id,
+        event_type=event.event_type.value,
+        context=event.context,
+        participant_ids=((participant.agent_id, participant.role.value),),
+        occurred_at=event.occurred_at,
+    )
+
+
+@pytest.mark.asyncio
+async def test_legacy_research_completion_without_actor_has_no_knowledge_tag() -> None:
+    now = datetime(2026, 10, 12, tzinfo=UTC)
+    event_id = uuid.uuid4()
+    row = SimpleNamespace(
+        status="committed",
+        expected_return_at=now,
+        response_payload={"action": "research", "event_id": str(event_id)},
+        resolution_event_id=event_id,
+        sect_id=uuid.uuid4(),
+        completed_at=None,
+    )
+    session = _Session(row)
+    repository = SQLAlchemySectActionIdempotencyRepository(session)  # type: ignore[arg-type]
+
+    await repository.complete_due(now=now, limit=1)
+
+    (event,) = [item for item in session.added if isinstance(item, EventORM)]
+    assert "evidence_types" not in event.context
+    assert not any(isinstance(item, EventParticipantORM) for item in session.added)

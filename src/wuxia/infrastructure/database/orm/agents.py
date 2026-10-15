@@ -34,6 +34,8 @@ class AgentORM(Base):
     # JSONB: flexible sub-documents, schema-evolved without migrations
     traits: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     goals: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Structured CharacterIdentity; `name` stays as its formal form until a contract phase.
+    identity: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="agents")  # noqa: F821

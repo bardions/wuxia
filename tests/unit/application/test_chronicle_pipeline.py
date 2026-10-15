@@ -268,7 +268,7 @@ async def test_pipeline_deterministic_priority_order() -> None:
 
 
 @pytest.mark.asyncio
-async def test_pipeline_uses_selected_culture_for_fallback_narrative() -> None:
+async def test_fallback_uses_a_factual_event_record_without_invented_culture_scenery() -> None:
     event = _event(event_type=EventType.TRAINING, severity=0.4, minutes=0)
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=80))
 
@@ -282,8 +282,46 @@ async def test_pipeline_uses_selected_culture_for_fallback_narrative() -> None:
         locale="en-GB",
     )
 
-    assert "bannered tower" in result.daily_chronicle.lower() or "court" in result.daily_chronicle.lower()
+    assert result.daily_chronicle == "Lady Elowen: training recorded (severity 0.40)."
+    assert "bannered tower" not in result.daily_chronicle.lower()
+    assert "court" not in result.daily_chronicle.lower()
     assert "mountain temple" not in result.daily_chronicle.lower()
+
+
+@pytest.mark.asyncio
+async def test_fallback_prefers_event_summary_and_excludes_inferred_future_pressure() -> None:
+    event = _event(event_type=EventType.CONFLICT, severity=0.6, minutes=0)
+    event.context = {"summary": "Lin Mei and Han Zhen argued over the record."}
+    result = await ChroniclePipeline(budget=ChronicleBudget(max_events=1)).generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lin Mei"},
+        allow_llm=False,
+    )
+
+    assert result.daily_chronicle == "Lin Mei and Han Zhen argued over the record."
+    assert "Dawn" not in result.daily_chronicle
+    assert "tomorrow" not in result.daily_chronicle.lower()
+
+
+@pytest.mark.asyncio
+async def test_fallback_keeps_future_pressure_only_when_the_event_records_it() -> None:
+    event = _event(event_type=EventType.BREAKTHROUGH, severity=0.8, minutes=0)
+    event.context = {
+        "what_changed": "Lin Mei crossed the threshold.",
+        "future_hook": "Elder Ren will ask for a demonstration tomorrow.",
+    }
+    result = await ChroniclePipeline(budget=ChronicleBudget(max_events=1)).generate(
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={event.participants[0].agent_id: "Lin Mei"},
+        allow_llm=False,
+    )
+
+    assert "Lin Mei crossed the threshold." in result.daily_chronicle
+    assert "Unresolved pressure: Elder Ren will ask for a demonstration tomorrow." in result.daily_chronicle
 
 
 @pytest.mark.asyncio
@@ -549,7 +587,7 @@ async def test_pipeline_falls_back_when_llm_response_is_malformed(monkeypatch) -
 
     assert result.used_fallback is True
     assert result.daily_chronicle
-    assert "Lin Mei" in result.daily_chronicle or "sect" in result.daily_chronicle.lower()
+    assert result.daily_chronicle == "Lin Mei: breakthrough recorded (severity 0.80)."
 
 
 @pytest.mark.asyncio

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
+import { DailyAnnals } from "@/components/chronicles/daily-annals";
 import { ChronicleNewspaperLayout } from "@/components/chronicles/newspaper-layout";
 import { estimateReadingTime } from "@/lib/reading-time";
 import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
@@ -218,6 +219,7 @@ export default function ChroniclesPage() {
 
         {/* Sidebar Highlights */}
         <aside className="space-y-6">
+          <DailyAnnals sectId={sect?.id} />
           {/* Character Highlights */}
           <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
             <h3 className="font-serif text-base font-bold text-[var(--text-primary)]">

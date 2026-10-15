@@ -33,14 +33,32 @@ Use this skill when the task is to define or review emergent sect masteries.
 16. For public recognition reinforcement, treat recognition-heavy events as a long-horizon pressure layer: they increase school/tradition persistence while a routine simulation pass slowly decays the same signal when visibility fades.
 17. For feud resolution, model a `public_win` as a prestige-and-mission-progression event: recognition delta rises, elder/disciple progression chances improve, and recruit prestige tier increases without inventing a manual class path or hidden economy.
 18. Treat feud losses as retaliation hooks and historical shame, not a destruction mechanic: the rival persists and the future rivalry chain continues.
+19. For history interpretation, use the bounded deterministic ledger in `domain/sect/evidence.py` and the existing `evolution_identity_summary` JSON projection; do not create a parallel scheduler, table, or progression loop for the prototype.
+20. Derive evidence only from canonical event identity/type, allowlisted structured event context, participant identity/role, and source-linked materialized memory hooks. Never infer evidence from chronicle prose, summaries, free-form context, or AI output.
+20a. Explicit event producers must send `evidence_types` as a JSON array of at most 8 exact `EvidenceKind` values; qualifiers must be lowercase identifier tokens of at most 40 characters, and participant roles, memory types, and finite memory importance must satisfy their domain contracts.
+20e. Sect Evolution profile v1 is a partial read projection, not a new subsystem. Research completion counts distinct `KNOWLEDGE/research` evidence with `INITIATOR` provenance. `relationship_profile.mentorship_density` counts only reciprocal, same-event `MENTOR`/`DISCIPLE` rows where both agents and the source event belong to the sect. `discovery_profile.discoveries_made` counts only allowlisted non-drift `system=sect_evolution` transitions at discovered/established stage, bounded to the latest 256, with type/stage breakdown and projection/root event IDs. Generic discovery/arrival events do not count. Archive inspection, exploration, persisted scars, and rediscovery stay unavailable until canonical producers exist. Expose digest/as-of/source scope; list unsupported fields unavailable, never zero-fill. The profile is not gameplay/resolver authority.
+20f. Diplomacy metrics require canonical treaty fulfillment/breach events with stable IDs and ownership provenance. The current pure treaty lifecycle result and persisted status/timestamp are not enough; do not count treaties from ORM status or seasonal snapshots.
+20b. Check actual production producer usage before claiming a tag is live. Scheduled research emits knowledge evidence only when an explicitly assigned, sect-owned agent is persisted as the event `INITIATOR`; generic `DISCOVERY` alone is not knowledge evidence.
+20c. Do not credit a scheduled research/expedition `TARGET` as its actor. Research uses the optional `acting_agent_id`; expedition evidence remains unwired until actor and outcome provenance are explicit.
+20d. The ruins evaluator is currently a pure domain prototype with no production persistence, canonical creation source, selection API, or worker caller. Do not invent ruin provenance/visibility or player-versus-server team assignment; settle those contracts first. Then require a canonical `ExpeditionOutcome` with `success=true`, non-empty `artifacts_acquired`, structured artifact UUIDs, and persisted `INITIATOR` before emitting knowledge evidence. Generic scheduled completion and chronicle summaries do not qualify.
+21. Preserve stable evidence IDs, sorted idempotent merges, the projection bound, and legacy JSON defaults. Keep canonical event history authoritative.
+21a. Persist evidence-only projections atomically with the canonical source event at its owning lifecycle boundary; do not rerun mastery scoring or decay just to record provenance.
+22. Preserve independently supported interpretation candidates as contested with their support/contradiction provenance. Do not select a winner using prose or automatically create gameplay effects, schisms, or PvP consequences.
+23. Before adding new evidence kinds or interpretation concepts, test counterfactual histories with equal final capability totals and explicit replay/serialization behavior.
+24. Render Memory candidates only from `identity_summary.memory_interpretation`; link the returned canonical event/character UUIDs, distinguish missing legacy data from `none`, and preserve `contested` without choosing a winner.
+25. Follow `docs/architecture/historical-sites-discoveries-and-expeditions.md` for site/discovery work: canonical historical events create persistent sites; expeditions only act on existing sites and never create them.
+26. Do not wire ruin knowledge evidence until the site source/visibility and roster assignment contracts are defined and persisted. Require canonical leader attribution plus successful outcome and recovered artifact UUIDs.
 
 ## Guardrails
 - No explicit class selection.
 - No irreversible mastery locks.
 - No new economy or hidden progression loop.
 - No unsupported narrative causality.
+- No evidence extracted from prose or model output.
+- No interpretation winner chosen when multiple candidates remain independently supported.
 - No manual combo selection for composite identities.
 - No UI inference of schools, lineages, elder contributions, or discovery causes absent from the canonical read model.
+- For Memory interpretation UI, consume `identity_summary.memory_interpretation` from the owner-scoped evolution endpoint; use its source UUIDs and preserve contested/absent states without inferring causes from prose or mastery totals.
 
 ## Validation checklist
 - Does the mastery emerge from repeated behavior?
@@ -52,3 +70,5 @@ Use this skill when the task is to define or review emergent sect masteries.
 - Does each hall unlock have canonical milestone provenance and remain unavailable to manual selection?
 - Does each school emerge from repeated hall history rather than a player-selected school option?
 - Does each tradition emerge from repeated school history with canonical provenance?
+- Can every interpretation be traced to canonical event and participant/memory provenance, with replay-stable projection state?
+- Do competing supported readings remain contested without silently mutating gameplay state?

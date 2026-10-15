@@ -29,6 +29,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
+import { AgentMemories } from "@/components/agents/agent-memories";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
 import { dedupeRelationshipHistory, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
@@ -498,6 +499,8 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
               )}
             </div>
           </section>
+
+          <AgentMemories agentId={agentId} />
 
           {/* Social Relationships */}
           {relationshipsQuery.isPending && !relationshipsQuery.data ? (

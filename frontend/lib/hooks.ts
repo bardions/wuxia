@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import {
 	executeSectAction,
 	completeArrivalLetter,
@@ -8,6 +9,8 @@ import {
 	getAgents,
 	getChronicles,
 	getEpochSummary,
+	getAgentMemories,
+	getDailyChronicles,
 	getEvents,
 	getNotificationSummary,
 	getNotifications,
@@ -19,6 +22,7 @@ import {
 	getRelationshipHistory,
 	getRivalSects,
 	getSectEvolution,
+	getSectTerms,
 	getSnapshots,
 	getTreaties,
 	getWorldFeed,
@@ -29,10 +33,13 @@ import {
 } from "./api";
 import { mutationErrorMessage } from "./api-client";
 import { queryKeys } from "./query-keys";
+import { formatTerms, resolveTerm, type TermKey, type TermOptions } from "./terms";
 import type { NotificationsQuery, SectActionResult } from "./types";
 
 export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
+export function useDailyChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.dailyChronicles(sectId), queryFn: () => getDailyChronicles(sectId!), enabled: Boolean(sectId), retry: false }); }
+export function useAgentMemories(agentId?: string) { return useQuery({ queryKey: queryKeys.agentMemories(agentId), queryFn: () => getAgentMemories(agentId!), enabled: Boolean(agentId), retry: false }); }
 export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
 export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId) }); }
 export function useAgents(sectId?: string) { return useQuery({ queryKey: queryKeys.agents(sectId), queryFn: () => getAgents(sectId), enabled: Boolean(sectId) }); }
@@ -51,6 +58,16 @@ export function useNotificationSummary() {
 }
 export function useRelationshipHistory(sectId?: string) { return useQuery({ queryKey: queryKeys.relationships(sectId), queryFn: () => getRelationshipHistory(sectId), enabled: Boolean(sectId) }); }
 export function useSectEvolution(sectId?: string) { return useQuery({ queryKey: queryKeys.evolution(sectId), queryFn: () => getSectEvolution(sectId!), enabled: Boolean(sectId) }); }
+export function useTerms(sectId?: string) {
+	// Failure is silent by design: wording falls back to DEFAULT_TERMS and nothing else depends on it.
+	const query = useQuery({ queryKey: queryKeys.terms(sectId), queryFn: () => getSectTerms(sectId!), enabled: Boolean(sectId), retry: false, staleTime: 5 * 60_000 });
+	const table = query.data?.terms;
+	return useMemo(() => ({
+		table,
+		t: (key: TermKey, options?: TermOptions) => resolveTerm(table, key, options),
+		format: (template: string) => formatTerms(template, table),
+	}), [table]);
+}
 export function useOperationalDashboard(metricDate: string) {
 	return useQuery({
 		queryKey: queryKeys.operations(metricDate),
@@ -94,10 +111,10 @@ export function useUpdateSectName() {
 
 export function useExecuteSectAction(sectId?: string) {
 	const queryClient = useQueryClient();
-	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }>({
-		mutationFn: async ({ action, targetAgentId, responseKind, idempotencyKey }: { action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }) => {
+	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }>({
+		mutationFn: async ({ action, targetAgentId, actingAgentId, responseKind, idempotencyKey }: { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }) => {
 			if (!sectId) throw new Error("A sect is required before submitting this decision.");
-			return executeSectAction({ sectId, action, targetAgentId, responseKind, idempotencyKey });
+			return executeSectAction({ sectId, action, targetAgentId, actingAgentId, responseKind, idempotencyKey });
 		},
 		onSuccess: () => Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.player }),

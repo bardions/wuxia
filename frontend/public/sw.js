@@ -39,6 +39,13 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// User-scoped data must not outlive the session (logout, expiry, account switch).
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "PURGE_USER_DATA") {
+    event.waitUntil(caches.delete(DATA_CACHE_NAME));
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);

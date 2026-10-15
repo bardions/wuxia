@@ -1,4 +1,5 @@
 """Deterministic daily simulation pipeline services."""
+
 from __future__ import annotations
 
 import hashlib
@@ -11,19 +12,23 @@ from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from wuxia.core.config import SimulationSchedulerMode, settings
-
+from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
 from wuxia.application.chronicle_pipeline import MemorySignal, RelationshipSignal
 from wuxia.application.chronicle_service import ChronicleService
-from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.sect_evolution_service import (
     SectEvolutionApplyResult,
     SectEvolutionDiscovery,
     SectEvolutionScoringService,
 )
+from wuxia.application.voice_service import resolve_sect_voice
 from wuxia.core.api_errors import ApiError
+from wuxia.core.config import SimulationSchedulerMode, settings
 from wuxia.domain.agents.memory_hooks import MemoryHook, build_relationship_memory_hooks
+from wuxia.domain.agents.relationship_interactions import (
+    RelationshipInteractionKind,
+    get_interaction_rule,
+)
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.domain.events.story_chain_rules import StoryChainStep, build_story_chain_steps
 from wuxia.domain.sect.models import SectEvolutionStage
@@ -34,8 +39,8 @@ from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, Sect
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
-from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
@@ -102,7 +107,9 @@ class JobSimulationScheduler(DailySimulationScheduler):
         super().__init__(session)
         self._worker = DailySimulationWorker(session)
 
-    async def claim_next(self, *, lease_owner: str, lease_seconds: int = 60) -> DailySimulationRunORM | None:
+    async def claim_next(
+        self, *, lease_owner: str, lease_seconds: int = 60
+    ) -> DailySimulationRunORM | None:
         return await self._worker.claim_next(lease_owner=lease_owner, lease_seconds=lease_seconds)
 
 
@@ -185,7 +192,11 @@ class DailySimulationWorker:
                 return None
 
             was_failed = current.status == "failed"
-            if current.status == "running" and current.lease_expires_at and current.lease_expires_at <= now:
+            if (
+                current.status == "running"
+                and current.lease_expires_at
+                and current.lease_expires_at <= now
+            ):
                 current.lease_owner = lease_owner
             elif current.status in {"queued", "failed"}:
                 current.lease_owner = lease_owner
@@ -323,6 +334,7 @@ class DailySimulationWorker:
             return existing
 
         start_dt, end_dt = _day_bounds_utc(run.simulation_date)
+        start_db, end_db = _naive_utc(start_dt), _naive_utc(end_dt)
         await self.process_pending_relationship_story_opportunities(
             limit=200,
             sect_id=run.sect_id,
@@ -337,17 +349,22 @@ class DailySimulationWorker:
         )
 
         events_orm = (
-            await self._session.execute(
-                select(EventORM)
-                .where(
-                    EventORM.sect_id == run.sect_id,
-                    EventORM.occurred_at >= start_dt,
-                    EventORM.occurred_at < end_dt,
+            (
+                await self._session.execute(
+                    select(EventORM)
+                    .where(
+                        EventORM.sect_id == run.sect_id,
+                        EventORM.occurred_at >= start_db,
+                        EventORM.occurred_at < end_db,
+                    )
+                    .options(selectinload(EventORM.participants))
+                    .order_by(EventORM.occurred_at.asc(), EventORM.id.asc())
                 )
-                .options(selectinload(EventORM.participants))
-                .order_by(EventORM.occurred_at.asc(), EventORM.id.asc())
             )
-        ).scalars().unique().all()
+            .scalars()
+            .unique()
+            .all()
+        )
 
         events: list[Event] = [
             Event(
@@ -371,15 +388,19 @@ class DailySimulationWorker:
         ]
 
         memories_orm = (
-            await self._session.execute(
-                select(MemoryORM)
-                .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
-                .where(
-                    AgentORM.sect_id == run.sect_id,
-                    MemoryORM.created_at < end_dt,
+            (
+                await self._session.execute(
+                    select(MemoryORM)
+                    .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
+                    .where(
+                        AgentORM.sect_id == run.sect_id,
+                        MemoryORM.created_at < end_db,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         memory_signals = [
             MemorySignal(
                 agent_id=row.agent_id,
@@ -393,13 +414,17 @@ class DailySimulationWorker:
         ]
 
         relationships_orm = (
-            await self._session.execute(
-                select(RelationshipORM).where(
-                    RelationshipORM.sect_id == run.sect_id,
-                    RelationshipORM.updated_at < end_dt,
+            (
+                await self._session.execute(
+                    select(RelationshipORM).where(
+                        RelationshipORM.sect_id == run.sect_id,
+                        RelationshipORM.updated_at < end_db,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         relationship_signals = [
             RelationshipSignal(
                 agent_id=row.source_agent_id,
@@ -430,6 +455,33 @@ class DailySimulationWorker:
         )
         sect_row = await self._session.get(SectORM, run.sect_id)
         sect_model = _sect_from_orm(sect_row) if sect_row is not None else None
+        if sect_model is not None:
+            memory_sources_by_event: dict[uuid.UUID, list[tuple[uuid.UUID, str, float]]] = {}
+            for memory in memory_signals:
+                memory_sources_by_event.setdefault(memory.event_id, []).append(
+                    (memory.agent_id, memory.memory_type, memory.importance)
+                )
+            evidence_changed = False
+            for event_row in events_orm:
+                context = event_row.context if isinstance(event_row.context, dict) else {}
+                has_explicit_tags = isinstance(context.get("evidence_types"), (list, tuple))
+                if event_row.event_type is not EventType.DEATH and not has_explicit_tags:
+                    continue
+                participant_ids = [
+                    (participant.agent_id, EventParticipantRole(participant.role).value)
+                    for participant in event_row.participants
+                ]
+                evidence_changed |= self._sect_evolution_service.record_event_evidence(
+                    sect_model,
+                    event_id=event_row.id,
+                    event_type=event_row.event_type.value,
+                    context=context,
+                    participant_ids=participant_ids,
+                    memory_sources=memory_sources_by_event.get(event_row.id, ()),
+                    occurred_at=event_row.occurred_at,
+                )
+            if evidence_changed:
+                _apply_sect_to_orm(sect_model, sect_row)
         selected_culture_slug = None
         selected_locale = locale
         if sect_culture is not None:
@@ -438,6 +490,11 @@ class DailySimulationWorker:
                 selected_culture_slug = culture_pack.slug
             selected_locale = sect_culture.locale_code or locale
 
+        voice = (
+            await resolve_sect_voice(self._session, run.sect_id)
+            if settings.voice_cards_enabled
+            else None
+        )
         pipeline_result = await self._chronicle_service.generate_with_context(
             events=events,
             memories=memory_signals,
@@ -450,6 +507,7 @@ class DailySimulationWorker:
             culture_slug=selected_culture_slug,
             sect_specialization=sect_model.specialization if sect_model is not None else None,
             sect_evolution=sect_model.identity_summary if sect_model is not None else None,
+            voice=voice,
         )
 
         now = datetime.now(tz=UTC)
@@ -500,24 +558,28 @@ class DailySimulationWorker:
         lease_seconds = max(1, int(getattr(settings, "worker_lease_seconds", 60)))
         lease_expires_at = now + timedelta(seconds=lease_seconds)
         rows = (
-            await self._session.execute(
-                select(EventOutboxORM)
-                .where(
-                    EventOutboxORM.kind == "chronicle.generate",
-                    or_(
-                        EventOutboxORM.status == "pending",
-                        and_(
-                            EventOutboxORM.status == "failed",
-                            EventOutboxORM.next_retry_at.is_not(None),
-                            EventOutboxORM.next_retry_at <= now,
+            (
+                await self._session.execute(
+                    select(EventOutboxORM)
+                    .where(
+                        EventOutboxORM.kind == "chronicle.generate",
+                        or_(
+                            EventOutboxORM.status == "pending",
+                            and_(
+                                EventOutboxORM.status == "failed",
+                                EventOutboxORM.next_retry_at.is_not(None),
+                                EventOutboxORM.next_retry_at <= now,
+                            ),
                         ),
-                    ),
+                    )
+                    .order_by(EventOutboxORM.created_at.asc())
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
                 )
-                .order_by(EventOutboxORM.created_at.asc())
-                .with_for_update(skip_locked=True)
-                .limit(limit)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         processed = 0
         for row in rows:
@@ -571,29 +633,35 @@ class DailySimulationWorker:
     ) -> int:
         if limit <= 0:
             return 0
+        start_dt = _naive_utc(start_dt) if start_dt is not None else None
+        end_dt = _naive_utc(end_dt) if end_dt is not None else None
 
         now = datetime.now(tz=UTC)
         lease_seconds = max(1, int(getattr(settings, "worker_lease_seconds", 60)))
         lease_expires_at = now + timedelta(seconds=lease_seconds)
         rows = (
-            await self._session.execute(
-                select(EventOutboxORM)
-                .where(
-                    EventOutboxORM.kind == "story.opportunity.relationship",
-                    or_(
-                        EventOutboxORM.status == "pending",
-                        and_(
-                            EventOutboxORM.status == "failed",
-                            EventOutboxORM.next_retry_at.is_not(None),
-                            EventOutboxORM.next_retry_at <= now,
+            (
+                await self._session.execute(
+                    select(EventOutboxORM)
+                    .where(
+                        EventOutboxORM.kind == "story.opportunity.relationship",
+                        or_(
+                            EventOutboxORM.status == "pending",
+                            and_(
+                                EventOutboxORM.status == "failed",
+                                EventOutboxORM.next_retry_at.is_not(None),
+                                EventOutboxORM.next_retry_at <= now,
+                            ),
                         ),
-                    ),
+                    )
+                    .order_by(EventOutboxORM.created_at.asc())
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
                 )
-                .order_by(EventOutboxORM.created_at.asc())
-                .with_for_update(skip_locked=True)
-                .limit(limit)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         processed = 0
         for row in rows:
@@ -621,16 +689,20 @@ class DailySimulationWorker:
 
                 if sect_id is not None and event.sect_id != sect_id:
                     continue
-                if start_dt is not None and event.occurred_at < start_dt:
+                event_time = _naive_utc(event.occurred_at)
+                if start_dt is not None and event_time < start_dt:
                     continue
-                if end_dt is not None and event.occurred_at >= end_dt:
+                if end_dt is not None and event_time >= end_dt:
                     continue
 
+                opportunities = self._extract_opportunities(row.payload)
+                pair_names = await self._pair_names(opportunities)
                 if event.story_id is None:
                     hooks = self._extract_hooks(row.payload)
                     narrative = self._render_relationship_beat_narrative(
                         interaction_kind=str(row.payload.get("interaction_kind", "unknown")),
                         hooks=hooks,
+                        pair_names=pair_names,
                     )
                     story = StoryORM(
                         event_id=event.id,
@@ -639,7 +711,7 @@ class DailySimulationWorker:
                         prompt_tokens=0,
                         completion_tokens=0,
                         model_deployment="relationship-rule-engine",
-                        generated_at=datetime.now(tz=UTC),
+                        generated_at=_naive_utc(datetime.now(tz=UTC)),
                     )
                     self._session.add(story)
                     await self._session.flush()
@@ -648,15 +720,16 @@ class DailySimulationWorker:
                 memory_hooks = build_relationship_memory_hooks(
                     event_id=event.id,
                     interaction_kind=str(row.payload.get("interaction_kind", "unknown")),
-                    opportunities=self._extract_opportunities(row.payload),
+                    opportunities=opportunities,
                     occurred_at=event.occurred_at,
+                    agent_names=pair_names or {},
                 )
                 await self._upsert_memories_from_hooks(memory_hooks)
                 story_chain_steps = await self._upsert_story_chain_steps(
                     event_id=event.id,
                     sect_id=event.sect_id,
                     interaction_kind=str(row.payload.get("interaction_kind", "unknown")),
-                    opportunities=self._extract_opportunities(row.payload),
+                    opportunities=opportunities,
                     occurred_at=event.occurred_at,
                 )
                 evolution_result = await self._apply_sect_evolution_from_signals(
@@ -717,12 +790,16 @@ class DailySimulationWorker:
             query = query.where(StoryEventChainORM.scheduled_for < _naive_utc(end_dt))
 
         rows = (
-            await self._session.execute(
-                query.order_by(StoryEventChainORM.scheduled_for.asc())
-                .with_for_update(skip_locked=True)
-                .limit(limit)
+            (
+                await self._session.execute(
+                    query.order_by(StoryEventChainORM.scheduled_for.asc())
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         processed = 0
         for row in rows:
@@ -793,7 +870,6 @@ class DailySimulationWorker:
     async def _upsert_memories_from_hooks(self, hooks: list[MemoryHook]) -> None:
         await self._memory_service.upsert_hooks(hooks)
 
-
     async def _upsert_story_chain_steps(
         self,
         *,
@@ -857,7 +933,7 @@ class DailySimulationWorker:
         self,
         *,
         sect_id: uuid.UUID,
-        event: object,
+        event: EventORM,
         memory_hooks: list[MemoryHook],
         story_chain_steps: list[StoryChainStep],
         occurred_at: datetime,
@@ -869,6 +945,17 @@ class DailySimulationWorker:
         goal_rows = await self._load_sect_goal_rows(sect_id)
         raw_event_type = getattr(event, "event_type", None)
         agent_rows = await self._load_sect_agent_rows(sect_id) if raw_event_type is not None else []
+        participant_rows = (
+            await self._session.execute(
+                select(EventParticipantORM.agent_id, EventParticipantORM.role)
+                .where(EventParticipantORM.event_id == event.id)
+                .order_by(EventParticipantORM.agent_id.asc())
+            )
+        ).all()
+        participant_ids = [
+            (agent_id, role.value if isinstance(role, EventParticipantRole) else str(role))
+            for agent_id, role in participant_rows
+        ]
         sect = _sect_from_orm(sect_row)
         result = self._sect_evolution_service.apply_signals(
             sect,
@@ -879,6 +966,8 @@ class DailySimulationWorker:
             event_type=getattr(raw_event_type, "value", None),
             event_context=getattr(event, "context", None),
             event_severity=float(getattr(event, "severity", 0.0) or 0.0),
+            source_event_id=event.id,
+            participant_ids=participant_ids,
             now=occurred_at,
         )
         _apply_sect_to_orm(sect, sect_row)
@@ -886,12 +975,16 @@ class DailySimulationWorker:
 
     async def _load_sect_goal_rows(self, sect_id: uuid.UUID) -> list[dict[str, object]]:
         rows = (
-            await self._session.execute(
-                select(AgentORM.goals)
-                .where(AgentORM.sect_id == sect_id)
-                .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            (
+                await self._session.execute(
+                    select(AgentORM.goals)
+                    .where(AgentORM.sect_id == sect_id)
+                    .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         goal_rows: list[dict[str, object]] = []
         for row in rows:
             if not isinstance(row, list):
@@ -903,12 +996,16 @@ class DailySimulationWorker:
 
     async def _load_sect_agent_rows(self, sect_id: uuid.UUID) -> list[dict[str, object]]:
         rows = (
-            await self._session.execute(
-                select(AgentORM.traits)
-                .where(AgentORM.sect_id == sect_id)
-                .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            (
+                await self._session.execute(
+                    select(AgentORM.traits)
+                    .where(AgentORM.sect_id == sect_id)
+                    .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return [{"traits": traits} for traits in rows if isinstance(traits, list)]
 
     async def _materialize_sect_evolution_discoveries(
@@ -939,15 +1036,21 @@ class DailySimulationWorker:
                     "source_event_id": str(source_event_id),
                     "discovery_type": discovery.discovery_type,
                     "stage": discovery.stage.value,
-                    "prior_stage": discovery.prior_stage.value if discovery.prior_stage is not None else None,
+                    "prior_stage": discovery.prior_stage.value
+                    if discovery.prior_stage is not None
+                    else None,
                     "is_drift": discovery.discovery_type.endswith("_drift"),
                     "mastery": discovery.mastery.value if discovery.mastery is not None else None,
                     "mastery_tier": discovery.mastery_tier.value,
                     "prior_mastery_tier": (
-                        discovery.prior_mastery_tier.value if discovery.prior_mastery_tier is not None else None
+                        discovery.prior_mastery_tier.value
+                        if discovery.prior_mastery_tier is not None
+                        else None
                     ),
                     "composite_identity": discovery.composite_identity,
-                    "dominant_masteries": [mastery.value for mastery in discovery.dominant_masteries],
+                    "dominant_masteries": [
+                        mastery.value for mastery in discovery.dominant_masteries
+                    ],
                     "identity_key": discovery.identity_key,
                     "identity_kind": discovery.identity_kind,
                     "identity_name": discovery.identity_name,
@@ -988,7 +1091,10 @@ class DailySimulationWorker:
             return f"Sect identity drifts away from {discovery.identity_name}."
         if discovery.discovery_type == "identity" and discovery.identity_name is not None:
             return f"Sect identity recognized as {discovery.identity_name}."
-        if discovery.discovery_type == "composite_drift" and discovery.composite_identity is not None:
+        if (
+            discovery.discovery_type == "composite_drift"
+            and discovery.composite_identity is not None
+        ):
             return f"Sect identity drifts away from {discovery.composite_identity}."
         if discovery.discovery_type == "mastery_drift" and discovery.mastery is not None:
             return f"Sect mastery in {discovery.mastery.value} recedes from public recognition."
@@ -998,16 +1104,47 @@ class DailySimulationWorker:
             return f"Sect mastery recognized in {discovery.mastery.value}."
         return "Sect evolution discovery recorded."
 
+    async def _pair_names(
+        self, opportunities: list[dict]
+    ) -> dict[uuid.UUID, str] | None:
+        for item in opportunities:
+            try:
+                ids = (
+                    uuid.UUID(str(item["source_agent_id"])),
+                    uuid.UUID(str(item["target_agent_id"])),
+                )
+            except (KeyError, ValueError):
+                continue
+            people = [await self._session.get(AgentORM, agent_id) for agent_id in ids]
+            if all(person is not None for person in people):
+                return {ids[index]: person.name for index, person in enumerate(people)}
+        return None
+
     def _render_relationship_beat_narrative(
         self,
         *,
         interaction_kind: str,
         hooks: list[str],
+        pair_names: dict[uuid.UUID, str] | None = None,
     ) -> str:
-        if not hooks:
-            return f"Relationship beat emerged from {interaction_kind}."
-        joined = " ".join(f"- {hook}" for hook in hooks)
-        return f"Relationship beat from {interaction_kind}: {joined}"
+        try:
+            frame = get_interaction_rule(
+                RelationshipInteractionKind(interaction_kind)
+            ).narrative_frame
+        except ValueError:
+            frame = interaction_kind.replace("_", " ")
+        names = list(pair_names.values()) if pair_names else []
+        opening = (
+            f"{names[0]} and {names[1]}: {frame}."
+            if len(names) == 2
+            else f"{frame[:1].upper()}{frame[1:]}."
+        )
+        unique = [
+            hook
+            for i, hook in enumerate(hooks)
+            if hook not in hooks[:i] and hook.rstrip(".").casefold() != frame.casefold()
+        ]
+        return " ".join([opening, *unique])
 
 
 def _day_bounds_utc(simulation_day: date) -> tuple[datetime, datetime]:

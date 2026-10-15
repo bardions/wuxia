@@ -19,7 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { mutationMessage, useExecuteSectAction, usePlayer } from "@/lib/hooks";
+import { mutationMessage, useAgents, useExecuteSectAction, usePlayer } from "@/lib/hooks";
 import type { SectActionResult } from "@/lib/types";
 
 const decisions = [
@@ -286,6 +286,11 @@ function DecisionSheet({
   pending,
   result,
   error,
+  agents,
+  agentsLoading,
+  agentsError,
+  actingAgentId,
+  onActingAgentChange,
   onClose,
   onConfirm,
   onRetry,
@@ -295,6 +300,11 @@ function DecisionSheet({
   pending: boolean;
   result?: SectActionResult;
   error?: string;
+  agents: { id: string; name: string }[];
+  agentsLoading: boolean;
+  agentsError: boolean;
+  actingAgentId: string;
+  onActingAgentChange: (agentId: string) => void;
   onClose: () => void;
   onConfirm: () => void;
   onRetry: () => void;
@@ -369,6 +379,42 @@ function DecisionSheet({
         </div>
 
         <div className="mt-6 space-y-5 text-xs">
+          {decision.family === "research" && (
+            <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-4">
+              <label
+                htmlFor="research-actor"
+                className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
+              >
+                Research led by
+              </label>
+              <select
+                id="research-actor"
+                value={actingAgentId}
+                onChange={(event) => onActingAgentChange(event.target.value)}
+                disabled={pending || Boolean(result) || agentsLoading}
+                className="mt-2 min-h-11 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jade)] disabled:opacity-60"
+              >
+                <option value="">No person assigned</option>
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>{agent.name}</option>
+                ))}
+              </select>
+              <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                Assign a sect member to record who leads the research. Leaving this blank keeps the action unassigned.
+              </p>
+              {agentsLoading && (
+                <p role="status" className="mt-2 text-[11px] text-[var(--text-muted)]">
+                  Loading sect members...
+                </p>
+              )}
+              {agentsError && (
+                <p role="alert" className="mt-2 text-[11px] text-[var(--cinnabar)]">
+                  Sect members could not be loaded. You can continue without assigning a researcher.
+                </p>
+              )}
+            </div>
+          )}
+
           <div>
             <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
               Expected Outcomes
@@ -484,10 +530,12 @@ export function DailyDecisionsScreen() {
   const sect = player.data?.sects[0];
   const [selected, setSelected] = useState<Decision | null>(null);
   const [requestKey, setRequestKey] = useState("");
+  const [actingAgentId, setActingAgentId] = useState("");
   const [result, setResult] = useState<SectActionResult>();
   const [error, setError] = useState("");
   const currentMomentum = sect?.momentum_current || 0;
   const mutation = useExecuteSectAction(sect?.id);
+  const agentsQuery = useAgents(sect?.id);
 
   const makeRequestKey = (decision: Decision) =>
     globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
@@ -497,7 +545,11 @@ export function DailyDecisionsScreen() {
     setRequestKey(nextKey);
     setError("");
     mutation.mutate(
-      { action: decision.family, idempotencyKey: nextKey },
+      {
+        action: decision.family,
+        actingAgentId: decision.family === "research" ? actingAgentId || undefined : undefined,
+        idempotencyKey: nextKey,
+      },
       {
         onSuccess: (nextResult) => {
           setResult(nextResult);
@@ -520,6 +572,7 @@ export function DailyDecisionsScreen() {
   function openDecision(decision: Decision) {
     setSelected(decision);
     setRequestKey(makeRequestKey(decision));
+    setActingAgentId("");
     setResult(undefined);
     setError("");
   }
@@ -586,6 +639,11 @@ export function DailyDecisionsScreen() {
           pending={mutation.isPending}
           result={result}
           error={error}
+          agents={agentsQuery.data ?? []}
+          agentsLoading={agentsQuery.isLoading}
+          agentsError={agentsQuery.isError}
+          actingAgentId={actingAgentId}
+          onActingAgentChange={setActingAgentId}
           onClose={closeDecision}
           onConfirm={() => commitDecision(selected)}
           onRetry={() => commitDecision(selected)}

@@ -7,7 +7,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { StoryStatus } from "@/components/chronicles/story-status";
-import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { useAgents, useEvents, usePlayer, useRelationshipHistory, useTerms } from "@/lib/hooks";
+import type { TermTable } from "@/lib/terms";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
 import { deriveAgentRole, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
@@ -21,8 +22,8 @@ function isLeader(agent: Agent): boolean {
   return role.isMaster || role.isElder;
 }
 
-function getRoleLabel(agent: Agent): string {
-  return deriveAgentRole(agent).label;
+function getRoleLabel(agent: Agent, terms?: Partial<TermTable>): string {
+  return deriveAgentRole(agent, terms).label;
 }
 
 function AgentCard({
@@ -31,14 +32,16 @@ function AgentCard({
   latestEvent,
   latestRelationship,
   relatedAgentName,
+  terms,
 }: {
   agent: Agent;
   leader?: boolean;
   latestEvent?: Event;
   latestRelationship?: RelationshipHistoryEntry;
   relatedAgentName?: string;
+  terms?: Partial<TermTable>;
 }) {
-  const roleLabel = getRoleLabel(agent);
+  const roleLabel = getRoleLabel(agent, terms);
   const vignette = deriveAgentVignette(agent);
   const eventContext = latestEvent?.context || {};
   const observedBehavior =
@@ -139,6 +142,7 @@ export default function AgentsPage() {
   const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
   const relationships = useRelationshipHistory(sect?.id);
+  const terms = useTerms(sect?.id);
 
   const milestoneState = evaluateMilestones({
     sect,
@@ -184,8 +188,8 @@ export default function AgentsPage() {
 
   return (
     <AppShell
-      headerTitle="Disciples & Elders"
-      headerSubtitle="Those Who Carry the Sect"
+      headerTitle={terms.format("{disciple:title,plural} & {elder:title,plural}")}
+      headerSubtitle={terms.format("Those Who Carry the {community_kind:title}")}
     >
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-4">
@@ -194,9 +198,9 @@ export default function AgentsPage() {
           </div>
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Those who remain</p>
-            <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">People of the Sect</h1>
+            <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">{terms.format("People of the {community_kind:title}")}</h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
-              The sect is carried by people: their loyalties, memories, ambitions, and lineage transmissions.
+              {terms.format("The {community_kind} is carried by people: their loyalties, memories, ambitions, and lineage transmissions.")}
             </p>
           </div>
         </div>
@@ -267,18 +271,18 @@ export default function AgentsPage() {
             <ChronicleSection eyebrow="Who holds the sect together" title={`Founders & Elders (${leaders.length})`}>
               <div className="grid gap-4 sm:grid-cols-2">
                   {leaders.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} leader latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
+                  <AgentCard key={agent.id} agent={agent} leader terms={terms.table} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
                 ))}
               </div>
             </ChronicleSection>
           )}
 
           {/* 2. Disciples of the Hall */}
-          <ChronicleSection eyebrow="Who will inherit it" title={`The Disciples (${disciples.length})`}>
+          <ChronicleSection eyebrow="Who will inherit it" title={`${terms.format("The {disciple:title,plural}")} (${disciples.length})`}>
             <div className="grid gap-4 sm:grid-cols-2">
               {disciples.length > 0 ? (
                 disciples.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
+                  <AgentCard key={agent.id} agent={agent} terms={terms.table} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
                 ))
               ) : allAgents.length === 0 && !agents.isPending && !agents.isError ? (
                 <div className="col-span-2 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">

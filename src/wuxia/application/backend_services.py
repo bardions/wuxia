@@ -22,17 +22,23 @@ from wuxia.core.exceptions import (
     RequestIdempotencyConflictError,
     SectNotFoundError,
 )
-from wuxia.domain.events.models import EventParticipantRole
-from wuxia.domain.momentum.models import MomentumAction, calculate_daily_momentum, calculate_momentum_cost
+from wuxia.domain.agents.memory_hooks import build_founding_response_memory_hooks
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
+from wuxia.domain.events.models import EventParticipantRole
+from wuxia.domain.momentum.models import (
+    MomentumAction,
+    calculate_daily_momentum,
+    calculate_momentum_cost,
+)
+from wuxia.domain.sect.evidence import EvidenceRecord, MemoryInterpretation
 from wuxia.domain.sect.models import (
     MasteryEvolutionTier,
     Sect,
     SectEvolutionStage,
+    SectIdentityKind,
     SectIdentitySummary,
     SectMasteryKind,
     SectMasteryState,
-    SectIdentityKind,
 )
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -188,12 +194,14 @@ class SectActionService:
         event_repository: EventRepository | None = None,
         relationship_service: object | None = None,
         idempotency_repository: SectActionIdempotencyRepository | None = None,
+        memory_service: object | None = None,
     ) -> None:
         self._sect_repository = sect_repository
         self._agent_repository = agent_repository
         self._event_repository = event_repository
         self._relationship_service = relationship_service
         self._idempotency_repository = idempotency_repository
+        self._memory_service = memory_service
 
     async def execute_action(
         self,
@@ -205,6 +213,7 @@ class SectActionService:
         sect_size: int = 1,
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
+        acting_agent_id: uuid.UUID | None = None,
         response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
@@ -215,6 +224,7 @@ class SectActionService:
             sect_size=sect_size,
             efficiency_bonus=efficiency_bonus,
             target_agent_id=target_agent_id,
+            acting_agent_id=acting_agent_id,
             response_kind=response_kind,
         )
 
@@ -243,6 +253,20 @@ class SectActionService:
             target_agent = await self._agent_repository.get_in_sect(agent_id=target_agent_id, sect_id=sect_id)
             if target_agent is None:
                 raise DomainError("The selected person does not belong to this sect.")
+        acting_agent = None
+        if acting_agent_id is not None:
+            if action_value != MomentumAction.RESEARCH.value:
+                raise DomainError("An acting agent can only be assigned to a research action.")
+            if target_agent_id is not None:
+                raise DomainError("A research actor cannot be combined with a founding-response target.")
+            if self._agent_repository is None:
+                raise DomainError("Assigned research actors are not configured.")
+            acting_agent = await self._agent_repository.get_in_sect(
+                agent_id=acting_agent_id,
+                sect_id=sect_id,
+            )
+            if acting_agent is None:
+                raise DomainError("The selected research actor does not belong to this sect.")
         if target_agent_id is not None and response_kind not in {"stay_with_them", "ask_what_they_saw", "invite_them_to_speak"}:
             raise DomainError("A founding response must describe how you meet the selected person.")
 
@@ -278,6 +302,7 @@ class SectActionService:
             "momentum_current": round(float(sect.momentum_current), 4),
             "occurred_at": occurred_at_value,
             "target_agent_id": target_agent_id,
+            "acting_agent_id": acting_agent.id if acting_agent is not None else None,
             "response_kind": response_kind,
             "status": status,
             "timing_era": timing_era,
@@ -295,8 +320,10 @@ class SectActionService:
             current_step = completed_founding_count + 1
 
             elder_name = "the elder"
+            founding_elder = None
             if self._agent_repository is not None:
                 elder = await self._agent_repository.get_first_elder_in_sect(sect_id=sect_id)
+                founding_elder = elder
                 elder_name = elder.name if elder is not None else elder_name
 
             if current_step == 1:
@@ -588,6 +615,12 @@ class SectActionService:
                     )
                     result["relationship_event_id"] = relationship_result.event_id
                     result["relationship_consequence"] = f"{target_agent.name} and {elder.name} now carry this moment between them."
+                    if isinstance(getattr(event, "context", None), dict):
+                        event.context = {
+                            **event.context,
+                            "relationship_event_id": str(relationship_result.event_id),
+                            "relationship_consequence": result["relationship_consequence"],
+                        }
 
                     if next_scene is not None:
                         next_scene_context = {
@@ -617,6 +650,19 @@ class SectActionService:
                             occurred_at=occurred_at_value + timedelta(microseconds=1),
                             context=next_scene_context,
                         )
+
+            if self._memory_service is not None:
+                await self._memory_service.upsert_hooks(
+                    build_founding_response_memory_hooks(
+                        event_id=event.id,
+                        response_kind=response_kind or "stay_with_them",
+                        target_agent_id=target_agent.id,
+                        elder_agent_id=founding_elder.id if founding_elder is not None else None,
+                        target_summary=str(scene_facts["what_changed"]),
+                        elder_summary=str(scene_facts["witness_reaction"]),
+                        occurred_at=occurred_at_value.astimezone(UTC).replace(tzinfo=None),
+                    )
+                )
 
         if idempotency_key and self._idempotency_repository is not None:
             response_payload = self._serialize_result(result)
@@ -669,6 +715,7 @@ class SectActionService:
         sect_size: int,
         efficiency_bonus: float,
         target_agent_id: uuid.UUID | None,
+        acting_agent_id: uuid.UUID | None,
         response_kind: str | None,
     ) -> str:
         canonical = json.dumps(
@@ -678,6 +725,7 @@ class SectActionService:
                 "sect_size": int(sect_size),
                 "efficiency_bonus": round(float(efficiency_bonus), 6),
                 "target_agent_id": str(target_agent_id) if target_agent_id else None,
+                "acting_agent_id": str(acting_agent_id) if acting_agent_id else None,
                 "response_kind": response_kind,
             },
             sort_keys=True,
@@ -884,6 +932,12 @@ def _serialize_identity_summary(summary: SectIdentitySummary) -> dict[str, objec
         "discovered_schools": list(summary.discovered_schools),
         "school_history": summary.school_history,
         "discovered_traditions": list(summary.discovered_traditions),
+        "evidence_records": [record.to_dict() for record in summary.evidence_records],
+        "memory_interpretation": (
+            summary.memory_interpretation.to_dict()
+            if summary.memory_interpretation is not None
+            else None
+        ),
     }
 
 
@@ -903,6 +957,8 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
     discovered_schools_raw = raw_summary.get("discovered_schools", [])
     school_history_raw = raw_summary.get("school_history", {})
     discovered_traditions_raw = raw_summary.get("discovered_traditions", [])
+    evidence_records_raw = raw_summary.get("evidence_records", [])
+    memory_interpretation_raw = raw_summary.get("memory_interpretation")
     stage_value = raw_summary.get("stage", SectEvolutionStage.LATENT.value)
     try:
         stage = SectEvolutionStage(stage_value)
@@ -932,6 +988,22 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
                 tradition_scores[SectMasteryKind(str(mastery_key))] = float(score)
             except (TypeError, ValueError):
                 continue
+    evidence_records: list[EvidenceRecord] = []
+    if isinstance(evidence_records_raw, list):
+        for item in evidence_records_raw:
+            if isinstance(item, dict):
+                try:
+                    evidence_records.append(EvidenceRecord.from_dict(item))
+                except (KeyError, TypeError, ValueError):
+                    continue
+    try:
+        memory_interpretation = (
+            MemoryInterpretation.from_dict(memory_interpretation_raw)
+            if isinstance(memory_interpretation_raw, dict)
+            else None
+        )
+    except (KeyError, TypeError, ValueError):
+        memory_interpretation = None
     return SectIdentitySummary(
         dominant_masteries=tuple(dominant_masteries),
         composite_identity=composite_identity if isinstance(composite_identity, str) else None,
@@ -966,6 +1038,8 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
         discovered_traditions=tuple(item for item in discovered_traditions_raw if isinstance(item, str))
         if isinstance(discovered_traditions_raw, list)
         else (),
+        evidence_records=tuple(evidence_records),
+        memory_interpretation=memory_interpretation,
     )
 
 

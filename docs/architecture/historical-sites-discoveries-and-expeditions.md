@@ -1,0 +1,306 @@
+# Historical Sites, Discoveries, and Expeditions
+
+**Status:** Architecture proposal, staged after the Memory interpretation vertical slice  
+**Authority:** Deterministic backend and canonical event history  
+**Scope:** Historical sites, expedition evidence, contested/lost/rediscovered interpretations, and later shared-world consequences
+
+**Resolved product decisions (2026-10-12):** Expeditions never create sites. Site creation is limited to qualifying canonical events in the source families listed in Section B. The player selects eligible expedition members, leader, and strategy; the server validates sect ownership and eligibility. Exact event predicates, site visibility/access policy, persistence, and runtime materialization remain implementation work.
+
+This document is the canonical system design for connecting world history to sites, expeditions, and discoveries. It is a design contract, not a claim that the full system is implemented. The existing ruins evaluator is a pure domain prototype. The live implementation currently has a bounded evidence projection, research evidence from an explicitly assigned actor, an owner-scoped interpretation read model, and a player-facing Memory evidence panel.
+
+## A. Executive Vision
+
+The world creates history; history creates sites; sites persist and change; expeditions encounter existing sites; recovered facts add evidence; deterministic interpreters maintain one or more hypotheses; social history may later resolve, contest, preserve, lose, fragment, or rediscover knowledge.
+
+**An expedition never creates a historical site.** It may reveal, visit, investigate, recover evidence from, damage, or change access to a site that already exists. Any new site must be caused by a separate canonical world event and materialized idempotently from that event.
+
+This architecture aims for history-sensitive identity without classes, fixed evolution recipes, direct power rewards, or AI gameplay authority. Narrative prose explains committed state; it never supplies evidence, creates sites, settles disputes, or chooses outcomes.
+
+## B. Historical Sites Architecture
+
+`HistoricalSite` is the common abstraction for a persistent place with a canonical historical cause and changing physical/social state. Examples include ruins, libraries, battlefields, abandoned villages, destroyed sects, shrines, observatories, tombs, trade posts, academies, and foreign settlements.
+
+A site is not created from a random expedition result. The approved source families are sect collapse, civil war, world disasters, legendary character death, verified discovery events, major political events, regional catastrophes, cultural migrations, foreign arrivals, and lost discoveries. The following predicates are the proposed minimum producer contract; each requires structured event data, not an event type or prose label alone.
+
+| Source family | Minimum qualifying structured facts | Site created | Reject when | Producer readiness (code inventory 2026-10-12) |
+| --- | --- | --- | --- | --- |
+| Sect collapse | Source sect ID; canonical terminal/collapse transition; collapse cause event ID; affected location/region | Former sect seat, hall, archive, or settlement, selected by explicit structured site-kind data | Sect is merely weak, renamed, inactive, or has no committed collapse transition | No qualifying handler found |
+| Civil war | Canonical conflict/civil-war resolution ID; both parties; location; resolved outcome and damage/siege facts | Battlefield, damaged settlement, abandoned camp, or affected institution | Ordinary conflict, sparring, feud, or unresolved hostility without a qualifying resolution/location | Conflict/feud events exist; no civil-war resolution/site handler found |
+| World disaster | Disaster kind; affected region/site coordinates; destruction level; committed impact/resolution event | Disaster site, damaged settlement, or changed landmark | Weather flavor, forecast, or disaster narrative without committed impact and location | Explicit `WorldHistoryService.record_archive_fire` emits owner-validated `WorldDisasterOccurred` and `ArchiveDestroyed` canonical events plus outbox rows; no automatic caller or site projection worker is wired |
+| Legendary character death | Character ID; canonical death event; deterministic legendary qualification from structured progression/history; death location | Tomb, shrine, battlefield, abandoned estate, or archive tied to the character | Ordinary death, prose calling someone legendary, or no canonical death location | `DEATH` enum/evidence handling exists; no production death/site producer or legendary predicate found |
+| Verified discovery event | Canonical discovery ID; verified subject/artifact/site reference; verification state and location | Discovery site, observatory, archive, or excavation locus | Generic `DISCOVERY`, arrival/visitor event, hypothesis, or unverified claim | Generic discovery producers exist; no verified-site/artifact producer found |
+| Major political event | Canonical political resolution; participating polities; location; explicit structural consequence (founding, treaty-seat move, annexation, exile, etc.) | Capital, former court, border station, or affected settlement | Routine diplomacy/trade/recognition event with no structural consequence | Diplomacy/treaty producers exist; no qualifying structural/site predicate found |
+| Regional catastrophe | Catastrophe kind; affected region; canonical resolved impact; structured site impact | Ruined village, scarred pass, disaster field, or abandoned site | Severity prose/metric alone, duplicate impact for same source, or missing location | No qualifying handler found |
+| Cultural migration | Migration ID; origin/destination; group identity; committed arrival/settlement transition; destination | Settlement, shrine, school, or route marker at the destination | One visitor, merchant, envoy, or foreign disciple arrival without a group migration/settlement fact | Arrival lifecycle exists; no group migration/settlement transition found |
+| Foreign arrival | Arrival ID; foreign origin/counterparty; arrival kind and destination; explicit settlement/establishment decision | Foreign enclave, trade post, embassy, or settlement at the destination | Transient visitor, traveler, merchant, or envoy; arrival alone never creates a ruin | `persist_arrival` materializes transient arrival events/agents; no settlement-establishment site handler found |
+| Lost discovery | Discovery ID; prior verified discovery record; canonical loss/fragmentation event; affected record/site ID | Lost archive/reference site only if the loss event also has a physical location | Missing projection, low score, inactivity, or elapsed time without a canonical loss/fragmentation event | No verified discovery/loss/fragmentation lifecycle found |
+
+No source family has an automatically invoked site-creation producer. The first-slice family (world disaster `archive_fire` -> `archive_ruin`) has a tested explicit command in `src/wuxia/application/world_history_service.py`; it appends separate `WorldDisasterOccurred` and `ArchiveDestroyed` events and their outbox rows atomically through the event store. It validates sect ownership, stable request idempotency, committed nonzero impact, bounded loss fields, and explicit public exposure for non-private visibility. It has no route or scheduler caller. The pure predicate contract is in `src/wuxia/domain/sites/source_predicates.py`. `process_pending_archive_fire_projections` in `src/wuxia/application/historical_site_projection.py` now runs from `WorkerPlane.run_outbox_once`; it validates the typed payload, invokes the predicate, and delegates to idempotent persistence. It claims rows with `FOR UPDATE SKIP LOCKED`, uses per-row savepoints, and retries/dead-letters failures. PostgreSQL tests prove that site creation and outbox publication roll back together and replay once. Some adjacent producers exist (generic discovery, diplomacy/treaties, arrivals, death event types), but they lack the full qualifying facts and do not create sites. Keep disaster production explicit until positive, near-miss, duplicate, replay, and rollback tests pass. A qualifying projection must create at most one stable site per `(source_event_id, site_kind, source_subject_id)` and preserve all source references. The site write and outbox publication must share the caller's database transaction; do not commit inside the adapter.
+
+Ownership and visibility are separate:
+
+#### First-slice archive-fire contract (approved design; producer not yet implemented)
+
+Three layers, all pure types in `src/wuxia/domain/sites/source_predicates.py`:
+
+1. `WorldDisasterOccurred` (id, `disaster_type`, `region_id`, `site_id`, `impact_state` of pending/committed/reverted, `visibility_scope` default private, `root_event_id`): the canonical fact that the fire happened. Only `committed` qualifies; a `reverted` impact retracts site and scar eligibility.
+2. `ArchiveDestroyed` (archive id, `root_disaster_id`, `destruction_level`, `records_lost`, `records_recovered`, `knowledge_loss_profile` of lost discoveries, surviving fragments, and certainty): the canonical consequence.
+3. `WorldDisasterFacts`: a projection consumed by the discovery, scar, chronicle, and rediscovery engines. It copies only source IDs; it never invents characters, traditions, or fragments.
+
+Rules: loss must create future questions rather than only delete content, so surviving fragments and lost discoveries are preserved as rediscovery inputs. A `LOST_ARCHIVE` scar candidate forms only when records were actually lost or a discovery was interrupted, never from the fire event alone, and is `recovery_possible` only when fragments or recovered records exist. Private by default: most fires produce unknown losses that surface later through research or another sect's discovery. `WorldHistoryService` owns the disaster, `HistoricalSiteService` owns site state, the discovery and scar engines only consume facts, and `ExpeditionService` only reads site state and never creates a fire. The explicit producer command has no route or scheduler caller. The tested projection consumer is part of the worker's normal outbox cycle; it rejects malformed payloads for retry/dead-letter handling, publishes valid nonqualifying impacts without creating a site, and uses `record_site_candidate` for qualifying facts. Passive persistence (`historical_sites`, migration `2026_10_13_0032`, idempotent `record_site_candidate`, owner-scoped `list_sites_for_sect`) is in place; private sites must name an owning sect. Authenticated `GET /api/v1/sects/{sect_id}/historical-sites` is available after sect-owner authorization and returns private sites for that sect plus regional/world-visible sites; this endpoint is online-only and is not in the service-worker cache allowlist. `POST /api/v1/sects/{sect_id}/historical-sites/{site_id}/expeditions` validates a currently visible `ruin` site and a duplicate-free roster of sect-owned agents with the leader included, then persists the player's selected strategy and inputs in migration `2026_10_13_0033`. A `202` response means only `status=submitted`, `resolution_status=pending`; it does not mean the expedition began or succeeded. No resolver invocation, scheduling, artifact recovery, or gameplay effect is wired. This mutation remains online-only and uncached.
+
+Resolver readiness blocker: `HistoricalSiteORM.resolution_profile` now stores an optional, schema-versioned profile (migration `2026_10_14_0034`) with the `RuinSpec` site facts: site name, danger tier, primary affinity, base required power, discovered time, artifact catalogue, and investigation progress. `ArchiveDestroyed` can carry this profile as structured source-event data and `WorldHistoryService.record_archive_fire` accepts it explicitly; legacy/missing profiles stay null. No current producer caller supplies a profile automatically, and agent rows preserve cultivation stage, skills, traits, and relationships but no canonical combat-attribute or skill-to-mastery mapping assembles all resolver inputs. `has_resolution_profile` means only those site facts exist, not that an expedition can resolve. Do not infer any missing value from site kind, archive-fire severity, prose, or roster choice. Ticket 15 still requires a deterministic, provenance-backed profile authoring policy plus explicit combat-power, mentor, mastery, preparation, and seed derivation contracts before a worker may resolve a submission.
+
+Ownership and visibility are separate:
+
+- `origin_sect_id` records the sect whose history caused or first recorded the site, when applicable.
+- `region_id` or world partition records where it exists.
+- `visibility_scope` is one of private/sect, regional, or world, decided by a canonical rule rather than UI convention. Default is `private/sect` for sect-origin evidence; elevate existence to regional/world only when the source event is itself public or its producer explicitly records a public exposure. Evidence payloads and person-linked fragments remain sect/owner-scoped even when site existence is public.
+- A site can be publicly known while access, discovered evidence, or interpretation remains sect-scoped.
+
+No single player owns an unclaimed shared-world site merely because their client requested an expedition. `origin_sect_id` is provenance, not exclusive ownership. Authorization applies to mutations and reads of private evidence, not to public world history itself. Site discovery may reveal existence/access; it does not transfer ownership or make private evidence public.
+
+## C. Site Lifecycle
+
+Site lifecycle is a graph of deterministic transitions, not a single progression ladder:
+
+- `active`: functional original place.
+- `damaged`: usable or occupied, but materially changed by a canonical event.
+- `abandoned`: no active steward is recorded.
+- `ruin`: structural failure is canonically recorded.
+- `buried` / `inaccessible`: access is blocked by an event or verified condition.
+- `recovered`: access or stewardship is restored; this does not erase prior history.
+- `repurposed`: a canonical action assigns a new use while preserving the original identity.
+- `exhausted`: no further recoverable site evidence is available under the current site version.
+
+Transitions require a canonical source event and are idempotent by `(source_event_id, site_id, transition_kind)`. A site may be damaged, recovered, and damaged again. Current state is a projection; the transition/event history is authoritative. Names, physical descriptions, and cultural terminology are presentation fields and cannot alter transition rules.
+
+## D. Ruin and Expedition System
+
+A ruin is a `HistoricalSite` subtype/trait, not a separate provenance root. A ruin may carry danger, access, preserved material, artifact records, and investigation state.
+
+An expedition command must reference an existing eligible site. The player selects the roster, leader, and strategy from eligible sect-owned agents; the server validates every selection and consumes persisted or deterministically reconstructed inputs:
+
+- site ID and site version/state
+- selected strategy (`split` or `grouped`)
+- explicitly selected, sect-owned leader and members
+- canonical team power and mastery/mentor facts
+- preparation/investigation state
+- deterministic seed derived from stable command/event identity and ruleset version
+
+`TARGET` means the target of an action, not expedition leader. The event records the player-selected leader as `INITIATOR`, other selected members with explicit participant roles, and the ruin/site as structured context. No team or ruin is fabricated when selection inputs are absent; the command is rejected if required selection is missing or foreign-owned.
+
+A successful attempt is not automatically knowledge recovery. For the current ruins prototype, knowledge evidence requires `success == true` and a non-empty `artifacts_acquired`; an outcome with no artifact can still produce other factual consequences but not knowledge evidence. A failed expedition may create injury, retreat, loss, or relationship facts only when those are represented by deterministic outcome fields and committed as canonical events.
+
+## E. Discovery Architecture
+
+A discovery is a deterministic interpretation record built from evidence, not a mastery threshold notification. It must preserve a trace from each conclusion to source evidence and distinguish:
+
+- facts: canonical source events, site transitions, participant roles, artifacts, memories
+- hypotheses: candidate explanations assembled by deterministic predicates
+- interpretation candidates: supported readings, including counterevidence
+- discovery record: a versioned, queryable interpretation projection
+
+The current `MemoryInterpretation` (`living_legacy`, `open_knowledge`) is a narrow prototype. Do not present it as a generic discovery engine or treat its two candidate keys as a complete taxonomy.
+
+## F. Contested Discovery Architecture
+
+A contest exists when two or more interpretations independently meet their evidence predicates. The projection stores each candidate's score and bounded supporting/contradicting source IDs. `contested` has no selected winner.
+
+Potential future terminal/continuing states include consensus, permanent dispute, reconciled/synthesized interpretation, and lost/fragmented knowledge. These are design targets, not current runtime states. A contest does not create an automatic schism. Schism, reconciliation, or consensus can change only through a later canonical social/political event with an explicit deterministic rule.
+
+## G. Contested Discovery Flow
+
+1. Canonical events and materialized memories produce typed, attributed evidence.
+2. Deterministic hypothesis predicates select eligible candidate readings.
+3. Candidate scores aggregate bounded evidence strength and independence; repeated copies of one event do not create independent support.
+4. Contradicting evidence is retained, not subtracted until invisible.
+5. One eligible candidate yields `single`; multiple eligible candidates yield `contested`; none yields `none`.
+6. Resolution, if designed later, requires canonical acts such as investigation, public testimony, teaching, archive comparison, reconciliation, or destruction. It is never decided by an LLM or by numeric tie-break alone.
+
+A score ranks evidence support for display/analysis. It is not a percentage truth probability, gameplay power, or mandate to select a winner.
+
+## H. Evidence Data Model
+
+These are logical entities. The first prototype stores a bounded evidence and interpretation projection in `sects.evolution_identity_summary`; it does not yet persist these as separate tables.
+
+| Entity | Purpose and essential fields | Relationships / persistence |
+| --- | --- | --- |
+| `CanonicalEvent` | Immutable event ID, type, occurred-at, structured context, source/stream identity | PostgreSQL event history; source of truth |
+| `EvidenceRecord` | Stable evidence ID, kind, event ID, actor ID/role, qualifier, bounded contribution, timestamp, schema version | Derived from one or more event facts; replay-safe projection |
+| `EvidenceActor` | Explicit participant UUID, canonical role, attribution basis | References event participant; never inferred from prose |
+| `HypothesisEvidence` | Hypothesis key, evidence IDs, support/opposition role, deterministic predicate version | Derived link/projection; rebuildable |
+| `InterpretationCandidate` | Candidate key, score, support/contradiction event IDs, supporting actors, evidence kinds | Bounded candidate projection under a concept |
+| `DiscoveryContest` | Concept, candidate set, contest status, opened/resolved event IDs, resolver version | Later aggregate/projection; not implemented |
+| `DiscoveryRecord` | Stable discovery ID, lifecycle state, candidate/consensus, provenance, timestamps | Later projection linked to canonical evidence and resolution events |
+| `HistoricalScar` | Scar ID/type, cause event IDs, site/sect/region scope, start/end or persistence state | Later projection; context/history signal, not permanent buff |
+| `DiscoveryFragment` | Fragment ID/type, source event/site, holder/access scope, completeness, verification evidence IDs | Later site/evidence projection; no player-invented source |
+| `HistoricalSite` | Site ID/kind, source event ID, region, scope/owner, lifecycle state/version, access, artifacts | Future persistence plus append-only transition facts |
+| `EvolutionPathDigest` | Versioned bounded summary of evidence/interpretation lineage for efficient reads | Rebuildable read model; never authority over source events |
+
+All foreign/source references must be validated at write boundaries. Projections include schema/ruleset versions and are rebuildable from canonical facts where full history is retained.
+
+## I. Evidence Taxonomy
+
+Initial implemented kinds are `memory`, `loss`, `preservation`, and `knowledge`. Future taxonomy may include recovery, teaching, innovation, rebellion, authority, sacrifice, exploration, discovery, witness, unity, separation, failure, success, tradition, inheritance, connection, absence, migration, destruction, restoration, testimony, concealment, and verification.
+
+Do not add all kinds as an unbounded enum before producers and predicates exist. Each kind needs:
+
+- canonical producer and event predicate
+- actor/role semantics and attribution policy
+- whether it supports, contradicts, or can do either by qualifier
+- bounded contribution and independence rule
+- replay key, privacy scope, and focused tests
+
+Anti-exploit rules: one canonical event contributes at most once per evidence identity; repeated outbox delivery is idempotent; duplicate fragments do not count as independent sources; author-controlled free text never sets kind/score; participant ownership is validated; contribution is clamped; and visibility/knowledge access is checked server-side.
+
+## J. Historical Scars
+
+A scar is an enduring historical fact or unresolved pressure caused by events such as founder death, famine, exile, archive fire, civil schism, foreign arrival, or lost discovery. It may influence which later questions/hypotheses receive deterministic attention or which context is recalled; it must not be a permanent direct buff/debuff to combat or economy.
+
+Scars retain cause event IDs, scope, affected site/sect/region, created/ended events, and relevant fragments. A scar may fade from active interpretation without deleting its history. Any mechanical consequence requires a separate approved deterministic design and counterplay.
+
+## K. Lost Discoveries
+
+Knowledge can become unavailable without rewriting history. A future lifecycle may include `unknown -> hypothesis -> discovered -> tradition -> legacy -> lost -> fragmented -> rediscovered`. `lost` means current access/transmission is insufficient, not that the canonical discovery event vanished. The original record and its sources remain auditable.
+
+Loss triggers must be canonical (archive destruction, failed transmission, absence of stewards, sealed site, etc.) and must not arise from elapsed time alone unless a deterministic, documented decay rule is approved. The current prototype has no lost state.
+
+## L. Discovery Fragments
+
+Fragments are incomplete evidence objects: broken chronicle, inscription, rumor, survivor testimony, foreign record, half-burned manuscript, or artifact trace. A fragment needs source site/event, discovery/holder scope, content class, completeness, confidence basis, and verification links. Fragment text is not itself trusted evidence; the typed source and provenance are.
+
+Several fragments may corroborate or contradict a candidate. Combining them is deterministic and replay-safe. An LLM may summarize authorized fragments for presentation only; it cannot verify, merge, score, or create a fragment.
+
+## M. Rediscovery System
+
+Rediscovery is new evidence about an existing lost/fragmented discovery, never creation of a replacement truth. Flow: find source -> record fragment -> verify against independent canonical sources -> link/reconstruct candidate -> preserve old and new readings -> record any reinterpretation/resolution event.
+
+A rediscovered account may differ because evidence differs. It must not overwrite the original discovery or source event. Privacy and ownership rules apply to restricted archives and person-linked memories. UI language is “record recovered” or “reading revised,” not “unlocked.”
+
+## N. Sect DNA Integration
+
+Long-term sect identity can be modeled as:
+
+`capabilities + values + history + relationships + traditions + scars + foreign influence`
+
+Only capabilities and other existing deterministic state may affect mechanical systems under their current rules. History, values, scars, and foreign influence are evidence/context dimensions for deterministic candidate eligibility and presentation unless a separate design authorizes mechanical effects. Equal final capability values may produce different interpretations because the evidence histories differ.
+
+Avoid fixed recipes. Candidate predicates should be authored as evidence requirements, not `mastery A + mastery B = discovery C`. One evidence history may support several readings; thresholds determine support sufficiency, not a fixed outcome.
+
+## O. Legendary Discoveries
+
+Creation, Chaos, Rebirth, Forgotten Paths, Paradox, Oblivion, Origin, Fate, and Infinity are concept examples only. They are not fixed recipes, content commitments, direct power tiers, or current runtime keys.
+
+A future rare interpretation needs diverse independent evidence, multiple historical conditions, explicit risk/counterplay, bounded exposure, and a documented failure mode. Same named concepts can yield different contested readings by history. PvE/PvP effects must create choices and vulnerabilities, not dominant meta bonuses. No rarity lottery or hand-authored combo table may override evidence predicates.
+
+## P. PvE Impact Design
+
+Sites and discoveries may inform deterministic responses to exploration, famine, migration, plague, knowledge crisis, corruption, natural disaster, and civil conflict. They should unlock response options, information, relationships, or preparation—not direct power increases by default. Each response must consume explicit canonical facts and write a canonical outcome. This is future design; the Memory prototype has no PvE effect.
+
+## Q. PvP and Shared-World Impact
+
+Potential consequences include influence, prestige, recruitment reach, tradition spread, diplomacy, military readiness, knowledge access, legacy, and reputation. Apply only through established deterministic event systems, with exposure, cost, counterplay, and privacy controls. No discovery grants a dominant permanent advantage; recognition is contestable and lost access is not deletion of history. This is future design; the Memory prototype has no PvP effect.
+
+## R. Anti-Meta Strategy
+
+Prevent rushes to Creation/Fate/Paradox/Oblivion by avoiding fixed recipes and one-dimensional numeric thresholds. Require history across time, independent actors/sources, meaningful contradictions, site risk/access, and adaptive verification. Cap evidence contributions, deduplicate replay and fragments, expose counterplay, and keep all resolutions reversible where the underlying facts permit.
+
+Do not punish efficient play with hidden arbitrary thresholds. Make predicates auditable in tests and source provenance; avoid publishing exact exploitable recipes as player-facing progress bars.
+
+## S. Backend Architecture
+
+Planned logical services, added only as needed:
+
+- `HistoricalSiteService`: validates source events and materializes site lifecycle.
+- `EvidenceReducer`: deterministic typed evidence extraction and bounded projection.
+- `HypothesisGenerator` / `InterpretationEngine`: candidate predicates and provenance, no LLM decisions.
+- `ContestResolutionEngine`: future explicit canonical resolution rules.
+- `SiteEvolutionEngine` / `ScarEngine`: event-driven site/scar transitions.
+- `LostDiscoveryEngine` / `RediscoveryEngine`: future availability and fragment reconstruction.
+
+Ownership follows bounded contexts: world/site lifecycle owns site state; expedition owns attempt inputs/outcomes; event store owns canonical facts; sect evolution owns sect interpretation projection; API enforces principal/site visibility. The storyteller reads authorized committed facts only. Services do not mutate another aggregate without an explicit application transaction/command.
+
+## T. Database Model
+
+First production slice likely needs forward-only tables for `historical_sites` and site transition/event links; expedition/team input persistence may use a dedicated record keyed by idempotency/action ID. Artifact definitions and acquired artifact links need stable UUIDs. Keep owner/region indexes, source-event unique/idempotency constraints, lifecycle version, deterministic ruleset version, and visibility fields.
+
+Store authoritative site/expedition inputs separately from read projections. Evidence/candidate JSON remains bounded only while volume and query patterns are small; move to normalized tables when independent filtering, retention, or shared-world authorization requires it. Product source families and player-selected rosters are decided; author migrations only after exact source predicates, visibility/access policy, and persistence ownership are specified.
+
+## U. Event Flows
+
+Site creation:
+
+`approved canonical world event -> deterministic source predicate -> idempotent HistoricalSite + site-created projection/event`
+
+Site change:
+
+`canonical disaster/political/stewardship event -> validated lifecycle transition -> append transition fact -> update current site projection`
+
+Expedition:
+
+`select existing visible site + explicit team/leader -> validate ownership/eligibility -> persist idempotent attempt inputs -> deterministic resolver -> canonical outcome event/participants -> atomic site/evidence projection -> outbox -> derived chronicles`
+
+Evidence/discovery:
+
+`canonical facts -> typed EvidenceRecord -> independent support/contradiction reduction -> hypothesis/candidate projection -> none/single/contested`
+
+Rediscovery later consumes authorized fragments and records a new canonical verification/reinterpretation event. No flow creates a site or discovery from generated prose.
+
+## U.1 Mobile PWA and Offline Policy
+
+The game is expected to evolve as an installable mobile PWA. Historical-site UX must work at narrow phone widths, touch-first, and under intermittent connectivity without weakening server authority.
+
+- The service worker remains read-only offline support. It must never queue or replay expedition selection, roster assignment, investigation, artifact recovery, site-state transition, or discovery-resolution mutations.
+- The existing PWA uses a network-first cache allowlist for selected GET APIs and ignores other API routes. Do not add site or expedition API routes to that allowlist by default.
+- **Current cache caveat:** `frontend/public/sw.js` presently places some user-scoped responses (`/api/v1/player`, `/api/v1/agents`, and relationship history) in an origin-wide cache. Account partitioning and account-switch isolation are not yet proven; logout and session expiry now purge the data cache (`frontend/lib/purge-user-cache.ts`) but only the session-expiry, sign-out, and account-change (`wuxia_cache_owner` mismatch) paths have e2e coverage; entries are not keyed per account. Do not claim private offline isolation, and do not add further user-scoped site/evidence responses to that cache until the cache boundary is hardened and tested.
+- A future public-site-summary endpoint may be considered for offline reflection only if its payload is explicitly public, excludes owner/private evidence, memories, candidate support, and restricted artifact content, and has bounded version/expiry semantics.
+- Sect-private site records, evidence fragments, actor-linked provenance, expedition eligibility, and interpretation candidate details remain authenticated online reads, including `GET /api/v1/sects/{sect_id}/historical-sites`. Do not put these payloads in the shared service-worker cache.
+- Online expedition commands use the existing server-side idempotency contract. Offline UI may save a local draft or show cached public site summaries, but submission requires connectivity and fresh server validation of site state, eligibility, ownership, and replay key.
+- Mobile screens use touch targets of at least 44px, safe-area-aware navigation/sheets, readable event/provenance labels, and no requirement to inspect a wide graph or table. Source links must remain usable as navigable event/person pages.
+- PWA installation/offline tests must first verify cache version upgrades, logout/account-switch isolation for existing user-scoped caches, no private site/evidence response cached, stale public summary labeling, and that offline mutation attempts do not appear committed.
+- This requirement applies to future mobile packaging as well as today's installable web app; native-like offline UX must not weaken event ownership, idempotency, or private evidence boundaries.
+
+## V. First Vertical Slice
+
+Purpose: prove two sects with equal final capability values can produce history-distinct readings while preserving a contested alternative and a lost/rediscovered example.
+
+Keep one site type: an archive ruin. One tradition: a scholar/archive tradition. One scar: archive fire. One contest: `living_legacy` versus `open_knowledge`. One rediscovery example: a recovered manuscript fragment that supports one candidate while the original archive evidence still supports the other.
+
+Proposed phases:
+
+1. A qualifying canonical archive-fire/world-history event creates one site idempotently; expedition is not involved in site creation.
+2. Site becomes discoverable and the player selects an eligible leader/team to initiate an expedition against that existing site.
+3. Successful resolver result with recovered artifact IDs produces a canonical event and evidence. Failure or no artifacts creates no knowledge evidence.
+4. Reducer creates candidates from typed event/memory/site facts; two supported candidates remain contested.
+5. A separately typed fragment event marks a lost record as rediscovered while preserving original event IDs and contest status.
+
+Counterfactual test: equalize mastery/capability state at the end of two fixtures, vary only source event/fragment history, and assert distinct candidate support/provenance. Do not add PvE/PvP effects in this vertical slice.
+
+The product choices are fixed: only the approved canonical historical-event families create sites, and the player selects the expedition roster/leader. The archive-fire predicate, passive persistence, projection worker, and owner-scoped site read route are implemented. Other producer families, expedition roster persistence/mutation, outcome materialization, and site-related gameplay effects remain implementation work; this document does not claim them to be live.
+
+## W. Acceptance Criteria
+
+- Expeditions cannot create sites; only approved canonical history handlers can.
+- Every site and transition resolves to canonical event IDs and has replay-stable identity.
+- Actor, site visibility, and expedition roster are validated server-side.
+- Same command/event replay cannot duplicate sites, outcomes, artifacts, or evidence.
+- Only structured successful artifact recovery qualifies for knowledge evidence.
+- Evidence and interpretation expose support, contradiction, time, actor, and source provenance within bounds.
+- Independent candidate support remains contested; no AI or numeric tie-break selects truth.
+- Lost/rediscovered records retain original history and add new provenance rather than overwriting it.
+- UI distinguishes absent legacy data, insufficient evidence, single reading, and contested readings.
+- No direct power bonus, automatic schism, or shared-world consequence is introduced by the initial slice.
+- Migrations are forward-only and owner/visibility boundaries have API tests.
+- PWA offline behavior caches only approved public read summaries; private evidence is not cached and no expedition/discovery mutation is queued offline.
+
+## X. Long-Term Roadmap
+
+1. **Producer contracts:** add the structured source fields/predicates above to owning event producers and test positive, near-miss, and replay/duplicate cases; most families are not currently emitted as qualifying facts.
+2. **Persistence:** site identity/lifecycle and player-selected expedition command inputs with ownership checks, idempotency, and replay tests.
+3. **Materialization:** invoke the existing deterministic resolver only from the owning lifecycle worker; write event, participants, artifact links, site state, and evidence projection atomically.
+4. **Evidence breadth:** add only producer-backed kinds and predicates; maintain contested/none/single semantics.
+5. **Historical knowledge lifecycle:** fragments, loss, rediscovery, synthesis/reconciliation as explicit event-driven projections.
+6. **Player experience:** site dossier/planner, evidence trail, contest history, and privacy-aware source links.
+7. **Shared world/PvE/PvP:** separate designs for site competition and counterplay; no automatic power meta.
+8. **Operations:** measure storage, projection size, replay duration, query authorization, and worker costs before expanding taxonomy or granularity.

@@ -17,6 +17,8 @@ class EventKind(StrEnum):
     PROMOTION = "promotion"
     BREAKTHROUGH = "breakthrough"
     INVESTIGATION = "investigation"
+    WORLD_DISASTER_OCCURRED = "world.disaster.occurred"
+    ARCHIVE_DESTROYED = "world.disaster.archive_destroyed"
 
 
 @dataclass(frozen=True)
@@ -68,3 +70,13 @@ class BreakthroughEvent(WorldEvent):
 @dataclass(frozen=True, kw_only=True)
 class InvestigationEvent(WorldEvent):
     kind: EventKind = EventKind.INVESTIGATION
+
+
+@dataclass(frozen=True, kw_only=True)
+class WorldDisasterOccurredEvent(WorldEvent):
+    kind: EventKind = EventKind.WORLD_DISASTER_OCCURRED
+
+
+@dataclass(frozen=True, kw_only=True)
+class ArchiveDestroyedEvent(WorldEvent):
+    kind: EventKind = EventKind.ARCHIVE_DESTROYED

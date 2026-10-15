@@ -15,6 +15,7 @@ from openai import AsyncAzureOpenAI
 
 from wuxia.core.config import settings
 from wuxia.core.exceptions import StorytellerError
+from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.events.models import Event
 from wuxia.domain.sect.rival_sects import RivalSectDailyEvent
 
@@ -38,6 +39,7 @@ class ChronicleRequest:
     locale: str = "en-US"
     max_events: int = 10
     max_paragraphs: int = 4
+    voice: VoiceDirective | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,7 @@ class RivalSectChronicleRequest:
     locale: str = "en-US"
     max_events: int = 8
     max_paragraphs: int = 3
+    voice: VoiceDirective | None = None
 
 
 @dataclass(frozen=True)
@@ -125,12 +128,36 @@ def _participant_names(event: Event, names_by_event: dict[str, list[str]]) -> st
     return ", ".join("unnamed participant" for _ in event.participants)
 
 
+# Who and what happened come first so the length cap never cuts them off.
+_CONTEXT_PRIORITY = (
+    "headline",
+    "summary",
+    "target_agent_name",
+    "response_kind",
+    "what_changed",
+    "consequence",
+    "who_changed",
+    "why_it_matters",
+)
+_CONTEXT_NOISE = frozenset({"system", "resolution_mode", "chapter", "action"})
+
+
 def _compact_context(context: dict, max_length: int = 180) -> str:
     if not context:
         return "no additional context"
+    first = [(k, context[k]) for k in _CONTEXT_PRIORITY if k in context]
+    rest = sorted(
+        (
+            (k, v)
+            for k, v in context.items()
+            if k not in _CONTEXT_PRIORITY
+            and not (first and (k in _CONTEXT_NOISE or str(k).endswith("_id")))
+        ),
+        key=lambda item: str(item[0]),
+    )
     compact = "; ".join(
         f"{_safe_fact_value(key, max_length=40)}={_safe_fact_value(value, max_length=120)}"
-        for key, value in sorted(context.items(), key=lambda item: str(item[0]))
+        for key, value in [*first, *rest]
     )
     return compact[:max_length]
 
@@ -142,7 +169,13 @@ def _safe_fact_value(value: object, *, max_length: int) -> str:
     return " ".join(text.split())[:max_length]
 
 
-def _validate_narrative(narrative: str, *, max_paragraphs: int) -> str:
+def _voice_lines(voice: VoiceDirective | None) -> list[str]:
+    return ["", voice.prompt_block()] if voice is not None else []
+
+
+def _validate_narrative(
+    narrative: str, *, max_paragraphs: int, voice: VoiceDirective | None = None
+) -> str:
     normalized = narrative.strip()
     if not normalized:
         raise StorytellerError("Azure OpenAI returned empty chronicle content.")
@@ -151,6 +184,8 @@ def _validate_narrative(narrative: str, *, max_paragraphs: int) -> str:
     max_words = max(max_paragraphs, 1) * 140
     if len(normalized.split()) > max_words:
         raise StorytellerError("Azure OpenAI returned chronicle content above the word budget.")
+    if voice is not None and (hits := voice.violations(normalized)):
+        raise StorytellerError(f"Azure OpenAI used banned voice phrase(s): {', '.join(hits)}.")
     return normalized
 
 
@@ -195,6 +230,7 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             "- Do not add missing motives or causal explanations.",
             "",
             f"Style instruction: {style_instruction}",
+            *_voice_lines(request.voice),
         ]
     )
     return user_prompt, trimmed_events
@@ -245,6 +281,7 @@ def build_rival_sect_chronicle_prompt(
             "- Do not add missing motives or causal explanations.",
             "",
             f"Style instruction: {style_instruction}",
+            *_voice_lines(request.voice),
         ]
     )
     return prompt, trimmed_events
@@ -269,6 +306,7 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
             locale=locale,
             max_events=request.max_events,
             max_paragraphs=request.max_paragraphs,
+            voice=request.voice,
         )
     )
 
@@ -296,6 +334,7 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
     narrative = _validate_narrative(
         choice.message.content or "",
         max_paragraphs=request.max_paragraphs,
+        voice=request.voice,
     )
     _logger.info(
         "storyteller_call_succeeded kind=daily duration_ms=%d prompt_tokens=%d completion_tokens=%d",
@@ -331,6 +370,7 @@ async def generate_rival_sect_chronicle(
             locale=locale,
             max_events=request.max_events,
             max_paragraphs=request.max_paragraphs,
+            voice=request.voice,
         )
     )
 
@@ -358,6 +398,7 @@ async def generate_rival_sect_chronicle(
     narrative = _validate_narrative(
         choice.message.content or "",
         max_paragraphs=request.max_paragraphs,
+        voice=request.voice,
     )
     _logger.info(
         "storyteller_call_succeeded kind=rival_sect duration_ms=%d prompt_tokens=%d completion_tokens=%d",

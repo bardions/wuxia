@@ -16,9 +16,13 @@ import {
 } from "./demo-data";
 import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
 import { getCsrfToken } from "./csrf";
+import { purgeCacheOnAccountChange } from "./purge-user-cache";
+import { DEFAULT_TERMS, type SectTerms } from "./terms";
 import type {
   Agent,
+  AgentMemory,
   Chronicle,
+  DailyChronicle,
   Event,
   HistoricalEpochSummary,
   OperationalDashboard,
@@ -109,11 +113,21 @@ async function requestMutation<T>({
 
 export async function getPlayer(): Promise<Player> {
   if (demoMode) return demoPlayer;
-  return request<Player>("/api/v1/player");
+  const player = await request<Player>("/api/v1/player");
+  await purgeCacheOnAccountChange(player.id);
+  return player;
 }
 export async function getChronicles(sectId?: string): Promise<Chronicle[]> {
   if (demoMode) return demoChronicles;
   return request<Chronicle[]>(`/api/v1/chronicle${sectId ? `?sect_id=${sectId}` : ""}`);
+}
+export async function getDailyChronicles(sectId: string): Promise<DailyChronicle[]> {
+  if (demoMode) return [];
+  return request<DailyChronicle[]>(`/api/v1/daily-chronicles?sect_id=${sectId}`);
+}
+export async function getAgentMemories(agentId: string): Promise<AgentMemory[]> {
+  if (demoMode) return [];
+  return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories`);
 }
 export async function getEvents(sectId?: string): Promise<Event[]> {
   if (demoMode) return demoEvents;
@@ -181,8 +195,12 @@ export async function getSectEvolution(sectId: string): Promise<SectEvolution> {
   if (demoMode) return demoEvolution;
   return request<SectEvolution>(`/api/v1/sects/${sectId}/evolution`);
 }
+export async function getSectTerms(sectId: string): Promise<SectTerms> {
+  if (demoMode) return { sect_id: sectId, pack_key: null, pack_version: null, terms: DEFAULT_TERMS };
+  return request<SectTerms>(`/api/v1/sects/${sectId}/terms`);
+}
 
-export async function executeSectAction({ sectId, action, targetAgentId, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
+export async function executeSectAction({ sectId, action, targetAgentId, actingAgentId, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
     const cost =
       action === "research" ? 20 :
@@ -192,11 +210,11 @@ export async function executeSectAction({ sectId, action, targetAgentId, respons
       action === "expedition" ? 15 :
       10;
     const momentumAfter = Math.max(0, 72 - cost);
-    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." };
+    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), acting_agent_id: actingAgentId, consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." };
   }
   return requestMutation<SectActionResult>({
     path: "/api/v1/sect-actions",
-    body: { sect_id: sectId, action, target_agent_id: targetAgentId, response_kind: responseKind, sect_size: 1, efficiency_bonus: 0 },
+    body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, response_kind: responseKind, sect_size: 1, efficiency_bonus: 0 },
     idempotencyKey,
   });
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -58,6 +59,7 @@ def build_relationship_memory_hooks(
     opportunities: list[dict],
     occurred_at: datetime,
     specialization: SectSpecialization | str | None = None,
+    agent_names: Mapping[uuid.UUID, str] | None = None,
 ) -> list[MemoryHook]:
     """Convert relationship opportunities into memory capture hooks."""
     hooks: list[MemoryHook] = []
@@ -74,6 +76,8 @@ def build_relationship_memory_hooks(
         agent_id = _parse_uuid(source_id)
         if agent_id is None:
             continue
+        target_id = _parse_uuid(item.get("target_agent_id"))
+        counterpart_name = (agent_names or {}).get(target_id) if target_id else None
 
         delta_raw = item.get("delta", 0)
         try:
@@ -116,6 +120,7 @@ def build_relationship_memory_hooks(
             category=category,
             interaction_kind=interaction_kind,
             story_hook=story_hook if isinstance(story_hook, str) else "",
+            counterpart_name=counterpart_name,
         )
 
         hooks.append(
@@ -132,6 +137,48 @@ def build_relationship_memory_hooks(
         )
 
     return hooks
+
+
+_FOUNDING_CATEGORY: dict[str, MemoryCategory] = {
+    "stay_with_them": MemoryCategory.FRIENDSHIP,
+    "ask_what_they_saw": MemoryCategory.FRIENDSHIP,
+    "invite_them_to_speak": MemoryCategory.PROMOTION,
+}
+
+
+def build_founding_response_memory_hooks(
+    *,
+    event_id: uuid.UUID,
+    response_kind: str,
+    target_agent_id: uuid.UUID,
+    elder_agent_id: uuid.UUID | None,
+    target_summary: str,
+    elder_summary: str,
+    occurred_at: datetime,
+    severity: float = 0.25,
+) -> list[MemoryHook]:
+    """Memories of a player's founding response, tied to the event that records the choice."""
+    category = _FOUNDING_CATEGORY.get(response_kind, MemoryCategory.FRIENDSHIP)
+    memory_type = _CATEGORY_MEMORY_TYPE[category]
+    weight = _emotional_weight(category=category, delta=0)
+    importance = score_importance(memory_type, event_severity=severity, emotional_weight=weight)
+    people = [(target_agent_id, target_summary)]
+    if elder_agent_id is not None and elder_agent_id != target_agent_id:
+        people.append((elder_agent_id, elder_summary))
+    return [
+        MemoryHook(
+            agent_id=agent_id,
+            summary=summary.strip(),
+            source_event_id=event_id,
+            importance=importance,
+            emotional_weight=weight,
+            timestamp=occurred_at,
+            memory_type=memory_type,
+            category=category,
+        )
+        for agent_id, summary in people
+        if summary and summary.strip()
+    ]
 
 
 def _parse_kind(value: str) -> RelationshipInteractionKind | None:
@@ -274,7 +321,17 @@ def _apply_specialization_emotion_bias(
     return emotional_weight
 
 
-def _build_summary(*, category: MemoryCategory, interaction_kind: str, story_hook: str) -> str:
+def _build_summary(
+    *,
+    category: MemoryCategory,
+    interaction_kind: str,
+    story_hook: str,
+    counterpart_name: str | None = None,
+) -> str:
+    if counterpart_name and story_hook:
+        return f"With {counterpart_name}: {story_hook}"
+    if counterpart_name:
+        return f"A moment with {counterpart_name} during {interaction_kind.replace('_', ' ')}"
     base = f"{category.value.capitalize()} memory from {interaction_kind.replace('_', ' ')}"
     if not story_hook:
         return base

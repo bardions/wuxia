@@ -51,8 +51,8 @@ class MemoryMaterializationService:
                 importance=hook.importance,
                 emotional_weight=hook.emotional_weight,
                 replay_count=0,
-                timestamp=hook.timestamp,
-                created_at=datetime.now(tz=UTC),
+                timestamp=_naive_utc(hook.timestamp),
+                created_at=_naive_utc(datetime.now(tz=UTC)),
                 expires_at=None,
                 last_recalled_at=None,
             )
@@ -61,6 +61,11 @@ class MemoryMaterializationService:
 
         await self._session.flush()
         return created
+
+
+def _naive_utc(value: datetime) -> datetime:
+    """The memories table stores timestamps without a zone; asyncpg rejects aware values."""
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
 
 
 def _memory_row_id(*, source_event_id: uuid.UUID, agent_id: uuid.UUID, summary: str) -> uuid.UUID:

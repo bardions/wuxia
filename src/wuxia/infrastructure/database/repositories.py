@@ -41,13 +41,15 @@ class SQLAlchemyAgentRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID) -> AgentORM | None:
-        stmt = select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc()).limit(2)
+        stmt = select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc()).limit(50)
         rows = (await self._session.execute(stmt)).scalars().all()
-        for row in rows:
-            traits = row.traits or []
-            if any(isinstance(trait, dict) and trait.get("role") == "founding_elder" for trait in traits) or "elder" in row.name.lower():
-                return row
-        return None
+
+        def marked(row: AgentORM, test) -> bool:
+            return any(isinstance(trait, dict) and test(trait) for trait in row.traits or [])
+
+        # Founders share a creation time, so row order says nothing about who the elder is.
+        by_role = next((r for r in rows if marked(r, lambda t: t.get("role") == "founding_elder")), None)
+        return by_role or next((r for r in rows if marked(r, lambda t: t.get("founding_order") == 1)), None)
 
     async def list(
         self,
@@ -302,6 +304,10 @@ class SQLAlchemySectActionIdempotencyRepository:
                 "target_agent_id": payload.get("target_agent_id"),
                 "consequence": payload.get("consequence") or "The sect's work has reached its next turning point.",
             }
+            acting_agent_id = payload.get("acting_agent_id")
+            if action == "research" and acting_agent_id:
+                context["evidence_types"] = ["knowledge"]
+                context["evidence_qualifier"] = "research"
             event = EventORM(
                 id=event_uuid,
                 sect_id=row.sect_id,
@@ -315,6 +321,14 @@ class SQLAlchemySectActionIdempotencyRepository:
             target_agent_id = payload.get("target_agent_id")
             if target_agent_id:
                 self._session.add(EventParticipantORM(event_id=event_uuid, agent_id=uuid.UUID(str(target_agent_id)), role=EventParticipantRole.TARGET))
+            if action == "research" and acting_agent_id:
+                self._session.add(
+                    EventParticipantORM(
+                        event_id=event_uuid,
+                        agent_id=uuid.UUID(str(acting_agent_id)),
+                        role=EventParticipantRole.INITIATOR,
+                    )
+                )
             payload["event_id"] = str(event_uuid)
             payload["completed_at"] = now.isoformat()
             row.response_payload = payload

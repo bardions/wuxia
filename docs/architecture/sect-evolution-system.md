@@ -12,6 +12,9 @@ Current implementation boundary:
 - they can share evidence and influence one another indirectly, but the sect evolution scorer does not directly rewrite specialization state or grant agent skills
 - canonical sect evolution events now feed player-facing notifications, chronicle reveal text, and read-model summaries
 - player-facing notifications now keep per-player read state through acknowledgement and dismissal, while the underlying sect evolution events remain canonical and immutable
+- a bounded Memory interpretation prototype derives replay-stable evidence from canonical event provenance and source-linked memory hooks in `src/wuxia/domain/sect/evidence.py`; it is a JSON projection, not a new progression or gameplay loop
+- independently supported `living_legacy` and `open_knowledge` readings remain contested; the owner-scoped evolution API exposes bounded provenance and the Sect Evolution UI renders it without choosing a winner
+- scheduled research can emit structured knowledge evidence only when the request assigns a sect-owned acting agent, which is persisted as the event initiator and immediately projected by the action-lifecycle worker; generic discovery and unassigned legacy research remain untagged
 
 ## Core principles
 
@@ -218,6 +221,14 @@ Current implementation note:
 - canonical mastery-path events such as school or tradition deepening should remain visible in narrative output rather than collapsing into generic mastery language
 
 Chronicles must remain fact-grounded. They may explain the pattern, but they must not invent hidden causes or imply the mastery was chosen manually.
+
+## History interpretation boundary
+
+The first interpretation concept is `memory`, evaluated from a bounded evidence ledger persisted in the existing `evolution_identity_summary` JSON. Evidence may come only from canonical event IDs/types, allowlisted structured event tags, participant IDs/roles, and memory hooks tied to the same source event. Chronicle prose, free-form context text, and model output are never evidence.
+
+The projection retains support and contradiction event IDs. When multiple interpretations have independent support, the result is `contested` and has no selected winner. It does not create schisms, alter gameplay, or replace canonical event history. Existing rows without ledger fields remain valid; no migration is required for this projection.
+
+The full discovery catalog, historical backfill, lost-discovery/rediscovery rules, UI evidence trail, and deterministic PvE/PvP consequences are future work. Extend the interpretation model only after counterfactual histories with equalized final capability totals and replay/serialization behavior are covered by tests.
 
 ## UI presentation
 

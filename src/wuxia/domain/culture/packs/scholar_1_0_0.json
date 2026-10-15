@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "key": "scholar",
+  "version": "1.0.0",
+  "display_name": "Scholar Kingdoms",
+  "names": {
+    "given": [
+      "William", "Matilda", "Roland", "Eleanor", "Godfrey", "Isolde", "Aldric", "Beatrice", "Hugh",
+      "Margery", "Osric", "Adela", "Peter", "Cecily", "Thomas", "Joan"
+    ],
+    "lineage": ["Ashford", "Whitlock", "Marlowe", "Thornbury", "Fairchild", "Hallam"],
+    "epithets": ["the Lettered", "the Even-Handed", "Keeper of the Rolls"],
+    "lineage_rule": "family"
+  },
+  "titles": {
+    "founder": "Magister",
+    "elder": "Prior",
+    "disciple": "Novice",
+    "envoy": "Legate",
+    "merchant": "Factor",
+    "traveler": "Pilgrim",
+    "guest": "Guest"
+  },
+  "terminology": {
+    "community_kind": "order",
+    "community_member": "fellow",
+    "founder": {"singular": "magister", "plural": "magistri"},
+    "founding_elder": "founding prior",
+    "elder": "prior",
+    "disciple": "novice",
+    "practitioner": "scholar",
+    "momentum": "diligence",
+    "qi": "grace",
+    "cultivation": "study",
+    "training": "lesson",
+    "breakthrough": "illumination",
+    "chronicle": "record",
+    "tradition": "rule"
+  },
+  "value_priors": {
+    "mastery": [35, 70],
+    "honor": [40, 75],
+    "knowledge": [65, 95],
+    "community": [35, 70],
+    "lineage": [30, 65],
+    "faith": [60, 90],
+    "exploration": [15, 50],
+    "order": [60, 90]
+  },
+  "voice_card": {
+    "form": "record",
+    "summary": "Dated, formal monastic chronicle. Careful attribution, plain verbs, restrained piety; every claim tied to a witness or a record.",
+    "lexicon": ["scriptorium", "vigil", "rule", "ledger"],
+    "banned": ["okay", "smartphone", "level up", "game over", "sect", "qi", "cultivation", "cultivator"],
+    "tone": ["formal", "attributed", "dispassionate"],
+    "calendar": "Years since the Founding of the Order"
+  },
+  "portrait": {
+    "layers": {
+      "hair": ["tonsure", "short_a", "veiled_a", "braid_a"],
+      "garment": ["habit_a", "tunic_a", "surcoat_a"],
+      "headwear": ["none", "hood", "coif"],
+      "accessory": ["none", "book_satchel", "writing_case"]
+    },
+    "palettes": {
+      "vellum": ["#3a2e24", "#eadfc8", "#8a6f4d"],
+      "indigo": ["#1f2a44", "#e4dccb", "#6c7aa0"]
+    }
+  },
+  "lore_snippets": [
+    {"id": "ls_vigil", "text": "A candle is kept lit in the scriptorium through every night of copying."}
+  ],
+  "realizations": {
+    "tradition_theme": {
+      "mastery": ["craft"],
+      "honor": ["probity"],
+      "knowledge": ["learning"],
+      "community": ["fellowship"],
+      "lineage": ["succession"],
+      "faith": ["devotion"],
+      "exploration": ["inquiry"],
+      "order": ["rule"]
+    },
+    "tradition_practice": {
+      "meditate": ["vigil"],
+      "train": ["copying"],
+      "seek_breakthrough": ["disputation"],
+      "forge_alliance": ["covenant"],
+      "challenge": ["debate"],
+      "mentor": ["tutelage"],
+      "betray": ["heresy"],
+      "upgrade_building": ["raising of the library"],
+      "patrol": ["night rounds"],
+      "rest": ["sabbath"]
+    },
+    "tradition_occasion": {
+      "conflict": ["after a dispute"],
+      "alliance": ["when a covenant is sealed"],
+      "breakthrough": ["at a proof"],
+      "betrayal": ["after a breach of trust"],
+      "discovery": ["at a new finding"],
+      "ritual": ["at the offices"],
+      "training": ["in the hour of study"],
+      "death": ["at a requiem"],
+      "diplomacy": ["when legates meet"],
+      "trade": ["when ledgers are exchanged"],
+      "espionage": ["when letters are intercepted"],
+      "competition": ["before a disputation"]
+    },
+    "tradition_name": {
+      "form": ["{theme} and {practice}", "{practice} of {theme}"]
+    },
+    "tradition_line": {
+      "form": ["{practice}, observed under the rule of {theme}, most often {occasion}."]
+    }
+  }
+}

@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from wuxia.core.exceptions import DomainError
+from wuxia.domain.agents.identity import CharacterIdentity
 
 # ---------------------------------------------------------------------------
 # Enumerations
@@ -296,6 +297,7 @@ class Agent:
     relationships:      list[Relationship] = field(default_factory=list)
     skills:             list[AgentSkill]   = field(default_factory=list)
     created_at:         datetime           = field(default_factory=lambda: datetime.now(UTC))
+    identity:           CharacterIdentity | None = None
 
     # --- Goals -----------------------------------------------------------
 

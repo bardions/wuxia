@@ -112,7 +112,32 @@ Canonical client target:
     "tradition_score": 58.0,
     "support_masteries": ["scholar", "diplomacy"],
     "tradition_scores": {"scholar": 49.5, "diplomacy": 45.0},
-    "mastery_focus_tier": "school"
+    "mastery_focus_tier": "school",
+    "memory_interpretation": {
+      "concept_key": "memory",
+      "status": "contested",
+      "selected_key": null,
+      "candidates": [
+        {
+          "key": "living_legacy",
+          "score": 7,
+          "supporting_event_ids": ["uuid"],
+          "contradicting_event_ids": [],
+          "supporting_character_ids": ["uuid"],
+          "evidence_kinds": ["loss", "memory"]
+        },
+        {
+          "key": "open_knowledge",
+          "score": 8,
+          "supporting_event_ids": ["uuid"],
+          "contradicting_event_ids": ["uuid"],
+          "supporting_character_ids": ["uuid"],
+          "evidence_kinds": ["knowledge", "memory"]
+        }
+      ],
+      "evaluated_at": "2026-10-12T12:00:00Z",
+      "schema_version": 1
+    }
   },
   "identity_trend": {
     "direction": "revealed",
@@ -305,6 +330,8 @@ Response `200`:
   ]
 }
 ```
+
+`identity_summary.memory_interpretation` is optional for legacy or insufficient summaries. Candidate source references are bounded UUID lists inside the owner's authorized sect response. `selected_key` is set only for a single supported candidate and is always `null` when status is `contested`. The projection reports deterministic interpretation evidence; it does not assert gameplay, schism, or PvP outcomes.
 
 Errors:
 
@@ -503,6 +530,66 @@ UI consumption guidance:
 - default notification list omits dismissed rows, so UI should remove dismissed entries immediately on success
 - keep `include_dismissed=true` views explicitly separate from the default inbox to avoid accidental resurfacing
 
+### GET /sects/{sect_id}/historical-sites
+
+Purpose:
+
+- return the authenticated sect's private historical sites plus sites with regional/world visibility
+- expose source event, source subject, location, lifecycle state, and visibility metadata for read-only presentation
+
+Validation:
+
+- enforce sect ownership before querying the site repository
+- private sites are visible only to their `origin_sect_id`; regional/world site existence may be returned to any authenticated sect
+- this endpoint is online-only and is not added to the service-worker cache allowlist
+- this endpoint does not establish expedition eligibility and does not accept expedition mutations
+
+Response `200`: array of site records with `id`, `source_event_id`, `site_kind`, `source_subject_id`, `region_id`, `origin_sect_id`, `visibility_scope`, `lifecycle_state`, `version`, `has_resolution_profile`, and `created_at`. `has_resolution_profile` only means the explicit site facts are present; it does not mean current agent/resolver inputs are complete or resolution can proceed.
+
+Errors:
+
+- `401` unauthenticated
+- `403` authenticated player does not own the requested sect
+
+### POST /sects/{sect_id}/historical-sites/{site_id}/expeditions
+
+Purpose:
+
+- persist the owner's explicit leader, roster, and strategy selection for a visible ruin site
+- return a submission receipt only; deterministic outcome resolution is not currently invoked
+
+Headers:
+
+- `Idempotency-Key: string` (1-160 non-blank characters; scoped to authenticated player)
+
+Request:
+
+```json
+{
+  "leader_agent_id": "uuid",
+  "member_agent_ids": ["uuid", "uuid"],
+  "strategy": "grouped"
+}
+```
+
+Validation:
+
+- enforce sect ownership before reading the site
+- site must be visible to the sect and have `lifecycle_state=ruin`
+- roster must be non-empty, duplicate-free, owned by the sect, and contain its selected leader
+- the same player/key and identical inputs replay the original receipt; reusing the key for different inputs returns `409`
+- persist the request in `expedition_submissions` (migration `2026_10_13_0033`); this route does not invoke the resolver or apply gameplay effects
+- online-only; not added to service-worker caching or an offline mutation queue
+
+Response `202`: submission receipt including `status=submitted` and `resolution_status=pending`. This is not a claim that the expedition has started or completed.
+
+Errors:
+
+- `403` non-owner sect or any roster member outside the sect
+- `404` site not found or not visible
+- `409` site is not expedition-ready or idempotency key reused for changed inputs
+- `422` invalid strategy, duplicate roster member, missing leader from roster, or blank idempotency key
+
 ### GET /sects/{sect_id}/evolution
 
 Purpose:
@@ -510,10 +597,15 @@ Purpose:
 - return the owned sect's current mastery scores and identity summary
 - include recent canonical sect evolution discovery events for UI-facing reason trails and reveal timing
 - include explicit identity-event history fields so clients can distinguish fresh discoveries from drift or regression
+- include a deterministic, provenance-carrying partial sect profile derived from the bounded evidence ledger
 
 Validation:
 
 - endpoint is scoped to the authenticated principal's sect ownership
+- profile values use only committed evidence records; unsupported fields are listed as unavailable, not zero
+- `as_of`, source digest, and contributions are derived from ledger records; no wall-clock generation or client-side scoring is used
+- v1 supports distinct initiated `KNOWLEDGE/research` events, reciprocal same-event sect-owned `MENTOR`/`DISCIPLE` pairs, and up to 256 recent allowlisted `system=sect_evolution` transition events at discovered/established stage. The discovery count is event transitions, not unique concepts. Contributions identify projection and root event IDs; generic arrival discovery and drift are excluded.
+- archive usage and rediscovery remain unavailable because no canonical archive-inspection/rediscovery producers currently establish them
 
 Response `200`:
 
@@ -546,7 +638,32 @@ Response `200`:
     "tradition_score": 58.0,
     "support_masteries": ["scholar", "diplomacy"],
     "tradition_scores": {"scholar": 49.5, "diplomacy": 45.0},
-    "mastery_focus_tier": "school"
+    "mastery_focus_tier": "school",
+    "memory_interpretation": {
+      "concept_key": "memory",
+      "status": "contested",
+      "selected_key": null,
+      "candidates": [
+        {
+          "key": "living_legacy",
+          "score": 7,
+          "supporting_event_ids": ["uuid"],
+          "contradicting_event_ids": [],
+          "supporting_character_ids": ["uuid"],
+          "evidence_kinds": ["loss", "memory"]
+        },
+        {
+          "key": "open_knowledge",
+          "score": 8,
+          "supporting_event_ids": ["uuid"],
+          "contradicting_event_ids": ["uuid"],
+          "supporting_character_ids": ["uuid"],
+          "evidence_kinds": ["knowledge", "memory"]
+        }
+      ],
+      "evaluated_at": "2026-10-12T12:00:00Z",
+      "schema_version": 1
+    }
   },
   "recent_discoveries": [
     {
@@ -599,6 +716,8 @@ Response `200`:
   ]
 }
 ```
+
+`identity_summary.memory_interpretation` is optional for legacy or insufficient summaries. Candidate source references are bounded UUID lists in the owner's authorized sect response. `selected_key` is set only for a single supported candidate and is always `null` when status is `contested`. This projection reports deterministic evidence; it does not assert gameplay, schism, or PvP outcomes.
 
 Errors:
 
@@ -834,6 +953,27 @@ Request body:
   "note": "Prepare for rival envoy season"
 }
 ```
+
+### POST /sect-actions
+
+Purpose:
+
+- execute a Momentum-costed sect action with an idempotency key
+- optionally assign a sect-owned agent to a scheduled research action
+
+Request body fields include:
+
+```json
+{
+  "sect_id": "uuid",
+  "action": "research",
+  "sect_size": 5,
+  "efficiency_bonus": 0.0,
+  "acting_agent_id": "uuid"
+}
+```
+
+`acting_agent_id` is optional and currently supported only for `research`. The server verifies the agent belongs to the sect, includes the assignment in the idempotency fingerprint, and persists the agent as the canonical event `initiator` on completion. The action-lifecycle worker commits that event and its evidence projection atomically. Only an explicitly assigned actor allows the research event to carry structured knowledge evidence; legacy unassigned research remains valid and untagged. Do not use a `target_agent_id` as a substitute for the actor. Daily Decisions exposes a sect-scoped optional selector and retains the assignment across retries.
 
 ### POST /relationships/interactions
 

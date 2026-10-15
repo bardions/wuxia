@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     ai_prompt_cost_per_1k_tokens_usd: float = 0.0015
     ai_completion_cost_per_1k_tokens_usd: float = 0.0020
     ai_llm_min_priority_score: float = 55.0
+    founding_cast_version: int = 2
+    founding_cast_pack_key: str = "wuxia"
+    voice_cards_enabled: bool = False
     simulation_scheduler_mode: SimulationSchedulerMode = SimulationSchedulerMode.LEGACY
     worker_poll_seconds: float = 2.0
     worker_lease_seconds: int = 60

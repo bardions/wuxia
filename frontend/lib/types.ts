@@ -34,6 +34,24 @@ export type SectEvolutionDiscovery = {
   summary: string;
 };
 
+export type MemoryInterpretationCandidate = {
+  key: "living_legacy" | "open_knowledge";
+  score: number;
+  supporting_event_ids: string[];
+  contradicting_event_ids: string[];
+  supporting_character_ids: string[];
+  evidence_kinds: string[];
+};
+
+export type MemoryInterpretation = {
+  concept_key: string;
+  status: "none" | "single" | "contested";
+  selected_key?: "living_legacy" | "open_knowledge" | null;
+  candidates: MemoryInterpretationCandidate[];
+  evaluated_at: string;
+  schema_version: number;
+};
+
 export type SectEvolution = {
   sect_id: string;
   mastery_states: SectMasteryState[];
@@ -46,6 +64,7 @@ export type SectEvolution = {
     support_masteries: string[];
     tradition_scores: Record<string, number>;
     mastery_focus_tier: string;
+    memory_interpretation?: MemoryInterpretation | null;
   };
   identity_trend: {
     direction: string;
@@ -69,6 +88,35 @@ export type Chronicle = {
   used_fallback?: boolean | null;
   generated_at: string;
   event?: { id: string; event_type: string; severity: number; occurred_at: string } | null;
+};
+
+export type AgentJournalEntry = {
+  agent_id: string;
+  agent_name: string;
+  text: string;
+  linked_event_id?: string | null;
+};
+
+export type DailyChronicle = {
+  id: string;
+  sect_id: string;
+  simulation_date: string;
+  narrative: string;
+  generation_mode: string;
+  used_fallback: boolean;
+  generated_at: string;
+  journals: AgentJournalEntry[];
+};
+
+export type AgentMemory = {
+  id: string;
+  agent_id: string;
+  summary: string;
+  memory_type: string;
+  importance: number;
+  emotional_weight: number;
+  event_id?: string | null;
+  created_at: string;
 };
 
 export type Event = {
@@ -170,6 +218,7 @@ export type SectActionResult = {
   occurred_at: string;
   event_id?: string;
   target_agent_id?: string;
+  acting_agent_id?: string;
   response_kind?: string;
   consequence?: string;
   what_changed?: string;

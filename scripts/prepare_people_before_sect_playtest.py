@@ -59,7 +59,7 @@ def validate_local_database_url(database_url: str) -> None:
 
 
 def variant_manifest(label: str, seed: uuid.UUID) -> tuple[dict[str, object], tuple[tuple[str, object, dict[str, object]], ...]]:
-    roster = AuthService._compose_founder_roster(seed)
+    roster = AuthService._compose_founder_roster(seed, generation_version=1)
     lead_name = roster[2][0]
     elder_name = roster[1][0]
     witness_name = roster[3][0]
@@ -115,7 +115,7 @@ async def create_accounts(args: argparse.Namespace, variants: list[tuple[dict[st
                 for manifest, roster in variants:
                     label = str(manifest["label"])
                     seed = uuid.UUID(str(manifest["seed"]))
-                    AuthService._compose_founder_roster = staticmethod(lambda _sect_id, fixed=roster: fixed)
+                    AuthService._compose_founder_roster = staticmethod(lambda _sect_id, fixed=roster, **_: fixed)
                     for participant_index in range(1, args.participants_per_variant + 1):
                         suffix = uuid.uuid4().hex[:10]
                         email = f"pbs-{label.lower()}-{participant_index}-{suffix}@example.test"

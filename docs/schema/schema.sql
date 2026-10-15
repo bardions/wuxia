@@ -259,6 +259,7 @@ CREATE TABLE agents (
                             CHECK (loyalty >= 0.0 AND loyalty <= 1.0),
     traits              JSONB               NOT NULL DEFAULT '[]',
     goals               JSONB               NOT NULL DEFAULT '[]',
+    identity            JSONB,
     created_at          TIMESTAMPTZ         NOT NULL DEFAULT NOW(),
     UNIQUE (sect_id, name)
 );

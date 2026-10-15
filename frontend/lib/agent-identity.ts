@@ -1,4 +1,5 @@
 import type { Agent, RelationshipHistoryEntry } from "./types";
+import { resolveTerm, type TermTable } from "./terms";
 
 export interface AgentRole {
   label: string;
@@ -6,15 +7,16 @@ export interface AgentRole {
   isElder: boolean;
 }
 
-export function deriveAgentRole(agent: Agent): AgentRole {
+export function deriveAgentRole(agent: Agent, terms?: Partial<TermTable>): AgentRole {
   const role = (agent.traits || []).find(
     (trait) => typeof trait.role === "string" && trait.role.trim(),
   )?.role as string | undefined;
+  const label = (key: Parameters<typeof resolveTerm>[1]) => resolveTerm(terms, key, { case: "title" });
 
-  if (role === "sect_master") return { label: "Sect Master", isMaster: true, isElder: true };
-  if (role === "founding_elder") return { label: "Founding Elder", isMaster: false, isElder: true };
-  if (role === "disciple") return { label: "Disciple", isMaster: false, isElder: false };
-  if (!role) return { label: "Cultivator", isMaster: false, isElder: false };
+  if (role === "sect_master") return { label: label("founder"), isMaster: true, isElder: true };
+  if (role === "founding_elder") return { label: label("founding_elder"), isMaster: false, isElder: true };
+  if (role === "disciple") return { label: label("disciple"), isMaster: false, isElder: false };
+  if (!role) return { label: label("practitioner"), isMaster: false, isElder: false };
 
   return {
     label: role.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),

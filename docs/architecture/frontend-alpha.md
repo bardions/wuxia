@@ -148,6 +148,12 @@ may show the persisted consequence while storyteller prose is still being prepar
 
 - Manifest file lives at `frontend/public/manifest.webmanifest` with icons, standalone display mode, theme colors, and PWA metadata.
 - Never place a duplicate manifest file under `frontend/app/manifest.webmanifest` to avoid Next.js App Router routing conflicts.
+- The service worker provides read-only offline reflection; it does not queue or replay gameplay mutations.
+- Historical-site offline support must default to no API caching. A deliberately public, sanitized site summary may be considered separately; sect-private evidence, fragments, actor provenance, artifact details, and interpretation candidates must not enter the shared cache.
+- The current service worker caches some user-scoped GET routes (`/api/v1/player`, `/api/v1/agents`, and relationship history) in an origin-wide cache. Treat account-partitioning and logout/account-switch purge as a prerequisite before adding any additional private site/evidence cache or claiming private offline isolation.
+- Expedition selection and resolution require an online server request with fresh site, ownership, and roster validation. Offline UI may show safe cached public summaries or drafts, but a local draft is never a committed action.
+- Mobile history/site screens must work at narrow widths with 44px touch targets, safe-area-aware navigation/sheets, and no wide-table or graph dependency for core evidence reading.
+- Before enabling any site-summary cache, test cache version upgrades, logout/account-switch isolation, stale-summary labeling, and absence of private evidence in cached responses.
 
 ## Verification and Deployment
 

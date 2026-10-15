@@ -30,11 +30,14 @@ class _SessionStub:
         self.added: list[object] = []
         self._sect = None
         self._goal_rows: list[list[dict[str, object]]] = []
+        self._participant_rows: list[tuple[uuid.UUID, object]] = []
 
     async def execute(self, query):
         query_text = str(query)
         if "agents.goals" in query_text:
             return _Result(self._goal_rows)
+        if "event_participants.agent_id" in query_text:
+            return _Result(self._participant_rows)
         return _Result(self._outbox_rows)
 
     async def get(self, _model, obj_id, **kwargs):
@@ -136,7 +139,8 @@ async def test_relationship_consumer_captures_promotion_memories(monkeypatch) ->
     assert len(memory_rows) == 2
     assert any("Promotion memory" in row.summary for row in memory_rows)
     assert all(row.source_event_id == event_id for row in memory_rows)
-    assert all(row.timestamp == now for row in memory_rows)
+    # the memories table stores naive UTC
+    assert all(row.timestamp == now.astimezone(UTC).replace(tzinfo=None) for row in memory_rows)
 
 
 @pytest.mark.asyncio
@@ -248,7 +252,9 @@ async def test_relationship_consumer_maps_humiliation_to_defeat_memory(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_relationship_consumer_materializes_sect_evolution_discovery_events(monkeypatch) -> None:
+async def test_relationship_consumer_materializes_sect_evolution_discovery_events(
+    monkeypatch,
+) -> None:
     now = datetime.now(tz=UTC)
     event_id = uuid.uuid4()
     sect_id = uuid.uuid4()
@@ -321,14 +327,21 @@ async def test_relationship_consumer_materializes_sect_evolution_discovery_event
 
     assert processed == 1
     discovery_events = [
-        item for item in session.added
+        item
+        for item in session.added
         if getattr(item, "event_type", None) == simulation_module.EventType.DISCOVERY
         and getattr(item, "context", {}).get("system") == "sect_evolution"
     ]
     assert discovery_events
     assert any(item.context.get("discovery_type") == "mastery" for item in discovery_events)
-    assert any(item.context.get("stage") == SectEvolutionStage.DISCOVERED.value for item in discovery_events)
-    assert any(SectMasteryKind.SCHOLAR.value in item.context.get("dominant_masteries", []) for item in discovery_events)
+    assert any(
+        item.context.get("stage") == SectEvolutionStage.DISCOVERED.value
+        for item in discovery_events
+    )
+    assert any(
+        SectMasteryKind.SCHOLAR.value in item.context.get("dominant_masteries", [])
+        for item in discovery_events
+    )
 
 
 @pytest.mark.asyncio
@@ -393,13 +406,15 @@ async def test_relationship_consumer_materializes_sect_evolution_drift_events(mo
             "stage": "discovered",
         },
     )
-    session._goal_rows = [[
-        {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
-        {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
-        {"goal_type": "lead_sect", "priority": 1.0, "progress": 1.0, "completed": True},
-        {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
-        {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
-    ]]
+    session._goal_rows = [
+        [
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "build_alliance", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "lead_sect", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+            {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
+        ]
+    ]
     worker = DailySimulationWorker(session)  # type: ignore[arg-type]
 
     monkeypatch.setattr(simulation_module, "StoryORM", _FakeStory)
@@ -410,10 +425,14 @@ async def test_relationship_consumer_materializes_sect_evolution_drift_events(mo
 
     assert processed == 1
     drift_events = [
-        item for item in session.added
+        item
+        for item in session.added
         if getattr(item, "event_type", None) == simulation_module.EventType.DISCOVERY
         and getattr(item, "context", {}).get("discovery_type") == "mastery_drift"
     ]
     assert drift_events
     assert drift_events[0].context.get("mastery") == "sword"
-    assert drift_events[0].context.get("summary") == "Sect mastery in sword recedes from public recognition."
+    assert (
+        drift_events[0].context.get("summary")
+        == "Sect mastery in sword recedes from public recognition."
+    )

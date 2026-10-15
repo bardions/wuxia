@@ -18,6 +18,7 @@ Daily Decisions gives the player a clear answer to: **Which part of the sect rec
 - Supported actions invalidate player, events, and Chronicle queries after the server response.
 - Pending, insufficient Momentum, unavailable-contract, failure, and successful-commit states are distinct.
 - Demo mode may show a deterministic preview result, but live execution remains server-authoritative.
+- Research confirmation includes a sect-scoped `Research led by` selector populated from the agents read endpoint. `No person assigned` remains valid; a selected agent is submitted as `acting_agent_id`, and the server validates membership and persists it as the canonical initiator. The selected person is preserved on retry through the same idempotent decision flow. Never infer an actor from an action target.
 
 ## Meaningful choice model
 

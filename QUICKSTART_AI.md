@@ -15,9 +15,12 @@ Read this file before touching code. Then follow the exact sequence below.
 5. If task is worker/deploy related, read:
    - `docs/architecture/worker-execution-plane-closed-alpha.md`
    - `docs/deployment/azure-container-apps-runbook.md`
-6. If task is sect identity or evolution related, read only:
+6. If task is sect identity or evolution related, read:
   - `docs/architecture/emergent-sect-identity.md`
   - one owning implementation file chosen by path-scoped search
+  - for evidence-ledger or history-interpretation changes, use `.github/skills/sect-evolution/SKILL.md` and `src/wuxia/domain/sect/evidence.py` as the domain guidance and owning implementation
+  - for historical-site, ruin, discovery, or expedition architecture, also read `docs/architecture/historical-sites-discoveries-and-expeditions.md`; expeditions must not create sites, and the current ruins resolver is not production-wired
+  - for mobile/PWA site or expedition UX, also read `docs/architecture/frontend-alpha.md` and `docs/architecture/frontend-backend-integration-handoff.md`; offline behavior is read-only and private evidence must not be cached
 7. If task is release-scope related, read:
    - `docs/package/18_CLOSED_ALPHA_EXECUTION_PLAN.md`
 8. If task is product/roadmap/balance related, read:

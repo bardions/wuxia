@@ -121,4 +121,5 @@ def build_story_hook(
         return "possible reconciliation arc opened"
     if score_before >= 20 > score_after:
         return "fracture arc opened after goodwill collapse"
-    return f"{kind.value} changed leverage in their power balance"
+    frame = _INTERACTION_RULES[kind].narrative_frame
+    return f"{frame[:1].upper()}{frame[1:]}."

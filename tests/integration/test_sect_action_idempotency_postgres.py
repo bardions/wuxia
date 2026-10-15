@@ -48,8 +48,7 @@ async def integration_engine():
     try:
         yield engine
     finally:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.drop_all)
+        # Other integration tests share this migrated schema; tables are cleaned, never dropped.
         await engine.dispose()
 
 

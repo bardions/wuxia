@@ -190,3 +190,18 @@ For each migration touching core gameplay state, include assertions/tests for:
 - Relationships: directional relation uniqueness and score bounds
 - Memories: source-event references and retention fields
 - Events: append-only behavior and event type compatibility
+
+## Character Identity Migration (expand / backfill / dual-write / switch reads / contract)
+
+`agents.identity` (JSONB, nullable) holds `CharacterIdentity`; `agents.name` stays as its formal form.
+
+1. **Expand** (`2026_10_09_0031`): add the column; leave `name` and `uq_agents_sect_id_name` alone.
+2. **Backfill** (same revision, idempotent, NULL rows only): stored name parts that reproduce `name` are
+   split; every other row becomes one given name with `source = legacy_name`.
+3. **Dual-write**: new agents (founders, arrivals) write `identity` and `name` together; founder provisioning
+   is idempotent by `founding_order`, not by name.
+4. **Switch reads**: use `resolve_identity`, which trusts a stored record only while it still matches `name`.
+5. **Contract** (separate forward revision, later): replace `uq_agents_sect_id_name` once no code treats a
+   display name as a key; then retire `legacy_name` rows by re-splitting where the pack allows.
+
+Roles come from `traits[0].role` / `founding_order` and relationships, never from names.

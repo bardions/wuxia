@@ -14,6 +14,8 @@ The goal is to let player-owned sects interact with one another through the same
 
 This is not a separate multiplayer mode. It is an expansion of the sect-history simulator into a shared social world.
 
+Historical places and their discoveries use the event-first design in `historical-sites-discoveries-and-expeditions.md`. Shared-world rivalry may alter access, stewardship, or interpretation only through canonical events; it cannot cause an expedition to spawn a site or let narrative prose establish site history.
+
 ## Product Role
 
 World interaction exists to deepen emotional attachment and long-term retention.

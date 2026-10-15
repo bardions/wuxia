@@ -10,7 +10,13 @@ from sqlalchemy import and_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.core.api_errors import ApiError
+from wuxia.application.founding_cast import (
+    CAST_VERSION_V1,
+    CAST_VERSION_V2,
+    compose_founding_cast_v2,
+)
 from wuxia.core.config import settings
+from wuxia.core.exceptions import DomainError
 from wuxia.core.security import (
     decode_access_token,
     hash_password,
@@ -20,6 +26,7 @@ from wuxia.core.security import (
     issue_refresh_token,
     verify_password,
 )
+from wuxia.domain.agents.identity import CharacterIdentity
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import (
     SectSpecialization,
@@ -210,16 +217,21 @@ class AuthService:
         *,
         sect_id: uuid.UUID,
         created_at: datetime,
+        generation_version: int | None = None,
     ) -> None:
-        """Create a stable, sect-seeded cast from authored character components."""
-        roster = self._compose_founder_roster(sect_id)
-        existing_names = set(
-            (
-                await self._session.scalars(
-                    select(AgentORM.name).where(AgentORM.sect_id == sect_id)
-                )
-            ).all()
-        )
+        """Create a stable, sect-seeded cast; sects that already have a cast keep its version."""
+        existing_orders: set[int] = set()
+        existing_rows = (
+            await self._session.scalars(select(AgentORM.traits).where(AgentORM.sect_id == sect_id))
+        ).all()
+        for traits in existing_rows:
+            if isinstance(traits, list) and traits and isinstance(traits[0], dict):
+                order = traits[0].get("founding_order")
+                if isinstance(order, int):
+                    existing_orders.add(order)
+        if generation_version is None and existing_rows:
+            generation_version = await self._existing_cast_version(sect_id)
+        roster = self._compose_founder_roster(sect_id, generation_version=generation_version)
         agents = [
             AgentORM(
                 sect_id=sect_id,
@@ -229,20 +241,49 @@ class AuthService:
                 loyalty=0.8 if role_metadata["role"] != "sect_master" else 1.0,
                 traits=[role_metadata],
                 goals=[],
+                identity=CharacterIdentity.from_legacy_name(
+                    name,
+                    title=role_metadata.get("title"),  # type: ignore[arg-type]
+                    name_parts=role_metadata.get("name_parts"),  # type: ignore[arg-type]
+                ).to_dict(),
                 created_at=created_at,
             )
             for name, stage, role_metadata in roster
-            if name not in existing_names
+            if role_metadata["founding_order"] not in existing_orders
         ]
         if agents:
             self._session.add_all(agents)
             await self._session.flush()
 
+    async def _existing_cast_version(self, sect_id: uuid.UUID) -> int | None:
+        rows = (
+            await self._session.scalars(
+                select(AgentORM.traits).where(AgentORM.sect_id == sect_id).limit(1)
+            )
+        ).all()
+        for traits in rows:
+            if isinstance(traits, list) and traits and isinstance(traits[0], dict):
+                return int(traits[0].get("cast_generation_version", CAST_VERSION_V1))
+        return None
+
     @staticmethod
     def _compose_founder_roster(
         sect_id: uuid.UUID,
+        generation_version: int | None = None,
     ) -> tuple[tuple[str, CultivationStage, dict[str, object]], ...]:
-        """Compose one reproducible cast; persisted sect identity is the seed."""
+        """Dispatch by generation version; None means the version configured for new sects."""
+        version = settings.founding_cast_version if generation_version is None else generation_version
+        if version == CAST_VERSION_V1:
+            return AuthService._compose_founder_roster_v1(sect_id)
+        if version == CAST_VERSION_V2:
+            return compose_founding_cast_v2(sect_id)
+        raise DomainError(f"Unsupported founding cast generation version: {version}")
+
+    @staticmethod
+    def _compose_founder_roster_v1(
+        sect_id: uuid.UUID,
+    ) -> tuple[tuple[str, CultivationStage, dict[str, object]], ...]:
+        """V1: Python-random based; frozen so sects created under it stay valid."""
         names = (
             "Shen Tao", "Lan Mei", "Qiu Ren", "Bao Lin", "Jia Wen",
             "Yun Zhao", "Wei Fang", "Hai Rong", "Mu Chen", "Lei Jun",

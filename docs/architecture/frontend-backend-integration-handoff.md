@@ -133,6 +133,18 @@ Preview and execution must call the same domain rules. Do not duplicate cost, el
 
 The backend now includes durable idempotency support for sect-action mutations. Client retries should continue sending a stable idempotency key so replays return the original result without duplicate Momentum spend or duplicate canonical events.
 
+## Historical Sites and Mobile PWA Boundary
+
+The canonical design is `docs/architecture/historical-sites-discoveries-and-expeditions.md`. Historical site existence comes from qualifying canonical world-history events; expedition actions only consume existing sites and never create them. Site/expedition APIs and persistence are still future work.
+
+The installable mobile PWA remains read-only offline:
+
+- Do not queue ruin/expedition selection, roster, investigation, outcome, or evidence mutations while offline.
+- Do not add sect-private site/evidence/artifact/interpretation endpoints to the service-worker cache allowlist.
+- The current service worker already caches user-scoped player, agent, and relationship-history GETs in an origin-wide cache. Account partitioning and logout/account-switch purge need hardening before claiming private-data offline isolation or caching additional user-scoped site data.
+- A future public site-summary cache requires a sanitized public API shape, explicit staleness/version behavior, and cross-account cache-isolation tests. It must omit private evidence and participant details.
+- Expedition submission always requires a live backend round trip that validates site state, sect ownership, selected members, and idempotency.
+
 ## Authentication integration
 
 FastAPI auth endpoints are under `/api/v1/auth`.
