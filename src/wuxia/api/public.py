@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, status
-from sqlalchemy import String, cast, func, select, text
-from sqlalchemy.orm import aliased
+from sqlalchemy import String, cast, func, or_, select, text
+from sqlalchemy.orm import aliased, selectinload
 
 from wuxia.api.dependencies import (
     AgentQuery,
@@ -32,10 +32,12 @@ from wuxia.api.schemas import (
     AgentJournalRead,
     AgentRead,
     DailyChronicleRead,
+    DailyChronicleSourceRead,
     build_player_notification,
     build_sect_summary,
     ChronicleRead,
     EventRead,
+    EventConsequencesRead,
     PlayerRead,
     PlayerNotificationRead,
     PlayerNotificationBatchStateMutationRead,
@@ -63,12 +65,15 @@ from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
+from wuxia.infrastructure.database.orm.stories import StoryORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 
 router = APIRouter()
 
@@ -630,6 +635,119 @@ async def list_events(
     return [EventRead.model_validate(event) for event in events]
 
 
+@router.get("/events/{event_id}/consequences", response_model=EventConsequencesRead)
+async def get_event_consequences(
+    event_id: UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+) -> EventConsequencesRead:
+    event = await session.scalar(
+        select(EventORM).join(SectORM, SectORM.id == EventORM.sect_id).where(
+            EventORM.id == event_id, SectORM.player_id == principal.player_id,
+        ).options(selectinload(EventORM.participants))
+    )
+    if event is None:
+        raise ApiError(code="EVENT_NOT_FOUND", message="Event record not found.", status=404)
+
+    source_keys = ("source_event_id", "root_event_id", "relationship_event_id")
+    source_ids: list[UUID] = []
+    for key in source_keys:
+        value = (event.context or {}).get(key)
+        if not isinstance(value, str):
+            continue
+        try:
+            source_ids.append(UUID(value))
+        except ValueError:
+            continue
+    linked = list((await session.scalars(
+        select(EventORM).where(
+            EventORM.sect_id == event.sect_id, EventORM.id != event.id,
+            or_(
+                EventORM.id.in_(source_ids),
+                *(EventORM.context[key].as_string() == str(event.id) for key in source_keys),
+            ),
+        ).options(selectinload(EventORM.participants))
+        .order_by(EventORM.occurred_at, EventORM.id).limit(201)
+    )).all())
+    ids = [event.id, *(row.id for row in linked[:200])]
+    relationships = list((await session.scalars(
+        select(RelationshipChangeORM).where(
+            RelationshipChangeORM.sect_id == event.sect_id,
+            RelationshipChangeORM.relationship_event_id.in_(ids),
+        ).order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id).limit(201)
+    )).all())
+    memories = list((await session.scalars(
+        select(MemoryORM).join(AgentORM, AgentORM.id == MemoryORM.agent_id).where(
+            AgentORM.sect_id == event.sect_id,
+            or_(
+                MemoryORM.source_event_id.in_(ids),
+                MemoryORM.source_event_id.is_(None) & MemoryORM.event_id.in_(ids),
+            ),
+        ).order_by(MemoryORM.timestamp, MemoryORM.id).limit(201)
+    )).all())
+    chronicles = list((await session.scalars(
+        select(StoryORM).where(StoryORM.sect_id == event.sect_id, StoryORM.event_id.in_(ids))
+        .order_by(StoryORM.generated_at, StoryORM.id).limit(201)
+    )).all())
+    journal_rows = (await session.execute(
+        select(AgentJournalORM, AgentORM.name)
+        .join(AgentORM, AgentORM.id == AgentJournalORM.agent_id).where(
+            AgentJournalORM.sect_id == event.sect_id,
+            AgentORM.sect_id == event.sect_id,
+            AgentJournalORM.linked_event_id.in_(ids),
+        ).order_by(AgentJournalORM.created_at, AgentJournalORM.id).limit(201)
+    )).all()
+    event_date = event.occurred_at.date()
+    day_start = datetime.combine(event_date, datetime.min.time())
+    day_end = day_start + timedelta(days=1)
+    daily_rows = list((await session.scalars(
+        select(DailyChronicleORM).join(
+            DailySimulationRunORM, DailySimulationRunORM.id == DailyChronicleORM.run_id,
+        ).where(
+            DailyChronicleORM.sect_id == event.sect_id,
+            DailyChronicleORM.simulation_date == event_date,
+            DailySimulationRunORM.sect_id == event.sect_id,
+        ).order_by(DailyChronicleORM.generated_at, DailyChronicleORM.id).limit(201)
+    )).all())
+    day_event_ids = list((await session.scalars(
+        select(EventORM.id).where(
+            EventORM.sect_id == event.sect_id,
+            EventORM.occurred_at >= day_start,
+            EventORM.occurred_at < day_end,
+        ).order_by(EventORM.occurred_at, EventORM.id).limit(501)
+    )).all())
+    return EventConsequencesRead(
+        event=EventRead.model_validate(event),
+        linked_events=[EventRead.model_validate(row) for row in linked[:200]],
+        relationships=[RelationshipHistoryEntryRead.model_validate(row) for row in relationships[:200]],
+        memories=[AgentMemoryRead.model_validate(row) for row in memories[:200]],
+        chronicles=[ChronicleRead.model_validate(row) for row in chronicles[:200]],
+        daily_chronicles=[
+            DailyChronicleSourceRead(
+                chronicle=DailyChronicleRead(
+                    id=row.id,
+                    sect_id=row.sect_id,
+                    simulation_date=row.simulation_date,
+                    narrative=row.narrative,
+                    generation_mode=row.generation_mode,
+                    used_fallback=row.used_fallback,
+                    generated_at=row.generated_at,
+                ),
+                source_event_ids=day_event_ids[:500],
+            )
+            for row in daily_rows[:200]
+        ],
+        journals=[AgentJournalRead(
+            agent_id=row.agent_id, agent_name=name, text=row.entry_text,
+            linked_event_id=row.linked_event_id,
+        ) for row, name in journal_rows[:200]],
+        truncated=any(
+            len(rows) > 200
+            for rows in (linked, relationships, memories, chronicles, journal_rows, daily_rows)
+        ) or len(day_event_ids) > 500,
+    )
+
+
 @router.get("/chronicle", response_model=list[ChronicleRead])
 async def list_chronicle(
     service: ChronicleQuery,
@@ -753,7 +871,8 @@ async def list_agent_memories(
     session: DB,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
-    limit: int = Query(default=10, ge=1, le=50),
+    limit: int = Query(default=50, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
 ) -> list[AgentMemoryRead]:
     await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=agent_id)
     memories = (
@@ -761,8 +880,13 @@ async def list_agent_memories(
             await session.execute(
                 select(MemoryORM)
                 .where(MemoryORM.agent_id == agent_id)
-                .order_by(MemoryORM.importance.desc(), MemoryORM.created_at.desc())
+                .order_by(
+                    MemoryORM.importance.desc(),
+                    MemoryORM.created_at.desc(),
+                    MemoryORM.id.asc(),
+                )
                 .limit(limit)
+                .offset(offset)
             )
         )
         .scalars()

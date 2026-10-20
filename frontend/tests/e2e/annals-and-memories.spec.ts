@@ -82,16 +82,30 @@ test("an empty or failing annals read is stated plainly", async ({ page, context
 
 test("a person's profile lists what they remember", async ({ page, context }) => {
   await base(page, context);
-  await page.route(`${API}/agents/agent-1/memories**`, (route) =>
-    route.fulfill(
-      json([
-        { id: "m1", agent_id: "agent-1", summary: "Lin Mei was heard privately before the circle decided.", memory_type: "friendship", importance: 0.7, emotional_weight: 0.6, event_id: "e1", created_at: "2026-09-02T09:00:00Z" },
-      ]),
-    ),
-  );
+  let requestedLimit: string | null = null;
+  const olderMemory = { id: "m51", agent_id: "agent-1", summary: "An older recollection remains in the archive.", memory_type: "friendship", importance: 0.4, emotional_weight: 0.3, event_id: "e51", created_at: "2026-08-02T09:00:00Z" };
+  await page.route(`${API}/agents/agent-1/memories**`, (route) => {
+    const url = new URL(route.request().url());
+    requestedLimit = url.searchParams.get("limit");
+    const offset = Number(url.searchParams.get("offset"));
+    const page = offset === 0
+      ? Array.from({ length: 50 }, (_, index) => ({
+          id: `m${index + 1}`, agent_id: "agent-1",
+          summary: index === 0 ? "Lin Mei was heard privately before the circle decided." : `Memory ${index + 1} was recorded.`,
+          memory_type: "friendship", importance: 0.7, emotional_weight: 0.6,
+          event_id: `e${index + 1}`, created_at: "2026-09-02T09:00:00Z",
+        }))
+      : [olderMemory];
+    return route.fulfill(json(page));
+  });
   await page.goto("/agents/agent-1");
   await expect(page.getByRole("heading", { name: "Remembered" })).toBeVisible();
-  await expect(page.getByTestId("agent-memory")).toHaveText("Lin Mei was heard privately before the circle decided.");
+  await expect(page.getByTestId("agent-memory").first()).toContainText("Lin Mei was heard privately before the circle decided.");
+  await expect(page.getByTestId("agent-memory").first().getByRole("link", { name: "Source event" })).toHaveAttribute("href", "/story-chains/e1");
+  expect(requestedLimit).toBe("50");
+  await page.getByRole("button", { name: "Older memories" }).click();
+  await expect(page.getByTestId("agent-memory")).toContainText(olderMemory.summary);
+  await expect(page.getByRole("button", { name: "Newer memories" })).toBeVisible();
 });
 
 test("a person with no memories and a failed memory read are told apart", async ({ page, context }) => {

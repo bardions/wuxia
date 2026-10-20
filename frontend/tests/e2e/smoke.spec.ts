@@ -187,7 +187,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Confirm decision" }).click();
-  await expect(page.getByText("The sect is already moving.")).toBeVisible();
+  await expect(page.getByText(/^Decision (recorded|resolved)\.$/)).toBeVisible();
 
   expect(actionAttempts).toBe(2);
   expect(idempotencyKeys[0]).not.toEqual("");

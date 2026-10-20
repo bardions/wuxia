@@ -186,9 +186,9 @@ def _score_action(
     action_type: ActionType,
     agent: Agent,
     evaluation: Evaluation,
+    now: datetime,
 ) -> float:
     score = 0.0
-    now = datetime.now(UTC)
 
     # 1. Stimulus affinity
     for ss in evaluation.scored_stimuli:
@@ -242,6 +242,8 @@ def decide(
     *,
     noise: float = 0.0,
     rng: random.Random | None = None,
+    now: datetime | None = None,
+    available_actions: frozenset[ActionType] | None = None,
 ) -> Decision:
     """
     Rule-based action selection. No AI.
@@ -256,10 +258,11 @@ def decide(
         Decision containing the winning Action and all candidate scores.
     """
     _rng = rng or random.Random()
+    now = now or datetime.now(UTC)
 
     scores: dict[ActionType, float] = {}
     for action_type in ActionType:
-        base = _score_action(action_type, agent, evaluation)
+        base = _score_action(action_type, agent, evaluation, now)
         jitter = _rng.gauss(0, noise) if noise > 0 else 0.0
         scores[action_type] = round(base + jitter, 4)
 
@@ -268,6 +271,8 @@ def decide(
 
     # Build the winning Action
     for action_type, score in ranked:
+        if available_actions is not None and action_type not in available_actions:
+            continue
         action = _build_action(action_type, agent, score)
         if action is not None:
             return Decision(action=action, all_scores=scores)

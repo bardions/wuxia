@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from wuxia.application.chronicle_service import ChronicleService
+from wuxia.domain.chronicle import MemoryFactRecord
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.infrastructure.ai.storyteller import (
     STATIC_SYSTEM_PROMPT,
@@ -126,6 +127,39 @@ def test_build_daily_chronicle_prompt_only_references_supplied_events():
     assert "Chen Yu" in prompt
     assert "hidden court scandal" not in prompt
     assert str(excluded.id) not in prompt
+
+
+def test_prompt_includes_selected_source_linked_memory_as_subjective_recollection():
+    event = _event(severity=0.7, offset_minutes=0)
+    memory = MemoryFactRecord(
+        memory_id=uuid.uuid4(),
+        agent_id=event.participants[0].agent_id,
+        agent_name="Wei Xiu",
+        source_event_id=event.id,
+        summary="Wei Xiu felt heard before the circle decided.",
+    )
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(events=[event], memory_facts=[memory]),
+    )
+
+    assert "Selected character recollections (subjective memories" in prompt
+    assert f"source_event_id={event.id}" in prompt
+    assert "recollection=Wei Xiu felt heard before the circle decided." in prompt
+    assert "Only use a memory in the exact attributed form" in prompt
+
+
+def test_prompt_sanitizes_memory_recollection_delimiters():
+    event = _event(severity=0.7, offset_minutes=0)
+    memory = MemoryFactRecord(
+        memory_id=uuid.uuid4(), agent_id=event.participants[0].agent_id,
+        agent_name="Wei Xiu", source_event_id=event.id,
+        summary="Wei Xiu was heard | <before the decision>.",
+    )
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(events=[event], memory_facts=[memory]),
+    )
+    assert "Wei Xiu was heard / (before the decision)." in prompt
+    assert "<before the decision>" not in prompt
 
 
 @pytest.mark.asyncio

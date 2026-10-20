@@ -103,6 +103,9 @@ class RelationshipService:
         target_agent_id: uuid.UUID,
         interaction_kind: RelationshipInteractionKind,
         occurred_at: datetime,
+        event_id: uuid.UUID | None = None,
+        action_id: uuid.UUID | None = None,
+        action_context: dict | None = None,
     ) -> RelationshipUpdateResult:
         if source_agent_id == target_agent_id:
             raise DomainError("Relationship interaction requires two different agents.")
@@ -142,13 +145,15 @@ class RelationshipService:
         source_rel.updated_at = occurred_at
         target_rel.updated_at = occurred_at
 
-        relationship_event = EventORM(
-            sect_id=sect_id,
-            event_type=rule.event_type,
-            severity=self._severity_from_changes(rule.source_delta, rule.target_delta),
-            context={
+        event_values = {
+            "sect_id": sect_id,
+            "event_type": rule.event_type,
+            "severity": self._severity_from_changes(rule.source_delta, rule.target_delta),
+            "context": {
+                **(action_context or {}),
                 "system": "relationship",
                 "interaction_kind": interaction_kind.value,
+                "agent_action_id": str(action_id) if action_id else None,
                 "narrative_frame": rule.narrative_frame,
                 "source": {
                     "agent_id": str(source_agent_id),
@@ -169,8 +174,11 @@ class RelationshipService:
                     "type_after": target_rel.relationship_type.value,
                 },
             },
-            occurred_at=occurred_at,
-        )
+            "occurred_at": occurred_at,
+        }
+        if event_id is not None:
+            event_values["id"] = event_id
+        relationship_event = EventORM(**event_values)
         self._session.add(relationship_event)
         await self._session.flush()
 
@@ -232,6 +240,7 @@ class RelationshipService:
 
         self._session.add(
             EventOutboxORM(
+                id=uuid.uuid5(relationship_event.id, "relationship-outbox"),
                 event_id=relationship_event.id,
                 kind="story.opportunity.relationship",
                 idempotency_key=f"relationship-opportunity:{relationship_event.id}",
@@ -246,7 +255,7 @@ class RelationshipService:
                 },
                 metadata_json={"source": "relationship_service"},
                 status="pending",
-                created_at=datetime.now(tz=UTC),
+                created_at=occurred_at if action_id else datetime.now(tz=UTC),
             )
         )
 
@@ -282,6 +291,10 @@ class RelationshipService:
             return row
 
         row = RelationshipORM(
+            id=uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"relationship:{sect_id}:{source_agent_id}:{target_agent_id}",
+            ),
             sect_id=sect_id,
             source_agent_id=source_agent_id,
             target_agent_id=target_agent_id,
@@ -333,6 +346,10 @@ class RelationshipService:
         occurred_at: datetime,
     ) -> RelationshipChangeORM:
         return RelationshipChangeORM(
+            id=uuid.uuid5(
+                event_id,
+                f"relationship-change:{opportunity.source_agent_id}:{opportunity.target_agent_id}",
+            ),
             sect_id=sect_id,
             source_agent_id=opportunity.source_agent_id,
             target_agent_id=opportunity.target_agent_id,

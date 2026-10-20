@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Sequence
 
-from wuxia.domain.chronicle import FactSet, enforce_grounding
+from wuxia.domain.chronicle import FactSet, MemoryFactRecord, enforce_grounding
 from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
 from wuxia.domain.events.models import Event, EventType
@@ -99,6 +99,8 @@ _FOUNDING_OPENING_NARRATIVE_BONUS = 25.0
 class ChronicleBudget:
     max_events: int = 10
     max_fact_chars: int = 1800
+    max_memories: int = 30
+    max_memories_per_agent: int = 3
     max_daily_words: int = 400
     max_journal_entries: int = 6
     max_journal_words: int = 70
@@ -140,6 +142,7 @@ class ChroniclePipelineResult:
     what_happens_next: str | None = None
     future_pressure: str | None = None
     unresolved_question: str | None = None
+    selected_memory_ids: tuple[uuid.UUID, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -150,6 +153,8 @@ class MemorySignal:
     importance: float
     emotional_weight: float
     memory_type: str
+    memory_id: uuid.UUID | None = None
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -214,15 +219,37 @@ class ChroniclePipeline:
         voice: VoiceDirective | None = None,
     ) -> ChroniclePipelineResult:
         evolution_signal = self._normalize_sect_evolution(sect_evolution)
+        candidate_memories = self._select_memories(memories, events=events)
         prioritized = self._prioritize_events(
             events=events,
-            memories=memories,
+            memories=candidate_memories,
             relationships=relationships,
             sect_specialization=sect_specialization,
         )
         selected = self._fit_budget(prioritized)
+        selected_participant_ids = {
+            participant.agent_id
+            for item in selected
+            for participant in item.event.participants
+        }
+        selected_memories = self._select_memories(
+            candidate_memories,
+            events=[item.event for item in selected],
+            agent_ids=selected_participant_ids,
+        )
         selected_discoveries = self._selected_sect_evolution_discoveries(
             [item.event for item in selected]
+        )
+        selected_events = [item.event for item in selected]
+        selected_event_ids = {event.id for event in selected_events}
+        selected_relationships = [
+            relationship
+            for relationship in self._normalize_relationships(relationships)
+            if relationship.last_event_id in selected_event_ids
+        ]
+        memory_facts = self._build_memory_facts(
+            selected_memories,
+            agent_names=agent_names,
         )
 
         (
@@ -234,7 +261,7 @@ class ChroniclePipeline:
             unresolved_question,
         ) = self._derive_daily_hooks(
             events=[item.event for item in selected] if selected else events,
-            memories=memories,
+            memories=selected_memories,
             relationships=relationships,
             agent_names=agent_names,
             sect_evolution=evolution_signal,
@@ -251,8 +278,9 @@ class ChroniclePipeline:
         if allow_llm and selected and self._llm_is_warranted(selected):
             try:
                 llm_result = await self._generate_with_llm(
-                    events=[item.event for item in selected],
+                    events=selected_events,
                     participant_names_by_event=participant_names_by_event or {},
+                    memory_facts=memory_facts,
                     style=style or self.default_style,
                     locale=effective_locale,
                     voice=voice,
@@ -292,9 +320,10 @@ class ChroniclePipeline:
             grounding = enforce_grounding(
                 daily,
                 FactSet.from_chronicle_inputs(
-                    events=list(events),
+                    events=selected_events,
                     agent_names=agent_names,
-                    relationships=list(relationships),
+                    relationships=selected_relationships,
+                    memories=memory_facts,
                     allowed_terms=_voice_terms(voice),
                     flavor_words=voice.lexicon if voice else (),
                     participant_names_by_event=participant_names_by_event,
@@ -313,12 +342,13 @@ class ChroniclePipeline:
                 generation_mode = "deterministic_ungrounded"
                 daily = grounding.text
                 _logger.warning("chronicle_ungrounded kinds=%s", ",".join(grounding.report.kinds()))
+        daily = self._deduplicate_repeated_paragraphs(daily)
         daily = self._apply_sect_evolution_overlay(daily, evolution_signal, selected_discoveries)
         daily = self._apply_regional_influence_overlay(daily, sect_id, regional_influence)
 
         journals = self._build_agent_journals(
             events=[item.event for item in selected],
-            memories=memories,
+            memories=selected_memories,
             relationships=relationships,
             agent_names=agent_names,
             sect_evolution=evolution_signal,
@@ -344,6 +374,9 @@ class ChroniclePipeline:
             what_happens_next=what_happens_next,
             future_pressure=future_pressure,
             unresolved_question=unresolved_question,
+            selected_memory_ids=tuple(
+                memory.memory_id for memory in selected_memories if memory.memory_id is not None
+            ),
         )
 
     def _prioritize_events(
@@ -420,6 +453,64 @@ class ChroniclePipeline:
         )
         return prioritized
 
+    def _select_memories(
+        self,
+        memories: Sequence[MemorySignal | object],
+        *,
+        events: Sequence[Event],
+        agent_ids: set[uuid.UUID] | None = None,
+    ) -> list[MemorySignal]:
+        """Select a bounded, stable set of memories relevant to this day's events and cast."""
+        if not events or self.budget.max_memories <= 0:
+            return []
+        event_by_id = {event.id: event for event in events}
+        participants = agent_ids if agent_ids is not None else {
+            participant.agent_id
+            for event in events
+            for participant in event.participants
+        }
+        candidates = [
+            memory
+            for memory in self._normalize_memories(memories)
+            if memory.agent_id in participants and memory.event_id in event_by_id
+        ]
+        candidates.sort(
+            key=lambda memory: (
+                0 if memory.event_id in event_by_id else 1,
+                -event_by_id[memory.event_id].severity if memory.event_id in event_by_id else 0,
+                -max(0.0, min(1.0, memory.importance)),
+                -abs(max(-1.0, min(1.0, memory.emotional_weight))),
+                -self._memory_created_at_timestamp(memory.created_at),
+                str(memory.agent_id),
+                str(memory.event_id or ""),
+                str(memory.memory_id or ""),
+                memory.summary,
+                memory.memory_type,
+            )
+        )
+        selected: list[MemorySignal] = []
+        per_agent: dict[uuid.UUID, int] = {}
+        seen: set[tuple[uuid.UUID, uuid.UUID | None, str, uuid.UUID | None]] = set()
+        for memory in candidates:
+            key = (memory.agent_id, memory.event_id, memory.summary, memory.memory_id)
+            if key in seen:
+                continue
+            if per_agent.get(memory.agent_id, 0) >= self.budget.max_memories_per_agent:
+                continue
+            selected.append(memory)
+            seen.add(key)
+            per_agent[memory.agent_id] = per_agent.get(memory.agent_id, 0) + 1
+            if len(selected) >= self.budget.max_memories:
+                break
+        return selected
+
+    @staticmethod
+    def _memory_created_at_timestamp(value: datetime | None) -> float:
+        if value is None:
+            return float("-inf")
+        normalized = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return normalized.timestamp()
+
     @staticmethod
     def _founding_opening_bonus(event: Event) -> float:
         """Make the authored opening and first player response chronicle-worthy."""
@@ -434,15 +525,65 @@ class ChroniclePipeline:
     def _fit_budget(self, prioritized: Sequence[PrioritizedEvent]) -> list[PrioritizedEvent]:
         selected: list[PrioritizedEvent] = []
         used_chars = 0
-        for item in prioritized:
-            if len(selected) >= self.budget.max_events:
+        remaining = list(prioritized)
+        selected_types: set[EventType] = set()
+        selected_participants: set[uuid.UUID] = set()
+        while remaining and len(selected) < self.budget.max_events:
+            fitting: list[tuple[float, float, datetime, str, PrioritizedEvent, int]] = []
+            for item in remaining:
+                fact_size = len(self._fact_line(item.event))
+                projected = used_chars + fact_size
+                if projected > self.budget.max_fact_chars:
+                    continue
+                new_participants = {
+                    participant.agent_id for participant in item.event.participants
+                } - selected_participants
+                coverage_bonus = (
+                    (3.0 if item.event.event_type not in selected_types else 0.0)
+                    + min(3, len(new_participants)) * 2.0
+                )
+                fitting.append((
+                    item.score + coverage_bonus,
+                    item.score,
+                    item.event.occurred_at,
+                    str(item.event.id),
+                    item,
+                    fact_size,
+                ))
+            if not fitting:
+                if not selected and remaining:
+                    item = min(
+                        remaining,
+                        key=lambda candidate: (
+                            len(self._fact_line(candidate.event)),
+                            -candidate.score,
+                            candidate.event.occurred_at,
+                            str(candidate.event.id),
+                        ),
+                    )
+                    selected.append(replace(
+                        item,
+                        reasons=(*item.reasons, "single_event_preserved_over_budget"),
+                    ))
                 break
-            fact_line = self._fact_line(item.event)
-            projected = used_chars + len(fact_line)
-            if projected > self.budget.max_fact_chars and selected:
-                break
-            selected.append(item)
-            used_chars = projected
+            fitting.sort(key=lambda candidate: (
+                -candidate[0], -candidate[1], candidate[2], candidate[3],
+            ))
+            _, _, _, _, chosen, fact_size = fitting[0]
+            coverage_bonus = max(
+                0.0,
+                fitting[0][0] - chosen.score,
+            )
+            reasons = chosen.reasons
+            if coverage_bonus:
+                reasons = (*reasons, f"selection_coverage_bonus={coverage_bonus:.2f}")
+            selected.append(replace(chosen, reasons=reasons))
+            used_chars += fact_size
+            selected_types.add(chosen.event.event_type)
+            selected_participants.update(
+                participant.agent_id for participant in chosen.event.participants
+            )
+            remaining.remove(chosen)
         return selected
 
     def _llm_is_warranted(self, selected: Sequence[PrioritizedEvent]) -> bool:
@@ -454,6 +595,7 @@ class ChroniclePipeline:
         *,
         events: list[Event],
         participant_names_by_event: dict[str, list[str]],
+        memory_facts: list[MemoryFactRecord],
         style: ChronicleStyle,
         locale: str,
         voice: VoiceDirective | None = None,
@@ -462,6 +604,7 @@ class ChroniclePipeline:
             ChronicleRequest(
                 events=events,
                 participant_names_by_event=participant_names_by_event,
+                memory_facts=memory_facts,
                 style=style,
                 locale=locale,
                 max_events=min(self.budget.max_events, len(events) or 1),
@@ -469,6 +612,46 @@ class ChroniclePipeline:
                 voice=voice,
             )
         )
+
+    def _build_memory_facts(
+        self,
+        memories: Sequence[MemorySignal],
+        *,
+        agent_names: dict[uuid.UUID, str],
+    ) -> list[MemoryFactRecord]:
+        facts: list[MemoryFactRecord] = []
+        for memory in memories:
+            if memory.memory_id is None or memory.event_id is None:
+                continue
+            agent_name = agent_names.get(memory.agent_id)
+            if not agent_name:
+                continue
+            summary = " ".join(
+                memory.summary.replace("\r", " ")
+                .replace("\n", " ")
+                .replace("|", "/")
+                .replace("<", "(")
+                .replace(">", ")")
+                .split()
+            )
+            if not summary:
+                continue
+            summary = self._truncate_words(summary, 24)
+            summary = (
+                summary.replace("|", "/")
+                .replace("<", "(")
+                .replace(">", ")")
+            )
+            if len(summary) > 200:
+                summary = summary[:197].rsplit(" ", 1)[0] + "..."
+            facts.append(MemoryFactRecord(
+                memory_id=memory.memory_id,
+                agent_id=memory.agent_id,
+                agent_name=agent_name,
+                source_event_id=memory.event_id,
+                summary=summary,
+            ))
+        return facts
 
     def _render_fallback_daily(
         self,
@@ -549,7 +732,7 @@ class ChroniclePipeline:
         elif isinstance(ctx.get("who_noticed"), str) and ctx.get("who_noticed"):
             who_changed = str(ctx.get("who_noticed"))
         else:
-            who_changed = "The founding disciples"
+            who_changed = "No participant is recorded"
 
         # 2. What changed
         if isinstance(ctx.get("what_changed"), str) and ctx.get("what_changed"):
@@ -559,57 +742,37 @@ class ChroniclePipeline:
         elif isinstance(ctx.get("consequence"), str) and ctx.get("consequence"):
             what_changed = str(ctx.get("consequence"))
         elif primary_event is not None:
-            what_changed = f"A {primary_event.event_type.value.replace('_', ' ')} turning point settled in the sect annals."
+            what_changed = f"A {primary_event.event_type.value.replace('_', ' ')} event was recorded."
         else:
-            what_changed = "The sect observed quiet vigilance across the halls."
+            what_changed = "No event was recorded for this day."
 
         # 3. Why it matters
         if isinstance(ctx.get("why_it_matters"), str) and ctx.get("why_it_matters"):
             why_it_matters = str(ctx.get("why_it_matters"))
         elif isinstance(ctx.get("tension"), str) and ctx.get("tension"):
             why_it_matters = str(ctx.get("tension"))
-        elif primary_event is not None and primary_event.severity >= 0.5:
-            why_it_matters = "This high-severity event directly shifts the lineage's social standing and martial foundation."
         else:
-            why_it_matters = (
-                "This foundation shapes how the disciples will meet the realm's next trial."
-            )
+            why_it_matters = "No consequence explanation is recorded."
 
-        # 4. Future pressure (deterministic projection for next cycle)
+        # 4. Future pressure must have been explicitly recorded with the event.
         if isinstance(ctx.get("future_hook"), str) and ctx.get("future_hook"):
             future_pressure = str(ctx.get("future_hook"))
         elif isinstance(ctx.get("social_pressure"), str) and ctx.get("social_pressure"):
             future_pressure = str(ctx.get("social_pressure"))
-        elif regional_influence:
-            landmark = regional_influence[0].landmark_name
-            future_pressure = (
-                f"Frontier scouts near {landmark} are watching the sect's movements closely."
-            )
         else:
-            normalized_relationships = self._normalize_relationships(relationships)
-            tense_rel = next((r for r in normalized_relationships if r.score < 0), None)
-            if tense_rel is not None:
-                src_name = agent_names.get(tense_rel.agent_id, str(tense_rel.agent_id)[:8])
-                tgt_name = agent_names.get(
-                    tense_rel.target_agent_id, str(tense_rel.target_agent_id)[:8]
-                )
-                future_pressure = f"Unspoken tension between {src_name} and {tgt_name} will be tested during tomorrow's sparring."
-            else:
-                future_pressure = "Dawn brings another test of discipline as rumors of the sect's rising momentum spread through the valley."
+            future_pressure = ""
 
         # 5. What happens next
         if isinstance(ctx.get("what_happens_next"), str) and ctx.get("what_happens_next"):
             what_happens_next = str(ctx.get("what_happens_next"))
         else:
-            what_happens_next = f"At tomorrow's dawn, {future_pressure.lower()}"
+            what_happens_next = "No next step is recorded."
 
         # 6. Unresolved question
         if isinstance(ctx.get("next_question"), str) and ctx.get("next_question"):
             unresolved_question = str(ctx.get("next_question"))
         else:
-            unresolved_question = (
-                f"Will {who_changed} hold their ground when tomorrow's trials begin?"
-            )
+            unresolved_question = "No unresolved question is recorded."
 
         return (
             what_changed,
@@ -640,11 +803,16 @@ class ChroniclePipeline:
             memory_by_agent.setdefault(memory.agent_id, []).append(memory)
 
         relationship_by_agent: dict[uuid.UUID, list[RelationshipSignal]] = {}
+        selected_event_ids = {event.id for event in events}
         for relationship in normalized_relationships:
+            if relationship.last_event_id not in selected_event_ids:
+                continue
             relationship_by_agent.setdefault(relationship.agent_id, []).append(relationship)
 
         event_involvement: dict[uuid.UUID, Event] = {}
-        for event in events:
+        for event in sorted(
+            events, key=lambda item: (-item.severity, item.occurred_at, str(item.id))
+        ):
             for participant in event.participants:
                 event_involvement.setdefault(participant.agent_id, event)
 
@@ -674,7 +842,7 @@ class ChroniclePipeline:
             )
             agent_name = agent_names.get(agent_id, f"Agent-{str(agent_id)[:8]}")
 
-            clauses = [f"{agent_name} sealed today's thoughts in a narrow bamboo slip."]
+            clauses = [f"{agent_name}'s recorded note:"]
             if event is not None:
                 if (
                     isinstance(event.context, dict)
@@ -698,15 +866,19 @@ class ChroniclePipeline:
                         clauses.append(f"They braced for the deepening feud with {rival}.")
                 else:
                     clauses.append(
-                        f"They marked the {event.event_type} at {event.occurred_at.strftime('%H:%M')} as a turning moment."
+                        f"They recorded the {event.event_type.value.replace('_', ' ')} at {event.occurred_at.strftime('%H:%M')}."
                     )
             if strongest_memory is not None:
                 clauses.append(
                     f"A {strongest_memory.memory_type} memory returned: {strongest_memory.summary[:90]}."
                 )
             if strongest_relationship is not None:
+                target_name = agent_names.get(
+                    strongest_relationship.target_agent_id,
+                    str(strongest_relationship.target_agent_id)[:8],
+                )
                 clauses.append(
-                    f"Their bond with {str(strongest_relationship.target_agent_id)[:8]} now stands at {strongest_relationship.score}."
+                    f"Their recorded {strongest_relationship.relationship_type} bond with {target_name} stands at {strongest_relationship.score}."
                 )
             evolution_clause = self._journal_evolution_clause(sect_evolution, selected_discoveries)
             if evolution_clause is not None:
@@ -1042,7 +1214,7 @@ class ChroniclePipeline:
     def _memory_bonus(self, memories: Sequence[MemorySignal]) -> float:
         # Important and emotionally charged memories increase narrative value.
         bonus = 0.0
-        for memory in memories[:4]:
+        for memory in sorted(memories, key=self._memory_rank_key)[:4]:
             importance = max(0.0, min(1.0, memory.importance))
             emotion = abs(max(-1.0, min(1.0, memory.emotional_weight)))
             bonus += (importance * 7.0) + (emotion * 3.0)
@@ -1074,14 +1246,16 @@ class ChroniclePipeline:
     def _strongest_memory(self, memories: Sequence[MemorySignal]) -> MemorySignal | None:
         if not memories:
             return None
-        return max(
-            memories,
-            key=lambda memory: (
-                memory.importance,
-                abs(memory.emotional_weight),
-                str(memory.event_id or ""),
-                memory.summary,
-            ),
+        return min(memories, key=self._memory_rank_key)
+
+    @staticmethod
+    def _memory_rank_key(memory: MemorySignal) -> tuple[float, float, str, str, str]:
+        return (
+            -max(0.0, min(1.0, memory.importance)),
+            -abs(max(-1.0, min(1.0, memory.emotional_weight))),
+            str(memory.event_id or ""),
+            str(memory.memory_id or ""),
+            memory.summary,
         )
 
     def _strongest_relationship(
@@ -1110,6 +1284,24 @@ class ChroniclePipeline:
             return text.strip()
         return " ".join(words[:max_words]).strip() + "..."
 
+    @staticmethod
+    def _deduplicate_repeated_paragraphs(text: str) -> str:
+        paragraphs: list[str] = []
+        seen: set[str] = set()
+        for paragraph in text.splitlines():
+            normalized = " ".join(paragraph.split()).casefold()
+            if not normalized:
+                if paragraphs and paragraphs[-1] != "":
+                    paragraphs.append("")
+                continue
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            paragraphs.append(paragraph.strip())
+        while paragraphs and not paragraphs[-1]:
+            paragraphs.pop()
+        return "\n".join(paragraphs)
+
     def _normalize_memories(self, memories: Sequence[MemorySignal | object]) -> list[MemorySignal]:
         normalized: list[MemorySignal] = []
         for memory in memories:
@@ -1127,6 +1319,8 @@ class ChroniclePipeline:
                     importance=float(getattr(memory, "importance", 0.0)),
                     emotional_weight=float(getattr(memory, "emotional_weight", 0.0)),
                     memory_type=str(getattr(memory, "memory_type", "memory")),
+                    memory_id=getattr(memory, "memory_id", getattr(memory, "id", None)),
+                    created_at=getattr(memory, "created_at", getattr(memory, "timestamp", None)),
                 )
             )
         return normalized

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
     BreakthroughEvent,
+    DailyAgentActionEvent,
     ArchiveDestroyedEvent,
     ConflictEvent,
     EventKind,
@@ -30,6 +31,7 @@ from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 
 _EVENT_CLASS = {
+    EventKind.DAILY_AGENT_ACTION: DailyAgentActionEvent,
     EventKind.TRAINING: TrainingEvent,
     EventKind.EXPLORATION: ExplorationEvent,
     EventKind.CONFLICT: ConflictEvent,
@@ -80,50 +82,53 @@ class PostgresEventStore(IEventStore):
 
         async with self._session_factory() as session:
             try:
-                for stream_id, stream_events in stream_groups.items():
-                    current_version = await self._current_stream_version_for_update(session, stream_id)
-                    if expected_version is not None and current_version != expected_version:
-                        raise OptimisticConcurrencyError(
-                            f"Expected version {expected_version}, current version is {current_version}."
-                        )
-
-                    next_version = current_version
-                    for event in stream_events:
-                        existing = await session.scalar(
-                            select(WorldEventORM).where(WorldEventORM.event_id == event.meta.event_id)
-                        )
-                        if existing is not None:
-                            if self._matches(existing, event):
-                                continue
-                            raise IdempotencyConflictError(
-                                f"Event id {event.meta.event_id} already exists with different content."
-                            )
-
-                        next_version += 1
-                        row = WorldEventORM(
-                            event_id=event.meta.event_id,
-                            stream_id=event.meta.stream_id,
-                            stream_version=next_version,
-                            kind=event.kind,
-                            actor_id=event.meta.actor_id,
-                            sect_id=event.meta.sect_id,
-                            occurred_at=event.meta.occurred_at,
-                            payload=event.payload,
-                            metadata_json={
-                                "correlation_id": str(event.meta.correlation_id) if event.meta.correlation_id else None,
-                                "causation_id": str(event.meta.causation_id) if event.meta.causation_id else None,
-                                "version": event.meta.version,
-                            },
-                        )
-                        session.add(row)
-                        if self._outbox is not None:
-                            await self._outbox.enqueue(event, session=session)
+                await self.append_many_in_session(session, events, expected_version=expected_version)
                 await session.commit()
             except IntegrityError as exc:
                 await session.rollback()
                 raise OptimisticConcurrencyError(
                     "Concurrent stream update detected while appending events."
                 ) from exc
+
+    async def append_many_in_session(
+        self, session: AsyncSession, events: list[WorldEvent], *, expected_version: int | None = None,
+    ) -> None:
+        """Append without committing; the caller owns the effects/outbox transaction."""
+        stream_groups: dict[uuid.UUID, list[WorldEvent]] = defaultdict(list)
+        for event in events:
+            stream_groups[event.meta.stream_id].append(event)
+        if expected_version is not None and len(stream_groups) != 1:
+            raise ValueError("expected_version is only supported for a single stream append.")
+        for stream_id, stream_events in stream_groups.items():
+            current_version = await self._current_stream_version_for_update(session, stream_id)
+            if expected_version is not None and current_version != expected_version:
+                raise OptimisticConcurrencyError(
+                    f"Expected version {expected_version}, current version is {current_version}."
+                )
+            for event in stream_events:
+                existing = await session.scalar(
+                    select(WorldEventORM).where(WorldEventORM.event_id == event.meta.event_id)
+                )
+                if existing is not None:
+                    if self._matches(existing, event):
+                        continue
+                    raise IdempotencyConflictError(
+                        f"Event id {event.meta.event_id} already exists with different content."
+                    )
+                current_version += 1
+                session.add(WorldEventORM(
+                    event_id=event.meta.event_id, stream_id=stream_id, stream_version=current_version,
+                    kind=event.kind, actor_id=event.meta.actor_id, sect_id=event.meta.sect_id,
+                    occurred_at=event.meta.occurred_at, payload=event.payload,
+                    metadata_json={
+                        "correlation_id": str(event.meta.correlation_id) if event.meta.correlation_id else None,
+                        "causation_id": str(event.meta.causation_id) if event.meta.causation_id else None,
+                        "version": event.meta.version,
+                    },
+                ))
+                if self._outbox is not None:
+                    await self._outbox.enqueue(event, session=session)
+                await session.flush()
 
     async def read_stream(self, stream_id: str) -> list[WorldEvent]:
         async with self._session_factory() as session:

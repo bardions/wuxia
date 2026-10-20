@@ -226,7 +226,7 @@ UNAVAILABLE_SECT_PROFILE_FIELDS = (
     "research_profile.archive_usage",
     "discovery_profile.verified_discoveries",
     "discovery_profile.rediscoveries",
-        "diplomacy_profile.breaches",
+    "diplomacy_profile.breaches",
     "exploration_profile",
     "combat_profile",
     "leadership_profile",
@@ -316,7 +316,7 @@ def build_sect_evolution_profile(
     )[-MAX_PROFILE_DISCOVERY_SOURCES:]
     discovery_sources = tuple(
         ProfileContribution(
-            profile_field="research_profile.discoveries_made",
+            profile_field="discovery_profile.discoveries_made",
             source_type="sect_evolution_discovery",
             source_id=str(discovery.event_id),
             source_event_id=str(discovery.source_event_id),
@@ -396,13 +396,14 @@ def build_sect_evolution_profile(
                     ("bounded_treaty_fulfillment_events", bool(fulfillment_sources)),
                 )
                 if present
-            ) or "no_supported_sources"
+            )
+            or "no_supported_sources"
         ),
         source_digest=profile_digest,
         research_profile={SUPPORTED_RESEARCH_PROFILE_FIELD: metric},
         relationship_profile={"mentorship_density": mentorship_metric},
         discovery_profile={"discoveries_made": discoveries_metric},
-            diplomacy_profile={"treaties_fulfilled": fulfillment_metric},
+        diplomacy_profile={"treaties_fulfilled": fulfillment_metric},
         unavailable_fields=UNAVAILABLE_SECT_PROFILE_FIELDS,
     )
 

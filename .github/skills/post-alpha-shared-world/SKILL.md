@@ -34,6 +34,7 @@ Use this skill when the task is to design, review, or sequence Wuxia's post-alph
 17. Authenticated read-only `GET /api/v1/sects/{sect_id}/historical-sites` returns the owner's private sites plus regional/world-visible sites after sect authorization. Keep it online-only and outside service-worker caching; this endpoint does not imply expedition eligibility or mutation support.
 18. Expedition submissions now persist explicit leader/roster/strategy inputs for visible `ruin` sites with ownership validation and player-scoped idempotency. A `202` receipt is only `submitted/pending`; never describe it as started/resolved, call the ruin resolver, or apply rewards until canonical resolver inputs and materialization are implemented.
 19. An optional explicit site profile is now stored in `historical_sites.resolution_profile` (`2026_10_14_0034`); NULL legacy profiles stay unresolved. The API's `has_resolution_profile` is not full resolver readiness, and the archive-fire command has no caller that supplies profiles automatically. Agent resolver inputs and profile-authoring provenance remain blockers.
+20. Clean treaty expiry is materialized by `fulfill_due_treaties` as one deterministic `treaty_fulfilled` event/outbox row per signatory in the worker transaction. Profile counts may consume only these completion events; proposals and treaty status rows alone are not completed diplomacy evidence.
 
 ## Guardrails
 - No separate arcade PvP mode detached from sect simulation.

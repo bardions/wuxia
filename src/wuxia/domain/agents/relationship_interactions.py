@@ -10,6 +10,7 @@ from wuxia.domain.events.models import EventType
 
 
 class RelationshipInteractionKind(StrEnum):
+    FORGE_ALLIANCE = "forge_alliance"
     SHARED_TRAINING = "shared_training"
     SPARRING_DUEL = "sparring_duel"
     SHARED_VICTORY = "shared_victory"
@@ -42,6 +43,12 @@ class RelationshipStoryOpportunity:
 
 
 _INTERACTION_RULES: dict[RelationshipInteractionKind, InteractionRule] = {
+    RelationshipInteractionKind.FORGE_ALLIANCE: InteractionRule(
+        source_delta=12,
+        target_delta=10,
+        event_type=EventType.ALLIANCE,
+        narrative_frame="trust deliberately offered and returned",
+    ),
     RelationshipInteractionKind.SHARED_TRAINING: InteractionRule(
         source_delta=8,
         target_delta=8,

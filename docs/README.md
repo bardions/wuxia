@@ -68,6 +68,9 @@ Use this exact set for any new AI session/tool to avoid context rebuild:
 ## Deep Architecture
 
 - daily simulation pipeline: `docs/architecture/daily-simulation-pipeline.md`
+- consequence visibility audit, causal timeline contract, and player comprehension protocol: `docs/architecture/consequence-visibility-audit.md`
+- character attachment audit, five founding journeys, and visibility priorities: `docs/architecture/character-attachment-audit.md`
+- Chronicle quality audit, deterministic event ranking, memory shortlist, and coverage criteria: `docs/architecture/chronicle-quality-audit.md`
 - event store: `docs/architecture/event-store-design.md`
 - AI storyteller: `docs/architecture/ai-storyteller.md`
 - relationship system: `docs/architecture/relationship-system.md`

@@ -30,19 +30,71 @@ And one post-alpha rule:
 
 ## Current Implementation Snapshot
 
-Implemented now (as-is):
+Verified on local PostgreSQL, 2026-10-19 (Sprint 1):
 
-- Runtime is centered in `SimulationService` with deterministic commit and retryable completion.
-- Run status lifecycle includes `queued`, `running`, `chronicle_pending`, `completed`, and `failed`.
-- Chronicle completion is decoupled and retryable through completion processing and outbox semantics.
+- `DailySimulationScheduler.enqueue` creates the unique sect-day run and its deterministic seed.
+- `WorkerPlane.run_finalize_once` claims runs and invokes `DailySimulationWorker.commit_and_finalize`.
+- `DailySimulationProducer.produce` now executes before the gameplay commit. Previously that boundary only changed run status and queued narration; it did not produce agent actions.
+- Missing goals receive stable initial objectives based on the persisted founding role. Existing goals are preserved. All eligible agents decide through existing `evaluate` / `decide` rules, with zero noise, run-date time, stable ordering, seeded target tie-breaking, persisted goals/traits/relationships, and up to 64 prior source-linked memories.
+- Supported daily actions are meditation, rest, and forge alliance. The producer calls the pure decision functions directly; `AgentSimulator` remains an optional port-based domain orchestrator, not the production entry point.
+- Every chosen action appends `DailyAgentActionEvent` to `world_events` through the event store's caller-owned transaction API, records its `events` projection and participants, and creates one outbox record. The payload retains action, goal, seed, decision-score, and memory-source provenance.
+- Alliance actions use `RelationshipService`, including reciprocal deltas, canonical relationship changes, and the existing relationship opportunity outbox. Event-derived memory hooks materialize before gameplay commit. Meditation records practice and a training memory, not resource gains, learned skills, or cultivation advancement. Rest has no invented social or memory effect.
+- A savepoint rolls back partial production before the worker can record failure. Run status becomes `chronicle_pending` and the Chronicle job commits with gameplay. Provider failure cannot roll back that commit.
+- Completion processes existing relationship opportunities/story chains, then renders Chronicle/journals from canonical events and signals. Relationship signals are reconstructed as of the simulation date using the change ledger; later bond updates cannot erase earlier facts.
+- Relationship jobs are scoped in SQL before claiming/limiting and expired processing leases can be reclaimed. One sect's Chronicle cannot strand another sect's jobs.
+
+### Verified Ownership
+
+| Responsibility | Runtime owner |
+| --- | --- |
+| Initial missing goals and daily state hydration | `DailySimulationProducer` |
+| Rule-based action scoring and selection | `domain/agents/evaluation.py`, `decision.py` |
+| Canonical action envelope and event projection | Producer + `PostgresEventStore.append_many_in_session` |
+| Reciprocal bond changes and change ledger | `RelationshipService` |
+| Event-derived memory candidates and persistence | `memory_hooks.py`, `MemoryMaterializationService` |
+| Relationship consequences and due story steps | Existing `DailySimulationWorker` consumers |
+| Fact selection and narrative rendering | `ChronicleService` / `ChroniclePipeline` |
+| Retry, leases, and transaction boundaries | Scheduler, `DailySimulationWorker`, `WorkerPlane` |
+
+```mermaid
+sequenceDiagram
+    participant Scheduler
+    participant Worker as DailySimulationWorker
+    participant Producer as DailySimulationProducer
+    participant Rules as evaluate / decide
+    participant DB as PostgreSQL
+    participant Chronicle as ChronicleService
+    Scheduler->>DB: Create unique sect-day run + seed
+    Worker->>DB: Claim queued run
+    Worker->>Producer: Produce inside gameplay savepoint
+    Producer->>DB: Lock sect; enforce chronology; check stable event IDs
+    Producer->>Rules: Goals + traits + bonds + prior memories + day time
+    Rules-->>Producer: Supported action + scores
+    Producer->>DB: World event + projection + participants + effects + memories + outbox
+    Worker->>DB: Commit gameplay + chronicle_pending + Chronicle job
+    Worker->>DB: Consume relationship opportunities / due story steps
+    Worker->>Chronicle: Committed events + memory / as-of bond signals
+    Chronicle-->>Worker: Fact-based prose (templates or optional LLM)
+    Worker->>DB: Persist one Chronicle and linked journals
+```
+
+### Replay And Proof
+
+- Action and event identities derive from sect, date, and agent. Relationship rows, change-ledger entries, memory rows, and outbox entries have stable identities. Existing events are checked before a new decision is made.
+- The sect row lock serializes production. Later days wait for earlier uncommitted runs; new backdated production behind a committed later day is rejected. Already-materialized days remain replayable. This is a guard, not a historical state-rebuild engine.
+- `tests/integration/test_daily_world_postgres.py` runs on a migrated PostgreSQL database with an outer rollback transaction, not ORM stubs. It provisions the real five-member founding roster at zero Momentum, executes the worker completion boundary for Days 1, 2, and 3, and checks five action events/day, canonical world records, reciprocal relationship history, source-linked memories reaching Chronicle input, and one persisted Chronicle per run.
+- The same suite checks unchanged replay IDs/state, identical canonical facts from the same state/seed, rollback after partial writes, Chronicle failure after gameplay commit, fresh-session narration recovery, chronological rejection, date-correct bond signals, cross-sect job isolation, and expired-lease recovery. Narration uses the real deterministic pipeline with `allow_llm=False`; this is not a live-provider or deployed-worker proof.
+- Example invocation, with required application settings configured: `POSTGRES_INTEGRATION_URL="$DATABASE_URL" .venv/bin/pytest tests/integration/test_daily_world_postgres.py -q`.
+
+Scope limits: initial goals are persisted and influence decisions, but daily goal advancement/completion is not wired. Skill practice progression, breakthroughs, combat outcomes, resource production/settlement, and broader autonomous world activity remain outside this bounded producer. The three-day result proves the offline causal loop exists, not that long-term variety, balance, or retention is proven. No migration is required; head remains `2026_10_14_0034`.
 
 Target architecture (next-phase direction):
 
 - `DailySimulationOrchestrator` and explicit step services remain the desired decomposition for clearer scaling, ownership, and testability.
 
-Current runtime is centered in `SimulationService` and uses a two-phase completion:
+Current runtime is centered in `DailySimulationWorker` and uses a two-phase completion:
 
-1. deterministic simulation commit updates run state to `chronicle_pending`
+1. deterministic daily production and effects commit with run state `chronicle_pending`
 2. chronicle and journal generation runs as retryable completion work
 
 Implemented entry points:

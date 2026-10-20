@@ -307,6 +307,39 @@ class TestDecide:
 # ---------------------------------------------------------------------------
 
 class TestAgentSimulator:
+    @pytest.mark.asyncio
+    async def test_run_owned_identity_time_and_rng_are_reproducible(self):
+        agent = _agent()
+        tick_at = datetime(2026, 10, 19, tzinfo=UTC)
+        action_id = uuid.uuid5(agent.id, "daily-action")
+        source = AsyncMock(spec=IPerceptionSource)
+        source.build_perception.return_value = self._make_perception(agent)
+        actions = []
+        for _attempt in range(2):
+            sink = AsyncMock(spec=IActionSink)
+            sink.emit.return_value = ActionResult(action_id=action_id, event_id=action_id, success=True)
+            result = await AgentSimulator(source, sink, rng=random.Random(71)).tick(
+                agent, tick_at=tick_at, action_id=action_id,
+            )
+            assert result.tick_at == tick_at
+            assert result.decision.action.decided_at == tick_at
+            assert result.decision.action.id == action_id
+            actions.append(result.decision)
+        assert actions[0] == actions[1]
+
+    @pytest.mark.asyncio
+    async def test_run_owned_tick_does_not_mask_a_persistence_failure(self):
+        agent = _agent()
+        source = AsyncMock(spec=IPerceptionSource)
+        source.build_perception.return_value = self._make_perception(agent)
+        sink = AsyncMock(spec=IActionSink)
+        sink.emit.side_effect = RuntimeError("partial write")
+        with pytest.raises(RuntimeError, match="partial write"):
+            await AgentSimulator(source, sink, noise=0).tick(
+                agent, tick_at=datetime(2026, 10, 19, tzinfo=UTC), action_id=uuid.uuid4(),
+            )
+        sink.emit.assert_awaited_once()
+
     def _make_perception(self, agent: Agent) -> Perception:
         return _perception(agent, [Stimulus(StimulusType.SECT_QI_LOW, None, 0.8)])
 

@@ -415,6 +415,12 @@ async def _profile_treaty_fulfillments(
     fulfillments: list[ConfirmedTreatyFulfillment] = []
     for event in rows:
         context = event.context if isinstance(event.context, dict) else {}
+        if (
+            event.sect_id != sect_id
+            or context.get("system") != "diplomacy"
+            or context.get("transition") != "treaty_fulfilled"
+        ):
+            continue
         try:
             treaty_id = uuid.UUID(str(context["treaty_id"]))
             counterpart_id = uuid.UUID(str(context["counterpart_sect_id"]))

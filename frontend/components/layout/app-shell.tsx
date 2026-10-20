@@ -186,7 +186,7 @@ export function AppShell({
     },
     {
       route: "/story-chains",
-      isUnlocked: milestoneState.isFoundingComplete,
+      isUnlocked: milestoneState.isFoundingComplete || /^\/story-chains\/[^/]+$/.test(pathname),
       requirement: "Completion of the Founding Era or active story thread",
     },
   ];

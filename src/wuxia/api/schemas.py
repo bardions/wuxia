@@ -316,6 +316,11 @@ class DailyChronicleRead(BaseModel):
     journals: list[AgentJournalRead] = Field(default_factory=list)
 
 
+class DailyChronicleSourceRead(BaseModel):
+    chronicle: DailyChronicleRead
+    source_event_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
 class AgentMemoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -326,6 +331,7 @@ class AgentMemoryRead(BaseModel):
     importance: float
     emotional_weight: float
     event_id: uuid.UUID | None = None
+    source_event_id: uuid.UUID | None = None
     created_at: datetime
 
 
@@ -568,6 +574,17 @@ class RelationshipOpportunityRead(BaseModel):
     score_after: int
     delta: int
     hook: str
+
+
+class EventConsequencesRead(BaseModel):
+    event: EventRead
+    linked_events: list[EventRead]
+    relationships: list[RelationshipHistoryEntryRead]
+    memories: list[AgentMemoryRead]
+    chronicles: list[ChronicleRead]
+    daily_chronicles: list[DailyChronicleSourceRead] = Field(default_factory=list)
+    journals: list[AgentJournalRead]
+    truncated: bool = False
 
 
 class RelationshipInteractionResponse(BaseModel):

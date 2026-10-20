@@ -52,7 +52,7 @@ class MemoryMaterializationService:
                 emotional_weight=hook.emotional_weight,
                 replay_count=0,
                 timestamp=_naive_utc(hook.timestamp),
-                created_at=_naive_utc(datetime.now(tz=UTC)),
+                created_at=_naive_utc(hook.timestamp),
                 expires_at=None,
                 last_recalled_at=None,
             )

@@ -313,11 +313,16 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("button", { name: "Lineage Tree" })).toBeVisible();
     await expect(page.getByText(/Founders & Elders/)).toBeVisible();
     await expect(page.getByRole("link", { name: /Elder Ren/i })).toBeVisible();
+    await expect(page.getByText("Founding Elder").first()).toBeVisible();
     await expect(page.getByText("“”", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Relationship changed").first()).toBeVisible();
     await expect(page.getByText("Distant to Respectful").first()).toBeVisible();
     await expect(page.getByText("Will she teach the next novice?").first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Social & Gossip/i })).toHaveCount(0);
+    await page.getByRole("button", { name: "Lineage Tree" }).click();
+    await expect(page.getByRole("heading", { name: "Founding Cast & Recorded Mentor Bonds" })).toBeVisible();
+    await expect(page.getByText("No explicit mentor bond is recorded yet.")).toBeVisible();
+    await expect(page.getByText(/No mentor is assigned in the record for: Mei of the Reed Hall\./)).toBeVisible();
   });
 
   test("People roster distinguishes failed agent read from an empty roster", async ({ page, context }) => {
@@ -548,6 +553,9 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/agents/agent-1/memories**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
     await page.goto("/agents/agent-1");
     await expect(page.getByText("Milestone Summary")).toBeVisible();
     await expect(page.getByText("A promise between disciples changed the tone of the hall.")).toBeVisible();
@@ -1038,7 +1046,7 @@ test.describe("Alpha route smoke", () => {
     allowEvolution = true;
     await page.getByRole("button", { name: /Retry evolution/i }).click();
     await expect(page.getByText("No active mastery tracks established yet.")).toBeVisible();
-    await expect(page.getByText("No Sanctuaries Emerged Yet")).toBeVisible();
+    await expect(page.getByText("No tradition has formed yet.")).toBeVisible();
   });
 
   test("Founding response becomes the day's consequence", async ({ page, context }) => {
@@ -1354,88 +1362,6 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("button", { name: /foundation|tradition|alignment|establish/i })).toHaveCount(0);
   });
 
-  test("People dossier links timeline and current thread directly to story chains", async ({ page, context }) => {
-    await seedSession(page, context, 3);
-
-    await page.route("**/api/backend/api/v1/agents**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.92, qi_affinity: 0.81, traits: [{ role: "founding_elder" }], goals: [{ description: "Guide disciples." }] },
-          { id: "agent-2", sect_id: "sect-1", name: "Mei of the Reed Hall", cultivation_stage: "Breath Gathering", loyalty: 0.76, qi_affinity: 0.68, traits: [], goals: [{ description: "Learn forms." }] },
-        ]),
-      });
-    });
-    await page.route("**/api/backend/api/v1/events**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          {
-            id: "event-chain-101",
-            sect_id: "sect-1",
-            event_type: "teaching_breakthrough",
-            severity: 0.7,
-            occurred_at: "2026-09-06T08:00:00Z",
-            context: {
-              scene: "Elder Ren demonstrated the third breath movement.",
-              consequence: "Mei grasped the opening stance.",
-              next_question: "Will the elder offer the next scroll?",
-            },
-            participants: [
-              { agent_id: "agent-1", role: "mentor" },
-              { agent_id: "agent-2", role: "student" },
-            ],
-          },
-        ]),
-      });
-    });
-    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([
-          {
-            id: "rel-1",
-            sect_id: "sect-1",
-            source_agent_id: "agent-1",
-            target_agent_id: "agent-2",
-            relationship_event_id: "event-chain-101",
-            interaction_kind: "teaching_exchange",
-            score_before: 24,
-            score_after: 42,
-            delta: 18,
-            old_type: "distant",
-            new_type: "respectful",
-            story_hook: "The lesson created a moment neither could forget.",
-            occurred_at: "2026-09-06T08:00:00Z",
-          },
-        ]),
-      });
-    });
-
-    await page.goto("/agents");
-    await expect(page.getByText("Mei grasped the opening stance.").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Read the source thread" }).first()).toHaveAttribute(
-      "href",
-      "/story-chains/event-chain-101",
-    );
-
-    await page.goto("/agents/agent-1");
-    await expect(page.getByRole("heading", { name: "Elder Ren" })).toBeVisible();
-    await expect(page.getByText("Mei grasped the opening stance.").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /Read story chain/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Follow this story thread/i })).toHaveAttribute(
-      "href",
-      "/story-chains/event-chain-101",
-    );
-    await expect(page.getByRole("link", { name: /View cause/i })).toHaveAttribute(
-      "href",
-      "/story-chains/event-chain-101",
-    );
-  });
-
   test("Sect Evolution does not claim a pattern without canonical discovery", async ({ page, context }) => {
     await seedSession(page, context, 20);
     await page.route("**/api/backend/api/v1/sects/**", async (route) => {
@@ -1478,7 +1404,7 @@ test.describe("Alpha route smoke", () => {
           id: "disc-1",
           sect_id: "sect-1",
           event_type: "identity_discovery",
-          context: { mastery: "scholar", summary: "The disciples gathered to preserve the old scripts." },
+          context: { system: "sect_evolution", discovery_type: "mastery_manifestation", mastery: "scholar", summary: "The disciples gathered to preserve the old scripts." },
           occurred_at: "2026-09-06T08:00:00Z",
           participants: [],
         }]),
@@ -1491,7 +1417,7 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
-    await page.route("**/api/backend/api/v1/sects/**", async (route) => {
+    await page.route("**/api/backend/api/v1/sects/sect-1/evolution", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -1718,7 +1644,7 @@ test.describe("Alpha route smoke", () => {
     }
   });
 
-  test("Story Chain Detail Screen renders causal narrative, disciple memories, and chronicle excerpt snapshot", async ({ page, context }) => {
+  test("Story Chain Detail Screen renders canonical causes, persisted memories, and Chronicle sources", async ({ page, context }) => {
     await seedSession(page, context, 20);
 
     await page.route("**/api/backend/api/v1/events**", async (route) => {
@@ -1794,13 +1720,36 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/events/event-chain-999/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: {
+          id: "event-chain-999", sect_id: "sect-1", event_type: "expedition_ruins_discovery", severity: 0.85, occurred_at: "2026-09-08T00:00:00Z",
+          context: {
+            scene: "The expedition cohort entered the sunken hall of the ancient stone pagoda.",
+            tension: "The guardian array hummed with forgotten lightning.",
+            consequence: "Elder Ren deciphered the talisman before the seal shattered.",
+            next_question: "What remains buried in the deeper crypts?",
+            memories: [{ agent_id: "agent-1", agent_name: "Elder Ren", memory_type: "Triumph", description: "Held the talisman steady under lightning pressure.", importance: 0.9 }],
+          },
+          participants: [{ agent_id: "agent-1", role: "mentor" }],
+        },
+        linked_events: [],
+        relationships: [{ id: "rel-linked", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-chain-999", interaction_kind: "shared_trial", score_before: 20, score_after: 30, delta: 10, old_type: "distant", new_type: "respectful", story_hook: "This linked shift belongs to the selected expedition.", occurred_at: "2026-09-08T00:00:00Z" }],
+        memories: [{ id: "memory-999", agent_id: "agent-1", event_id: "event-chain-999", source_event_id: "event-chain-999", memory_type: "shared_trial", summary: "Ren remembered deciphering the talisman with the cohort.", created_at: "2026-09-08T00:00:00Z" }],
+        chronicles: [{ id: "chron-999", event_id: "event-chain-999", sect_id: "sect-1", narrative: "The expedition party returned at dusk carrying stone rubbings from the pagoda.\n\nElder Ren gathered the disciples to demonstrate the ancient talisman form.", generated_at: "2026-09-08T06:00:00Z" }],
+        journals: [], truncated: false,
+      }) });
+    });
     await page.goto("/story-chains/event-chain-999");
     await expect(page.getByRole("heading", { name: "Expedition Ruins Discovery" })).toBeVisible();
     await expect(page.getByText("The expedition cohort entered the sunken hall")).toBeVisible();
-    await expect(page.getByText("Chronicle Excerpt Snapshot")).toBeVisible();
-    await expect(page.getByText("Disciple Memories & Impressions")).toBeVisible();
-    await expect(page.getByText("Held the talisman steady under lightning pressure.")).toBeVisible();
-    await expect(page.getByText("This linked shift belongs to the selected expedition.")).toBeVisible();
+    const timeline = page.getByRole("region", { name: "Cause and Effect Timeline" });
+    await expect(timeline.getByLabel("Recorded participant roles")).toContainText("Elder Ren · mentor");
+    await expect(timeline).toContainText("The expedition party returned at dusk");
+    await expect(timeline.getByText("Ren remembered deciphering the talisman with the cohort.")).toBeVisible();
+    await expect(timeline.getByText("Held the talisman steady under lightning pressure.")).toHaveCount(0);
+    await expect(page.getByText("This account is separate from the canonical records and recorded changes above.")).toBeVisible();
+    await expect(timeline.getByText("This linked shift belongs to the selected expedition.")).toBeVisible();
     await expect(page.getByText("This relationship shift belongs to a different event.")).toHaveCount(0);
     await expect(page.getByText("This excerpt belongs to a different event and must not appear here.")).toHaveCount(0);
   });
@@ -1844,13 +1793,23 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/events/event-without-memory/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: { id: "event-without-memory", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.4, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei attended the lesson." }, participants: [{ agent_id: "agent-1", role: "student" }] },
+        linked_events: [], memories: [], journals: [], truncated: false,
+        chronicles: [{ id: "chron-without-memory", event_id: "event-without-memory", sect_id: "sect-1", narrative: "The lesson was entered in the daily chronicle.", generated_at: "2026-09-08T01:00:00Z" }],
+        relationships: [{ id: "rel-without-memory", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-without-memory", interaction_kind: "teaching_exchange", score_before: 20, score_after: 25, delta: 5, old_type: "distant", new_type: "respectful", story_hook: "The lesson changed their working relationship.", occurred_at: "2026-09-08T00:00:00Z" }],
+      }) });
+    });
     await page.goto("/story-chains/event-without-memory");
 
     await expect(page.getByText("Mei attended the lesson.")).toBeVisible();
-    await expect(page.getByText("The lesson was entered in the daily chronicle.")).toBeVisible();
-    await expect(page.getByText("The lesson changed their working relationship.")).toBeVisible();
-    await expect(page.getByText("No disciples carry explicit memories from this moment yet.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("The lesson was entered in the daily chronicle.")).toBeVisible();
     await expect(page.getByText("Carries the memory of this day.")).toHaveCount(0);
+    const timeline = page.getByRole("region", { name: "Cause and Effect Timeline" });
+    await expect(timeline.getByText("No persisted memory is linked to these source events yet.")).toBeVisible();
+    await expect(timeline.getByText("Reason: teaching exchange")).toBeVisible();
+    await expect(timeline.getByText("The lesson changed their working relationship.")).toBeVisible();
   });
 
   test("Story Thread preserves event, memory, and relationship when chronicle is absent", async ({ page, context }) => {
@@ -1891,13 +1850,21 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/events/event-without-chronicle/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: { id: "event-without-chronicle", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.4, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei repeated the opening form.", consequence: "Elder Ren corrected her stance.", memories: [{ agent_id: "agent-1", agent_name: "Elder Ren", description: "Elder Ren noted the corrected stance." }] }, participants: [{ agent_id: "agent-1", role: "mentor" }, { agent_id: "agent-2", role: "student" }] },
+        linked_events: [], memories: [], chronicles: [], journals: [], truncated: false,
+        relationships: [{ id: "rel-without-chronicle", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-without-chronicle", interaction_kind: "teaching_exchange", score_before: 20, score_after: 25, delta: 5, old_type: "distant", new_type: "respectful", story_hook: "They continued the lesson with greater trust.", occurred_at: "2026-09-08T00:00:00Z" }],
+      }) });
+    });
     await page.goto("/story-chains/event-without-chronicle");
 
     await expect(page.getByText("Mei repeated the opening form.")).toBeVisible();
     await expect(page.getByText("Elder Ren corrected her stance.")).toBeVisible();
-    await expect(page.getByText("Elder Ren noted the corrected stance.")).toBeVisible();
-    await expect(page.getByText("They continued the lesson with greater trust.")).toBeVisible();
-    await expect(page.getByText("No chronicle text has been generated for this event yet.")).toBeVisible();
+    const timeline = page.getByRole("region", { name: "Cause and Effect Timeline" });
+    await expect(timeline.getByText("Elder Ren noted the corrected stance.")).toHaveCount(0);
+    await expect(timeline.getByText("They continued the lesson with greater trust.")).toBeVisible();
+    await expect(timeline.getByText("No Chronicle or personal account is linked to these events yet.")).toBeVisible();
   });
 
   test("Story Thread preserves event, memory, and chronicle when relationship projection is absent", async ({ page, context }) => {
@@ -1938,23 +1905,34 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
+    await page.route("**/api/backend/api/v1/agents/agent-2/memories", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events/event-without-relationship/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: { id: "event-without-relationship", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.4, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei repeated the opening form.", consequence: "Elder Ren corrected her stance.", memories: [{ agent_id: "agent-1", agent_name: "Elder Ren", description: "Elder Ren noted the corrected stance." }] }, participants: [{ agent_id: "agent-1", role: "mentor" }, { agent_id: "agent-2", role: "student" }] },
+        linked_events: [], memories: [], relationships: [], journals: [], truncated: false,
+        chronicles: [{ id: "chron-without-relationship", event_id: "event-without-relationship", sect_id: "sect-1", narrative: "The chronicle records the lesson.", generated_at: "2026-09-08T01:00:00Z" }],
+      }) });
+    });
     await page.goto("/story-chains/event-without-relationship");
 
     await expect(page.getByText("Mei repeated the opening form.")).toBeVisible();
     await expect(page.getByText("Elder Ren corrected her stance.")).toBeVisible();
-    await expect(page.getByText("Elder Ren noted the corrected stance.")).toBeVisible();
-    await expect(page.getByText("The chronicle records the lesson.")).toBeVisible();
-    await expect(page.getByText("No relationship state transitions are currently linked to this event.")).toBeVisible();
+    const timeline = page.getByRole("region", { name: "Cause and Effect Timeline" });
+    await expect(timeline.getByText("Elder Ren noted the corrected stance.")).toHaveCount(0);
+    await expect(timeline.getByText("The chronicle records the lesson.")).toBeVisible();
+    await expect(timeline.getByText("No relationship change is recorded against these source events.")).toBeVisible();
 
     await page.goto("/agents/agent-2");
     await expect(page.getByText("Elder Ren corrected her stance.").first()).toBeVisible();
-    await expect(page.getByText("This relationship has not entered the story yet.")).toBeVisible();
+    await expect(page.getByText("No relationship change involving this person is recorded here. This history does not establish whether a bond exists.")).toBeVisible();
   });
 
   test("Story Thread event read failure offers retry instead of claiming the event is missing", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let retryAllowed = false;
-    await page.route("**/api/backend/api/v1/events**", async (route) => {
+    await page.route("**/api/backend/api/v1/events/event-retry-1/consequences", async (route) => {
       if (!retryAllowed) {
         await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
         return;
@@ -1962,7 +1940,7 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([{ id: "event-retry-1", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.3, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned to the lesson." }, participants: [] }]),
+        body: JSON.stringify({ event: { id: "event-retry-1", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.3, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned to the lesson." }, participants: [] }, linked_events: [], relationships: [], memories: [], chronicles: [], journals: [], truncated: false }),
       });
     });
 
@@ -1971,7 +1949,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("heading", { name: "Story chain not found" })).toHaveCount(0);
 
     const retryResponse = page.waitForResponse((response) =>
-      response.url().includes("/api/v1/events") && response.status() === 200,
+      response.url().endsWith("/api/v1/events/event-retry-1/consequences") && response.status() === 200,
     );
     retryAllowed = true;
     await page.getByRole("button", { name: /Retry/i }).click();
@@ -1986,12 +1964,12 @@ test.describe("Alpha route smoke", () => {
     const eventResponseGate = new Promise<void>((resolve) => {
       releaseEventResponse = resolve;
     });
-    await page.route("**/api/backend/api/v1/events**", async (route) => {
+    await page.route("**/api/backend/api/v1/events/event-loading-1/consequences", async (route) => {
       await eventResponseGate;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([{ id: "event-loading-1", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.3, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned after the record loaded." }, participants: [] }]),
+        body: JSON.stringify({ event: { id: "event-loading-1", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.3, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned after the record loaded." }, participants: [] }, linked_events: [], relationships: [], memories: [], chronicles: [], journals: [], truncated: false }),
       });
     });
 
@@ -2004,59 +1982,42 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Mei returned after the record loaded.")).toBeVisible();
   });
 
-  test("Story Thread keeps event facts during optional read failures and recovers projections", async ({ page, context }) => {
+  test("Story Thread aggregate unavailable state retries all projections together", async ({ page, context }) => {
     await seedSession(page, context, 20);
-    let allowChronicle = false;
-    let allowRelationships = false;
-    await page.route("**/api/backend/api/v1/events**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([{ id: "event-optional-retry", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.5, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned to practice.", consequence: "Elder Ren corrected the form." }, participants: [{ agent_id: "agent-1", role: "mentor" }] }]),
-      });
-    });
+    let allowConsequences = false;
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", traits: [] }]) });
     });
-    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
-      if (!allowChronicle) {
+    await page.route("**/api/backend/api/v1/events/event-optional-retry/consequences", async (route) => {
+      if (!allowConsequences) {
         await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
         return;
       }
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify([{ id: "chron-optional-retry", event_id: "event-optional-retry", sect_id: "sect-1", narrative: "The recovered chronicle records the corrected form.", generated_at: "2026-09-08T01:00:00Z" }]),
-      });
-    });
-    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
-      if (!allowRelationships) {
-        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
-        return;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify([{ id: "rel-optional-retry", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-optional-retry", interaction_kind: "teaching_exchange", score_before: 20, score_after: 25, delta: 5, old_type: "distant", new_type: "respectful", story_hook: "They continued with a clearer understanding.", occurred_at: "2026-09-08T00:00:00Z" }]),
+        body: JSON.stringify({
+          event: { id: "event-optional-retry", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.5, occurred_at: "2026-09-08T00:00:00Z", context: { scene: "Mei returned to practice.", consequence: "Elder Ren corrected the form." }, participants: [{ agent_id: "agent-1", role: "mentor" }] },
+          linked_events: [], memories: [], journals: [], truncated: false,
+          chronicles: [{ id: "chron-optional-retry", event_id: "event-optional-retry", sect_id: "sect-1", narrative: "The recovered chronicle records the corrected form.", generated_at: "2026-09-08T01:00:00Z" }],
+          relationships: [{ id: "rel-optional-retry", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-optional-retry", interaction_kind: "teaching_exchange", score_before: 20, score_after: 25, delta: 5, old_type: "distant", new_type: "respectful", story_hook: "They continued with a clearer understanding.", occurred_at: "2026-09-08T00:00:00Z" }],
+        }),
       });
     });
 
     await page.goto("/story-chains/event-optional-retry");
-    await expect(page.getByText("Mei returned to practice.")).toBeVisible();
-    await expect(page.getByText("Elder Ren corrected the form.")).toBeVisible();
-    await expect(page.getByText("Chronicle refresh failed.")).toBeVisible();
-    await expect(page.getByText("Relationship refresh failed.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Event record unavailable" })).toBeVisible();
+    await expect(page.getByText("Mei returned to practice.")).toHaveCount(0);
+    await expect(page.getByText("Elder Ren corrected the form.")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Story chain not found" })).toHaveCount(0);
     await expect(page.getByText("No chronicle text has been generated for this event yet.")).toHaveCount(0);
     await expect(page.getByText("No relationship state transitions are currently linked to this event.")).toHaveCount(0);
 
-    allowChronicle = true;
-    await page.getByRole("button", { name: /Retry/i }).first().click();
-    await expect(page.getByText("The recovered chronicle records the corrected form.")).toBeVisible();
-    await expect(page.getByText("Mei returned to practice.")).toHaveCount(1);
-
-    allowRelationships = true;
+    allowConsequences = true;
     await page.getByRole("button", { name: /Retry/i }).click();
-    await expect(page.getByText("They continued with a clearer understanding.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("The recovered chronicle records the corrected form.")).toBeVisible();
+    await expect(page.getByText("Mei returned to practice.")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("They continued with a clearer understanding.")).toBeVisible();
     await expect(page.getByText("Elder Ren corrected the form.")).toHaveCount(1);
   });
 
@@ -2113,14 +2074,18 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
+    await page.route("**/api/backend/api/v1/agents/agent-profile-retry/memories", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
     await page.goto("/agents/agent-profile-retry");
     await expect(page.getByText("Event history could not be refreshed.")).toBeVisible();
     await expect(page.getByText("No milestone is recorded yet")).toHaveCount(0);
-    await expect(page.getByText("No events involving this disciple have surfaced yet.")).toHaveCount(0);
+    await expect(page.getByText("No event naming this person as a participant is available in this record.")).toHaveCount(0);
 
     allowEvents = true;
     await page.getByRole("button", { name: /Retry/i }).click();
     await expect(page.getByText("Mei completed the opening form.").first()).toBeVisible();
+    await expect(page.getByText("Recorded role: student")).toBeVisible();
   });
 
   test("one canonical event stays aligned across Today, Chronicle, People, and Story Thread", async ({ page, context }) => {
@@ -2200,6 +2165,16 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/agents/agent-2/memories", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events/event-parity-42/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: sharedEvent, linked_events: [], memories: [], journals: [], truncated: false,
+        relationships: [{ id: "rel-parity-42", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-parity-42", interaction_kind: "teaching_exchange", score_before: 20, score_after: 30, delta: 10, old_type: "distant", new_type: "respectful", story_hook: "The lesson changed how they work together.", occurred_at: "2026-09-08T02:00:00Z" }],
+        chronicles: [{ id: "chron-parity-42", event_id: "event-parity-42", sect_id: "sect-1", narrative: "Elder Ren recorded the lesson after Mei began the opening movement.", generated_at: "2026-09-08T04:00:00Z" }],
+      }) });
+    });
     await page.goto("/");
     await expect(page.getByText(/recorded the lesson after Mei began the opening movement/).first()).toBeVisible();
     await expect(page.getByText("An unrelated event must not replace the selected event's consequence.")).toHaveCount(0);
@@ -2221,7 +2196,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Elder Ren agreed to teach Mei the next form.").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Social Bonds" })).toBeVisible();
     await expect(page.getByText("Relationship changed").first()).toBeVisible();
-    await expect(page.getByText("Distant to Respectful")).toBeVisible();
+    await expect(page.getByText("Distant to Respectful", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "View cause" })).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",
@@ -2234,7 +2209,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Mei asked Elder Ren to repeat the opening movement.")).toBeVisible();
     await expect(page.getByText("Elder Ren agreed to teach Mei the next form.")).toBeVisible();
     await expect(page.getByText("Will Mei be ready to lead the next practice?")).toBeVisible();
-    await expect(page.getByText("The lesson changed how they work together.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("The lesson changed how they work together.")).toBeVisible();
     await expect(page.getByText("Unrelated chronicle text must not appear in this event thread.")).toHaveCount(0);
   });
 
@@ -2349,11 +2324,22 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
+    await page.route("**/api/backend/api/v1/events/event-discord-1/consequences", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+        event: { id: "event-discord-1", sect_id: "sect-1", event_type: "feud_sparring", severity: 0.8, occurred_at: "2026-09-09T00:00:00Z", context: { tension: "The disciples are whispering about who truly holds authority over the sparring grounds.", scene: "The practice swords clashed with unnecessary force." }, participants: [{ agent_id: "agent-1", role: "elder" }, { agent_id: "agent-2", role: "disciple" }] },
+        linked_events: [], memories: [], chronicles: [], journals: [], truncated: false,
+        relationships: [{ id: "rel-tension-1", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-discord-1", interaction_kind: "feud_sparring", score_before: 50, score_after: 25, delta: -25, old_type: "friendly", new_type: "rival", story_hook: "A disagreement over the inner scripture forms left a cold silence between them.", occurred_at: "2026-09-09T00:00:00Z" }],
+      }) });
+    });
     await page.goto("/gossip");
     await expect(page.getByRole("heading", { name: "Gossip & Whispers" })).toBeVisible();
     await expect(page.getByText("Elder Ren and Mei of the Reed Hall hold unspoken discord")).toBeVisible();
     await expect(page.getByText("A disagreement over the inner scripture forms")).toBeVisible();
     await expect(page.getByRole("link", { name: /Story chain/i }).first()).toBeVisible();
+    await page.getByRole("link", { name: /Story chain/i }).first().click();
+    await expect(page.getByRole("heading", { name: "Feud Sparring", exact: true })).toBeVisible();
+    await expect(page.getByText("The practice swords clashed with unnecessary force.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("No persisted memory is linked to these source events yet.")).toBeVisible();
   });
 
   test("Diplomacy surface renders Breach Chronicles and Impending Expiration notices", async ({ page, context }) => {

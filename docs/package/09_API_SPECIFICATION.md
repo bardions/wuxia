@@ -604,7 +604,7 @@ Validation:
 - endpoint is scoped to the authenticated principal's sect ownership
 - profile values use only committed evidence records; unsupported fields are listed as unavailable, not zero
 - `as_of`, source digest, and contributions are derived from ledger records; no wall-clock generation or client-side scoring is used
-- v1 supports distinct initiated `KNOWLEDGE/research` events, reciprocal same-event sect-owned `MENTOR`/`DISCIPLE` pairs, and up to 256 recent allowlisted `system=sect_evolution` transition events at discovered/established stage. The discovery count is event transitions, not unique concepts. Contributions identify projection and root event IDs; generic arrival discovery and drift are excluded.
+- v1 supports distinct initiated `KNOWLEDGE/research` events, reciprocal same-event sect-owned `MENTOR`/`DISCIPLE` pairs, up to 256 recent allowlisted `system=sect_evolution` transition events at discovered/established stage, and per-sect canonical `treaty_fulfilled` transitions. Discovery counts are transition events, not unique concepts. `diplomacy_profile.treaties_fulfilled` excludes proposals/breaches and includes treaty/event/counterpart provenance plus a treaty-kind breakdown.
 - archive usage and rediscovery remain unavailable because no canonical archive-inspection/rediscovery producers currently establish them
 
 Response `200`:
@@ -844,6 +844,25 @@ Response `200`:
   }
 ]
 ```
+
+### GET /events/{event_id}/consequences
+
+Purpose:
+
+- resolve an exact canonical event independently of recent-event pagination
+- return only same-sect explicitly linked events and persisted relationship changes, memories, event Chronicles, personal journals, and daily Chronicle records
+- include the canonical event IDs selected for each run/day Chronicle; day-level inclusion is not proof that every listed event caused every other event
+- require ownership of the event's sect; missing and foreign-owned event IDs return the same `404`
+- bound each collection and set `truncated=true` when linked history exceeds the response limit
+
+Provenance rules:
+
+- `Memory.source_event_id` is authoritative; legacy `event_id` is used only when no source ID was persisted
+- relationship changes reference `relationship_event_id` and expose `interaction_kind`, before/after scores, delta, and the recorded explanation hook
+- malformed, missing, or cross-sect source IDs are not followed; narrative text is never used to infer a cause
+- UI consumers must distinguish read failure, no persisted consequence, and unavailable source provenance
+
+Response `200` includes `event`, `linked_events`, `relationships`, `memories`, `chronicles`, `daily_chronicles` (`chronicle` plus `source_event_ids`), `journals`, and `truncated`.
 
 ### GET /chronicle
 

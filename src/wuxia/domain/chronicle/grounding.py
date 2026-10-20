@@ -71,6 +71,7 @@ class ViolationKind(StrEnum):
     UNKNOWN_EVENT = "unknown_event"
     EVENT_PARTICIPANT_MISMATCH = "event_participant_mismatch"
     UNKNOWN_RELATIONSHIP = "unknown_relationship"
+    UNKNOWN_MEMORY = "unknown_memory"
     UNKNOWN_NUMBER = "unknown_number"
 
 
@@ -156,6 +157,15 @@ class RelationshipFactRecord:
     types: frozenset[RelationshipType]
 
 
+@dataclass(frozen=True)
+class MemoryFactRecord:
+    memory_id: uuid.UUID
+    agent_id: uuid.UUID
+    agent_name: str
+    source_event_id: uuid.UUID
+    summary: str
+
+
 def _flatten(value: object) -> Iterable[object]:
     if isinstance(value, Mapping):
         for item in value.values():
@@ -179,6 +189,7 @@ class FactSet:
     entities: tuple[EntityFact, ...] = ()
     events: tuple[EventFactRecord, ...] = ()
     relationships: tuple[RelationshipFactRecord, ...] = ()
+    memories: tuple[MemoryFactRecord, ...] = ()
     allowed_terms: frozenset[str] = frozenset()  # folded words that may appear capitalized
     vocabulary: frozenset[str] = frozenset()  # folded words seen in the facts' own text
     numbers: frozenset[int] = frozenset()
@@ -192,6 +203,7 @@ class FactSet:
         events: Sequence[Event],
         agent_names: Mapping[uuid.UUID, str],
         relationships: Sequence[Any] = (),
+        memories: Sequence[MemoryFactRecord] = (),
         identities: Mapping[uuid.UUID, CharacterIdentity] | None = None,
         other_names: Iterable[str] = (),
         allowed_terms: Iterable[str] = (),
@@ -273,6 +285,10 @@ class FactSet:
                 for e in events
             ),
             relationships=tuple(relationship_facts),
+            memories=tuple(
+                memory for memory in memories
+                if memory.memory_id and memory.agent_id and memory.source_event_id and memory.summary
+            ),
             allowed_terms=frozenset(_fold(t) for t in (*DEFAULT_TITLES, *allowed_terms)),
             vocabulary=frozenset(words),
             numbers=frozenset(numbers),
@@ -404,6 +420,22 @@ class ChronicleGroundingValidator:
         self, facts: FactSet, index: _Index, sentence: str, name_like: frozenset[str]
     ) -> list[GroundingViolation]:
         found: list[GroundingViolation] = []
+
+        folded_sentence = _fold(" ".join(sentence.split())).strip('"“” ')
+        for memory in facts.memories:
+            exact_recollection = _fold(
+                f"{memory.agent_name} remembers: {memory.summary}"
+            ).strip('"“” ')
+            if folded_sentence.rstrip(".!?…") == exact_recollection.rstrip(".!?…"):
+                return []
+        lowered_sentence = _fold(sentence)
+        if re.search(r"\b(?:remember(?:s|ed)?|recall(?:s|ed)?)\b", lowered_sentence):
+            return [GroundingViolation(
+                ViolationKind.UNKNOWN_MEMORY,
+                sentence,
+                sentence,
+                "memory claims must exactly match a selected, attributed memory fact",
+            )]
 
         def add(kind: ViolationKind, text: str, detail: str) -> None:
             found.append(GroundingViolation(kind, text, sentence, detail))

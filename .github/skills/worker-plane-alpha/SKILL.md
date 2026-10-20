@@ -15,6 +15,7 @@ Use this skill when the task is to operationalize simulation execution, run fina
 - idempotency and replay safety must be proven before launch
 - Archive-fire site projection runs in the normal outbox cycle with row locks, per-row savepoints, retry/dead-letter transitions, and PostgreSQL rollback/replay coverage. Keep only the producer command explicit and unscheduled; preserve the same-session transaction between projection writes and outbox publication.
 - Historical sites may carry an optional source-supplied `resolution_profile`; null profiles and missing canonical agent power inputs must block resolver execution. A profile-presence flag is not proof that all resolver inputs are ready.
+- Treaty expiry is handled by `fulfill_due_treaties` under the worker advisory transaction; status update plus deterministic per-signatory completion events/outbox rows must remain atomic and replay-safe. Run PostgreSQL rollback/replay tests when Docker/Postgres integration is available.
 
 ## Hard constraints
 - Reuse existing application services and pipelines.
@@ -31,6 +32,7 @@ Use this skill when the task is to operationalize simulation execution, run fina
 5. Idempotent success semantics for deterministic duplicate attempts.
 
 ## Required verification evidence
+- For daily production, use `DailySimulationProducer` through `DailySimulationWorker.commit_and_finalize`, not a status-only commit. Run `tests/integration/test_daily_world_postgres.py` against migrated PostgreSQL for Days 1-3, canonical provenance, deterministic reruns, replay, partial rollback, fresh-session Chronicle recovery, chronological guards, date-correct bonds, scoped claims, and expired leases. The current bounded action set is meditation/rest/alliance; do not claim goal progression, combat, breakthrough, skill, resource-settlement, live-provider, or deployment proof from these tests. See `docs/architecture/daily-simulation-pipeline.md`.
 - focused tests for run finalization, outbox processing, and chronicle completion
 - Postgres-backed replay run proving no duplicate canonical world events
 - lease expiry recovery verification

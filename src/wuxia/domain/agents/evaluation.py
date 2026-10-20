@@ -132,20 +132,26 @@ def _memory_modifier(
 # Public API
 # ---------------------------------------------------------------------------
 
-def evaluate(agent: Agent, perception: Perception) -> Evaluation:
+def evaluate(
+    agent: Agent,
+    perception: Perception,
+    *,
+    now: datetime | None = None,
+) -> Evaluation:
     """
     Transform raw stimuli into a scored evaluation.
     Pure function — no I/O, no randomness.
     """
     scored: list[ScoredStimulus] = []
 
+    now = now or perception.tick_at
     for stimulus in perception.stimuli:
         st = stimulus.stimulus_type
         salience = (
             stimulus.intensity
             * _trait_multiplier(agent, st)
             * _goal_multiplier(agent, st)
-            * _memory_modifier(agent, st, perception.tick_at)
+            * _memory_modifier(agent, st, now)
         )
         scored.append(ScoredStimulus(stimulus=stimulus, salience=round(salience, 4)))
 

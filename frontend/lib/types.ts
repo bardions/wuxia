@@ -116,7 +116,19 @@ export type AgentMemory = {
   importance: number;
   emotional_weight: number;
   event_id?: string | null;
+  source_event_id?: string | null;
   created_at: string;
+};
+
+export type EventConsequences = {
+  event: Event;
+  linked_events: Event[];
+  relationships: RelationshipHistoryEntry[];
+  memories: AgentMemory[];
+  chronicles: Chronicle[];
+  daily_chronicles?: { chronicle: DailyChronicle; source_event_ids: string[] }[];
+  journals: AgentJournalEntry[];
+  truncated: boolean;
 };
 
 export type Event = {

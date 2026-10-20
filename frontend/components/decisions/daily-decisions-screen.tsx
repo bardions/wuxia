@@ -21,6 +21,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { mutationMessage, useAgents, useExecuteSectAction, usePlayer } from "@/lib/hooks";
 import type { SectActionResult } from "@/lib/types";
+import { EventSourceLink } from "@/components/events/consequence-timeline";
 
 const decisions = [
   {
@@ -476,7 +477,7 @@ function DecisionSheet({
           >
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
-                The sect is already moving.
+                {result.status === "resolved" ? "Decision resolved." : "Decision recorded."}
               </p>
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--gold)]">
                 <Clock className="h-3 w-3" />
@@ -484,12 +485,14 @@ function DecisionSheet({
               </span>
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-              {actionAtmosphere[result.action] || "Word is spreading and the sect has taken up the work."}
-              {" "}Its consequences will find their way into the Chronicle at {returnInfo.label}.
+              {result.what_changed || result.consequence || (result.status === "resolved" ? "The recorded outcome is available." : "Work is pending. No completed outcome is recorded yet.")}
             </p>
             <p className="text-[11px] text-[var(--text-muted)] font-mono">
               Attention {Math.round(result.momentum_before)}% → {Math.round(result.momentum_after)}%. Return then to see what changed.
             </p>
+            {result.relationship_consequence && <p className="text-xs text-[var(--text-secondary)]">{result.relationship_consequence}</p>}
+            {result.status === "resolved" || result.completed_at ? <EventSourceLink eventId={result.event_id}>View recorded consequence</EventSourceLink> : <p className="text-xs text-[var(--text-muted)]">Outcome event pending.</p>}
+            {result.relationship_event_id && <div><EventSourceLink eventId={result.relationship_event_id}>Why the relationship changed</EventSourceLink></div>}
           </div>
         )}
 

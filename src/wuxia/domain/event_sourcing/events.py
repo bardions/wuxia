@@ -11,6 +11,7 @@ from enum import StrEnum
 
 
 class EventKind(StrEnum):
+    DAILY_AGENT_ACTION = "daily.agent.action"
     TRAINING = "training"
     EXPLORATION = "exploration"
     CONFLICT = "conflict"
@@ -45,6 +46,11 @@ class WorldEvent:
 @dataclass(frozen=True, kw_only=True)
 class TrainingEvent(WorldEvent):
     kind: EventKind = EventKind.TRAINING
+
+
+@dataclass(frozen=True, kw_only=True)
+class DailyAgentActionEvent(WorldEvent):
+    kind: EventKind = EventKind.DAILY_AGENT_ACTION
 
 
 @dataclass(frozen=True, kw_only=True)

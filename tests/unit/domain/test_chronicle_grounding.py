@@ -13,6 +13,7 @@ from wuxia.domain.agents.identity import CharacterIdentity
 from wuxia.domain.chronicle import (
     ChronicleGroundingValidator,
     FactSet,
+    MemoryFactRecord,
     ViolationKind,
     enforce_grounding,
 )
@@ -125,6 +126,31 @@ def test_fact_order_does_not_change_the_verdict() -> None:
     text = "Lin Mei fought Han Zhen. Bjorn died."
     reordered = facts(events=list(reversed(EVENTS)), relationships=list(reversed(RELATIONSHIPS)))
     assert check(text).violations == check(text, reordered).violations
+
+
+def test_exact_attributed_selected_memory_is_grounded() -> None:
+    memory = MemoryFactRecord(
+        memory_id=uuid.UUID(int=901), agent_id=A, agent_name=NAMES[A],
+        source_event_id=EVENTS[0].id, summary="Lin Mei felt heard before the circle decided.",
+    )
+    fact_set = facts(memories=[memory])
+    assert check(
+        "Lin Mei remembers: Lin Mei felt heard before the circle decided.", fact_set,
+    ).ok
+
+
+@pytest.mark.parametrize("text", [
+    "Lin Mei remembers winning the duel.",
+    "Lin Mei recalls being heard privately.",
+    "Han Zhen remembers: Lin Mei felt heard before the circle decided.",
+])
+def test_memory_claim_must_be_exact_and_attributed_to_its_owner(text: str) -> None:
+    memory = MemoryFactRecord(
+        memory_id=uuid.UUID(int=902), agent_id=A, agent_name=NAMES[A],
+        source_event_id=EVENTS[0].id, summary="Lin Mei felt heard before the circle decided.",
+    )
+    fact_set = facts(memories=[memory])
+    assert ViolationKind.UNKNOWN_MEMORY in kinds(text, fact_set)
 
 
 # --- locale and empty input -------------------------------------------------------------------

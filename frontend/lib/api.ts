@@ -24,6 +24,7 @@ import type {
   Chronicle,
   DailyChronicle,
   Event,
+  EventConsequences,
   HistoricalEpochSummary,
   OperationalDashboard,
   Notification,
@@ -125,13 +126,30 @@ export async function getDailyChronicles(sectId: string): Promise<DailyChronicle
   if (demoMode) return [];
   return request<DailyChronicle[]>(`/api/v1/daily-chronicles?sect_id=${sectId}`);
 }
-export async function getAgentMemories(agentId: string): Promise<AgentMemory[]> {
+export async function getAgentMemories(
+  agentId: string,
+  query: { limit?: number; offset?: number } = {},
+): Promise<AgentMemory[]> {
   if (demoMode) return [];
-  return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories`);
+  const limit = query.limit ?? 50;
+  const offset = query.offset ?? 0;
+  return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories?limit=${limit}&offset=${offset}`);
 }
 export async function getEvents(sectId?: string): Promise<Event[]> {
   if (demoMode) return demoEvents;
   return request<Event[]>(`/api/v1/events${sectId ? `?sect_id=${sectId}` : ""}`);
+}
+export async function getEventConsequences(eventId: string): Promise<EventConsequences> {
+  if (demoMode) {
+    const event = demoEvents.find((item) => item.id === eventId);
+    if (!event) throw new Error("Event record not found.");
+    return {
+      event, linked_events: [], memories: [], journals: [], daily_chronicles: [], truncated: false,
+      relationships: demoRelationships.filter((item) => item.relationship_event_id === eventId),
+      chronicles: demoChronicles.filter((item) => item.event_id === eventId),
+    };
+  }
+  return request<EventConsequences>(`/api/v1/events/${encodeURIComponent(eventId)}/consequences`);
 }
 export async function getAgents(sectId?: string): Promise<Agent[]> {
   if (demoMode) return demoAgents;

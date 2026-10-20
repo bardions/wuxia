@@ -78,6 +78,7 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
     monkeypatch.setattr(plane, "run_finalize_once", _finalize)
     monkeypatch.setattr(plane, "run_outbox_once", _outbox)
     monkeypatch.setattr(plane, "run_action_lifecycle_once", _zero_async)
+    monkeypatch.setattr(plane, "run_treaty_lifecycle_once", _zero_async)
     monkeypatch.setattr(plane, "run_archive_snapshot_if_due", lambda: _false_async())
     monkeypatch.setattr(plane, "run_npc_decisions_once", lambda: _zero_async())
 
@@ -212,6 +213,28 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         "worker_id": "worker-sites:historical-sites",
         "lease_seconds": 45,
     }
+    assert session.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_treaty_lifecycle_runs_under_worker_advisory_transaction(monkeypatch):
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-treaties", completion_limit=9),
+    )
+    observed = {}
+
+    async def fake_fulfill(db_session, *, now, limit):
+        observed.update(session=db_session, now=now, limit=limit)
+        return 4
+
+    monkeypatch.setattr(worker_plane_module, "fulfill_due_treaties", fake_fulfill)
+
+    assert await plane.run_treaty_lifecycle_once() == 4
+    assert observed["session"] is session
+    assert observed["limit"] == 9
+    assert observed["now"].tzinfo is UTC
     assert session.commit_calls == 1
 
 

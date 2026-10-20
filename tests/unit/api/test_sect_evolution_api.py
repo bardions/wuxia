@@ -107,6 +107,7 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
     )
     discovery_event = SimpleNamespace(
         id=uuid.uuid4(),
+        sect_id=sect_id,
         occurred_at=reinforced_at,
         context={
             "system": "sect_evolution",
@@ -120,6 +121,7 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
     )
     drift_event = SimpleNamespace(
         id=uuid.uuid4(),
+        sect_id=sect_id,
         occurred_at=reinforced_at,
         context={
             "system": "sect_evolution",
@@ -403,6 +405,71 @@ async def test_profile_discovery_loader_requires_structured_sect_evolution_sourc
     assert loaded[0].event_id == uuid.UUID(int=903)
     assert loaded[0].source_event_id == source_id
     assert loaded[0].discovery_type == "school"
+
+
+@pytest.mark.asyncio
+async def test_profile_treaty_loader_accepts_only_owned_fulfillment_events() -> None:
+    sect_id = uuid.UUID(int=920)
+    counterpart_id = uuid.UUID(int=921)
+    treaty_id = uuid.UUID(int=922)
+    event_id = uuid.UUID(int=923)
+    now = datetime(2026, 10, 15, tzinfo=UTC)
+    events = [
+        SimpleNamespace(
+            id=event_id,
+            sect_id=sect_id,
+            occurred_at=now,
+            context={
+                "system": "diplomacy",
+                "transition": "treaty_fulfilled",
+                "treaty_id": str(treaty_id),
+                "counterpart_sect_id": str(counterpart_id),
+                "treaty_kind": "research_union",
+            },
+        ),
+        SimpleNamespace(
+            id=uuid.UUID(int=924),
+            sect_id=sect_id,
+            occurred_at=now,
+            context={
+                "system": "diplomacy",
+                "transition": "treaty_proposed",
+                "treaty_id": str(uuid.UUID(int=925)),
+                "counterpart_sect_id": str(counterpart_id),
+                "treaty_kind": "trade_agreement",
+            },
+        ),
+        SimpleNamespace(
+            id=uuid.UUID(int=926),
+            sect_id=uuid.UUID(int=927),
+            occurred_at=now,
+            context={
+                "system": "diplomacy",
+                "transition": "treaty_fulfilled",
+                "treaty_id": str(uuid.UUID(int=928)),
+                "counterpart_sect_id": str(counterpart_id),
+                "treaty_kind": "trade_agreement",
+            },
+        ),
+    ]
+
+    class _Rows:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return events
+
+    class _Session:
+        async def execute(self, _query):
+            return _Rows()
+
+    fulfillments = await sects_api._profile_treaty_fulfillments(_Session(), sect_id)
+    assert len(fulfillments) == 1
+    assert fulfillments[0].treaty_id == treaty_id
+    assert fulfillments[0].event_id == event_id
+    assert fulfillments[0].sect_id == sect_id
+    assert fulfillments[0].counterpart_sect_id == counterpart_id
 
 
 def test_interpretation_read_builder_filters_unknown_keys_and_bounds_provenance() -> None:

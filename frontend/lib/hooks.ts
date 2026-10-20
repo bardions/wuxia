@@ -12,6 +12,7 @@ import {
 	getAgentMemories,
 	getDailyChronicles,
 	getEvents,
+	getEventConsequences,
 	getNotificationSummary,
 	getNotifications,
 	getNotificationsPage,
@@ -39,8 +40,9 @@ import type { NotificationsQuery, SectActionResult } from "./types";
 export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
 export function useDailyChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.dailyChronicles(sectId), queryFn: () => getDailyChronicles(sectId!), enabled: Boolean(sectId), retry: false }); }
-export function useAgentMemories(agentId?: string) { return useQuery({ queryKey: queryKeys.agentMemories(agentId), queryFn: () => getAgentMemories(agentId!), enabled: Boolean(agentId), retry: false }); }
+export function useAgentMemories(agentId?: string, offset = 0, limit = 50) { return useQuery({ queryKey: queryKeys.agentMemories(agentId, limit, offset), queryFn: () => getAgentMemories(agentId!, { limit, offset }), enabled: Boolean(agentId), retry: false }); }
 export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
+export function useEventConsequences(eventId?: string) { return useQuery({ queryKey: queryKeys.eventConsequences(eventId), queryFn: () => getEventConsequences(eventId!), enabled: Boolean(eventId), retry: false }); }
 export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId) }); }
 export function useAgents(sectId?: string) { return useQuery({ queryKey: queryKeys.agents(sectId), queryFn: () => getAgents(sectId), enabled: Boolean(sectId) }); }
 export function useNotifications() { return useQuery({ queryKey: queryKeys.notifications, queryFn: getNotifications }); }
@@ -124,6 +126,9 @@ export function useExecuteSectAction(sectId?: string) {
 			queryClient.invalidateQueries({ queryKey: queryKeys.relationships(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.dailyChronicles(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.allAgentMemories }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.allEventConsequences }),
 		]),
 		throwOnError: false,
 	});

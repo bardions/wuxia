@@ -15,6 +15,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { useAgents, useEvents, useRelationshipHistory, usePlayer } from "@/lib/hooks";
 import type { Agent, RelationshipHistoryEntry } from "@/lib/types";
+import { RelationshipReason } from "@/components/events/consequence-timeline";
 
 type SocialFilter = "all" | "changing" | "friend" | "rival" | "mentor" | "disciple" | "ally" | "enemy";
 type GossipFilter = "all" | "tension" | "admiration" | "suspicion" | "rumor" | "faction_conflict";
@@ -111,13 +112,14 @@ function RelationshipCard({ item, agents }: { item: RelationshipHistoryEntry; ag
         {titleCase(relationshipLabel(item.new_type))} · {improving ? "strengthening" : "worsening"}
       </p>
       <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{item.story_hook}</p>
+      <RelationshipReason change={item} />
       <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
         <span className="font-mono text-[11px] text-[var(--text-muted)]">
           {item.delta > 0 ? "+" : ""}
           {item.delta} recorded change
         </span>
         <Link
-          href={`/chronicles#${item.relationship_event_id}`}
+          href={`/story-chains/${item.relationship_event_id}`}
           className="inline-flex items-center gap-1 text-xs font-medium text-[var(--jade)] hover:underline"
         >
           Source event <ChevronRight className="h-3.5 w-3.5" />

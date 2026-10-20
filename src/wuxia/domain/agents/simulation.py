@@ -10,7 +10,9 @@ Usage (in application layer):
     result = await simulator.tick(agent)
 """
 import logging
-from dataclasses import dataclass
+import random
+import uuid
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from wuxia.domain.agents.actions import Action, ActionResult, ActionType, rest
@@ -57,24 +59,37 @@ class AgentSimulator:
         action_sink: IActionSink,
         *,
         noise: float = 0.05,
+        rng: random.Random | None = None,
     ) -> None:
         self._perception_source = perception_source
         self._action_sink = action_sink
         self._noise = noise
+        self._rng = rng
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
-    async def tick(self, agent: Agent) -> TickResult:
+    async def tick(
+        self,
+        agent: Agent,
+        *,
+        tick_at: datetime | None = None,
+        action_id: uuid.UUID | None = None,
+    ) -> TickResult:
         """Execute one full simulation tick for the given agent."""
-        tick_at = datetime.now(UTC)
+        tick_at = tick_at or datetime.now(UTC)
         log.debug("tick start agent=%s", agent.id)
 
         perception = await self._perceive(agent)
-        evaluation = self._evaluate(agent, perception)
-        decision   = self._decide(agent, evaluation)
-        result     = await self._act(agent, decision.action)
+        evaluation = self._evaluate(agent, perception, tick_at)
+        decision   = self._decide(agent, evaluation, tick_at)
+        if action_id is not None:
+            decision = replace(
+                decision,
+                action=replace(decision.action, id=action_id, decided_at=tick_at),
+            )
+        result     = await self._act(agent, decision.action, strict=action_id is not None)
 
         log.info(
             "tick complete agent=%s action=%s score=%.3f qi_delta=%.2f",
@@ -110,23 +125,27 @@ class AgentSimulator:
             log.exception("perception failed for agent=%s", agent.id)
             raise
 
-    def _evaluate(self, agent: Agent, perception: Perception) -> Evaluation:
+    def _evaluate(
+        self, agent: Agent, perception: Perception, tick_at: datetime
+    ) -> Evaluation:
         """
         Phase 2 — Evaluate.
         Score stimuli through the agent's traits, goals, and memories.
         Pure function; no I/O.
         """
-        return evaluate(agent, perception)
+        return evaluate(agent, perception, now=tick_at)
 
-    def _decide(self, agent: Agent, evaluation: Evaluation) -> Decision:
+    def _decide(
+        self, agent: Agent, evaluation: Evaluation, tick_at: datetime
+    ) -> Decision:
         """
         Phase 3 — Decide.
         Select the highest-scoring action using rule-based scoring.
         No AI; deterministic (with optional noise for variety).
         """
-        return decide(agent, evaluation, noise=self._noise)
+        return decide(agent, evaluation, noise=self._noise, rng=self._rng, now=tick_at)
 
-    async def _act(self, agent: Agent, action: Action) -> ActionResult:
+    async def _act(self, agent: Agent, action: Action, *, strict: bool = False) -> ActionResult:
         """
         Phase 4 — Act.
         Emit the decided action. On failure, falls back to recording REST.
@@ -134,6 +153,8 @@ class AgentSimulator:
         try:
             return await self._action_sink.emit(action)
         except Exception:
+            if strict:
+                raise
             log.exception(
                 "action emission failed agent=%s action=%s",
                 agent.id, action.action_type,

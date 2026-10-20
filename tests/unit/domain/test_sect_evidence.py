@@ -15,6 +15,7 @@ from wuxia.domain.sect.evidence import (
     MAX_EVIDENCE_RECORDS,
     ConfirmedMentorship,
     ConfirmedSectDiscovery,
+    ConfirmedTreatyFulfillment,
     EvidenceKind,
     EvidenceRecord,
     InterpretationStatus,
@@ -208,6 +209,44 @@ def test_discovery_profile_is_bounded_to_latest_256_sources():
     assert metric.sources[0].source_id == str(uuid.UUID(int=10_001))
     assert metric.sources[-1].source_id == str(uuid.UUID(int=10_256))
     assert profile.source_scope == "bounded_sect_discovery_events"
+
+
+def test_profile_counts_only_owned_supported_treaty_fulfillments_once():
+    sect_id = uuid.UUID(int=1001)
+    counterpart_id = uuid.UUID(int=1002)
+    treaty_id = uuid.UUID(int=1003)
+    event_id = uuid.UUID(int=1004)
+    fulfilled = ConfirmedTreatyFulfillment(
+        treaty_id=treaty_id,
+        event_id=event_id,
+        sect_id=sect_id,
+        counterpart_sect_id=counterpart_id,
+        treaty_kind="research_union",
+        occurred_at=WHEN.isoformat(),
+    )
+    wrong_owner = replace(fulfilled, treaty_id=uuid.UUID(int=1005), sect_id=uuid.UUID(int=1006))
+    unsupported = replace(fulfilled, treaty_id=uuid.UUID(int=1007), treaty_kind="invented_treaty")
+
+    profile = build_sect_evolution_profile(
+        sect_id,
+        (),
+        treaty_fulfillments=(fulfilled, fulfilled, wrong_owner, unsupported),
+    )
+
+    metric = profile.diplomacy_profile["treaties_fulfilled"]
+    assert metric.value == 1
+    assert metric.unit == "fulfilled_treaties"
+    assert metric.breakdown == {"research_union": 1}
+    assert metric.sources[0].source_id == str(treaty_id)
+    assert metric.sources[0].source_event_id == str(event_id)
+    assert metric.sources[0].related_actor_ids == (str(counterpart_id),)
+    changed_event = replace(fulfilled, event_id=uuid.UUID(int=1008))
+    changed_profile = build_sect_evolution_profile(
+        sect_id,
+        (),
+        treaty_fulfillments=(changed_event,),
+    )
+    assert changed_profile.source_digest != profile.source_digest
 
 
 def test_history_support_is_auditable_by_event_and_character() -> None:

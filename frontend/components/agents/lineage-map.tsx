@@ -20,15 +20,19 @@ import {
   Zap,
 } from "lucide-react";
 import type { Agent, RelationshipHistoryEntry } from "@/lib/types";
-import { deriveAgentVignette } from "@/lib/agent-identity";
+import { deriveAgentRole, deriveAgentVignette } from "@/lib/agent-identity";
+import { EventSourceLink } from "@/components/events/consequence-timeline";
 
 interface LineageNode {
   agent: Agent;
-  mentor: Agent | null;
-  disciples: LineageNode[];
-  generation: number;
   traditionLine: string;
   role: string;
+}
+
+interface RecordedMentorBond {
+  mentor: Agent;
+  disciple: Agent;
+  source: RelationshipHistoryEntry;
 }
 
 interface LineageMapProps {
@@ -38,17 +42,11 @@ interface LineageMapProps {
 }
 
 function deriveTradition(agent: Agent): string {
-  const traits = agent.traits || [];
-  const traitNames = traits.map((t: any) => (t.name || "").toLowerCase()).join(" ");
-  const name = agent.name.toLowerCase();
-
-  if (traitNames.includes("sword") || name.includes("blade") || name.includes("sword")) return "Sword Lineage";
-  if (traitNames.includes("scholar") || traitNames.includes("wisdom") || name.includes("sage")) return "Scholar Lineage";
-  if (traitNames.includes("alchemy") || traitNames.includes("medicine") || name.includes("herb")) return "Alchemy Lineage";
-  if (traitNames.includes("shadow") || traitNames.includes("stealth") || name.includes("ghost")) return "Shadow Lineage";
-  if (traitNames.includes("beast") || traitNames.includes("nature") || name.includes("tamer")) return "Beast Lineage";
-  if (agent.cultivation_stage.toLowerCase().includes("foundation") || agent.cultivation_stage.toLowerCase().includes("core")) return "Internal Yang Lineage";
-  return "Grand Dao Lineage";
+  const affinity = (agent.traits || []).find((trait: any) =>
+    trait.latent_affinity && typeof trait.latent_affinity === "object"
+  )?.latent_affinity as { category?: unknown; value?: unknown } | undefined;
+  if (typeof affinity?.value !== "string" || !affinity.value.trim()) return "No path recorded";
+  return `${affinity.value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())} ${typeof affinity.category === "string" ? `${affinity.category} affinity` : "affinity"}`;
 }
 
 function getTraditionColor(tradition: string): { bg: string; text: string; border: string } {
@@ -67,20 +65,8 @@ function getTraditionColor(tradition: string): { bg: string; text: string; borde
 }
 
 function getRoleInfo(agent: Agent): { title: string; isFounder: boolean; isElder: boolean } {
-  const name = agent.name.toLowerCase();
-  const traits = agent.traits || [];
-  const roleTrait = traits.find((t: any) => t.role);
-
-  if (roleTrait && (roleTrait as any).role === "sect_master") {
-    return { title: "Sect Master", isFounder: true, isElder: true };
-  }
-  if (roleTrait && (roleTrait as any).role === "founding_elder") {
-    return { title: "Founding Elder", isFounder: true, isElder: true };
-  }
-  if (name.includes("master")) return { title: "Sect Master", isFounder: true, isElder: true };
-  if (name.includes("elder")) return { title: "Founding Elder", isFounder: false, isElder: true };
-  if (name.includes("senior")) return { title: "Senior Disciple", isFounder: false, isElder: false };
-  return { title: "Disciple", isFounder: false, isElder: false };
+  const role = deriveAgentRole(agent);
+  return { title: role.label, isFounder: role.isMaster || role.isElder, isElder: role.isElder };
 }
 
 export function LineageMap({ agents, relationships = [], sectName }: LineageMapProps) {
@@ -95,58 +81,54 @@ export function LineageMap({ agents, relationships = [], sectName }: LineageMapP
     );
   }
 
-  // 1. Identify Mentors and Disciples from agents list and relationship history
-  const masterAgent = agents.find((a) => getRoleInfo(a).title === "Sect Master") || agents[0];
-  const elderAgents = agents.filter((a) => a.id !== masterAgent.id && getRoleInfo(a).isElder);
-  const otherAgents = agents.filter((a) => a.id !== masterAgent.id && !getRoleInfo(a).isElder);
-
-  // Group other agents into disciples of master or elders
-  const treeRoots: LineageNode[] = [];
-
-  // Master Root Node
-  const masterNode: LineageNode = {
-    agent: masterAgent,
-    mentor: null,
-    disciples: [],
-    generation: 1,
-    traditionLine: deriveTradition(masterAgent),
-    role: "Sect Master",
-  };
-
-  // Elder Nodes (Generation 1 or 2)
-  const elderNodes: LineageNode[] = elderAgents.map((elder) => ({
-    agent: elder,
-    mentor: masterAgent,
-    disciples: [],
-    generation: 2,
-    traditionLine: deriveTradition(elder),
-    role: "Founding Elder",
-  }));
-
-  // Distribute disciples among mentors
-  const mentorPool = [masterNode, ...elderNodes];
-  otherAgents.forEach((disciple, index) => {
-    const assignedMentorNode = mentorPool[index % mentorPool.length];
-    const discipleNode: LineageNode = {
-      agent: disciple,
-      mentor: assignedMentorNode.agent,
-      disciples: [],
-      generation: assignedMentorNode.generation + 1,
-      traditionLine: deriveTradition(disciple),
-      role: index < 2 ? "Senior Disciple" : "Disciple of the Inner Hall",
-    };
-    assignedMentorNode.disciples.push(discipleNode);
+  const orderedAgents = [...agents].sort((left, right) => {
+    const leftOrder = Number((left.traits || []).find((trait: any) => Number.isInteger(trait.founding_order))?.founding_order ?? Number.MAX_SAFE_INTEGER);
+    const rightOrder = Number((right.traits || []).find((trait: any) => Number.isInteger(trait.founding_order))?.founding_order ?? Number.MAX_SAFE_INTEGER);
+    return leftOrder - rightOrder || left.name.localeCompare(right.name);
   });
-
-  treeRoots.push(masterNode);
-
-  const selectedAgent = agents.find((a) => a.id === selectedAgentId) || masterAgent;
+  const nodes: LineageNode[] = orderedAgents.map((agent) => ({
+    agent,
+    traditionLine: deriveTradition(agent),
+    role: getRoleInfo(agent).title,
+  }));
+  const nodeById = new Map(nodes.map((node) => [node.agent.id, node]));
+  const latestByPair = new Map<string, RelationshipHistoryEntry>();
+  for (const change of [...relationships].sort((left, right) =>
+    new Date(left.occurred_at).getTime() - new Date(right.occurred_at).getTime()
+  )) {
+    latestByPair.set(`${change.source_agent_id}:${change.target_agent_id}`, change);
+  }
+  const bondByDisciple = new Map<string, RecordedMentorBond>();
+  for (const change of latestByPair.values()) {
+    let mentorId: string | undefined;
+    let discipleId: string | undefined;
+    if (change.new_type.toLowerCase() === "disciple") {
+      discipleId = change.source_agent_id;
+      mentorId = change.target_agent_id;
+    } else if (change.new_type.toLowerCase() === "mentor") {
+      mentorId = change.source_agent_id;
+      discipleId = change.target_agent_id;
+    }
+    const mentor = mentorId ? nodeById.get(mentorId)?.agent : undefined;
+    const disciple = discipleId ? nodeById.get(discipleId)?.agent : undefined;
+    if (!mentor || !disciple) continue;
+    const existing = bondByDisciple.get(disciple.id);
+    if (!existing || new Date(change.occurred_at) > new Date(existing.source.occurred_at)) {
+      bondByDisciple.set(disciple.id, { mentor, disciple, source: change });
+    }
+  }
+  const mentorBonds = [...bondByDisciple.values()];
+  const bondedDiscipleIds = new Set(mentorBonds.map((bond) => bond.disciple.id));
+  const unassignedDisciples = nodes.filter((node) =>
+    !getRoleInfo(node.agent).isElder && !bondedDiscipleIds.has(node.agent.id)
+  );
+  const selectedAgent = agents.find((a) => a.id === selectedAgentId) || orderedAgents[0];
   const selectedTradition = deriveTradition(selectedAgent);
   const selectedTraditionColor = getTraditionColor(selectedTradition);
   const selectedRole = getRoleInfo(selectedAgent);
   const selectedVignette = deriveAgentVignette(selectedAgent);
 
-  const allTraditions = Array.from(new Set(agents.map(deriveTradition)));
+  const allTraditions = Array.from(new Set(nodes.map((node) => node.traditionLine)));
 
   return (
     <div className="space-y-6">
@@ -155,7 +137,7 @@ export function LineageMap({ agents, relationships = [], sectName }: LineageMapP
         <div className="flex items-center gap-2">
           <GitFork className="h-4 w-4 text-[var(--gold)]" />
           <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-            Martial Pedigree &amp; Mentorship Tree
+            Founding Cast &amp; Recorded Mentor Bonds
           </h3>
         </div>
 
@@ -191,92 +173,38 @@ export function LineageMap({ agents, relationships = [], sectName }: LineageMapP
         </div>
       </div>
 
-      {/* Main Grid: Interactive Tree on Left/Center, Dossier Card on Right */}
+      {/* Cast and recorded mentorship are separate so role does not imply a bond. */}
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        {/* Interactive Visual Lineage Map Canvas */}
+        {/* Founding cast and explicit relationship history */}
         <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[rgba(217,160,91,0.06)] via-[var(--surface)] to-[var(--background)] p-6 shadow-inner">
-          <div className="min-w-[540px] space-y-8">
-            {/* GENERATION 1: SECT MASTER & PATRIARCH */}
-            <div className="flex flex-col items-center">
-              <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--gold)] mb-2 flex items-center gap-1">
-                <Crown className="h-3 w-3" /> Generation I — Lineage Head
+          <div className="space-y-6">
+            <section aria-label="Founding cast">
+              <h4 className="mb-3 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--gold)]">People in the record</h4>
+              <div className="flex flex-wrap gap-3">
+                {nodes.filter((node) => traditionFilter === "all" || node.traditionLine === traditionFilter).map((node) => (
+                  <NodeCard key={node.agent.id} node={node} isSelected={selectedAgentId === node.agent.id} onSelect={() => setSelectedAgentId(node.agent.id)} />
+                ))}
               </div>
-              <NodeCard
-                node={masterNode}
-                isSelected={selectedAgentId === masterNode.agent.id}
-                onSelect={() => setSelectedAgentId(masterNode.agent.id)}
-                isFilteredOut={traditionFilter !== "all" && masterNode.traditionLine !== traditionFilter}
-              />
-            </div>
-
-            {/* Connecting Vertical Stem */}
-            <div className="flex justify-center">
-              <div className="h-6 w-0.5 bg-gradient-to-b from-[var(--gold)] to-[var(--border-strong)]" />
-            </div>
-
-            {/* GENERATION 2: ELDERS & CORE DISCIPLES */}
-            <div className="space-y-4">
-              <div className="text-center text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--jade)] flex items-center justify-center gap-1">
-                <Layers className="h-3 w-3" /> Generation II — Pillars of the Hall
-              </div>
-
-              <div className="flex flex-wrap justify-center gap-6">
-                {elderNodes.length > 0 ? (
-                  elderNodes.map((node) => (
-                    <div key={node.agent.id} className="flex flex-col items-center">
-                      <NodeCard
-                        node={node}
-                        isSelected={selectedAgentId === node.agent.id}
-                        onSelect={() => setSelectedAgentId(node.agent.id)}
-                        isFilteredOut={traditionFilter !== "all" && node.traditionLine !== traditionFilter}
-                      />
-
-                      {/* Branch connecting to this elder's disciples */}
-                      {node.disciples.length > 0 && (
-                        <>
-                          <div className="h-4 w-0.5 bg-[var(--border-strong)] my-1" />
-                          <div className="flex flex-wrap justify-center gap-3">
-                            {node.disciples.map((discNode) => (
-                              <NodeCard
-                                key={discNode.agent.id}
-                                node={discNode}
-                                isCompact
-                                isSelected={selectedAgentId === discNode.agent.id}
-                                onSelect={() => setSelectedAgentId(discNode.agent.id)}
-                                isFilteredOut={traditionFilter !== "all" && discNode.traditionLine !== traditionFilter}
-                              />
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-xs text-[var(--text-muted)] italic">No founding elders currently assigned.</div>
-                )}
-              </div>
-            </div>
-
-            {/* MASTER'S DIRECT DISCIPLES */}
-            {masterNode.disciples.length > 0 && (
-              <div className="space-y-4 pt-4 border-t border-[rgba(255,255,255,0.05)]">
-                <div className="text-center text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--text-muted)] flex items-center justify-center gap-1">
-                  <Sparkles className="h-3 w-3 text-[var(--gold)]" /> Direct Transmissions of the Sect Master
-                </div>
-                <div className="flex flex-wrap justify-center gap-3">
-                  {masterNode.disciples.map((discNode) => (
-                    <NodeCard
-                      key={discNode.agent.id}
-                      node={discNode}
-                      isCompact
-                      isSelected={selectedAgentId === discNode.agent.id}
-                      onSelect={() => setSelectedAgentId(discNode.agent.id)}
-                      isFilteredOut={traditionFilter !== "all" && discNode.traditionLine !== traditionFilter}
-                    />
+            </section>
+            <section className="border-t border-[var(--border-subtle)] pt-5">
+              <h4 className="mb-3 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--jade)]">Mentor bonds in recorded history</h4>
+              {mentorBonds.length ? (
+                <ul className="space-y-3">
+                  {mentorBonds.map(({ mentor, disciple, source }) => (
+                    <li key={`${mentor.id}:${disciple.id}`} className="flex flex-wrap items-center gap-2 text-sm">
+                      <button type="button" onClick={() => setSelectedAgentId(mentor.id)} className="min-h-10 font-serif font-semibold text-[var(--text-primary)] hover:text-[var(--jade)]">{mentor.name}</button>
+                      <ChevronRight aria-label="mentors" className="h-4 w-4 text-[var(--text-muted)]" />
+                      <button type="button" onClick={() => setSelectedAgentId(disciple.id)} className="min-h-10 font-serif font-semibold text-[var(--text-primary)] hover:text-[var(--jade)]">{disciple.name}</button>
+                      <span className="text-xs text-[var(--text-secondary)]">{source.story_hook}</span>
+                      <EventSourceLink eventId={source.relationship_event_id}>Bond source</EventSourceLink>
+                    </li>
                   ))}
-                </div>
-              </div>
-            )}
+                </ul>
+              ) : <p className="text-xs text-[var(--text-secondary)]">No explicit mentor bond is recorded yet.</p>}
+              {unassignedDisciples.length > 0 && (
+                <p className="mt-3 text-xs text-[var(--text-muted)]">No mentor is assigned in the record for: {unassignedDisciples.map((node) => node.agent.name).join(", ")}.</p>
+              )}
+            </section>
           </div>
         </div>
 

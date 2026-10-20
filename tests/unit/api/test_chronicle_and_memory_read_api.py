@@ -188,4 +188,6 @@ async def test_an_agents_memories_are_readable_with_their_source_event() -> None
     assert memory["event_id"] == str(uuid.UUID(int=9))
     query = session.statements[0]
     assert "memories.agent_id" in query and "ORDER BY memories.importance DESC" in query
+    assert "memories.id ASC" in query and "LIMIT" in query and "OFFSET" in query
     assert (await _get(f"/api/v1/agents/{AGENT}/memories?limit=0", _Session())).status_code == 422
+    assert (await _get(f"/api/v1/agents/{AGENT}/memories?offset=-1", _Session())).status_code == 422

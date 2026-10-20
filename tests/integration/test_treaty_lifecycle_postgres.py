@@ -1,0 +1,136 @@
+"""PostgreSQL replay and atomicity tests for clean treaty fulfillment."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+import wuxia.infrastructure.database.orm  # noqa: F401
+from wuxia.application.treaty_lifecycle import fulfill_due_treaties
+from wuxia.domain.diplomacy.treaties import TreatyKind, TreatyStatus
+from wuxia.domain.sect.models import SectTier
+from wuxia.infrastructure.database.base import Base
+from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.realm_history import TreatyORM
+from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+
+POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
+pytestmark = pytest.mark.skipif(
+    not POSTGRES_INTEGRATION_URL,
+    reason="POSTGRES_INTEGRATION_URL is not configured for integration tests.",
+)
+
+
+@pytest_asyncio.fixture
+async def session():
+    assert POSTGRES_INTEGRATION_URL is not None
+    engine = create_async_engine(POSTGRES_INTEGRATION_URL, echo=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as db:
+        yield db
+        await db.rollback()
+    await engine.dispose()
+
+
+async def _sect(session: AsyncSession, label: str) -> SectORM:
+    now = datetime.now(UTC)
+    suffix = uuid.uuid4().hex[:10]
+    player = PlayerORM(
+        id=uuid.uuid4(),
+        username=f"{label}-{suffix}",
+        email=f"{label}-{suffix}@example.com",
+        created_at=now,
+        last_active_at=now,
+    )
+    session.add(player)
+    await session.flush()
+    sect = SectORM(
+        id=uuid.uuid4(),
+        player_id=player.id,
+        name=f"{label} sect {suffix}",
+        tier=SectTier.MORTAL,
+        qi_last_updated=now,
+        created_at=now,
+    )
+    session.add(sect)
+    await session.flush()
+    return sect
+
+
+@pytest.mark.asyncio
+async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(session: AsyncSession):
+    initiator = await _sect(session, "initiator")
+    target = await _sect(session, "target")
+    now = datetime.now(UTC)
+    treaty = TreatyORM(
+        id=uuid.uuid4(),
+        kind=TreatyKind.RESEARCH_UNION.value,
+        idempotency_key=uuid.uuid4().hex,
+        initiator_sect_id=initiator.id,
+        target_sect_id=target.id,
+        status=TreatyStatus.ACTIVE.value,
+        proposed_at=now - timedelta(days=31),
+        signed_at=now - timedelta(days=31),
+        expires_at=now - timedelta(days=1),
+        duration_days=30,
+        shared_mastery=None,
+        trade_yield_bonus=0.0,
+        breach_penalty_score=50,
+        breached_by_sect_id=None,
+        breached_at=None,
+        fulfilled_at=None,
+        notes="",
+        created_at=now - timedelta(days=31),
+    )
+    session.add(treaty)
+    await session.commit()
+
+    completed = await fulfill_due_treaties(session, now=now)
+    assert completed == 1
+    await session.flush()
+    assert treaty.status == TreatyStatus.FULFILLED.value
+    events = (
+        await session.execute(
+            select(EventORM).where(
+                EventORM.context["system"].as_string() == "diplomacy",
+                EventORM.context["transition"].as_string() == "treaty_fulfilled",
+                EventORM.context["treaty_id"].as_string() == str(treaty.id),
+            )
+        )
+    ).scalars().all()
+    assert len(events) == 2
+    assert {event.sect_id for event in events} == {initiator.id, target.id}
+    assert all(event.context["counterpart_sect_id"] for event in events)
+    outbox = (
+        await session.execute(
+            select(EventOutboxORM).where(
+                EventOutboxORM.idempotency_key.like(f"treaty-fulfilled:{treaty.id}:%")
+            )
+        )
+    ).scalars().all()
+    assert len(outbox) == 2
+
+    await session.rollback()
+    async with async_sessionmaker(session.bind, expire_on_commit=False)() as replay_session:
+        reloaded_treaty = await replay_session.get(TreatyORM, treaty.id)
+        assert reloaded_treaty.status == TreatyStatus.ACTIVE.value
+        replay_count = await fulfill_due_treaties(replay_session, now=now)
+        assert replay_count == 1
+        await replay_session.commit()
+        assert await fulfill_due_treaties(replay_session, now=now) == 0
+        assert await replay_session.scalar(
+            select(func.count()).select_from(EventORM).where(
+                EventORM.context["transition"].as_string() == "treaty_fulfilled",
+                EventORM.context["treaty_id"].as_string() == str(treaty.id),
+            )
+        ) == 2

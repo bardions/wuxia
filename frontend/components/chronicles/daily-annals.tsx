@@ -1,8 +1,10 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { useDailyChronicles } from "@/lib/hooks";
+import { EventSourceLink } from "@/components/events/consequence-timeline";
 
 const formatDay = (value: string) =>
   new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(
@@ -48,7 +50,8 @@ export function DailyAnnals({ sectId, limit = 3 }: { sectId?: string; limit?: nu
                   <ul className="mt-2 space-y-2">
                     {day.journals.map((entry) => (
                       <li key={`${day.id}-${entry.agent_id}`}>
-                        <span className="font-semibold text-[var(--text-primary)]">{entry.agent_name}:</span> {entry.text}
+                        <Link href={`/agents/${entry.agent_id}`} className="font-semibold text-[var(--jade)]">{entry.agent_name}:</Link> {entry.text}
+                        <div><EventSourceLink eventId={entry.linked_event_id}>Account source</EventSourceLink></div>
                       </li>
                     ))}
                   </ul>

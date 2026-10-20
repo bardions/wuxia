@@ -25,8 +25,12 @@ Chronicle generation is implemented in `application/chronicle_pipeline.py` with 
 
 Implemented behavior:
 
-- event prioritization by weighted heuristic (severity + type weights + memory + relationship + participants)
-- budget fitting by max selected events and fact-character limits
+- deterministic event prioritization by severity, type weights, event-linked memory, event-linked relationship transitions, canonical discoveries/feud resolutions, specialization, participant evidence, and the authored Chapter 1 bonus
+- greedy budget fitting that preserves the highest base-ranked event while adding bounded event-type and unseen-participant coverage; oversized fact lines are skipped rather than terminating selection
+- deterministic memory shortlisting: source-event relevance, event severity, importance, emotional weight, recency, then stable IDs; max 30 per day and 3 per agent; worker SQL read is bounded at 500 same-sect pre-day rows
+- relationship journal coverage is restricted to relationship rows whose `last_event_id` belongs to the selected event set
+- exact duplicate chronicle paragraphs are removed after factual grounding
+- absent future pressure, consequence explanations, and next steps remain explicitly unrecorded instead of being generated as generic tomorrow predictions
 - strict output truncation for chronicle and per-agent journals
 - automatic fallback renderer when LLM fails or returns invalid output
 - malformed or empty Azure responses are treated as recoverable storyteller failures and must not dead-letter the simulation run
@@ -45,7 +49,11 @@ Rules:
 - use low temperature for predictable cost and cleaner localization
 - avoid hidden chain-of-thought requests or verbose prompt scaffolding
 
-If a day has many minor events, rank by severity and keep only the most story-worthy set.
+If a day has many events, rank by canonical event importance, then use a small deterministic diversity bonus to keep event types and participants from disappearing behind a repetitive high-volume class. See `docs/architecture/chronicle-quality-audit.md` for exact weights and budgets.
+
+Selected, source-linked memory summaries are passed in a separate subjective-recollection block. The worker joins the source-preferred memory event ID to an actual same-sect event before the simulation-day boundary; the final shortlist only includes selected-event sources. The model may use a selected memory only in the exact attributed form `Owner remembers: exact selected summary`; `ChronicleGroundingValidator` rejects paraphrased, unattributed, source-less, or unselected memory statements. This does not make a memory independently verified event truth. See `docs/architecture/chronicle-quality-audit.md` for the contract and tests.
+
+Exact weights, tie-break order, memory selection quotas, residual repetition risk, and verification are specified in `docs/architecture/chronicle-quality-audit.md`.
 
 ## Writing Styles
 

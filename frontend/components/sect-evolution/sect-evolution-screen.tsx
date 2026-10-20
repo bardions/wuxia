@@ -71,6 +71,7 @@ function DiscoveryCard({ discovery }: { discovery: SectEvolutionDiscovery }) {
         {discovery.identity_name || discovery.mastery || titleCase(discovery.discovery_type)}
       </h3>
       <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{discovery.summary}</p>
+      <Link href={`/story-chains/${discovery.event_id}`} className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-[var(--jade)] hover:underline">View discovery record <ChevronRight className="h-3.5 w-3.5" /></Link>
     </article>
   );
 }
@@ -220,16 +221,6 @@ export function SectEvolutionScreen() {
     ...(evolution.data?.recent_identity_events || []),
   ], [evolution.data?.recent_discoveries, evolution.data?.recent_identity_events]);
 
-  const allDiscoveryEvents = useMemo(() => {
-    return (events.data || []).filter(
-      (e) =>
-        e.event_type === "identity_discovery" ||
-        e.event_type === "tradition_manifested" ||
-        e.event_type.includes("discovery") ||
-        e.context?.system === "sect_evolution"
-    );
-  }, [events.data]);
-
   const masteryStates = evolution.data?.mastery_states || [];
 
   // Only present identity patterns supported by both an advanced mastery and canonical discovery evidence.
@@ -238,17 +229,11 @@ export function SectEvolutionScreen() {
       if (m.evolution_tier === "individual") return false;
       const matchingDiscovery = allDiscoveries.some(
         (d) =>
-          d.mastery?.toLowerCase() === m.kind.toLowerCase() ||
-          d.discovery_type?.toLowerCase().includes(m.kind.toLowerCase())
+          d.mastery?.toLowerCase() === m.kind.toLowerCase()
       );
-      const matchingEvent = allDiscoveryEvents.some(
-        (e) =>
-          (e.context?.mastery as string | undefined)?.toLowerCase() === m.kind.toLowerCase() ||
-          (e.context?.discovery_type as string | undefined)?.toLowerCase().includes(m.kind.toLowerCase())
-      );
-      return matchingDiscovery || matchingEvent;
+      return matchingDiscovery;
     });
-  }, [masteryStates, allDiscoveries, allDiscoveryEvents]);
+  }, [masteryStates, allDiscoveries]);
 
   return (
     <AppShell
@@ -300,12 +285,13 @@ export function SectEvolutionScreen() {
             </div>
 
             <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
-              {identity?.identity_name || identity?.composite_identity || (evolution.isError ? "Identity record unavailable" : evolution.isPending ? "Loading identity record…" : "Emergent Daoist Heritage")}
+              {identity?.identity_name || identity?.composite_identity || (evolution.isError ? "Identity record unavailable" : evolution.isPending ? "Loading identity record…" : "No recognized identity yet")}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
               {evolution.data?.identity_trend?.headline ||
-                (evolution.isError ? "Identity trajectory is unavailable." : evolution.isPending ? "Loading identity trajectory…" : "Your disciples' training and expeditions are actively shaping the outward recognition of your lineage.")}
+                (evolution.isError ? "Identity trajectory is unavailable." : evolution.isPending ? "Loading identity trajectory…" : "No supported identity trajectory is recorded.")}
             </p>
+              <EvidenceSourceList title="Identity change records" emptyLabel="No identity change source is available." eventIds={(evolution.data?.recent_identity_events || []).map((item) => item.event_id)} />
           </section>
 
           {/* Sect Trajectory & Historical Momentum */}
@@ -355,8 +341,8 @@ export function SectEvolutionScreen() {
             <div className="border-t border-[var(--border-subtle)] pt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
               <span className="font-semibold text-[var(--text-primary)]">Trajectory reading: </span>
               {evolution.data?.identity_trend?.direction
-                ? `The sect's spiritual momentum is leaning in a ${titleCase(evolution.data.identity_trend.direction)} direction, driven by ongoing mission choices and masteries.`
-                : "The lineage is quietly gathering momentum. Regular training and decisive moments will soon crystallize its recognized identity across the province."}
+                ? evolution.data.identity_trend.headline
+                : "No trajectory reading is recorded."}
             </div>
           </section>
 
@@ -407,6 +393,7 @@ export function SectEvolutionScreen() {
                       </div>
 
                       {/* Tier Progress Steps */}
+                      <EvidenceSourceList title="Recorded sources" emptyLabel="No source is available for this projection." eventIds={allDiscoveries.filter((item) => item.mastery?.toLowerCase() === state.kind.toLowerCase()).map((item) => item.event_id)} />
                       <div className="grid grid-cols-4 gap-1.5 pt-1">
                         {tiers.map((tierName, idx) => (
                           <div
@@ -461,14 +448,9 @@ export function SectEvolutionScreen() {
                 {unlockedHallCandidates.map((mastery) => {
                   const colors = getMasteryColor(mastery.kind);
                   const discovery = allDiscoveries.find(
-                    (item) => item.mastery?.toLowerCase() === mastery.kind.toLowerCase()
-                      || item.discovery_type?.toLowerCase().includes(mastery.kind.toLowerCase()),
+                    (item) => item.mastery?.toLowerCase() === mastery.kind.toLowerCase(),
                   );
-                  const discoveryEvent = allDiscoveryEvents.find(
-                    (event) => (event.context?.mastery as string | undefined)?.toLowerCase() === mastery.kind.toLowerCase()
-                      || (event.context?.discovery_type as string | undefined)?.toLowerCase().includes(mastery.kind.toLowerCase()),
-                  );
-                  const sourceEventId = discovery?.event_id || discoveryEvent?.id;
+                  const sourceEventId = discovery?.event_id;
 
                   return (
                     <div
@@ -489,9 +471,7 @@ export function SectEvolutionScreen() {
                       </div>
 
                       <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                        {discovery?.summary || (typeof discoveryEvent?.context?.summary === "string"
-                          ? discoveryEvent.context.summary
-                          : "Repeated deeds have left a canonical record of this path.")}
+                        {discovery?.summary || "Source details are unavailable."}
                       </p>
                       {sourceEventId && (
                         <Link href={`/story-chains/${sourceEventId}`} className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[var(--jade)] hover:underline">

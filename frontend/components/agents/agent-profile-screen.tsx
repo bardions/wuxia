@@ -30,8 +30,9 @@ import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { AgentMemories } from "@/components/agents/agent-memories";
+import { RelationshipReason } from "@/components/events/consequence-timeline";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
-import { dedupeRelationshipHistory, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
+import { dedupeRelationshipHistory, deriveAgentRole, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -98,7 +99,7 @@ function EventTimeline({ events }: { events: Event[] }) {
           ))
         ) : (
           <p className="text-xs text-[var(--text-secondary)] italic">
-            No events involving this disciple have surfaced yet. The next dawn may bring a new turn in their story.
+            No event naming this person as a participant is available in this record.
           </p>
         )}
       </div>
@@ -282,6 +283,8 @@ function RelationshipsPanel({
                   )}
                 </div>
 
+                <RelationshipReason change={item} />
+
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
                   &ldquo;{meaning.meaningText}&rdquo;
                 </p>
@@ -295,7 +298,7 @@ function RelationshipsPanel({
         </div>
       ) : (
         <p className="text-xs text-[var(--text-secondary)] italic">
-          This relationship has not entered the story yet.
+          No relationship change involving this person is recorded here. This history does not establish whether a bond exists.
         </p>
       )}
     </section>
@@ -389,8 +392,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
     );
   }
 
-  const isMaster = agent.name.toLowerCase().includes("master");
-  const isElder = agent.name.toLowerCase().includes("elder") || isMaster;
+  const role = deriveAgentRole(agent);
 
   return (
     <AppShell headerTitle={agent.name} headerSubtitle={`Dossier • ${agent.cultivation_stage}`}>
@@ -410,7 +412,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
               <div className="flex items-start gap-4">
                 <div
                   className={`grid h-16 w-16 shrink-0 place-items-center rounded-full border font-serif text-2xl font-bold shadow-md ${
-                    isMaster
+                    role.isMaster
                       ? "border-[var(--gold)] bg-[rgba(217,160,91,0.15)] text-[var(--gold)]"
                       : "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
                   }`}
@@ -423,17 +425,20 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
                     <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
                       {agent.cultivation_stage}
                     </span>
+                    <span className="rounded-full border border-[var(--border-strong)] px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)]">
+                      {role.label}
+                    </span>
                   </div>
 
                   <h1 className="mt-2 font-serif text-2xl font-bold sm:text-3xl text-[var(--text-primary)]">
                     {agent.name}
                   </h1>
                   <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {isMaster
-                      ? "Patriarch and guiding spirit of the living sect."
-                      : isElder
-                      ? "Founding Pillar carrying deep authority and mentorship."
-                      : "A dedicated practitioner whose actions and memories actively shape the lineage."}
+                    {role.isMaster
+                      ? "Founding leader, as recorded in the cast."
+                      : role.isElder
+                      ? "Founding elder, as recorded in the cast."
+                      : "Sect member, as recorded in the cast."}
                   </p>
                 </div>
               </div>

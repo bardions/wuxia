@@ -15,6 +15,7 @@ from openai import AsyncAzureOpenAI
 
 from wuxia.core.config import settings
 from wuxia.core.exceptions import StorytellerError
+from wuxia.domain.chronicle.grounding import MemoryFactRecord
 from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.events.models import Event
 from wuxia.domain.sect.rival_sects import RivalSectDailyEvent
@@ -40,6 +41,7 @@ class ChronicleRequest:
     max_events: int = 10
     max_paragraphs: int = 4
     voice: VoiceDirective | None = None
+    memory_facts: list[MemoryFactRecord] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -207,6 +209,16 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             )
         )
 
+    memory_lines = [
+        " | ".join((
+            f"owner={_safe_fact_value(memory.agent_name, max_length=80)}",
+            f"source_event_id={memory.source_event_id}",
+            f"recollection={_safe_fact_value(memory.summary, max_length=200)}",
+        ))
+        for memory in request.memory_facts
+        if memory.source_event_id and memory.summary
+    ]
+
     style_instruction = STYLE_INSTRUCTIONS.get(
         request.style, STYLE_INSTRUCTIONS[ChronicleStyle.CLASSICAL]
     )
@@ -223,11 +235,18 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             *facts,
             "</facts>",
             "",
+            "Selected character recollections (subjective memories, not new objective events):",
+            "<memories>",
+            *memory_lines,
+            "</memories>",
+            "",
             "Requirements:",
             "- Mention the most severe event early in the chronicle.",
             "- Preserve supplied names and event meanings.",
             "- Mention diplomacy, trade, espionage, rivalry, or outcomes only when explicitly present.",
             "- Do not add missing motives or causal explanations.",
+            "- Only use a memory in the exact attributed form: [owner] remembers: [recollection].",
+            "- A memory is what its owner recalls; do not present it as independently verified fact.",
             "",
             f"Style instruction: {style_instruction}",
             *_voice_lines(request.voice),

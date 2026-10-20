@@ -11,6 +11,7 @@ from wuxia.application import chronicle_pipeline
 from wuxia.application.chronicle_pipeline import (
     ChronicleBudget,
     ChroniclePipeline,
+    MemorySignal,
     RelationshipSignal,
 )
 from wuxia.application.voice_service import build_voice_directive
@@ -165,3 +166,67 @@ async def test_the_rejection_is_logged_by_kind_without_the_text(
     message = next(r.getMessage() for r in caplog.records if "ungrounded" in r.getMessage())
     assert "unknown_entity" in message and "unknown_event" in message
     assert "Zhao" not in message
+
+
+@pytest.mark.asyncio
+async def test_selected_memory_is_prompted_as_an_attributed_recollection(monkeypatch: pytest.MonkeyPatch) -> None:
+    event = _duel()
+    memory = MemorySignal(
+        agent_id=LIN, event_id=event.id,
+        summary="Lin Mei felt heard before the circle decided.",
+        importance=0.9, emotional_weight=0.7, memory_type="friendship",
+        memory_id=uuid.UUID(int=980), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+    )
+    calls: list = []
+    exact = "Lin Mei remembers: Lin Mei felt heard before the circle decided."
+    _llm_says(monkeypatch, exact, calls)
+    pipeline = ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0))
+
+    result = await pipeline.generate(
+        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+    )
+
+    assert result.generation_mode == "llm"
+    assert result.daily_chronicle == exact
+    assert result.selected_memory_ids == (memory.memory_id,)
+    assert len(calls) == 1
+    prompt_request = calls[0]
+    assert prompt_request.memory_facts[0].memory_id == memory.memory_id
+    assert prompt_request.memory_facts[0].source_event_id == event.id
+
+
+@pytest.mark.asyncio
+async def test_source_less_memory_is_not_sent_as_a_chronicle_recollection(monkeypatch: pytest.MonkeyPatch) -> None:
+    event = _duel()
+    memory = MemorySignal(
+        agent_id=LIN, event_id=None, summary="A private thought with no source event.",
+        importance=1.0, emotional_weight=1.0, memory_type="friendship",
+        memory_id=uuid.UUID(int=982), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+    )
+    calls: list = []
+    _llm_says(monkeypatch, "Lin Mei and Han Zhen fought at the gate.", calls)
+    result = await ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0)).generate(
+        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+    )
+
+    assert result.generation_mode == "llm"
+    assert calls[0].memory_facts == []
+    assert result.selected_memory_ids == ()
+
+
+@pytest.mark.asyncio
+async def test_memory_paraphrase_or_unattributed_claim_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    event = _duel()
+    memory = MemorySignal(
+        agent_id=LIN, event_id=event.id,
+        summary="Lin Mei felt heard before the circle decided.",
+        importance=0.9, emotional_weight=0.7, memory_type="friendship",
+        memory_id=uuid.UUID(int=981), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+    )
+    _llm_says(monkeypatch, "Lin Mei remembers winning the duel.")
+    result = await ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0)).generate(
+        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+    )
+
+    assert result.generation_mode == "deterministic_ungrounded"
+    assert "remembers winning" not in result.daily_chronicle

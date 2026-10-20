@@ -2,9 +2,10 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, CircleHelp, Compass, RefreshCw, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, Compass, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { useAgents, useChronicles, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { useAgents, useChronicles, useEventConsequences, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
+import { ConsequenceTimeline } from "@/components/events/consequence-timeline";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -67,7 +68,7 @@ export function StoryChainsIndexScreen() {
         <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Unfinished Threads</p>
         <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Story Chains</h1>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-          Follow how root events generate relationship friction, disciple memories, and what tomorrow may surface.
+          Review recorded events, linked relationship changes, memories, and personal accounts. Future steps appear only after their events are recorded.
         </p>
       </header>
 
@@ -90,9 +91,9 @@ export function StoryChainsIndexScreen() {
       {!events.isLoading && !events.isError && !chains.length && (
         <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
           <CircleHelp className="mx-auto h-6 w-6 text-[var(--gold)]" />
-          <p className="mt-3 font-serif text-lg font-semibold">No active chains</p>
+          <p className="mt-3 font-serif text-lg font-semibold">No recorded events to follow</p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            New story threads emerge as meaningful disciple interactions leave their mark on the sect.
+            Character consequences appear here after a canonical event has been recorded.
           </p>
         </div>
       )}
@@ -131,11 +132,11 @@ export function StoryChainsIndexScreen() {
                 </span>
               </div>
               <h2 className="mt-2 font-serif text-lg font-semibold text-[var(--text-primary)]">
-                {chain.chronicle ? "Chronicle Attached" : "Thread in Motion"}
+                {chain.chronicle ? "Chronicle Attached" : "Recorded Event"}
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
                 {chain.relationshipChanges} relationship change
-                {chain.relationshipChanges === 1 ? "" : "s"} linked to this root.
+                {chain.relationshipChanges === 1 ? "" : "s"} recorded for this event. Scheduled future steps are not shown here.
               </p>
             </div>
 
@@ -157,16 +158,10 @@ export function StoryChainsIndexScreen() {
 export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
   const player = usePlayer();
   const sect = player.data?.sects[0];
-  const events = useEvents(sect?.id);
-  const relationships = useRelationshipHistory(sect?.id);
-  const chronicles = useChronicles(sect?.id);
+  const events = useEventConsequences(eventId);
   const agents = useAgents(sect?.id);
 
-  const event = (events.data || []).find((item) => item.id === eventId);
-  const relationshipChanges = (relationships.data || []).filter(
-    (entry) => entry.relationship_event_id === eventId
-  );
-  const chronicle = (chronicles.data || []).find((item) => item.event_id === eventId);
+  const event = events.data?.event;
   const allAgents = agents.data || [];
 
   if (!event && events.isPending) {
@@ -203,7 +198,7 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
           <CircleHelp className="mx-auto h-8 w-8 text-[var(--gold)]" />
           <h1 className="mt-4 font-serif text-2xl">Story chain not found</h1>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            This event no longer exists in the current sect timeline.
+            No event record is available to this account.
           </p>
           <Link className="mt-4 inline-flex text-xs font-semibold text-[var(--jade)]" href="/story-chains">
             Return to Story Chains
@@ -213,34 +208,10 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
     );
   }
 
-  const rawMemories = Array.isArray(event.context?.memories) ? (event.context?.memories as Record<string, unknown>[]) : [];
-  const participants = event.participants || [];
   const scene = typeof event.context?.scene === "string" ? event.context.scene : undefined;
   const tension = typeof event.context?.tension === "string" ? event.context.tension : undefined;
   const consequence = typeof event.context?.consequence === "string" ? event.context.consequence : undefined;
   const nextQuestion = typeof event.context?.next_question === "string" ? event.context.next_question : undefined;
-
-  const memoryTraces = rawMemories.flatMap((memory) => {
-        const description =
-          typeof memory.description === "string" && memory.description.trim()
-            ? memory.description
-            : typeof memory.summary === "string" && memory.summary.trim()
-              ? memory.summary
-              : undefined;
-        if (!description) return [];
-        const ag = allAgents.find((a) => a.id === memory.agent_id);
-        return {
-          agentId: typeof memory.agent_id === "string" ? memory.agent_id : "",
-          agentName: ag?.name || (typeof memory.agent_name === "string" ? memory.agent_name : "Disciple"),
-          memoryType: typeof memory.memory_type === "string" ? memory.memory_type : "Recorded Memory",
-          description,
-          importance: typeof memory.importance === "number" ? memory.importance : 0.7,
-        };
-      });
-
-  const chronicleParagraphs = chronicle?.narrative
-    ? chronicle.narrative.split(/\n\n+/).filter((p) => p.trim().length > 0)
-    : [];
 
   return (
     <AppShell headerTitle={`Chain: ${titleCase(event.event_type)}`} headerSubtitle="Causal Thread Detail">
@@ -268,14 +239,17 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
           </p>
         </header>
 
-        {/* Scene & Pressure Context */}
+        {events.data && <ConsequenceTimeline record={events.data} agents={allAgents} />}
+
+        {/* Narrative context is a presentation of facts, not additional evidence. */}
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-            <h2 className="font-serif text-base font-bold">Event Pressure &amp; Situation</h2>
+            <h2 className="font-serif text-base font-bold">Narrative context</h2>
             <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
               Severity {event.severity.toFixed(2)}
             </span>
           </div>
+          <p className="text-xs text-[var(--text-muted)]">This account is separate from the canonical records and recorded changes above.</p>
           {scene && (
             <p className="font-serif text-sm leading-relaxed text-[var(--text-primary)]">
               {scene}
@@ -297,148 +271,6 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
               Unfolding Question: {nextQuestion}
             </p>
           )}
-        </section>
-
-        {/* Chronicle Excerpt Snapshots */}
-        <section className="rounded-xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(26,22,18,0.95),rgba(18,22,24,0.95))] p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-[var(--gold)]" />
-              <h2 className="font-serif text-base font-bold text-[var(--text-primary)]">
-                Chronicle Excerpt Snapshot
-              </h2>
-            </div>
-            {chronicle && (
-              <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                Recorded {formatDate(chronicle.generated_at)}
-              </span>
-            )}
-          </div>
-
-          {chronicles.isError && (
-            <div role="alert" className="mb-3 text-xs text-[var(--text-secondary)]">
-              Chronicle refresh failed{chronicles.data ? "; showing the last available projection." : "."}
-              <button type="button" onClick={() => void chronicles.refetch()} className="ml-2 inline-flex min-h-10 items-center gap-1 font-semibold text-[var(--jade)]">
-                <RefreshCw className="h-3.5 w-3.5" /> Retry
-              </button>
-            </div>
-          )}
-          {chronicles.isPending && !chronicles.data ? (
-            <p role="status" className="text-xs text-[var(--text-secondary)]">Loading chronicle excerpt…</p>
-          ) : chronicles.isError && !chronicle?.narrative ? (
-            <p className="text-xs text-[var(--text-secondary)]">The chronicle excerpt could not be loaded.</p>
-          ) : chronicleParagraphs.length > 0 ? (
-            <div className="space-y-3 font-serif text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-              {chronicleParagraphs.map((para, idx) => (
-                <p key={idx} className="italic text-[var(--text-primary)] leading-6">
-                  &ldquo;{para}&rdquo;
-                </p>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
-              {chronicle?.narrative || "No chronicle text has been generated for this event yet."}
-            </p>
-          )}
-        </section>
-
-        {/* Disciple Memory Traces */}
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3">
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-            <h2 className="font-serif text-base font-bold text-[var(--text-primary)]">
-              Disciple Memories &amp; Impressions
-            </h2>
-            <span className="text-[11px] font-mono text-[var(--text-muted)]">
-              {memoryTraces.length} recorded
-            </span>
-          </div>
-
-          {memoryTraces.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {memoryTraces.map((m, idx) => (
-                <article
-                  key={idx}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    {m.agentId ? (
-                      <Link
-                        href={`/agents/${m.agentId}`}
-                        className="font-serif text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] hover:underline"
-                      >
-                        {m.agentName}
-                      </Link>
-                    ) : (
-                      <span className="font-serif text-xs font-bold text-[var(--text-primary)]">
-                        {m.agentName}
-                      </span>
-                    )}
-                    <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]">
-                      {m.memoryType}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    {m.description}
-                  </p>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--text-muted)] italic">
-              No disciples carry explicit memories from this moment yet.
-            </p>
-          )}
-        </section>
-
-        {/* Linked Relationship Changes */}
-        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5">
-          <h2 className="font-serif text-base font-bold">Linked Relationship Changes</h2>
-          <div className="mt-3 space-y-2.5">
-            {relationships.isError && (
-              <div role="alert" className="mb-3 text-xs text-[var(--text-secondary)]">
-                Relationship refresh failed{relationships.data ? "; showing the last available projection." : "."}
-                <button type="button" onClick={() => void relationships.refetch()} className="ml-2 inline-flex min-h-10 items-center gap-1 font-semibold text-[var(--jade)]">
-                  <RefreshCw className="h-3.5 w-3.5" /> Retry
-                </button>
-              </div>
-            )}
-            {relationships.isPending && !relationships.data ? (
-              <p role="status" className="text-xs text-[var(--text-secondary)]">Loading relationship transitions…</p>
-              ) : relationships.isError && relationshipChanges.length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)]">Relationship transitions could not be loaded.</p>
-            ) : relationshipChanges.length ? (
-              relationshipChanges.map((entry) => {
-                const source = allAgents.find((a) => a.id === entry.source_agent_id);
-                const target = allAgents.find((a) => a.id === entry.target_agent_id);
-                return (
-                  <article
-                    key={entry.id}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3.5"
-                  >
-                    <div className="flex items-center justify-between text-xs font-medium text-[var(--text-primary)] mb-1">
-                      <div className="flex items-center gap-1.5">
-                        <Link href={`/agents/${entry.source_agent_id}`} className="hover:text-[var(--jade)] hover:underline">
-                          {source?.name || "Cultivator"}
-                        </Link>
-                        <span className="text-[var(--text-muted)]">&amp;</span>
-                        <Link href={`/agents/${entry.target_agent_id}`} className="hover:text-[var(--jade)] hover:underline">
-                          {target?.name || "Cultivator"}
-                        </Link>
-                      </div>
-                      <span className="text-[11px] font-mono text-[var(--jade)]">
-                        {entry.old_type} → {entry.new_type} ({entry.delta > 0 ? "+" : ""}{entry.delta})
-                      </span>
-                    </div>
-                    <p className="text-xs italic text-[var(--text-secondary)] font-serif">&ldquo;{entry.story_hook}&rdquo;</p>
-                  </article>
-                );
-              })
-            ) : (
-              <p className="text-xs text-[var(--text-muted)]">
-                No relationship state transitions are currently linked to this event.
-              </p>
-            )}
-          </div>
         </section>
 
         <div className="flex flex-wrap gap-3 pt-2">

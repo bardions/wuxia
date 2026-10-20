@@ -8,13 +8,14 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
 
-from sqlalchemy import Select, and_, func, or_, select, text
+from sqlalchemy import Select, and_, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
 from wuxia.application.chronicle_pipeline import MemorySignal, RelationshipSignal
 from wuxia.application.chronicle_service import ChronicleService
+from wuxia.application.daily_simulation_producer import DailySimulationProducer
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.sect_evolution_service import (
     SectEvolutionApplyResult,
@@ -38,6 +39,7 @@ from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyC
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
@@ -226,6 +228,39 @@ class DailySimulationWorker:
         )
         return int(count or 0)
 
+    async def _relationship_signals_as_of(
+        self, *, sect_id: uuid.UUID, end_dt: datetime,
+    ) -> list[RelationshipSignal]:
+        end_db = _naive_utc(end_dt)
+        rows = (await self._session.scalars(select(RelationshipORM).where(
+            RelationshipORM.sect_id == sect_id, RelationshipORM.updated_at < end_db,
+        ))).all()
+        signals = {
+            (row.source_agent_id, row.target_agent_id): RelationshipSignal(
+                agent_id=row.source_agent_id, target_agent_id=row.target_agent_id,
+                score=row.score, relationship_type=str(row.relationship_type),
+                previous_type=str(row.previous_type) if row.previous_type is not None else None,
+                last_event_id=row.last_event_id,
+            ) for row in rows
+        }
+        changes = (await self._session.scalars(select(RelationshipChangeORM).where(
+            RelationshipChangeORM.sect_id == sect_id,
+            RelationshipChangeORM.occurred_at < end_db,
+        ).order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id))).all()
+        for change in changes:
+            key = (change.source_agent_id, change.target_agent_id)
+            previous = signals.get(key)
+            signals[key] = RelationshipSignal(
+                agent_id=change.source_agent_id, target_agent_id=change.target_agent_id,
+                score=change.score_after, relationship_type=change.new_type,
+                previous_type=(
+                    change.old_type if change.old_type != change.new_type
+                    else previous.previous_type if previous is not None else None
+                ),
+                last_event_id=change.relationship_event_id,
+            )
+        return [signals[key] for key in sorted(signals)]
+
     async def commit_deterministic_result(self, *, run: DailySimulationRunORM) -> None:
         if run.status != "running":
             raise ApiError(
@@ -274,7 +309,21 @@ class DailySimulationWorker:
         2) commit transaction boundary
         3) generate chronicle + journals
         """
-        await self.commit_deterministic_result(run=run)
+        if run.status in {"chronicle_pending", "completed"}:
+            chronicle = await self.complete_run_outputs(run_id=run.id, style=style, locale=locale)
+            await self._session.commit()
+            return chronicle
+        if run.status != "running":
+            raise ApiError(
+                code="SIM_INVALID_STATE", message="Run must be running before commit.", status=409,
+            )
+        async with self._session.begin_nested():
+            await DailySimulationProducer(self._session).produce(
+                sect_id=run.sect_id,
+                simulation_date=run.simulation_date,
+                deterministic_seed=run.deterministic_seed,
+            )
+            await self.commit_deterministic_result(run=run)
         await self._session.commit()
         chronicle = await self.complete_run_outputs(run_id=run.id, style=style, locale=locale)
         await self._session.commit()
@@ -387,20 +436,35 @@ class DailySimulationWorker:
             for row in events_orm
         ]
 
-        memories_orm = (
-            (
-                await self._session.execute(
-                    select(MemoryORM)
-                    .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
-                    .where(
-                        AgentORM.sect_id == run.sect_id,
-                        MemoryORM.created_at < end_db,
-                    )
-                )
-            )
-            .scalars()
-            .all()
+        event_ids_for_memory = [event.id for event in events]
+        memory_source_event_id = func.coalesce(MemoryORM.source_event_id, MemoryORM.event_id)
+        event_linked_memory = (
+            memory_source_event_id.in_(event_ids_for_memory) if event_ids_for_memory else False
         )
+        memories_orm = list((await self._session.scalars(
+            select(MemoryORM)
+            .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
+            .join(
+                EventORM,
+                and_(
+                    EventORM.id == memory_source_event_id,
+                    EventORM.sect_id == run.sect_id,
+                    EventORM.occurred_at < end_db,
+                ),
+            )
+            .where(
+                AgentORM.sect_id == run.sect_id,
+                MemoryORM.created_at < end_db,
+            )
+            .order_by(
+                case((event_linked_memory, 0), else_=1),
+                MemoryORM.importance.desc(),
+                func.abs(MemoryORM.emotional_weight).desc(),
+                MemoryORM.timestamp.desc(),
+                MemoryORM.id.asc(),
+            )
+            .limit(500)
+        )).all())
         memory_signals = [
             MemorySignal(
                 agent_id=row.agent_id,
@@ -409,33 +473,15 @@ class DailySimulationWorker:
                 importance=row.importance,
                 emotional_weight=row.emotional_weight,
                 memory_type=str(row.memory_type),
+                memory_id=row.id,
+                created_at=row.created_at,
             )
             for row in memories_orm
         ]
 
-        relationships_orm = (
-            (
-                await self._session.execute(
-                    select(RelationshipORM).where(
-                        RelationshipORM.sect_id == run.sect_id,
-                        RelationshipORM.updated_at < end_db,
-                    )
-                )
-            )
-            .scalars()
-            .all()
+        relationship_signals = await self._relationship_signals_as_of(
+            sect_id=run.sect_id, end_dt=end_dt,
         )
-        relationship_signals = [
-            RelationshipSignal(
-                agent_id=row.source_agent_id,
-                target_agent_id=row.target_agent_id,
-                score=row.score,
-                relationship_type=str(row.relationship_type),
-                previous_type=str(row.previous_type) if row.previous_type is not None else None,
-                last_event_id=row.last_event_id,
-            )
-            for row in relationships_orm
-        ]
 
         agents = (
             await self._session.execute(
@@ -639,14 +685,27 @@ class DailySimulationWorker:
         now = datetime.now(tz=UTC)
         lease_seconds = max(1, int(getattr(settings, "worker_lease_seconds", 60)))
         lease_expires_at = now + timedelta(seconds=lease_seconds)
+        scope = []
+        if sect_id is not None:
+            scope.append(EventORM.sect_id == sect_id)
+        if start_dt is not None:
+            scope.append(EventORM.occurred_at >= start_dt)
+        if end_dt is not None:
+            scope.append(EventORM.occurred_at < end_dt)
         rows = (
             (
                 await self._session.execute(
                     select(EventOutboxORM)
+                    .outerjoin(EventORM, EventORM.id == EventOutboxORM.event_id)
                     .where(
                         EventOutboxORM.kind == "story.opportunity.relationship",
+                        *scope,
                         or_(
                             EventOutboxORM.status == "pending",
+                            and_(
+                                EventOutboxORM.status == "processing",
+                                EventOutboxORM.lease_expires_at <= now,
+                            ),
                             and_(
                                 EventOutboxORM.status == "failed",
                                 EventOutboxORM.next_retry_at.is_not(None),
@@ -655,7 +714,7 @@ class DailySimulationWorker:
                         ),
                     )
                     .order_by(EventOutboxORM.created_at.asc())
-                    .with_for_update(skip_locked=True)
+                    .with_for_update(skip_locked=True, of=EventOutboxORM)
                     .limit(limit)
                 )
             )
