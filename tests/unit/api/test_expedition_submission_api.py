@@ -59,11 +59,12 @@ async def _visible_site(_session, *, sect_id, site_id):
         id=site_id,
         origin_sect_id=sect_id,
         visibility_scope="private",
-        lifecycle_state="ruin",
+        lifecycle_state="ruined",
     )
 
 
 async def _client(monkeypatch, *, owned_ids, deny=False):
+    monkeypatch.setattr(sects_api.settings, "alpha_history_layer_enabled", True)
     player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     site_id = uuid.uuid4()

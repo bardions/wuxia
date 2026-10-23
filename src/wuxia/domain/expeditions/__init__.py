@@ -5,6 +5,11 @@ from __future__ import annotations
 
 from wuxia.domain.expeditions.ruins import (
     ExpeditionOutcome,
+    ExpeditionSectProfile,
+    CombatantProfile,
+    MasteryProfile,
+    MentorshipProfile,
+    ExpeditionResolution,
     ExpeditionStrategy,
     KnowledgeArtifact,
     RuinDangerTier,
@@ -12,10 +17,16 @@ from wuxia.domain.expeditions.ruins import (
     RuinStage,
     advance_ruin_stage,
     evaluate_expedition_outcome,
+    resolve_expedition,
 )
 
 __all__ = [
     "ExpeditionOutcome",
+    "ExpeditionSectProfile",
+    "CombatantProfile",
+    "MasteryProfile",
+    "MentorshipProfile",
+    "ExpeditionResolution",
     "ExpeditionStrategy",
     "KnowledgeArtifact",
     "RuinDangerTier",
@@ -23,4 +34,5 @@ __all__ = [
     "RuinStage",
     "advance_ruin_stage",
     "evaluate_expedition_outcome",
+    "resolve_expedition",
 ]

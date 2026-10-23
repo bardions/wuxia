@@ -31,6 +31,7 @@ import { StoryStatus } from "@/components/chronicles/story-status";
 import { estimateReadingTime } from "@/lib/reading-time";
 import {
   useAgents,
+  useActiveSectActions,
   useChronicles,
   mutationMessage,
   useEvents,
@@ -40,6 +41,7 @@ import {
   useNotificationSummary,
   usePlayer,
   useRelationshipHistory,
+  useSectCulture,
   useSectEvolution,
 } from "@/lib/hooks";
 import type { Agent, Chronicle } from "@/lib/types";
@@ -152,6 +154,67 @@ function ArrivalLetter({
           </button>
         </div>
       </div>
+    </section>
+  );
+}
+
+function PendingSectActions({ sectId }: { sectId?: string }) {
+  const actions = useActiveSectActions(sectId);
+
+  if (actions.isLoading && !actions.data) {
+    return <p role="status" className="text-sm text-[var(--text-secondary)]">Loading scheduled sect actions…</p>;
+  }
+  if (actions.isError && !actions.data) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
+        <span>Scheduled sect actions could not be loaded.</span>
+        <button type="button" onClick={() => void actions.refetch()} className="min-h-11 text-[var(--jade)] underline">Retry</button>
+      </div>
+    );
+  }
+  const pending = actions.data ?? [];
+  if (!pending.length) return null;
+
+  return (
+    <section aria-labelledby="pending-sect-actions" className="border-y border-[var(--border-subtle)] py-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="pending-sect-actions" className="font-serif text-lg font-semibold text-[var(--text-primary)]">Sect actions in progress</h2>
+        <span className="text-xs text-[var(--text-muted)]">Return times are supplied by the server</span>
+      </div>
+      <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
+        {pending.map((action) => (
+          <li key={action.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div>
+              <p className="text-sm font-medium capitalize text-[var(--text-primary)]">{action.action.replaceAll("_", " ")}</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">{action.consequence || "The action is committed and awaiting its recorded return."}</p>
+            </div>
+            <div className="text-right">
+              <p className="text-xs font-semibold text-[var(--gold)]">{action.status === "committed" ? "Committed · pending" : action.status.replaceAll("_", " ")}</p>
+              <time dateTime={action.expected_return_at} className="mt-1 block font-mono text-xs text-[var(--text-muted)]">
+                Expected {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(action.expected_return_at))}
+              </time>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CultureVoiceNote({ sectId }: { sectId?: string }) {
+  const culture = useSectCulture(sectId);
+  if (!sectId || (culture.isPending && !culture.data) || culture.isError) return null;
+
+  return (
+    <section className="border-l-2 border-[var(--mist)] py-2 pl-4 text-sm text-[var(--text-secondary)]">
+      {culture.data ? (
+        <>
+          <p className="font-medium text-[var(--text-primary)]">Chronicle presentation: {culture.data.display_name} · {culture.data.locale}</p>
+          <p className="mt-1 text-xs">This culture pack shapes terms and narrative voice. It does not change simulation outcomes.</p>
+        </>
+      ) : (
+        <p className="text-xs">No explicit culture pack is recorded for this sect; its terms and voice use the server-resolved presentation.</p>
+      )}
     </section>
   );
 }
@@ -310,6 +373,10 @@ function DayOneToday({
           </p>
         </header>
 
+        <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)} />
+        <CultureVoiceNote sectId={sect?.id} />
+        <PendingSectActions sectId={sect?.id} />
+
         <ChronicleSection eyebrow="The Situation Now" title="What happened today?">
           <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -386,7 +453,7 @@ function DayOneToday({
           </div>
         </ChronicleSection>
 
-        <ChronicleSection eyebrow={responseOptions.length ? "Your response" : "One Decision"} title={result ? "The consequence is recorded" : responseOptions.length ? "A moment between people" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
+        <ChronicleSection id="today-response" eyebrow={responseOptions.length ? "Your response" : "One Decision"} title={result ? "The consequence is recorded" : responseOptions.length ? "A moment between people" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
           <div>
             <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
               Founding Chapter {foundingChapter}/6
@@ -806,6 +873,8 @@ export function DashboardScreen() {
         hasChronicle={Boolean(chronicle)}
         momentumPercent={momentumPercentage}
       />
+      <CultureVoiceNote sectId={sect?.id} />
+      <PendingSectActions sectId={sect?.id} />
 
       {completedFoundingActions >= 6 && (
         <section aria-label="Founding record summary" className="mb-8 border-y border-[var(--border-strong)] bg-[var(--surface)] px-4 py-5 sm:px-6">
@@ -1036,39 +1105,40 @@ export function DashboardScreen() {
           )}
 
           {/* Active Mandate Cards */}
+          {process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true" && (
           <div className="grid gap-4 sm:grid-cols-2">
             {/* Opportunity 1: Ancient Ruins Expedition */}
             <div className="flex flex-col justify-between rounded-xl border-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-5 transition-all hover:border-[var(--jade)] shadow-sm">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">
-                    Expedition Crossing
+                    Field Records
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--cinnabar)]">
                       <Clock className="h-2.5 w-2.5" />
-                      Next Dawn Return
+                      Sect expeditions
                     </span>
                     <Compass className="h-4 w-4 text-[var(--cinnabar)]" />
                   </div>
                 </div>
                 <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">
-                  Wilderness Scouting
+                  Historical Sites
                 </h4>
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Choose between <strong className="text-[var(--text-primary)]">Split Scouting Pairs</strong> for wider territory coverage or a <strong className="text-[var(--text-primary)]">Unified Cohort</strong> for safety against ambush.
+                  Review recorded sites and send a selected disciple roster to expedition-ready ruins. Complete a sect expedition from Decisions to survey new ground.
                 </p>
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
                 <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                  Expected: Tomorrow 06:00
+                  Owner-visible records
                 </span>
                 <Link
-                  href="/decisions"
+                  href="/historical-sites"
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#5f8f80]"
                 >
-                  <span>Choose this direction</span>
+                  <span>Review sites</span>
                   <ChevronRight className="h-3 w-3" />
                 </Link>
               </div>
@@ -1111,6 +1181,7 @@ export function DashboardScreen() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Bottom Section: Living Continuity & Sect Memory */}
           <div className="hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 space-y-4 shadow-sm sm:block">

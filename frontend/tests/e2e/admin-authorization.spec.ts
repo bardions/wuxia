@@ -38,6 +38,15 @@ test.describe("admin operational dashboard authorization and BFF server contract
 
       if (request.url?.startsWith("/api/v1/player")) {
         const auth = request.headers.authorization;
+        if (auth === "Bearer access-token") {
+          writeJson(response, 200, {
+            id: "player-1",
+            username: "keeper",
+            email: "keeper@example.com",
+            sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "sky", sect_age: 20, momentum_current: 72, momentum_cap: 100 }],
+          });
+          return;
+        }
         if (auth === "Bearer expired-token") {
           writeJson(response, 401, { error: { code: "AUTH_EXPIRED_TOKEN" } });
           return;
@@ -52,6 +61,19 @@ test.describe("admin operational dashboard authorization and BFF server contract
           return;
         }
         writeJson(response, 401, { error: { code: "AUTH_INVALID_TOKEN" } });
+        return;
+      }
+
+      if (request.url?.startsWith("/api/v1/events")) {
+        writeJson(response, 200, Array.from({ length: 6 }, (_, index) => ({
+          id: `founding-event-${index + 1}`,
+          sect_id: "sect-1",
+          event_type: "training",
+          severity: 0.5,
+          context: { system: "founding_era", resolution_mode: "immediate", chapter: index + 1 },
+          occurred_at: `2026-09-${String(index + 1).padStart(2, "0")}T08:00:00Z`,
+          participants: [],
+        })));
         return;
       }
 
@@ -82,6 +104,19 @@ test.describe("admin operational dashboard authorization and BFF server contract
         p95_chronicle_latency_seconds: 0,
         chronicle_open_rate: 1,
         notification_interaction_rate: 1,
+        decision_completed_players: 2,
+        return_after_consequence_players: 1,
+        registration_players: 8,
+        onboarding_completed_players: 7,
+        daily_runs_enqueued_players: 6,
+        action_submitted_players: 5,
+        historical_sites_viewed_players: 4,
+        expeditions_submitted_players: 3,
+        expedition_results_viewed_players: 2,
+        storyteller_fallbacks: 1,
+        storyteller_failures: 1,
+        worker_failure_ticks: 1,
+        worker_failures: 2,
         daily_return_rate: 1,
         d1_return_rate: 1,
         d7_return_rate: 1,

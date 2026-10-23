@@ -1,4 +1,5 @@
 """Postgres replay/idempotency coverage for story chains and sect evolution."""
+
 from __future__ import annotations
 
 import os
@@ -75,8 +76,28 @@ async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uu
     )
     session.add_all(
         [
-            AgentORM(id=initiator_id, sect_id=sect_id, name="Initiator", cultivation_stage=CultivationStage.QI_CONDENSATION, qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now_naive),
-            AgentORM(id=target_id, sect_id=sect_id, name="Target", cultivation_stage=CultivationStage.QI_CONDENSATION, qi_affinity=1.0, loyalty=0.5, traits=[], goals=[], created_at=now_naive),
+            AgentORM(
+                id=initiator_id,
+                sect_id=sect_id,
+                name="Initiator",
+                cultivation_stage=CultivationStage.QI_CONDENSATION,
+                qi_affinity=1.0,
+                loyalty=0.5,
+                traits=[],
+                goals=[],
+                created_at=now_naive,
+            ),
+            AgentORM(
+                id=target_id,
+                sect_id=sect_id,
+                name="Target",
+                cultivation_stage=CultivationStage.QI_CONDENSATION,
+                qi_affinity=1.0,
+                loyalty=0.5,
+                traits=[],
+                goals=[],
+                created_at=now_naive,
+            ),
         ]
     )
     await session.flush()
@@ -84,13 +105,25 @@ async def _seed_session(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uu
 
 
 @pytest.mark.asyncio
-async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(session_factory) -> None:
+async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(
+    session_factory,
+) -> None:
     async with session_factory() as session:
+        session.sync_session.autoflush = False
         _, sect_id, initiator_id, target_id = await _seed_session(session)
         source_event_id = uuid.uuid4()
         now_aware = datetime.now(tz=UTC)
         now_naive = now_aware.replace(tzinfo=None)
-        session.add(EventORM(id=source_event_id, sect_id=sect_id, event_type=EventType.CONFLICT, severity=0.8, context={"system": "integration"}, occurred_at=now_naive))
+        session.add(
+            EventORM(
+                id=source_event_id,
+                sect_id=sect_id,
+                event_type=EventType.CONFLICT,
+                severity=0.8,
+                context={"system": "integration"},
+                occurred_at=now_naive,
+            )
+        )
         await session.flush()
 
         worker = DailySimulationWorker(session)
@@ -116,7 +149,11 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
             step_kind=step.step_kind.value,
         )
         await session.flush()
-        first_chain_count = await session.scalar(select(func.count()).select_from(StoryEventChainORM).where(StoryEventChainORM.id == step_id))
+        first_chain_count = await session.scalar(
+            select(func.count())
+            .select_from(StoryEventChainORM)
+            .where(StoryEventChainORM.id == step_id)
+        )
         assert first_chain_count == 1
 
         discovery = SectEvolutionDiscovery(
@@ -130,7 +167,7 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
         await worker._materialize_sect_evolution_discoveries(
             sect_id=sect_id,
             source_event_id=source_event_id,
-            discoveries=(discovery,),
+            discoveries=(discovery, discovery),
             occurred_at=now_naive,
         )
         await session.flush()
@@ -171,7 +208,11 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(ses
             occurred_at=now_naive,
         )
         await session.flush()
-        second_chain_count = await session.scalar(select(func.count()).select_from(StoryEventChainORM).where(StoryEventChainORM.id == step_id))
+        second_chain_count = await session.scalar(
+            select(func.count())
+            .select_from(StoryEventChainORM)
+            .where(StoryEventChainORM.id == step_id)
+        )
         second_discovery_count = await session.scalar(
             text(
                 """

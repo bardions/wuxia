@@ -6,7 +6,6 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from enum import Enum
 
 from sqlalchemy import Select, and_, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -131,7 +130,7 @@ class DailySimulationWorker:
 
     @staticmethod
     def _advisory_lock_id(namespace: str, key: str) -> int:
-        digest = hashlib.sha256(f"{namespace}:{key}".encode("utf-8")).digest()
+        digest = hashlib.sha256(f"{namespace}:{key}".encode()).digest()
         return int.from_bytes(digest[:8], byteorder="big", signed=False) % ((1 << 63) - 1)
 
     async def _acquire_advisory_lock(self, *, namespace: str, key: str) -> int:
@@ -194,15 +193,6 @@ class DailySimulationWorker:
                 return None
 
             was_failed = current.status == "failed"
-            if (
-                current.status == "running"
-                and current.lease_expires_at
-                and current.lease_expires_at <= now
-            ):
-                current.lease_owner = lease_owner
-            elif current.status in {"queued", "failed"}:
-                current.lease_owner = lease_owner
-
             current.status = "running"
             current.attempts += 1
             current.lease_owner = lease_owner
@@ -229,33 +219,55 @@ class DailySimulationWorker:
         return int(count or 0)
 
     async def _relationship_signals_as_of(
-        self, *, sect_id: uuid.UUID, end_dt: datetime,
+        self,
+        *,
+        sect_id: uuid.UUID,
+        end_dt: datetime,
     ) -> list[RelationshipSignal]:
         end_db = _naive_utc(end_dt)
-        rows = (await self._session.scalars(select(RelationshipORM).where(
-            RelationshipORM.sect_id == sect_id, RelationshipORM.updated_at < end_db,
-        ))).all()
+        rows = (
+            await self._session.scalars(
+                select(RelationshipORM).where(
+                    RelationshipORM.sect_id == sect_id,
+                    RelationshipORM.updated_at < end_db,
+                )
+            )
+        ).all()
         signals = {
             (row.source_agent_id, row.target_agent_id): RelationshipSignal(
-                agent_id=row.source_agent_id, target_agent_id=row.target_agent_id,
-                score=row.score, relationship_type=str(row.relationship_type),
+                agent_id=row.source_agent_id,
+                target_agent_id=row.target_agent_id,
+                score=row.score,
+                relationship_type=str(row.relationship_type),
                 previous_type=str(row.previous_type) if row.previous_type is not None else None,
                 last_event_id=row.last_event_id,
-            ) for row in rows
+            )
+            for row in rows
         }
-        changes = (await self._session.scalars(select(RelationshipChangeORM).where(
-            RelationshipChangeORM.sect_id == sect_id,
-            RelationshipChangeORM.occurred_at < end_db,
-        ).order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id))).all()
+        changes = (
+            await self._session.scalars(
+                select(RelationshipChangeORM)
+                .where(
+                    RelationshipChangeORM.sect_id == sect_id,
+                    RelationshipChangeORM.occurred_at < end_db,
+                )
+                .order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id)
+            )
+        ).all()
         for change in changes:
             key = (change.source_agent_id, change.target_agent_id)
             previous = signals.get(key)
             signals[key] = RelationshipSignal(
-                agent_id=change.source_agent_id, target_agent_id=change.target_agent_id,
-                score=change.score_after, relationship_type=change.new_type,
+                agent_id=change.source_agent_id,
+                target_agent_id=change.target_agent_id,
+                score=change.score_after,
+                relationship_type=change.new_type,
                 previous_type=(
-                    change.old_type if change.old_type != change.new_type
-                    else previous.previous_type if previous is not None else None
+                    change.old_type
+                    if change.old_type != change.new_type
+                    else previous.previous_type
+                    if previous is not None
+                    else None
                 ),
                 last_event_id=change.relationship_event_id,
             )
@@ -315,7 +327,9 @@ class DailySimulationWorker:
             return chronicle
         if run.status != "running":
             raise ApiError(
-                code="SIM_INVALID_STATE", message="Run must be running before commit.", status=409,
+                code="SIM_INVALID_STATE",
+                message="Run must be running before commit.",
+                status=409,
             )
         async with self._session.begin_nested():
             await DailySimulationProducer(self._session).produce(
@@ -441,30 +455,34 @@ class DailySimulationWorker:
         event_linked_memory = (
             memory_source_event_id.in_(event_ids_for_memory) if event_ids_for_memory else False
         )
-        memories_orm = list((await self._session.scalars(
-            select(MemoryORM)
-            .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
-            .join(
-                EventORM,
-                and_(
-                    EventORM.id == memory_source_event_id,
-                    EventORM.sect_id == run.sect_id,
-                    EventORM.occurred_at < end_db,
-                ),
-            )
-            .where(
-                AgentORM.sect_id == run.sect_id,
-                MemoryORM.created_at < end_db,
-            )
-            .order_by(
-                case((event_linked_memory, 0), else_=1),
-                MemoryORM.importance.desc(),
-                func.abs(MemoryORM.emotional_weight).desc(),
-                MemoryORM.timestamp.desc(),
-                MemoryORM.id.asc(),
-            )
-            .limit(500)
-        )).all())
+        memories_orm = list(
+            (
+                await self._session.scalars(
+                    select(MemoryORM)
+                    .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
+                    .join(
+                        EventORM,
+                        and_(
+                            EventORM.id == memory_source_event_id,
+                            EventORM.sect_id == run.sect_id,
+                            EventORM.occurred_at < end_db,
+                        ),
+                    )
+                    .where(
+                        AgentORM.sect_id == run.sect_id,
+                        MemoryORM.created_at < end_db,
+                    )
+                    .order_by(
+                        case((event_linked_memory, 0), else_=1),
+                        MemoryORM.importance.desc(),
+                        func.abs(MemoryORM.emotional_weight).desc(),
+                        MemoryORM.timestamp.desc(),
+                        MemoryORM.id.asc(),
+                    )
+                    .limit(500)
+                )
+            ).all()
+        )
         memory_signals = [
             MemorySignal(
                 agent_id=row.agent_id,
@@ -480,7 +498,8 @@ class DailySimulationWorker:
         ]
 
         relationship_signals = await self._relationship_signals_as_of(
-            sect_id=run.sect_id, end_dt=end_dt,
+            sect_id=run.sect_id,
+            end_dt=end_dt,
         )
 
         agents = (
@@ -1075,12 +1094,16 @@ class DailySimulationWorker:
         discoveries: tuple[SectEvolutionDiscovery, ...],
         occurred_at: datetime,
     ) -> None:
+        queued_event_ids: set[uuid.UUID] = set()
         for discovery in discoveries:
             event_id = _sect_evolution_discovery_event_id(
                 sect_id=sect_id,
                 source_event_id=source_event_id,
                 discovery=discovery,
             )
+            if event_id in queued_event_ids:
+                continue
+            queued_event_ids.add(event_id)
             existing = await self._session.get(EventORM, event_id)
             if existing is not None:
                 continue
@@ -1133,13 +1156,19 @@ class DailySimulationWorker:
         if discovery.discovery_type == "tradition" and discovery.tradition_name is not None:
             return f"{discovery.tradition_name} crystallized from sustained school history."
         if discovery.discovery_type == "school" and discovery.school_name is not None:
-            return f"{discovery.school_name} emerged from sustained {discovery.hall_name or discovery.hall_key or 'hall'} history."
+            hall_name = discovery.hall_name or discovery.hall_key or "hall"
+            return (
+                f"{discovery.school_name} emerged from sustained "
+                f"{hall_name} history."
+            )
         if discovery.discovery_type == "hall" and discovery.hall_name is not None:
-            return f"{discovery.hall_name} discovered through {discovery.milestone_event or 'recorded achievement'}."
+            milestone = discovery.milestone_event or "recorded achievement"
+            return f"{discovery.hall_name} discovered through {milestone}."
         if discovery.discovery_type == "mastery_path_drift" and discovery.mastery is not None:
             return (
                 f"Sect {discovery.mastery.value} mastery recedes from "
-                f"{discovery.prior_mastery_tier.value.replace('_', ' ')} toward {discovery.mastery_tier.value.replace('_', ' ')}."
+                f"{discovery.prior_mastery_tier.value.replace('_', ' ')} "
+                f"toward {discovery.mastery_tier.value.replace('_', ' ')}."
             )
         if discovery.discovery_type == "mastery_path" and discovery.mastery is not None:
             return (
@@ -1163,9 +1192,7 @@ class DailySimulationWorker:
             return f"Sect mastery recognized in {discovery.mastery.value}."
         return "Sect evolution discovery recorded."
 
-    async def _pair_names(
-        self, opportunities: list[dict]
-    ) -> dict[uuid.UUID, str] | None:
+    async def _pair_names(self, opportunities: list[dict]) -> dict[uuid.UUID, str] | None:
         for item in opportunities:
             try:
                 ids = (

@@ -29,6 +29,8 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useEvents, useNotificationSummary, useNotifications, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import { canReveal, evaluateMilestones, getSectDay } from "@/lib/early-game";
 
+const historyLayerEnabled = process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true";
+
 function useIsOffline() {
   const [isOffline, setIsOffline] = useState(false);
 
@@ -108,6 +110,7 @@ export function AppShell({
     { href: "/sect", label: "Sect & Traditions", icon: Mountain },
     { href: "/sect/evolution", label: "Mastery Evolution", icon: Sparkles },
     { href: "/agents", label: "Disciples & Elders", icon: Users },
+    ...(historyLayerEnabled ? [{ href: "/historical-sites", label: "Historical Sites", icon: Compass }] : []),
     { href: "/story-chains", label: "Story Threads", icon: Compass },
     { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
     {
@@ -138,6 +141,7 @@ export function AppShell({
         { href: "/chronicles", label: "Chronicle", icon: BookOpen },
         { href: "/sect", label: "Sect", icon: Mountain },
         { href: "/agents", label: "People", icon: Users },
+        ...(historyLayerEnabled ? [{ href: "/historical-sites", label: "Sites", icon: Compass }] : []),
         ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
       ]
     : [
@@ -183,6 +187,11 @@ export function AppShell({
       route: "/sect",
       isUnlocked: milestoneState.isFoundingComplete,
       requirement: "Completion of the 6 Founding Chapters",
+    },
+    {
+      route: "/historical-sites",
+      isUnlocked: milestoneState.isFoundingComplete,
+      requirement: "Completion of the Founding Chapters",
     },
     {
       route: "/story-chains",

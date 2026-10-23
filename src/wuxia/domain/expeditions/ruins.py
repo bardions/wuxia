@@ -7,7 +7,7 @@ Ruin Lifecycle:
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
@@ -73,6 +73,48 @@ class ExpeditionOutcome:
     bond_cohesion_delta: int
     chronicle_summary: str
     next_stage: RuinStage
+
+
+@dataclass(frozen=True)
+class ExpeditionSectProfile:
+    sect_id: uuid.UUID
+    name: str
+    specialization: str
+
+
+@dataclass(frozen=True)
+class CombatantProfile:
+    agent_id: uuid.UUID
+    name: str
+    cultivation_stage: str
+    combat_power: float
+    power_sources: tuple[dict[str, object], ...]
+
+
+@dataclass(frozen=True)
+class MasteryProfile:
+    site_affinity: str
+    matched_agent_ids: tuple[uuid.UUID, ...]
+    evidence: tuple[tuple[uuid.UUID, str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class MentorshipProfile:
+    mentor_disciple_pairs: tuple[tuple[uuid.UUID, uuid.UUID], ...]
+    source_relationship_ids: tuple[uuid.UUID, ...] = ()
+
+
+@dataclass(frozen=True)
+class ExpeditionResolution:
+    submission_id: uuid.UUID
+    resolution_event_id: uuid.UUID
+    discovery_event_id: uuid.UUID | None
+    sect: ExpeditionSectProfile
+    leader_agent_id: uuid.UUID
+    roster: tuple[CombatantProfile, ...]
+    mastery: MasteryProfile
+    mentorship: MentorshipProfile
+    outcome: ExpeditionOutcome
 
 
 _DANGER_POWER_BASE: dict[RuinDangerTier, float] = {
@@ -190,4 +232,59 @@ def evaluate_expedition_outcome(
         bond_cohesion_delta=bond_delta,
         chronicle_summary=chronicle,
         next_stage=next_stage,
+    )
+
+
+def resolve_expedition(
+    *,
+    submission_id: uuid.UUID,
+    sect: ExpeditionSectProfile,
+    roster: tuple[CombatantProfile, ...],
+    leader_agent_id: uuid.UUID,
+    site: RuinSpec,
+    mastery: MasteryProfile,
+    mentorship: MentorshipProfile,
+    strategy: ExpeditionStrategy,
+) -> ExpeditionResolution:
+    """Resolve only from complete, persisted profiles; no random roll or reward table."""
+    roster_by_id = {member.agent_id: member for member in roster}
+    if len(roster_by_id) != len(roster) or leader_agent_id not in roster_by_id:
+        raise ValueError("expedition roster must be unique and contain its leader")
+    if set(mastery.matched_agent_ids) - set(roster_by_id):
+        raise ValueError("mastery profile references an agent outside the selected roster")
+    if any(mentor not in roster_by_id or disciple not in roster_by_id
+           for mentor, disciple in mentorship.mentor_disciple_pairs):
+        raise ValueError("mentorship profile references an agent outside the selected roster")
+
+    team_power = sum(member.combat_power for member in roster)
+    mentor_present = any(
+        mentor != disciple for mentor, disciple in mentorship.mentor_disciple_pairs
+    )
+    mastery_matched = bool(mastery.matched_agent_ids)
+    preparation_bonus = min(0.30, max(0.0, site.investigation_progress / 100.0 * 0.30))
+    outcome = evaluate_expedition_outcome(
+        ruin=site,
+        team_combat_power=team_power,
+        strategy=strategy,
+        mentor_present=mentor_present,
+        mastery_matched=mastery_matched,
+        preparation_bonus=preparation_bonus,
+        seeded_roll=0.0,
+    )
+    resolution_event_id = uuid.uuid5(submission_id, "expedition-resolved-v1")
+    discovery_event_id = (
+        uuid.uuid5(resolution_event_id, "artifact-recovery")
+        if outcome.success and outcome.artifacts_acquired
+        else None
+    )
+    return ExpeditionResolution(
+        submission_id=submission_id,
+        resolution_event_id=resolution_event_id,
+        discovery_event_id=discovery_event_id,
+        sect=sect,
+        leader_agent_id=leader_agent_id,
+        roster=tuple(sorted(roster, key=lambda member: str(member.agent_id))),
+        mastery=mastery,
+        mentorship=mentorship,
+        outcome=outcome,
     )

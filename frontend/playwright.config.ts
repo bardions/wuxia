@@ -19,6 +19,7 @@ export default defineConfig({
     env: {
       FASTAPI_INTERNAL_URL: "http://127.0.0.1:18000",
       ADMIN_API_KEY: "test-admin-key",
+      NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED: "true",
     },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

@@ -9,13 +9,16 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import wuxia.main as main_module
 import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.api import dependencies
 from wuxia.application.auth_service import Principal
+from wuxia.application.engagement_telemetry import record_engagement_event
+from wuxia.application.metrics_service import MetricsService
+from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig, WorkerTickResult
 from wuxia.core.config import settings
 from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
@@ -26,6 +29,7 @@ from wuxia.infrastructure.database.orm.player_notifications import PlayerNotific
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -57,6 +61,7 @@ async def clean_metrics_tables(session_factory):
             text(
                 """
                 TRUNCATE TABLE
+                    worker_failure_ticks,
                     player_engagement_events,
                     player_notifications,
                     daily_chronicles,
@@ -75,6 +80,7 @@ async def clean_metrics_tables(session_factory):
             text(
                 """
                 TRUNCATE TABLE
+                    worker_failure_ticks,
                     player_engagement_events,
                     player_notifications,
                     daily_chronicles,
@@ -87,6 +93,109 @@ async def clean_metrics_tables(session_factory):
             )
         )
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_worker_failure_ticks_are_persisted_and_counted(
+    session_factory,
+    clean_metrics_tables,
+) -> None:
+    worker_id = f"integration-{uuid.uuid4()}"
+    occurred_at = datetime(2026, 10, 23, 12, 0, tzinfo=UTC)
+    plane = WorkerPlane(
+        session_factory,
+        WorkerPlaneConfig(worker_id=worker_id),
+    )
+
+    await plane._persist_failure_tick(WorkerTickResult(timestamp=occurred_at))
+    async with session_factory() as session:
+        assert await session.scalar(select(func.count()).select_from(WorkerFailureTickORM)) == 0
+
+    await plane._persist_failure_tick(
+        WorkerTickResult(timestamp=occurred_at, failures=2)
+    )
+    async with session_factory() as session:
+        assert await session.scalar(select(func.count()).select_from(WorkerFailureTickORM)) == 1
+        metrics = await MetricsService(session).daily_metrics(metric_date=occurred_at.date())
+
+    assert metrics.worker_failure_ticks == 1
+    assert metrics.worker_failures == 2
+
+
+@pytest.mark.asyncio
+async def test_alpha_funnel_counts_real_engagement_events(
+    session_factory,
+    clean_metrics_tables,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    occurred_at = datetime.now(UTC)
+    metric_date = occurred_at.date()
+    player_id, sect_id = uuid.uuid4(), uuid.uuid4()
+    monkeypatch.setattr(settings, "enable_server_telemetry", True)
+
+    async with session_factory() as session:
+        session.add(
+            PlayerORM(
+                id=player_id,
+                username=f"funnel-{uuid.uuid4().hex[:8]}",
+                email=f"funnel-{uuid.uuid4().hex[:8]}@example.test",
+                created_at=occurred_at,
+                last_active_at=occurred_at,
+            )
+        )
+        session.add(
+            SectORM(
+                id=sect_id,
+                player_id=player_id,
+                name=f"Funnel Sect {uuid.uuid4().hex[:8]}",
+                tier=SectTier.MORTAL,
+                qi_current=0.0,
+                qi_lifetime_total=0.0,
+                qi_last_updated=occurred_at,
+                created_at=occurred_at,
+                momentum_current=50.0,
+                momentum_cap=100.0,
+                specialization="balanced",
+                specialization_tier="founder",
+                evolution_mastery_states={},
+                evolution_identity_summary={},
+            )
+        )
+        await session.flush()
+        for event_type in (
+            "registration_completed",
+            "onboarding_completed",
+            "daily_run_enqueued",
+            "action_submitted",
+            "chronicle_open",
+            "historical_sites_viewed",
+            "historical_expedition_submitted",
+            "historical_expedition_result_viewed",
+        ):
+            record_engagement_event(
+                session=session,
+                player_id=player_id,
+                sect_id=sect_id,
+                event_type=event_type,
+                metadata={"probe": "integration"},
+            )
+        await session.commit()
+        metrics = await MetricsService(session).daily_metrics(metric_date=metric_date)
+
+    assert metrics.registration_players == 1
+    assert metrics.onboarding_completed_players == 1
+    assert metrics.daily_runs_enqueued_players == 1
+    assert metrics.action_submitted_players == 1
+    assert metrics.chronicle_open_players == 1
+    assert metrics.historical_sites_viewed_players == 1
+    assert metrics.expeditions_submitted_players == 1
+    assert metrics.expedition_results_viewed_players == 1
+    assert metrics.registration_to_onboarding_rate == 1.0
+    assert metrics.onboarding_to_daily_run_rate == 1.0
+    assert metrics.action_to_chronicle_open_rate == 1.0
+    assert metrics.site_to_expedition_rate == 1.0
+    assert metrics.expedition_to_result_rate == 1.0
+    assert metrics.avg_time_to_first_chronicle_seconds == 0.0
 
 
 @pytest.mark.asyncio

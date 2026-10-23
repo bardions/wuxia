@@ -11,6 +11,10 @@ from wuxia.domain.events.models import EventType
 
 class RelationshipInteractionKind(StrEnum):
     FORGE_ALLIANCE = "forge_alliance"
+    EXPEDITION_SUCCESS_GROUPED = "expedition_success_grouped"
+    EXPEDITION_SUCCESS_SPLIT = "expedition_success_split"
+    EXPEDITION_SETBACK_GROUPED = "expedition_setback_grouped"
+    EXPEDITION_SETBACK_SPLIT = "expedition_setback_split"
     SHARED_TRAINING = "shared_training"
     SPARRING_DUEL = "sparring_duel"
     SHARED_VICTORY = "shared_victory"
@@ -43,6 +47,30 @@ class RelationshipStoryOpportunity:
 
 
 _INTERACTION_RULES: dict[RelationshipInteractionKind, InteractionRule] = {
+    RelationshipInteractionKind.EXPEDITION_SUCCESS_GROUPED: InteractionRule(
+        source_delta=15,
+        target_delta=15,
+        event_type=EventType.EXPEDITION,
+        narrative_frame="shared success strengthened the expedition bond",
+    ),
+    RelationshipInteractionKind.EXPEDITION_SUCCESS_SPLIT: InteractionRule(
+        source_delta=6,
+        target_delta=6,
+        event_type=EventType.EXPEDITION,
+        narrative_frame="a successful split expedition strengthened trust",
+    ),
+    RelationshipInteractionKind.EXPEDITION_SETBACK_GROUPED: InteractionRule(
+        source_delta=8,
+        target_delta=8,
+        event_type=EventType.EXPEDITION,
+        narrative_frame="a grouped retreat preserved mutual trust",
+    ),
+    RelationshipInteractionKind.EXPEDITION_SETBACK_SPLIT: InteractionRule(
+        source_delta=-5,
+        target_delta=-5,
+        event_type=EventType.EXPEDITION,
+        narrative_frame="a split retreat strained the expedition bond",
+    ),
     RelationshipInteractionKind.FORGE_ALLIANCE: InteractionRule(
         source_delta=12,
         target_delta=10,

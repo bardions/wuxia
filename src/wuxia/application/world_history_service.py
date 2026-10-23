@@ -1,4 +1,5 @@
 """Explicit canonical history commands; no scheduler or simulation invokes these yet."""
+
 from __future__ import annotations
 
 import uuid
@@ -54,6 +55,7 @@ class WorldHistoryService:
         records_lost: int,
         records_recovered: int,
         knowledge_loss_profile: KnowledgeLossProfile,
+        historical_generation_id: uuid.UUID | None = None,
         resolution_profile: SiteResolutionProfile | None = None,
         visibility_scope: VisibilityScope = VisibilityScope.PRIVATE,
         public_exposure: bool = False,
@@ -90,6 +92,18 @@ class WorldHistoryService:
             "visibility_scope": visibility_scope.value,
             "public_exposure": public_exposure,
             "root_event_id": str(disaster_id),
+            "site_origin_facts": {
+                "family": "disaster",
+                "subject_id": str(archive_id),
+                "region_id": str(region_id),
+                "origin_sect_id": str(sect_id),
+                "visibility_scope": visibility_scope.value,
+                "public_exposure": public_exposure,
+                "impact_state": ImpactState.COMMITTED.value,
+                "site_impact": (
+                    "damage" if destruction_level is DestructionLevel.PARTIAL else "destruction"
+                ),
+            },
         }
         archive_impact = {
             "archive_id": str(archive_id),
@@ -98,14 +112,41 @@ class WorldHistoryService:
             "records_lost": records_lost,
             "records_recovered": records_recovered,
             "knowledge_loss_profile": {
-                "discoveries_lost": [str(value) for value in knowledge_loss_profile.discoveries_lost],
-                "fragments_survived": [str(value) for value in knowledge_loss_profile.fragments_survived],
+                "discoveries_lost": [
+                    str(value) for value in knowledge_loss_profile.discoveries_lost
+                ],
+                "fragments_survived": [
+                    str(value) for value in knowledge_loss_profile.fragments_survived
+                ],
                 "certainty": knowledge_loss_profile.certainty,
             },
             "resolution_profile": (
                 resolution_profile.to_payload() if resolution_profile is not None else None
             ),
         }
+        legendary_evidence = []
+        world_history_evidence = []
+        if historical_generation_id is not None and (
+            records_lost > 0 or knowledge_loss_profile.discoveries_lost
+        ):
+            legendary_evidence.append(
+                {
+                    "concept": "*",
+                    "generation_id": str(historical_generation_id),
+                    "evidence_kind": "historical_scar",
+                    "polarity": "supports",
+                    "weight": 1,
+                }
+            )
+            world_history_evidence.append(
+                {
+                    "entity_id": str(archive_id),
+                    "generation_id": str(historical_generation_id),
+                    "evidence_kind": "scar",
+                    "polarity": "supports",
+                    "weight": 1,
+                }
+            )
         metadata = EventMetadata(
             event_id=disaster_id,
             stream_id=sect_id,
@@ -124,10 +165,22 @@ class WorldHistoryService:
         )
         await self._event_store.append_many(
             [
-                WorldDisasterOccurredEvent(meta=metadata, payload={"disaster": disaster}),
+                WorldDisasterOccurredEvent(
+                    meta=metadata,
+                    payload={
+                        "disaster": disaster,
+                        "site_origin_facts": disaster["site_origin_facts"],
+                    },
+                ),
                 ArchiveDestroyedEvent(
                     meta=impact_metadata,
-                    payload={"sect_id": str(sect_id), "disaster": disaster, "archive_impact": archive_impact},
+                    payload={
+                        "sect_id": str(sect_id),
+                        "disaster": disaster,
+                        "archive_impact": archive_impact,
+                        "legendary_evidence": legendary_evidence,
+                        "world_history_evidence": world_history_evidence,
+                    },
                 ),
             ]
         )

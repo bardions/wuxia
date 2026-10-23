@@ -212,6 +212,24 @@ export type OperationalDashboard = {
   notification_interaction_rate: number;
   decision_completed_players?: number;
   return_after_consequence_players?: number;
+  registration_players?: number;
+  onboarding_completed_players?: number;
+  daily_runs_enqueued_players?: number;
+  action_submitted_players?: number;
+  historical_sites_viewed_players?: number;
+  expeditions_submitted_players?: number;
+  expedition_results_viewed_players?: number;
+  storyteller_fallbacks?: number;
+  storyteller_failures?: number;
+  chronicle_open_players?: number;
+  worker_failure_ticks?: number;
+  worker_failures?: number;
+  registration_to_onboarding_rate?: number;
+  onboarding_to_daily_run_rate?: number;
+  action_to_chronicle_open_rate?: number;
+  site_to_expedition_rate?: number;
+  expedition_to_result_rate?: number;
+  avg_time_to_first_chronicle_seconds?: number;
   daily_return_rate: number;
   d1_return_rate: number;
   d7_return_rate: number;
@@ -263,6 +281,39 @@ export type SectActionLifecycle = {
   consequence?: string | null;
 };
 
+export type HistoricalSite = {
+  id: string;
+  source_event_id: string;
+  site_kind: string;
+  source_subject_id: string;
+  origin_family: string;
+  region_id: string;
+  origin_sect_id: string | null;
+  visibility_scope: string;
+  lifecycle_state: string;
+  version: number;
+  last_transition_event_id: string | null;
+  has_resolution_profile: boolean;
+  created_at: string;
+};
+
+export type HistoricalExpedition = {
+  id: string;
+  site_id: string;
+  sect_id: string;
+  leader_agent_id: string;
+  member_agent_ids: string[];
+  strategy: "split" | "grouped";
+  status: string;
+  resolution_status: string;
+  submitted_at: string;
+  outcome: Record<string, unknown> | null;
+  resolution_event_id: string | null;
+  discovery_event_ids: string[];
+  resolution_blockers: string[];
+  resolved_at: string | null;
+};
+
 export type SectActionPreview = {
   sect_id: string;
   action: string;
@@ -274,6 +325,14 @@ export type SectActionPreview = {
   expected_outcomes: string[];
   risks: string[];
   impacted_factions: string[];
+};
+
+export type SectCulture = {
+  sect_id: string;
+  culture_slug: string;
+  locale: string;
+  display_name: string;
+  theme: string;
 };
 
 export type Treaty = {

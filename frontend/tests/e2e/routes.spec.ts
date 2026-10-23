@@ -45,6 +45,95 @@ async function seedSession(page: Page, context: BrowserContext, sectAge = 1) {
 }
 
 test.describe("Alpha route smoke", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/backend/api/v1/sects/culture**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+    });
+    await page.route("**/api/backend/api/v1/sect-actions/active**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/sects/*/evolution", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+  });
+
+  test("first-session Today explains the real loop and shows server states", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "event-orientation",
+          sect_id: "sect-1",
+          event_type: "sect_founded",
+          context: { scene: "Elder Ren asks Mei to demonstrate the first form.", response_options: [{ kind: "encourage", label: "Encourage Mei", description: "Give her room to try." }] },
+          occurred_at: "2026-10-22T08:00:00Z",
+          participants: [{ agent_id: "agent-2", role: "disciple" }],
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          { id: "agent-1", sect_id: "sect-1", name: "Elder Ren", cultivation_stage: "Foundation", loyalty: 0.9, qi_affinity: 0.8, traits: [{ role: "founding_elder" }], goals: [] },
+          { id: "agent-2", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", loyalty: 0.8, qi_affinity: 0.7, traits: [], goals: [] },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "chronicle-1", sect_id: "sect-1", event_id: "event-orientation", narrative: "Mei began the first form as Ren watched.", generation_mode: "deterministic_low_value", used_fallback: true, generated_at: "2026-10-22T08:00:00Z" }]) });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    });
+    await page.route("**/api/backend/api/v1/sect-actions/active**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "action-pending-1",
+          sect_id: "sect-1",
+          action: "grouped_expedition",
+          status: "committed",
+          timing_era: "early_sect",
+          submitted_at: "2026-10-22T08:00:00Z",
+          expected_return_at: "2026-10-23T12:30:00Z",
+          completed_at: null,
+          consequence: "The scouting party is still away.",
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/sects/culture?**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ sect_id: "sect-1", culture_slug: "wuxia", locale: "en-US", display_name: "Wuxia", theme: "ink-wash" }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("First-session orientation")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Read the Chronicle/ })).toBeVisible();
+    await expect(page.getByText(/not advanced by a button on this page/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sect actions in progress" })).toBeVisible();
+    await expect(page.getByText("The scouting party is still away.")).toBeVisible();
+    await expect(page.getByText(/Expected Oct 23, 2026/)).toBeVisible();
+    await expect(page.getByText(/Chronicle presentation: Wuxia · en-US/)).toBeVisible();
+    await expect(page.getByText(/does not change simulation outcomes/)).toBeVisible();
+  });
+
   test("Today exposes the chronicle entry point", async ({ page, context }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await context.addCookies(
@@ -193,6 +282,63 @@ test.describe("Alpha route smoke", () => {
     const disclosure = page.getByTestId("today-chronicle-disclosure");
     await expect(disclosure.getByText("Deterministic account")).toBeVisible();
     await expect(disclosure.getByText("Storyteller-rendered")).toHaveCount(0);
+  });
+
+  test("Operations renders alpha funnel and storyteller/worker failure metrics", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/admin/events/metrics/operational-dashboard**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          metric_date: "2026-10-23",
+          queue_pending: 0,
+          queue_processing: 0,
+          queue_failed: 0,
+          queue_dead_letter: 0,
+          queue_published: 2,
+          queue_oldest_pending_age_seconds: 0,
+          chronicle_attempts: 2,
+          chronicle_success_rate: 0.5,
+          simulation_failures: 1,
+          avg_chronicle_latency_seconds: 1.2,
+          p95_chronicle_latency_seconds: 1.8,
+          chronicle_open_rate: 0.5,
+          notification_interaction_rate: 0,
+          decision_completed_players: 1,
+          return_after_consequence_players: 0,
+          registration_players: 3,
+          onboarding_completed_players: 2,
+          daily_runs_enqueued_players: 2,
+          action_submitted_players: 2,
+          historical_sites_viewed_players: 1,
+          expeditions_submitted_players: 1,
+          expedition_results_viewed_players: 1,
+          storyteller_fallbacks: 2,
+          storyteller_failures: 1,
+          worker_failure_ticks: 1,
+          worker_failures: 2,
+          registration_to_onboarding_rate: 0.8,
+          onboarding_to_daily_run_rate: 0.75,
+          action_to_chronicle_open_rate: 0.5,
+          site_to_expedition_rate: 0.5,
+          expedition_to_result_rate: 1.0,
+          avg_time_to_first_chronicle_seconds: 600,
+          daily_return_rate: 0,
+          d1_return_rate: 0,
+          d7_return_rate: 0,
+          alerts: [],
+        }),
+      });
+    });
+    await page.goto("/operations");
+    await expect(page.getByRole("heading", { name: "Alpha Funnel" })).toBeVisible();
+    await expect(page.getByText("Registered", { exact: true })).toBeVisible();
+    await expect(page.getByText("Storyteller Failures", { exact: true })).toBeVisible();
+    await expect(page.getByText("Worker Failure Ticks", { exact: true })).toBeVisible();
+    await expect(page.getByText("Unique players · 2026-10-23")).toBeVisible();
+    await expect(page.getByText("Registration → Onboarding", { exact: true })).toBeVisible();
+    await expect(page.getByText("Time to First Chronicle", { exact: true })).toBeVisible();
   });
 
   test("Day 1 deep links remain brief until their chapter arrives", async ({ page, context }) => {

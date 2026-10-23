@@ -1,4 +1,5 @@
 """Replay-safe persistence for explicit expedition roster submissions."""
+
 from __future__ import annotations
 
 import uuid
@@ -9,6 +10,28 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
+
+
+async def list_expedition_submissions(
+    session: AsyncSession,
+    *,
+    player_id: uuid.UUID,
+    sect_id: uuid.UUID,
+    limit: int = 50,
+) -> list[ExpeditionSubmissionORM]:
+    return list(
+        (
+            await session.scalars(
+                select(ExpeditionSubmissionORM)
+                .where(
+                    ExpeditionSubmissionORM.player_id == player_id,
+                    ExpeditionSubmissionORM.sect_id == sect_id,
+                )
+                .order_by(ExpeditionSubmissionORM.submitted_at.desc())
+                .limit(max(1, min(limit, 100)))
+            )
+        ).all()
+    )
 
 
 async def record_expedition_submission(

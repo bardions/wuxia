@@ -12,6 +12,8 @@ import {
 	getAgentMemories,
 	getDailyChronicles,
 	getEvents,
+	getHistoricalExpeditions,
+	getHistoricalSites,
 	getEventConsequences,
 	getNotificationSummary,
 	getNotifications,
@@ -23,6 +25,7 @@ import {
 	getRelationshipHistory,
 	getRivalSects,
 	getSectEvolution,
+	getSectCulture,
 	getSectTerms,
 	getSnapshots,
 	getTreaties,
@@ -30,12 +33,13 @@ import {
 	proposeTreaty,
 	setNotificationsBatchState,
 	setNotificationState,
+	submitHistoricalExpedition,
 	updateSectName,
 } from "./api";
 import { mutationErrorMessage } from "./api-client";
 import { queryKeys } from "./query-keys";
 import { formatTerms, resolveTerm, type TermKey, type TermOptions } from "./terms";
-import type { NotificationsQuery, SectActionResult } from "./types";
+import type { HistoricalExpedition, NotificationsQuery, SectActionResult } from "./types";
 
 export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
@@ -43,7 +47,23 @@ export function useDailyChronicles(sectId?: string) { return useQuery({ queryKey
 export function useAgentMemories(agentId?: string, offset = 0, limit = 50) { return useQuery({ queryKey: queryKeys.agentMemories(agentId, limit, offset), queryFn: () => getAgentMemories(agentId!, { limit, offset }), enabled: Boolean(agentId), retry: false }); }
 export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
 export function useEventConsequences(eventId?: string) { return useQuery({ queryKey: queryKeys.eventConsequences(eventId), queryFn: () => getEventConsequences(eventId!), enabled: Boolean(eventId), retry: false }); }
-export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId) }); }
+export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId), refetchInterval: 15000 }); }
+export function useHistoricalSites(sectId?: string) { return useQuery({ queryKey: queryKeys.historicalSites(sectId), queryFn: () => getHistoricalSites(sectId!), enabled: Boolean(sectId), retry: false }); }
+export function useHistoricalExpeditions(sectId?: string) { return useQuery({ queryKey: queryKeys.historicalExpeditions(sectId), queryFn: () => getHistoricalExpeditions(sectId!), enabled: Boolean(sectId), retry: false, refetchInterval: 5000 }); }
+export function useSubmitHistoricalExpedition(sectId?: string) {
+	const queryClient = useQueryClient();
+	return useMutation<HistoricalExpedition, Error, { siteId: string; leaderAgentId: string; memberAgentIds: string[]; strategy: "split" | "grouped" }>({
+		mutationFn: async (input) => {
+			if (!sectId) throw new Error("A sect is required before submitting an expedition.");
+			return submitHistoricalExpedition({ ...input, sectId, idempotencyKey: crypto.randomUUID() });
+		},
+		onSuccess: () => Promise.all([
+			queryClient.invalidateQueries({ queryKey: queryKeys.historicalSites(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.historicalExpeditions(sectId) }),
+		]),
+		throwOnError: false,
+	});
+}
 export function useAgents(sectId?: string) { return useQuery({ queryKey: queryKeys.agents(sectId), queryFn: () => getAgents(sectId), enabled: Boolean(sectId) }); }
 export function useNotifications() { return useQuery({ queryKey: queryKeys.notifications, queryFn: getNotifications }); }
 export function useNotificationsPage(query: NotificationsQuery = {}) {
@@ -60,6 +80,7 @@ export function useNotificationSummary() {
 }
 export function useRelationshipHistory(sectId?: string) { return useQuery({ queryKey: queryKeys.relationships(sectId), queryFn: () => getRelationshipHistory(sectId), enabled: Boolean(sectId) }); }
 export function useSectEvolution(sectId?: string) { return useQuery({ queryKey: queryKeys.evolution(sectId), queryFn: () => getSectEvolution(sectId!), enabled: Boolean(sectId) }); }
+export function useSectCulture(sectId?: string) { return useQuery({ queryKey: queryKeys.culture(sectId), queryFn: () => getSectCulture(sectId!), enabled: Boolean(sectId), retry: false }); }
 export function useTerms(sectId?: string) {
 	// Failure is silent by design: wording falls back to DEFAULT_TERMS and nothing else depends on it.
 	const query = useQuery({ queryKey: queryKeys.terms(sectId), queryFn: () => getSectTerms(sectId!), enabled: Boolean(sectId), retry: false, staleTime: 5 * 60_000 });

@@ -23,6 +23,18 @@ class _ScalarSession:
             def all(self):
                 return self._rows
 
+        if "GROUP BY player_engagement_events.event_type" in str(_query):
+            return _Result(
+                [
+                    ("registration_completed", 5),
+                    ("onboarding_completed", 4),
+                    ("daily_run_enqueued", 3),
+                    ("action_submitted", 2),
+                    ("historical_sites_viewed", 1),
+                    ("historical_expedition_submitted", 1),
+                    ("historical_expedition_result_viewed", 1),
+                ]
+            )
         # prompt_tokens, completion_tokens rows
         return _Result([(1000, 500), (500, 500)])
 
@@ -115,6 +127,8 @@ async def test_daily_metrics_computes_kpis() -> None:
             14,   # events_generated
             31,   # agent_actions
             1,    # simulation_failures
+            2,    # worker_failure_ticks
+            3,    # worker_failures
             12,   # story_chain_throughput
             9,    # story_chain_retries
             2,    # story_chain_dead_letters
@@ -122,6 +136,9 @@ async def test_daily_metrics_computes_kpis() -> None:
             2,    # chronicle_open_players
             3,    # decision_completed_players
             1,    # return_after_consequence_players
+            2,    # storyteller_fallbacks
+            1,    # storyteller_failures
+            1800.0,  # average time to first Chronicle
             8,    # notifications_total
             3,    # notifications_interacted
             2,    # returning_players
@@ -148,10 +165,27 @@ async def test_daily_metrics_computes_kpis() -> None:
     assert metrics.events_generated == 14
     assert metrics.agent_actions == 31
     assert metrics.simulation_failures == 1
+    assert metrics.worker_failure_ticks == 2
+    assert metrics.worker_failures == 3
     assert metrics.story_chain_throughput == 12
     assert metrics.story_chain_retries == 9
     assert metrics.story_chain_dead_letters == 2
     assert metrics.chronicle_open_rate == 0.5
+    assert metrics.registration_players == 5
+    assert metrics.onboarding_completed_players == 4
+    assert metrics.daily_runs_enqueued_players == 3
+    assert metrics.action_submitted_players == 2
+    assert metrics.historical_sites_viewed_players == 1
+    assert metrics.expeditions_submitted_players == 1
+    assert metrics.expedition_results_viewed_players == 1
+    assert metrics.storyteller_fallbacks == 2
+    assert metrics.storyteller_failures == 1
+    assert metrics.avg_time_to_first_chronicle_seconds == 1800.0
+    assert metrics.registration_to_onboarding_rate == 0.8
+    assert metrics.onboarding_to_daily_run_rate == 0.75
+    assert metrics.action_to_chronicle_open_rate == 1.0
+    assert metrics.site_to_expedition_rate == 1.0
+    assert metrics.expedition_to_result_rate == 1.0
     assert metrics.notification_interaction_rate == 0.375
     assert metrics.daily_return_rate == 0.5
     assert metrics.d1_return_rate == 0.25
@@ -167,10 +201,12 @@ async def test_daily_metrics_computes_kpis() -> None:
 async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
-            3, 4, 3, 120.0, 80.0, 14, 31, 1, 12, 9, 2,
-            4, 2, 3, 1, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
-            2, 2, 2, 100.0, 75.0, 11, 28, 0, 8, 4, 1,
-            2, 1, 3, 1, 5, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
+            # 2026-09-02 daily metrics, scalar query order.
+            3, 4, 3, 120.0, 80.0, 14, 31, 1, 0, 0, 12, 9, 2,
+            4, 2, 3, 1, 0, 0, 8.0, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
+            # 2026-09-03 daily metrics, scalar query order.
+            2, 1, 3, 100.0, 75.0, 11, 28, 0, 0, 0, 5, 2, 1,
+            2, 1, 1, 1, 0, 0, 5.0, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -328,9 +364,27 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
                 "chronicle_success_rate": 0.8,
                 "simulation_failures": 2,
                 "chronicle_open_rate": 0.1,
+                "chronicle_open_players": 4,
                 "notification_interaction_rate": 0.1,
                 "decision_completed_players": 7,
                 "return_after_consequence_players": 3,
+                "registration_players": 10,
+                "onboarding_completed_players": 8,
+                "daily_runs_enqueued_players": 6,
+                "action_submitted_players": 5,
+                "historical_sites_viewed_players": 4,
+                "expeditions_submitted_players": 3,
+                "expedition_results_viewed_players": 2,
+                "storyteller_fallbacks": 1,
+                "storyteller_failures": 1,
+                "worker_failure_ticks": 2,
+                "worker_failures": 3,
+                "registration_to_onboarding_rate": 0.8,
+                "onboarding_to_daily_run_rate": 0.75,
+                "action_to_chronicle_open_rate": 0.8,
+                "site_to_expedition_rate": 0.75,
+                "expedition_to_result_rate": 0.67,
+                "avg_time_to_first_chronicle_seconds": 720.0,
                 "daily_return_rate": 0.05,
                 "d1_return_rate": 0.04,
                 "d7_return_rate": 0.02,
@@ -385,9 +439,27 @@ async def test_operational_dashboard_ignores_chronicle_failure_alert_when_no_att
                 "chronicle_success_rate": 0.0,
                 "simulation_failures": 0,
                 "chronicle_open_rate": 0.0,
+                "chronicle_open_players": 0,
                 "notification_interaction_rate": 0.0,
                 "decision_completed_players": 0,
                 "return_after_consequence_players": 0,
+                "registration_players": 0,
+                "onboarding_completed_players": 0,
+                "daily_runs_enqueued_players": 0,
+                "action_submitted_players": 0,
+                "historical_sites_viewed_players": 0,
+                "expeditions_submitted_players": 0,
+                "expedition_results_viewed_players": 0,
+                "storyteller_fallbacks": 0,
+                "storyteller_failures": 0,
+                "worker_failure_ticks": 0,
+                "worker_failures": 0,
+                "registration_to_onboarding_rate": 0.0,
+                "onboarding_to_daily_run_rate": 0.0,
+                "action_to_chronicle_open_rate": 0.0,
+                "site_to_expedition_rate": 0.0,
+                "expedition_to_result_rate": 0.0,
+                "avg_time_to_first_chronicle_seconds": 0.0,
                 "daily_return_rate": 0.0,
                 "d1_return_rate": 0.0,
                 "d7_return_rate": 0.0,

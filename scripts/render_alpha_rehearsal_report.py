@@ -29,6 +29,13 @@ class Summary:
     max_avg_chronicle_latency_seconds: float
     max_p95_chronicle_latency_seconds: float
     max_simulation_failures: int
+    max_worker_failure_ticks: int
+    max_worker_failures: int
+    max_storyteller_fallbacks: int
+    max_storyteller_failures: int
+    funnel_peaks: dict[str, int]
+    min_funnel_conversion_rates: dict[str, float]
+    max_time_to_first_chronicle_seconds: float
     triggered_alert_counts: dict[str, int]
     thresholds: dict[str, float]
 
@@ -45,7 +52,14 @@ def _load_samples(path: Path) -> list[dict]:
     return samples
 
 
-def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulation_failures: int) -> tuple[Summary, list[GateResult]]:
+def _summarize(
+    samples: list[dict],
+    *,
+    p95_threshold_seconds: float,
+    max_simulation_failures: int,
+    max_worker_failures_threshold: int,
+    max_storyteller_failures_threshold: int,
+) -> tuple[Summary, list[GateResult]]:
     max_queue_pending = 0
     max_queue_failed = 0
     max_queue_dead_letter = 0
@@ -56,6 +70,33 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
     max_avg_chronicle_latency_seconds = 0.0
     max_p95_chronicle_latency_seconds = 0.0
     max_sim_failures = 0
+    max_worker_failure_ticks = 0
+    max_worker_failures = 0
+    max_storyteller_fallbacks = 0
+    max_storyteller_failures = 0
+    funnel_peaks = {
+        key: 0
+        for key in (
+            "registration_players",
+            "onboarding_completed_players",
+            "daily_runs_enqueued_players",
+            "action_submitted_players",
+            "chronicle_open_players",
+            "chronicle_open_players",
+            "historical_sites_viewed_players",
+            "expeditions_submitted_players",
+            "expedition_results_viewed_players",
+        )
+    }
+    conversion_keys = (
+        "registration_to_onboarding_rate",
+        "onboarding_to_daily_run_rate",
+        "action_to_chronicle_open_rate",
+        "site_to_expedition_rate",
+        "expedition_to_result_rate",
+    )
+    min_funnel_conversion_rates: dict[str, float] = {}
+    max_time_to_first_chronicle_seconds = 0.0
     ready_failures = 0
     triggered_alert_counts: dict[str, int] = {}
     thresholds: dict[str, float] | None = None
@@ -90,6 +131,32 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
             float(dashboard.get("p95_chronicle_latency_seconds", 0.0)),
         )
         max_sim_failures = max(max_sim_failures, int(dashboard.get("simulation_failures", 0)))
+        max_worker_failure_ticks = max(
+            max_worker_failure_ticks,
+            int(dashboard.get("worker_failure_ticks", 0)),
+        )
+        max_worker_failures = max(max_worker_failures, int(dashboard.get("worker_failures", 0)))
+        max_storyteller_fallbacks = max(
+            max_storyteller_fallbacks,
+            int(dashboard.get("storyteller_fallbacks", 0)),
+        )
+        max_storyteller_failures = max(
+            max_storyteller_failures,
+            int(dashboard.get("storyteller_failures", 0)),
+        )
+        for key in funnel_peaks:
+            funnel_peaks[key] = max(funnel_peaks[key], int(dashboard.get(key, 0)))
+        for key in conversion_keys:
+            value = float(dashboard.get(key, 0.0))
+            min_funnel_conversion_rates[key] = (
+                min(min_funnel_conversion_rates[key], value)
+                if key in min_funnel_conversion_rates
+                else value
+            )
+        max_time_to_first_chronicle_seconds = max(
+            max_time_to_first_chronicle_seconds,
+            float(dashboard.get("avg_time_to_first_chronicle_seconds", 0.0)),
+        )
 
         if thresholds is None:
             first_thresholds = dashboard.get("thresholds", {})
@@ -101,6 +168,8 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
                 "max_chronicle_latency_seconds": float(first_thresholds.get("max_chronicle_latency_seconds", 0.0)),
                 "max_chronicle_p95_latency_seconds": float(p95_threshold_seconds),
                 "max_simulation_failures": float(max_simulation_failures),
+                "max_worker_failures": float(max_worker_failures_threshold),
+                "max_storyteller_failures": float(max_storyteller_failures_threshold),
             }
 
         for alert in dashboard.get("alerts", []):
@@ -169,6 +238,18 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
             threshold=f"<= {int(thresholds['max_simulation_failures'])}",
             passed=max_sim_failures <= thresholds["max_simulation_failures"],
         ),
+        GateResult(
+            label="Worker failures",
+            observed=str(max_worker_failures),
+            threshold=f"<= {int(thresholds['max_worker_failures'])}",
+            passed=max_worker_failures <= thresholds["max_worker_failures"],
+        ),
+        GateResult(
+            label="Storyteller failures",
+            observed=str(max_storyteller_failures),
+            threshold=f"<= {int(thresholds['max_storyteller_failures'])}",
+            passed=max_storyteller_failures <= thresholds["max_storyteller_failures"],
+        ),
     ]
 
     return Summary(
@@ -184,6 +265,13 @@ def _summarize(samples: list[dict], *, p95_threshold_seconds: float, max_simulat
         max_avg_chronicle_latency_seconds=max_avg_chronicle_latency_seconds,
         max_p95_chronicle_latency_seconds=max_p95_chronicle_latency_seconds,
         max_simulation_failures=max_sim_failures,
+        max_worker_failure_ticks=max_worker_failure_ticks,
+        max_worker_failures=max_worker_failures,
+        max_storyteller_fallbacks=max_storyteller_fallbacks,
+        max_storyteller_failures=max_storyteller_failures,
+        funnel_peaks=funnel_peaks,
+        min_funnel_conversion_rates=min_funnel_conversion_rates,
+        max_time_to_first_chronicle_seconds=max_time_to_first_chronicle_seconds,
         triggered_alert_counts=triggered_alert_counts,
         thresholds=thresholds,
     ), results
@@ -241,6 +329,35 @@ def _render_markdown(
             f"- Max average chronicle latency: {summary.max_avg_chronicle_latency_seconds:.2f}s",
             f"- Max p95 chronicle latency: {summary.max_p95_chronicle_latency_seconds:.2f}s",
             f"- Max simulation failures: {summary.max_simulation_failures}",
+            f"- Max worker failure ticks: {summary.max_worker_failure_ticks}",
+            f"- Max worker failures: {summary.max_worker_failures}",
+            f"- Max storyteller fallbacks: {summary.max_storyteller_fallbacks}",
+            f"- Max storyteller failures: {summary.max_storyteller_failures}",
+            "",
+            "## Alpha Funnel Peaks",
+            "",
+            f"- Registrations: {summary.funnel_peaks['registration_players']}",
+            f"- Onboarding completions: {summary.funnel_peaks['onboarding_completed_players']}",
+            f"- Daily runs enqueued: {summary.funnel_peaks['daily_runs_enqueued_players']}",
+            f"- Sect actions submitted: {summary.funnel_peaks['action_submitted_players']}",
+            f"- Chronicles opened: {summary.funnel_peaks['chronicle_open_players']}",
+            f"- Historical sites viewed: {summary.funnel_peaks['historical_sites_viewed_players']}",
+            f"- Expeditions submitted: {summary.funnel_peaks['expeditions_submitted_players']}",
+            f"- Expedition results viewed: {summary.funnel_peaks['expedition_results_viewed_players']}",
+            f"- Max average registration-to-first-Chronicle time: {summary.max_time_to_first_chronicle_seconds:.2f}s",
+            "",
+            "## Lowest Same-Day Funnel Conversion Rates",
+            "",
+            *[
+                f"- {label}: {summary.min_funnel_conversion_rates.get(key, 0.0):.2%}"
+                for key, label in (
+                    ("registration_to_onboarding_rate", "Registration to onboarding"),
+                    ("onboarding_to_daily_run_rate", "Onboarding to daily run"),
+                    ("action_to_chronicle_open_rate", "Action to Chronicle open"),
+                    ("site_to_expedition_rate", "Site view to expedition"),
+                    ("expedition_to_result_rate", "Expedition to result view"),
+                )
+            ],
             "",
             "## Triggered Alerts",
             "",
@@ -281,6 +398,8 @@ def main() -> int:
     parser.add_argument("--duration-minutes", type=int, required=True)
     parser.add_argument("--p95-threshold-seconds", type=float, default=1200.0)
     parser.add_argument("--max-simulation-failures", type=int, default=0)
+    parser.add_argument("--max-worker-failures", type=int, default=0)
+    parser.add_argument("--max-storyteller-failures", type=int, default=0)
     args = parser.parse_args()
 
     samples = _load_samples(Path(args.samples))
@@ -288,6 +407,8 @@ def main() -> int:
         samples,
         p95_threshold_seconds=args.p95_threshold_seconds,
         max_simulation_failures=args.max_simulation_failures,
+        max_worker_failures_threshold=args.max_worker_failures,
+        max_storyteller_failures_threshold=args.max_storyteller_failures,
     )
     report = _render_markdown(
         environment=args.environment,

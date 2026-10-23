@@ -32,6 +32,24 @@ def _sample(
             "chronicle_attempts": chronicle_attempts,
             "chronicle_success_rate": success_rate,
             "simulation_failures": simulation_failures,
+            "worker_failure_ticks": 1,
+            "worker_failures": 0,
+            "storyteller_fallbacks": 2,
+            "storyteller_failures": 0,
+            "registration_players": 10,
+            "onboarding_completed_players": 8,
+            "daily_runs_enqueued_players": 7,
+            "action_submitted_players": 6,
+            "chronicle_open_players": 5,
+            "historical_sites_viewed_players": 4,
+            "expeditions_submitted_players": 3,
+            "expedition_results_viewed_players": 2,
+            "registration_to_onboarding_rate": 0.8,
+            "onboarding_to_daily_run_rate": 0.875,
+            "action_to_chronicle_open_rate": 0.75,
+            "site_to_expedition_rate": 0.75,
+            "expedition_to_result_rate": 2 / 3,
+            "avg_time_to_first_chronicle_seconds": 600.0,
             "avg_chronicle_latency_seconds": avg_latency,
             "p95_chronicle_latency_seconds": p95_latency,
             "chronicle_open_rate": 0.0,
@@ -93,6 +111,12 @@ def test_render_alpha_rehearsal_report_passes_when_within_thresholds(tmp_path: P
     report = report_path.read_text(encoding="utf-8")
     assert "Overall result: PASS" in report
     assert "Max queue dead-letter: 0" in report
+    assert "Max worker failure ticks: 1" in report
+    assert "Max storyteller fallbacks: 2" in report
+    assert "- Chronicles opened: 5" in report
+    assert "- Expedition results viewed: 2" in report
+    assert "Registration to onboarding: 80.00%" in report
+    assert "Max average registration-to-first-Chronicle time: 600.00s" in report
 
 
 def test_render_alpha_rehearsal_report_fails_when_thresholds_are_breached(tmp_path: Path) -> None:
@@ -148,6 +172,7 @@ def test_render_alpha_rehearsal_report_fails_when_thresholds_are_breached(tmp_pa
     report = report_path.read_text(encoding="utf-8")
     assert "Overall result: FAIL" in report
     assert "Dead-letter messages" in report
+    assert "Worker failures" in report
 
 
 def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempts(tmp_path: Path) -> None:

@@ -71,9 +71,9 @@ export function NewPlayerGuide({
   const steps = [
     {
       num: 1,
-      title: "Read Today's Chronicle",
-      subtitle: "The living soul of the day",
-      desc: "Every day, your disciples train, forge bonds, resolve rivalries, and make breakthroughs. The Chronicle reflects what happened while you were away.",
+      title: "Read the Chronicle",
+      subtitle: "See what the record confirms",
+      desc: "Read the latest completed account. Daily world events are recorded by the server; they are not advanced by a button on this page.",
       href: "/chronicles",
       btnText: "Open Chronicle",
       icon: BookOpen,
@@ -81,9 +81,9 @@ export function NewPlayerGuide({
     },
     {
       num: 2,
-      title: "Follow the People Who Changed",
-      subtitle: "People, memory, and consequence",
-      desc: "The sect is not shaped by abstract systems alone. Watch which disciples command attention, what they carry forward, and how old tensions keep returning in new forms.",
+      title: "Meet the People",
+      subtitle: "Follow memory and relationships",
+      desc: "Open a disciple's record to see the memories, bonds, and canonical events already recorded for them.",
       href: "/agents",
       btnText: "Meet the People",
       icon: Users,
@@ -91,11 +91,11 @@ export function NewPlayerGuide({
     },
     {
       num: 3,
-      title: "Watch the Sect Remember Itself",
-      subtitle: "Identity grows through precedent",
-      desc: "As the years accumulate, traditions, institutions, and remembered deeds begin to define the sect. The story is written in continuity, not in hidden scoreboards.",
-      href: "/sect",
-      btnText: "Review Sect History",
+      title: "Respond and follow the consequence",
+      subtitle: "Your response is a server action",
+      desc: "Choose a response on Today. The record changes only after the server confirms it; scheduled sect actions show their expected return time separately.",
+      href: "/#today-response",
+      btnText: "Return to Today",
       icon: Mountain,
       tone: "cinnabar",
     },
@@ -110,13 +110,13 @@ export function NewPlayerGuide({
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.1)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
               <Sparkles className="h-3 w-3" /> Keeper&apos;s Orientation
             </span>
-            <span className="text-xs text-[var(--text-muted)]">3-Step Daily Loop</span>
+              <span className="text-xs text-[var(--text-muted)]">First-session orientation</span>
           </div>
           <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
             Welcome to {sectName || "your Cultivation Sect"}
           </h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)] sm:text-sm">
-            This is a living cultivation chronicle where each day leaves the sect changed.
+            World events are processed by the server. Your responses and their confirmed consequences enter the record.
           </p>
         </div>
 

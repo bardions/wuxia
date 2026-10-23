@@ -595,6 +595,14 @@ export function DailyDecisionsScreen() {
       >
         <ChevronLeft className="h-4 w-4" /> Back to Today
       </Link>
+      {process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true" && (
+        <Link
+          href={"/historical-sites" as never}
+          className="mb-6 ml-5 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <ArrowRight className="h-4 w-4" /> Historical Sites
+        </Link>
+      )}
 
       <header className="mb-8">
         <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Sect Attention</p>

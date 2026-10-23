@@ -89,9 +89,12 @@ Use the existing Figma file and named frames as the starting point. Keep its par
 - Show a canonical source/event reference for recorded consequences and a distinct lower-certainty treatment for rumors, forecasts, and unresolved interpretations.
 - Keep sect identity read-only and evidence-derived. Remove any class, foundation, or identity-choice control. Founding responses may shape later evidence, but do not imply a direct identity selection.
 - Align the age-gated navigation with the implementation contract: Day 1-2 Today/People; Day 10 Annals; Day 20/after Chapter 6 Decisions/Sect/Realm. Keep unavailable destinations out of the active nav and use a calm milestone gate when directly visited.
-- Separate the current product from future concepts. Site dossier, fragments, and expedition planner are marked **Future concept / not available**, with no active-looking primary action.
-- The backend currently accepts an authenticated leader/roster/strategy submission for a visible ruin and returns `submitted / resolution pending`; no resolver or outcome is invoked. Do not present it as an expedition in progress or success. Keep the full planner, outcome, artifacts, and rediscovery screens marked future until those lifecycle APIs exist.
-- Site reads may include `has_resolution_profile`; this only indicates that an explicit site-resolution profile is stored. It is not proof that agent power inputs are ready and must not unlock a success flow. Show any submitted expedition receipt as pending.
+- Historical Sites and expeditions are active alpha features behind `ALPHA_HISTORY_LAYER_ENABLED` and `NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED`; both are enabled for this alpha build. Show the actual `/historical-sites` screen and never label it future.
+- A completed player sect expedition action can record a private frontier-ruin site. Site source facts, resolution profile, state, and visibility come from the API. The current API exposes the site kind, origin family, lifecycle state, private visibility, region ID, and `has_resolution_profile`; it does not expose a canonical site name or a human-readable region name. Do not invent either. Use a factual fallback label such as “Archive ruin” from the site kind and a compact region reference.
+- Expedition submission accepts an owned leader, roster, and Split/Grouped strategy for an existing visible `declining` or `ruined` site. It returns `submitted / resolution pending`; the worker may resolve it when valid roster/profile data is available. Show pending, blocker, resolved success, and resolved setback states only from the API. Never predict the result client-side.
+- `has_resolution_profile` means a stored deterministic profile exists, not that every roster input is valid or resolution is guaranteed. The resolver may return blockers. Surface the returned blocker codes in human-readable language without replacing the canonical state.
+- Site profiles and artifacts may be recorded and shown only when the API exposes those facts. The current site list intentionally omits profile contents; do not fabricate names, artifacts, site history, danger explanations, or trade-off bonuses.
+- Fragments, rediscovery, scars, contested readings, legendary discoveries, and world-history generation projections remain future concepts with no active player UI. Keep those explicitly labelled future/not available.
 - Sect Evolution may expose a versioned partial profile derived from bounded canonical sources. Current v1 supports committed research-completion count, confirmed reciprocal mentorship density, bounded sect-evolution discovery transitions with type/stage breakdown, and canonical fulfilled-treaty events with counterpart provenance. Generic arrival/social discoveries, treaty proposals, exploration, scars, archive usage, and rediscoveries are not counted; other profile domains are unavailable, not zero. If designed, label the evidence window as bounded; never show a full capability/behavior radar until those fields have verified producers.
 - Replace generic names, dates, counts, and consequence copy with one internally consistent sample story across frames. The founding frame says six responses only if the flow actually contains six committed responses; otherwise use the real count or omit the number.
 
@@ -124,9 +127,9 @@ Build as Figma components with variants (state, theme, size):
 11. **Status states**: loading skeletons, empty ("The archive is waiting for events"), error with retry, offline banner, milestone-gated.
 12. **Notification row** (unread dot, acknowledge/dismiss, batch select).
 13. **Progression ladder** (Person -> Mastery -> Lineage -> School -> Tradition -> Sect Identity) as a horizontally scrollable path on mobile.
-14. **Site card (future)**: historical site with lifecycle state chip (active, damaged, abandoned, ruin, inaccessible, recovered, repurposed, exhausted), visibility chip (private / regional / world), and discoverable/visited state.
-15. **Expedition planner (future)**: choose existing site, pick leader + members from sect roster, strategy toggle (Split / Grouped) with trade-off summary, deterministic preview, confirm. Online-only.
-16. **Fragment card (future)**: partial evidence (broken chronicle, inscription, rumor, testimony, half-burned manuscript) with completeness meter and verification status.
+14. **Historical Site row/card (active alpha)**: show the API-provided site kind, origin family, lifecycle state, visibility scope, region ID, and profile-present indicator. Distinguish expedition-ready states (`declining`, `ruined`) from non-ready states. Do not expose private profile contents or invent a site name.
+15. **Expedition form and receipt (active alpha)**: choose a ready site, leader, owned roster, and Split/Grouped strategy; submit online with an idempotency key; show submission receipt, pending state, returned blockers, or worker-resolved outcome. No client-side simulation or deterministic preview. A result links to the canonical consequence event.
+16. **Fragment card (future)**: partial evidence (broken chronicle, inscription, rumor, testimony, half-burned manuscript) with completeness meter and verification status. Do not show it as active until an API producer and player route exist.
 
 ## 7. Screens to generate (mobile first, then desktop)
 
@@ -144,7 +147,8 @@ Build as Figma components with variants (state, theme, size):
 | /archive, /diplomacy | Annals & Realm | seasonal snapshots, epoch summary, treaties, rival sects, realm feed |
 | /notifications | Inbox | paged list, unread, acknowledge/dismiss, batch actions |
 | /settings | Settings | theme, restore orientation, sign out |
-| (future) | Site dossier + Expedition planner | see components 14-16 |
+| /historical-sites | Historical Sites | recorded site facts, ready-state distinction, roster/strategy submission, pending/blocker/resolved expedition records, canonical consequence link |
+| (future) | Fragments, Rediscovery, Scars, Contested/Legendary history | future concept only; no live route |
 
 Also generate: a **first-time orientation** (3 steps: Read the chronicle -> Meet the people -> Respond and follow the consequence), and an **install-PWA prompt** and **offline** state for Today and Chronicles.
 
@@ -185,7 +189,7 @@ Target: migrate the current Next.js frontend progressively to the approved proto
 - No visual control claims a mutation succeeded until a successful server response confirms it; offline mutations remain disabled.
 - All primary routes work at 390, 768, and 1280 widths with no clipped text/actions, safe-area overlap, or inaccessible navigation.
 - Parchment and dark themes meet contrast checks; keyboard focus, reduced motion, labels, and status meanings are explicit.
-- No private site evidence is cached; do not add site/expedition screens as active product routes until their APIs and deterministic lifecycle exist.
+- No private site evidence is cached. Keep the active `/historical-sites` route owner-scoped and online-only, and preserve the API's pending/blocker/resolved states. Do not add private profile contents to shared or offline caches.
 - Staged rollout: compare each migrated route with current behavior, run its targeted tests, then enable it. Keep the previous route/component available for rollback until the redesigned route passes its gate.
 
 ## 12. Deliverables requested from Figma AI

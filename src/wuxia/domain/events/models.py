@@ -26,6 +26,8 @@ class EventType(StrEnum):
     BREAKTHROUGH = "breakthrough"
     BETRAYAL     = "betrayal"
     DISCOVERY    = "discovery"
+    SITE_CREATION = "site_creation"
+    SITE_EVOLUTION = "site_evolution"
     RITUAL       = "ritual"
     TRAINING     = "training"
     DEATH        = "death"
@@ -33,6 +35,7 @@ class EventType(StrEnum):
     TRADE        = "trade"
     ESPIONAGE    = "espionage"
     COMPETITION  = "competition"
+    EXPEDITION   = "expedition"
 
 
 class EventParticipantRole(StrEnum):

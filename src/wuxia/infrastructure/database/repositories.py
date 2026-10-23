@@ -1,4 +1,5 @@
 """SQLAlchemy repository implementations for FastAPI use cases."""
+
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -41,15 +42,24 @@ class SQLAlchemyAgentRepository:
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
     async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID) -> AgentORM | None:
-        stmt = select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc()).limit(50)
+        stmt = (
+            select(AgentORM)
+            .where(AgentORM.sect_id == sect_id)
+            .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            .limit(50)
+        )
         rows = (await self._session.execute(stmt)).scalars().all()
 
         def marked(row: AgentORM, test) -> bool:
             return any(isinstance(trait, dict) and test(trait) for trait in row.traits or [])
 
         # Founders share a creation time, so row order says nothing about who the elder is.
-        by_role = next((r for r in rows if marked(r, lambda t: t.get("role") == "founding_elder")), None)
-        return by_role or next((r for r in rows if marked(r, lambda t: t.get("founding_order") == 1)), None)
+        by_role = next(
+            (r for r in rows if marked(r, lambda t: t.get("role") == "founding_elder")), None
+        )
+        return by_role or next(
+            (r for r in rows if marked(r, lambda t: t.get("founding_order") == 1)), None
+        )
 
     async def list(
         self,
@@ -98,7 +108,11 @@ class SQLAlchemyEventRepository:
         )
         self._session.add(event)
         await self._session.flush()
-        self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent_id, role=EventParticipantRole.TARGET))
+        self._session.add(
+            EventParticipantORM(
+                event_id=event.id, agent_id=agent_id, role=EventParticipantRole.TARGET
+            )
+        )
         await self._session.flush()
         return event
 
@@ -254,7 +268,9 @@ class SQLAlchemySectActionIdempotencyRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_active(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> Sequence[SectActionIdempotencyORM]:
+    async def list_active(
+        self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> Sequence[SectActionIdempotencyORM]:
         stmt = (
             select(SectActionIdempotencyORM)
             .where(
@@ -268,17 +284,21 @@ class SQLAlchemySectActionIdempotencyRepository:
 
     async def complete_due(self, *, now: datetime, limit: int) -> int:
         due_rows = (
-            await self._session.execute(
-                select(SectActionIdempotencyORM)
-                .where(
-                    SectActionIdempotencyORM.status == "committed",
-                    SectActionIdempotencyORM.expected_return_at <= now,
+            (
+                await self._session.execute(
+                    select(SectActionIdempotencyORM)
+                    .where(
+                        SectActionIdempotencyORM.status == "committed",
+                        SectActionIdempotencyORM.expected_return_at <= now,
+                    )
+                    .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
                 )
-                .order_by(SectActionIdempotencyORM.expected_return_at.asc())
-                .with_for_update(skip_locked=True)
-                .limit(limit)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not due_rows:
             return 0
         event_type_by_action = {
@@ -302,7 +322,8 @@ class SQLAlchemySectActionIdempotencyRepository:
                 "action": action,
                 "resolution_mode": "scheduled",
                 "target_agent_id": payload.get("target_agent_id"),
-                "consequence": payload.get("consequence") or "The sect's work has reached its next turning point.",
+                "consequence": payload.get("consequence")
+                or "The sect's work has reached its next turning point.",
             }
             acting_agent_id = payload.get("acting_agent_id")
             if action == "research" and acting_agent_id:
@@ -320,7 +341,13 @@ class SQLAlchemySectActionIdempotencyRepository:
             await self._session.flush()
             target_agent_id = payload.get("target_agent_id")
             if target_agent_id:
-                self._session.add(EventParticipantORM(event_id=event_uuid, agent_id=uuid.UUID(str(target_agent_id)), role=EventParticipantRole.TARGET))
+                self._session.add(
+                    EventParticipantORM(
+                        event_id=event_uuid,
+                        agent_id=uuid.UUID(str(target_agent_id)),
+                        role=EventParticipantRole.TARGET,
+                    )
+                )
             if action == "research" and acting_agent_id:
                 self._session.add(
                     EventParticipantORM(

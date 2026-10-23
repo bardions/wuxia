@@ -7,14 +7,19 @@ from datetime import UTC, datetime
 import pytest
 
 from wuxia.domain.expeditions import (
+    CombatantProfile,
     ExpeditionOutcome,
+    ExpeditionSectProfile,
     ExpeditionStrategy,
     KnowledgeArtifact,
+    MasteryProfile,
+    MentorshipProfile,
     RuinDangerTier,
     RuinSpec,
     RuinStage,
     advance_ruin_stage,
     evaluate_expedition_outcome,
+    resolve_expedition,
 )
 from wuxia.domain.sect.models import SectMasteryKind
 
@@ -93,3 +98,57 @@ def test_evaluate_expedition_split_strategy_failure_and_injuries():
     assert any("trauma" in inj.lower() or "backlash" in inj.lower() for inj in outcome.injuries)
     assert outcome.next_stage == RuinStage.PREPARED
     assert "repelled" in outcome.chronicle_summary.lower()
+
+
+def test_resolution_replay_has_stable_ids_and_explainable_inputs():
+    ruin = _sample_ruin(base_required_power=300.0)
+    sect_id = uuid.uuid4()
+    leader_id = uuid.uuid4()
+    submission_id = uuid.uuid4()
+    roster = (CombatantProfile(
+        agent_id=leader_id,
+        name="Lan",
+        cultivation_stage="foundation",
+        combat_power=500.0,
+        power_sources=({"source": "cultivation_stage", "value": "foundation"},),
+    ),)
+    inputs = {
+        "submission_id": submission_id,
+        "sect": ExpeditionSectProfile(sect_id, "Azure Sect", "balanced"),
+        "roster": roster,
+        "leader_agent_id": leader_id,
+        "site": ruin,
+        "mastery": MasteryProfile("fire", ()),
+        "mentorship": MentorshipProfile(()),
+        "strategy": ExpeditionStrategy.GROUPED,
+    }
+
+    first = resolve_expedition(**inputs)
+    replay = resolve_expedition(**inputs)
+
+    assert first == replay
+    assert first.resolution_event_id == uuid.uuid5(submission_id, "expedition-resolved-v1")
+    assert first.discovery_event_id is not None
+    assert first.outcome.success is True
+    assert first.outcome.artifacts_acquired == ruin.artifacts
+
+
+def test_resolution_emits_no_discovery_on_failure_and_rejects_foreign_profiles():
+    ruin = _sample_ruin(base_required_power=10000.0)
+    leader_id, outsider_id = uuid.uuid4(), uuid.uuid4()
+    args = {
+        "submission_id": uuid.uuid4(),
+        "sect": ExpeditionSectProfile(uuid.uuid4(), "Azure Sect", "balanced"),
+        "roster": (CombatantProfile(leader_id, "Lan", "foundation", 20.0, ()),),
+        "leader_agent_id": leader_id,
+        "site": ruin,
+        "mastery": MasteryProfile("fire", ()),
+        "mentorship": MentorshipProfile(()),
+        "strategy": ExpeditionStrategy.SPLIT,
+    }
+
+    result = resolve_expedition(**args)
+    assert result.outcome.success is False
+    assert result.discovery_event_id is None
+    with pytest.raises(ValueError, match="outside the selected roster"):
+        resolve_expedition(**{**args, "mastery": MasteryProfile("fire", (outsider_id,))})

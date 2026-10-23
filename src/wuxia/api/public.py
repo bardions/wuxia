@@ -1,4 +1,5 @@
 """Public backend endpoints with injected services and repository-backed use cases."""
+
 import hashlib
 import json
 import time
@@ -10,41 +11,37 @@ from sqlalchemy import String, cast, func, or_, select, text
 from sqlalchemy.orm import aliased, selectinload
 
 from wuxia.api.dependencies import (
+    DB,
     AgentQuery,
     AuthSvc,
     ChronicleQuery,
     CurrentPrincipal,
-    DB,
     EventQuery,
     PlayerQuery,
     QiAllocator,
     RelationshipSvc,
-    SectActionSvc,
     SectActionLifecycleRepo,
+    SectActionSvc,
     StepsRecorder,
     enforce_agent_ownership,
     enforce_sect_ownership,
 )
-from wuxia.core.api_errors import ApiError
-from wuxia.core.config import settings
 from wuxia.api.schemas import (
-    AgentMemoryRead,
     AgentJournalRead,
+    AgentMemoryRead,
     AgentRead,
+    ArrivalLetterCompletionRead,
+    ChronicleRead,
     DailyChronicleRead,
     DailyChronicleSourceRead,
-    build_player_notification,
-    build_sect_summary,
-    ChronicleRead,
-    EventRead,
     EventConsequencesRead,
-    PlayerRead,
-    PlayerNotificationRead,
+    EventRead,
     PlayerNotificationBatchStateMutationRead,
     PlayerNotificationBatchStateMutationRequest,
+    PlayerNotificationRead,
     PlayerNotificationStateMutationRead,
     PlayerNotificationSummaryRead,
-    ArrivalLetterCompletionRead,
+    PlayerRead,
     QiAllocationRead,
     QiAllocationRequest,
     RelationshipBondRead,
@@ -52,28 +49,38 @@ from wuxia.api.schemas import (
     RelationshipInteractionRequest,
     RelationshipInteractionResponse,
     RelationshipOpportunityRead,
-    SectActionRead,
     SectActionLifecycleRead,
     SectActionPreviewRead,
     SectActionPreviewRequest,
+    SectActionRead,
     SectActionRequest,
     StepSubmissionRequest,
     StepSubmissionResponse,
+    build_player_notification,
+    build_sect_summary,
 )
+from wuxia.application.engagement_telemetry import (
+    record_engagement_event as _record_engagement_event,
+)
+from wuxia.core.api_errors import ApiError
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
-from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
-from wuxia.infrastructure.database.orm.stories import StoryORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
-from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
+    PlayerMutationIdempotencyORM,
+)
+from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import (
+    PlayerMutationReplayMetricORM,
+)
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
-from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.stories import StoryORM
 
 router = APIRouter()
 
@@ -121,8 +128,22 @@ async def complete_arrival_letter(
     player = await session.get(PlayerORM, principal.player_id)
     if player is None:
         raise ApiError(code="PLAYER_NOT_FOUND", message="Player was not found.", status=404)
+    first_completion = player.arrival_letter_completed_at is None
     completed_at = player.arrival_letter_completed_at or datetime.now(tz=UTC)
     player.arrival_letter_completed_at = completed_at
+    if first_completion:
+        sect_id = await session.scalar(
+            select(SectORM.id)
+            .where(SectORM.player_id == principal.player_id)
+            .order_by(SectORM.created_at.asc(), SectORM.id.asc())
+            .limit(1)
+        )
+        _record_engagement_event(
+            session=session,
+            player_id=principal.player_id,
+            sect_id=sect_id,
+            event_type="onboarding_completed",
+        )
     await session.flush()
     response = ArrivalLetterCompletionRead(completed_at=completed_at)
     await _store_player_mutation_response(
@@ -147,7 +168,9 @@ async def list_notifications(
     include_dismissed: bool = Query(default=False),
 ) -> list[PlayerNotificationRead]:
     effective_limit = limit if limit is not None else page_size
-    effective_offset = offset if offset is not None else ((page - 1) * effective_limit if limit is None else 0)
+    effective_offset = (
+        offset if offset is not None else ((page - 1) * effective_limit if limit is None else 0)
+    )
 
     state = aliased(PlayerNotificationORM)
     query = (
@@ -168,11 +191,11 @@ async def list_notifications(
     )
     if not include_dismissed:
         query = query.where((state.dismissed_at.is_(None)) | (state.id.is_(None)))
-    rows = (
-        await session.execute(query)
-    ).all()
+    rows = (await session.execute(query)).all()
     return [
-        build_player_notification(event, sect_name=str(sect_name), notification_state=notification_state)
+        build_player_notification(
+            event, sect_name=str(sect_name), notification_state=notification_state
+        )
         for event, sect_name, notification_state in rows
     ]
 
@@ -195,13 +218,16 @@ async def notifications_summary(
             SectORM.player_id == principal.player_id,
             cast(EventORM.event_type, String) == EventType.DISCOVERY.value,
             EventORM.context["system"].as_string() == "sect_evolution",
-            (state.id.is_(None)) | ((state.acknowledged_at.is_(None)) & (state.dismissed_at.is_(None))),
+            (state.id.is_(None))
+            | ((state.acknowledged_at.is_(None)) & (state.dismissed_at.is_(None))),
         )
     )
     return PlayerNotificationSummaryRead(unread_count=int(unread_count or 0))
 
 
-@router.post("/notifications/{event_id}/acknowledge", response_model=PlayerNotificationStateMutationRead)
+@router.post(
+    "/notifications/{event_id}/acknowledge", response_model=PlayerNotificationStateMutationRead
+)
 async def acknowledge_notification(
     event_id: UUID,
     session: DB,
@@ -219,8 +245,12 @@ async def acknowledge_notification(
     )
     if replay is not None:
         return PlayerNotificationStateMutationRead.model_validate(replay)
-    event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
-    state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
+    event, _ = await _load_owned_notification_event(
+        session=session, player_id=principal.player_id, event_id=event_id
+    )
+    state = await _get_or_create_notification_state(
+        session=session, player_id=principal.player_id, event_id=event.id
+    )
     state.acknowledged_at = datetime.now(tz=UTC)
     _record_engagement_event(
         session=session,
@@ -322,7 +352,9 @@ async def acknowledge_notifications_batch(
     return response
 
 
-@router.post("/notifications/{event_id}/dismiss", response_model=PlayerNotificationStateMutationRead)
+@router.post(
+    "/notifications/{event_id}/dismiss", response_model=PlayerNotificationStateMutationRead
+)
 async def dismiss_notification(
     event_id: UUID,
     session: DB,
@@ -340,8 +372,12 @@ async def dismiss_notification(
     )
     if replay is not None:
         return PlayerNotificationStateMutationRead.model_validate(replay)
-    event, _ = await _load_owned_notification_event(session=session, player_id=principal.player_id, event_id=event_id)
-    state = await _get_or_create_notification_state(session=session, player_id=principal.player_id, event_id=event.id)
+    event, _ = await _load_owned_notification_event(
+        session=session, player_id=principal.player_id, event_id=event_id
+    )
+    state = await _get_or_create_notification_state(
+        session=session, player_id=principal.player_id, event_id=event.id
+    )
     now = datetime.now(tz=UTC)
     state.dismissed_at = now
     state.acknowledged_at = state.acknowledged_at or now
@@ -642,9 +678,13 @@ async def get_event_consequences(
     principal: CurrentPrincipal,
 ) -> EventConsequencesRead:
     event = await session.scalar(
-        select(EventORM).join(SectORM, SectORM.id == EventORM.sect_id).where(
-            EventORM.id == event_id, SectORM.player_id == principal.player_id,
-        ).options(selectinload(EventORM.participants))
+        select(EventORM)
+        .join(SectORM, SectORM.id == EventORM.sect_id)
+        .where(
+            EventORM.id == event_id,
+            SectORM.player_id == principal.player_id,
+        )
+        .options(selectinload(EventORM.participants))
     )
     if event is None:
         raise ApiError(code="EVENT_NOT_FOUND", message="Event record not found.", status=404)
@@ -659,67 +699,122 @@ async def get_event_consequences(
             source_ids.append(UUID(value))
         except ValueError:
             continue
-    linked = list((await session.scalars(
-        select(EventORM).where(
-            EventORM.sect_id == event.sect_id, EventORM.id != event.id,
-            or_(
-                EventORM.id.in_(source_ids),
-                *(EventORM.context[key].as_string() == str(event.id) for key in source_keys),
-            ),
-        ).options(selectinload(EventORM.participants))
-        .order_by(EventORM.occurred_at, EventORM.id).limit(201)
-    )).all())
+    linked = list(
+        (
+            await session.scalars(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == event.sect_id,
+                    EventORM.id != event.id,
+                    or_(
+                        EventORM.id.in_(source_ids),
+                        *(
+                            EventORM.context[key].as_string() == str(event.id)
+                            for key in source_keys
+                        ),
+                    ),
+                )
+                .options(selectinload(EventORM.participants))
+                .order_by(EventORM.occurred_at, EventORM.id)
+                .limit(201)
+            )
+        ).all()
+    )
     ids = [event.id, *(row.id for row in linked[:200])]
-    relationships = list((await session.scalars(
-        select(RelationshipChangeORM).where(
-            RelationshipChangeORM.sect_id == event.sect_id,
-            RelationshipChangeORM.relationship_event_id.in_(ids),
-        ).order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id).limit(201)
-    )).all())
-    memories = list((await session.scalars(
-        select(MemoryORM).join(AgentORM, AgentORM.id == MemoryORM.agent_id).where(
-            AgentORM.sect_id == event.sect_id,
-            or_(
-                MemoryORM.source_event_id.in_(ids),
-                MemoryORM.source_event_id.is_(None) & MemoryORM.event_id.in_(ids),
-            ),
-        ).order_by(MemoryORM.timestamp, MemoryORM.id).limit(201)
-    )).all())
-    chronicles = list((await session.scalars(
-        select(StoryORM).where(StoryORM.sect_id == event.sect_id, StoryORM.event_id.in_(ids))
-        .order_by(StoryORM.generated_at, StoryORM.id).limit(201)
-    )).all())
-    journal_rows = (await session.execute(
-        select(AgentJournalORM, AgentORM.name)
-        .join(AgentORM, AgentORM.id == AgentJournalORM.agent_id).where(
-            AgentJournalORM.sect_id == event.sect_id,
-            AgentORM.sect_id == event.sect_id,
-            AgentJournalORM.linked_event_id.in_(ids),
-        ).order_by(AgentJournalORM.created_at, AgentJournalORM.id).limit(201)
-    )).all()
+    relationships = list(
+        (
+            await session.scalars(
+                select(RelationshipChangeORM)
+                .where(
+                    RelationshipChangeORM.sect_id == event.sect_id,
+                    RelationshipChangeORM.relationship_event_id.in_(ids),
+                )
+                .order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id)
+                .limit(201)
+            )
+        ).all()
+    )
+    memories = list(
+        (
+            await session.scalars(
+                select(MemoryORM)
+                .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
+                .where(
+                    AgentORM.sect_id == event.sect_id,
+                    or_(
+                        MemoryORM.source_event_id.in_(ids),
+                        MemoryORM.source_event_id.is_(None) & MemoryORM.event_id.in_(ids),
+                    ),
+                )
+                .order_by(MemoryORM.timestamp, MemoryORM.id)
+                .limit(201)
+            )
+        ).all()
+    )
+    chronicles = list(
+        (
+            await session.scalars(
+                select(StoryORM)
+                .where(StoryORM.sect_id == event.sect_id, StoryORM.event_id.in_(ids))
+                .order_by(StoryORM.generated_at, StoryORM.id)
+                .limit(201)
+            )
+        ).all()
+    )
+    journal_rows = (
+        await session.execute(
+            select(AgentJournalORM, AgentORM.name)
+            .join(AgentORM, AgentORM.id == AgentJournalORM.agent_id)
+            .where(
+                AgentJournalORM.sect_id == event.sect_id,
+                AgentORM.sect_id == event.sect_id,
+                AgentJournalORM.linked_event_id.in_(ids),
+            )
+            .order_by(AgentJournalORM.created_at, AgentJournalORM.id)
+            .limit(201)
+        )
+    ).all()
     event_date = event.occurred_at.date()
     day_start = datetime.combine(event_date, datetime.min.time())
     day_end = day_start + timedelta(days=1)
-    daily_rows = list((await session.scalars(
-        select(DailyChronicleORM).join(
-            DailySimulationRunORM, DailySimulationRunORM.id == DailyChronicleORM.run_id,
-        ).where(
-            DailyChronicleORM.sect_id == event.sect_id,
-            DailyChronicleORM.simulation_date == event_date,
-            DailySimulationRunORM.sect_id == event.sect_id,
-        ).order_by(DailyChronicleORM.generated_at, DailyChronicleORM.id).limit(201)
-    )).all())
-    day_event_ids = list((await session.scalars(
-        select(EventORM.id).where(
-            EventORM.sect_id == event.sect_id,
-            EventORM.occurred_at >= day_start,
-            EventORM.occurred_at < day_end,
-        ).order_by(EventORM.occurred_at, EventORM.id).limit(501)
-    )).all())
+    daily_rows = list(
+        (
+            await session.scalars(
+                select(DailyChronicleORM)
+                .join(
+                    DailySimulationRunORM,
+                    DailySimulationRunORM.id == DailyChronicleORM.run_id,
+                )
+                .where(
+                    DailyChronicleORM.sect_id == event.sect_id,
+                    DailyChronicleORM.simulation_date == event_date,
+                    DailySimulationRunORM.sect_id == event.sect_id,
+                )
+                .order_by(DailyChronicleORM.generated_at, DailyChronicleORM.id)
+                .limit(201)
+            )
+        ).all()
+    )
+    day_event_ids = list(
+        (
+            await session.scalars(
+                select(EventORM.id)
+                .where(
+                    EventORM.sect_id == event.sect_id,
+                    EventORM.occurred_at >= day_start,
+                    EventORM.occurred_at < day_end,
+                )
+                .order_by(EventORM.occurred_at, EventORM.id)
+                .limit(501)
+            )
+        ).all()
+    )
     return EventConsequencesRead(
         event=EventRead.model_validate(event),
         linked_events=[EventRead.model_validate(row) for row in linked[:200]],
-        relationships=[RelationshipHistoryEntryRead.model_validate(row) for row in relationships[:200]],
+        relationships=[
+            RelationshipHistoryEntryRead.model_validate(row) for row in relationships[:200]
+        ],
         memories=[AgentMemoryRead.model_validate(row) for row in memories[:200]],
         chronicles=[ChronicleRead.model_validate(row) for row in chronicles[:200]],
         daily_chronicles=[
@@ -737,14 +832,20 @@ async def get_event_consequences(
             )
             for row in daily_rows[:200]
         ],
-        journals=[AgentJournalRead(
-            agent_id=row.agent_id, agent_name=name, text=row.entry_text,
-            linked_event_id=row.linked_event_id,
-        ) for row, name in journal_rows[:200]],
+        journals=[
+            AgentJournalRead(
+                agent_id=row.agent_id,
+                agent_name=name,
+                text=row.entry_text,
+                linked_event_id=row.linked_event_id,
+            )
+            for row, name in journal_rows[:200]
+        ],
         truncated=any(
             len(rows) > 200
             for rows in (linked, relationships, memories, chronicles, journal_rows, daily_rows)
-        ) or len(day_event_ids) > 500,
+        )
+        or len(day_event_ids) > 500,
     )
 
 
@@ -791,7 +892,8 @@ async def list_chronicle(
             .where(
                 PlayerEngagementEventORM.player_id == principal.player_id,
                 PlayerEngagementEventORM.event_type == "return_after_consequence",
-                PlayerEngagementEventORM.created_at >= now.replace(hour=0, minute=0, second=0, microsecond=0),
+                PlayerEngagementEventORM.created_at
+                >= now.replace(hour=0, minute=0, second=0, microsecond=0),
             )
         )
         if recent_decision and not return_signal_recorded:
@@ -895,33 +997,15 @@ async def list_agent_memories(
     return [AgentMemoryRead.model_validate(m) for m in memories]
 
 
-def _record_engagement_event(
-    *,
-    session: DB,
-    player_id: UUID,
-    sect_id: UUID | None,
-    event_type: str,
-    metadata: dict | None = None,
-) -> None:
-    if not settings.enable_server_telemetry:
-        return
-    session.add(
-        PlayerEngagementEventORM(
-            player_id=player_id,
-            sect_id=sect_id,
-            event_type=event_type,
-            payload=metadata,
-            created_at=datetime.now(tz=UTC),
-        )
-    )
-
-
 @router.post(
     "/steps",
     response_model=StepSubmissionResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Record steps",
-    description="Legacy Qi is still emitted for compatibility, but Momentum is the primary sect budget used for runtime action costs.",
+    description=(
+        "Legacy Qi is still emitted for compatibility, but Momentum is the primary sect "
+        "budget used for runtime action costs."
+    ),
 )
 async def post_steps(
     payload: StepSubmissionRequest,
@@ -955,7 +1039,10 @@ async def post_steps(
     response_model=QiAllocationRead,
     status_code=status.HTTP_201_CREATED,
     summary="Legacy Qi allocation",
-    description="This endpoint remains for compatibility only. Momentum is the active player-facing sect budget used for action costs.",
+    description=(
+        "This endpoint remains for compatibility only. Momentum is the active player-facing "
+        "sect budget used for action costs."
+    ),
 )
 async def allocate_qi(
     payload: QiAllocationRequest,
@@ -982,7 +1069,10 @@ async def allocate_qi(
     response_model=SectActionRead,
     status_code=status.HTTP_201_CREATED,
     summary="Execute a sect action using Momentum",
-    description="Momentum is the primary runtime sect budget. Qi values remain only as legacy compatibility state.",
+    description=(
+        "Momentum is the primary runtime sect budget. Qi values remain only as legacy "
+        "compatibility state."
+    ),
 )
 async def execute_sect_action(
     payload: SectActionRequest,
@@ -1004,6 +1094,16 @@ async def execute_sect_action(
         acting_agent_id=payload.acting_agent_id,
         response_kind=payload.response_kind,
         occurred_at=payload.occurred_at or datetime.now(tz=UTC),
+    )
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        event_type="action_submitted",
+        metadata={
+            "action": payload.action,
+            "status": result.get("status", "committed"),
+        },
     )
     _record_engagement_event(
         session=session,
@@ -1082,8 +1182,12 @@ async def get_relationship_bond(
     target_agent_id: UUID,
 ) -> RelationshipBondRead:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
-    await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=source_agent_id)
-    await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=target_agent_id)
+    await enforce_agent_ownership(
+        service=auth_service, principal=principal, agent_id=source_agent_id
+    )
+    await enforce_agent_ownership(
+        service=auth_service, principal=principal, agent_id=target_agent_id
+    )
 
     bond = await service.get_bond(
         sect_id=sect_id,
@@ -1107,9 +1211,13 @@ async def list_relationship_history(
 ) -> list[RelationshipHistoryEntryRead]:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
     if source_agent_id is not None:
-        await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=source_agent_id)
+        await enforce_agent_ownership(
+            service=auth_service, principal=principal, agent_id=source_agent_id
+        )
     if target_agent_id is not None:
-        await enforce_agent_ownership(service=auth_service, principal=principal, agent_id=target_agent_id)
+        await enforce_agent_ownership(
+            service=auth_service, principal=principal, agent_id=target_agent_id
+        )
 
     history = await service.list_history(
         sect_id=sect_id,

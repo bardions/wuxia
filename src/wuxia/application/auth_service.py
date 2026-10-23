@@ -15,6 +15,7 @@ from wuxia.application.founding_cast import (
     CAST_VERSION_V2,
     compose_founding_cast_v2,
 )
+from wuxia.application.engagement_telemetry import record_engagement_event
 from wuxia.core.config import settings
 from wuxia.core.exceptions import DomainError
 from wuxia.core.security import (
@@ -203,6 +204,13 @@ class AuthService:
         await self._session.flush()
         await self._provision_founder_roster(sect_id=sect.id, created_at=now)
         await self._record_foundation_scene(sect_id=sect.id, occurred_at=now)
+        record_engagement_event(
+            session=self._session,
+            player_id=player.id,
+            sect_id=sect.id,
+            event_type="registration_completed",
+            metadata={"registration_method": "password"},
+        )
 
         tokens = await self._issue_session_tokens(
             user_id=user.id,

@@ -185,6 +185,23 @@ class _MetricsServiceStub:
                 "d7_return_rate": 0.11,
                 "decision_completed_players": 9,
                 "return_after_consequence_players": 4,
+                "registration_players": 12,
+                "onboarding_completed_players": 10,
+                "daily_runs_enqueued_players": 8,
+                "action_submitted_players": 7,
+                "historical_sites_viewed_players": 6,
+                "expeditions_submitted_players": 5,
+                "expedition_results_viewed_players": 4,
+                "storyteller_fallbacks": 3,
+                "storyteller_failures": 1,
+                "worker_failure_ticks": 2,
+                "worker_failures": 3,
+                "registration_to_onboarding_rate": 0.8,
+                "onboarding_to_daily_run_rate": 0.75,
+                "action_to_chronicle_open_rate": 0.6,
+                "site_to_expedition_rate": 0.5,
+                "expedition_to_result_rate": 0.4,
+                "avg_time_to_first_chronicle_seconds": 600.0,
                 "npc_events_generated": 3,
                 "thresholds": type(
                     "AlertThresholds",
@@ -404,6 +421,23 @@ async def test_admin_operational_dashboard_endpoint_returns_threshold_alert_view
         assert body["chronicle_attempts"] == 7
         assert body["decision_completed_players"] == 9
         assert body["return_after_consequence_players"] == 4
+        assert body["registration_players"] == 12
+        assert body["onboarding_completed_players"] == 10
+        assert body["daily_runs_enqueued_players"] == 8
+        assert body["action_submitted_players"] == 7
+        assert body["historical_sites_viewed_players"] == 6
+        assert body["expeditions_submitted_players"] == 5
+        assert body["expedition_results_viewed_players"] == 4
+        assert body["storyteller_fallbacks"] == 3
+        assert body["storyteller_failures"] == 1
+        assert body["worker_failure_ticks"] == 2
+        assert body["worker_failures"] == 3
+        assert body["registration_to_onboarding_rate"] == 0.8
+        assert body["onboarding_to_daily_run_rate"] == 0.75
+        assert body["action_to_chronicle_open_rate"] == 0.6
+        assert body["site_to_expedition_rate"] == 0.5
+        assert body["expedition_to_result_rate"] == 0.4
+        assert body["avg_time_to_first_chronicle_seconds"] == 600.0
         assert body["thresholds"]["outbox_lag_seconds"] == 60
         assert body["alerts"][0]["code"] == "OUTBOX_LAG"
         assert body["alerts"][0]["triggered"] is True

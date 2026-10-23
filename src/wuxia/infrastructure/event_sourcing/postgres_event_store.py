@@ -1,34 +1,65 @@
 """PostgreSQL-backed event store implementation."""
+
 import uuid
-from collections.abc import Callable
 from collections import defaultdict
+from collections.abc import Callable
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
-    BreakthroughEvent,
-    DailyAgentActionEvent,
     ArchiveDestroyedEvent,
+    BreakthroughEvent,
+    CanonicalDiscoveryEvent,
     ConflictEvent,
+    DailyAgentActionEvent,
+    DiscoveryContestCandidateEvent,
+    DiscoveryContestConsensusEvidenceEvent,
+    DiscoveryContestDisputeEvidenceEvent,
+    DiscoveryContestResolutionEvidenceEvent,
+    DiscoveryContestResolvedEvent,
+    DiscoveryContestSchismEvidenceEvent,
+    DiscoveryContestSynthesisEvidenceEvent,
+    DiscoveryForgottenEvent,
+    DiscoveryFragmentRecordedEvent,
+    DiscoveryHypothesisEvent,
+    DiscoveryMilestoneEvent,
+    DiscoveryRecoveryEvidenceEvent,
+    DiscoveryRediscoveredEvent,
     EventKind,
     EventMetadata,
+    ExpeditionResolvedEvent,
     ExplorationEvent,
     InvestigationEvent,
+    LegendaryDiscoveryEvaluatedEvent,
+    LostDiscoveryTransitionEvent,
+    MigrationSettledEvent,
+    MigrationSiteOriginEvent,
     PromotionEvent,
+    SectCollapseEvent,
+    SectCollapseSiteOriginEvent,
+    SiteCreatedEvent,
+    SiteEvolutionEvent,
     TrainingEvent,
+    VerifiedDiscoveryEvent,
+    VerifiedDiscoverySiteOriginEvent,
+    WarResolvedEvent,
+    WarSiteOriginEvent,
     WorldDisasterOccurredEvent,
     WorldEvent,
+    WorldGenerationOpenedEvent,
+    WorldHistoryEvidenceRecordedEvent,
+    WorldHistoryImpactProjectedEvent,
+    WorldHistoryLegacyProjectedEvent,
 )
 from wuxia.domain.event_sourcing.store import (
-    IEventStore,
     IdempotencyConflictError,
+    IEventStore,
     OptimisticConcurrencyError,
 )
-from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
-
+from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 
 _EVENT_CLASS = {
     EventKind.DAILY_AGENT_ACTION: DailyAgentActionEvent,
@@ -38,6 +69,41 @@ _EVENT_CLASS = {
     EventKind.PROMOTION: PromotionEvent,
     EventKind.BREAKTHROUGH: BreakthroughEvent,
     EventKind.INVESTIGATION: InvestigationEvent,
+    EventKind.EXPEDITION: ExpeditionResolvedEvent,
+    EventKind.DISCOVERY: CanonicalDiscoveryEvent,
+    EventKind.SITE_CREATED: SiteCreatedEvent,
+    EventKind.SITE_EVOLVED: SiteEvolutionEvent,
+    EventKind.SITE_ORIGIN_DISCOVERY: VerifiedDiscoverySiteOriginEvent,
+    EventKind.SITE_ORIGIN_COLLAPSE: SectCollapseSiteOriginEvent,
+    EventKind.SITE_ORIGIN_WAR: WarSiteOriginEvent,
+    EventKind.SITE_ORIGIN_MIGRATION: MigrationSiteOriginEvent,
+    EventKind.VERIFIED_DISCOVERY: VerifiedDiscoveryEvent,
+    EventKind.SECT_COLLAPSE: SectCollapseEvent,
+    EventKind.WAR_RESOLVED: WarResolvedEvent,
+    EventKind.MIGRATION_SETTLED: MigrationSettledEvent,
+    EventKind.DISCOVERY_LIFECYCLE: LostDiscoveryTransitionEvent,
+    EventKind.DISCOVERY_FORGOTTEN: DiscoveryForgottenEvent,
+    EventKind.DISCOVERY_FRAGMENT_RECORDED: DiscoveryFragmentRecordedEvent,
+    EventKind.DISCOVERY_RECOVERY_EVIDENCE: DiscoveryRecoveryEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_CANDIDATE: DiscoveryContestCandidateEvent,
+    EventKind.DISCOVERY_CONTEST_RESOLUTION_EVIDENCE: DiscoveryContestResolutionEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_CONSENSUS_EVIDENCE: DiscoveryContestConsensusEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_DISPUTE_EVIDENCE: DiscoveryContestDisputeEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_SCHISM_EVIDENCE: DiscoveryContestSchismEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_SYNTHESIS_EVIDENCE: DiscoveryContestSynthesisEvidenceEvent,
+    EventKind.DISCOVERY_CONTEST_RESOLVED: DiscoveryContestResolvedEvent,
+    EventKind.LEGENDARY_DISCOVERY_EVALUATED: LegendaryDiscoveryEvaluatedEvent,
+    EventKind.WORLD_HISTORY_EVIDENCE_RECORDED: WorldHistoryEvidenceRecordedEvent,
+    EventKind.WORLD_HISTORY_LEGACY_PROJECTED: WorldHistoryLegacyProjectedEvent,
+    EventKind.WORLD_HISTORY_IMPACT_PROJECTED: WorldHistoryImpactProjectedEvent,
+    EventKind.WORLD_GENERATION_OPENED: WorldGenerationOpenedEvent,
+    EventKind.WORLD_HISTORY_EVIDENCE_RECORDED: WorldHistoryEvidenceRecordedEvent,
+    EventKind.WORLD_HISTORY_LEGACY_PROJECTED: WorldHistoryLegacyProjectedEvent,
+    EventKind.WORLD_HISTORY_IMPACT_PROJECTED: WorldHistoryImpactProjectedEvent,
+    EventKind.LEGENDARY_DISCOVERY_EVALUATED: LegendaryDiscoveryEvaluatedEvent,
+    EventKind.DISCOVERY_HYPOTHESIS: DiscoveryHypothesisEvent,
+    EventKind.DISCOVERY_MILESTONE: DiscoveryMilestoneEvent,
+    EventKind.DISCOVERY_REDISCOVERED: DiscoveryRediscoveredEvent,
     EventKind.WORLD_DISASTER_OCCURRED: WorldDisasterOccurredEvent,
     EventKind.ARCHIVE_DESTROYED: ArchiveDestroyedEvent,
 }
@@ -82,7 +148,9 @@ class PostgresEventStore(IEventStore):
 
         async with self._session_factory() as session:
             try:
-                await self.append_many_in_session(session, events, expected_version=expected_version)
+                await self.append_many_in_session(
+                    session, events, expected_version=expected_version
+                )
                 await session.commit()
             except IntegrityError as exc:
                 await session.rollback()
@@ -91,7 +159,11 @@ class PostgresEventStore(IEventStore):
                 ) from exc
 
     async def append_many_in_session(
-        self, session: AsyncSession, events: list[WorldEvent], *, expected_version: int | None = None,
+        self,
+        session: AsyncSession,
+        events: list[WorldEvent],
+        *,
+        expected_version: int | None = None,
     ) -> None:
         """Append without committing; the caller owns the effects/outbox transaction."""
         stream_groups: dict[uuid.UUID, list[WorldEvent]] = defaultdict(list)
@@ -116,16 +188,27 @@ class PostgresEventStore(IEventStore):
                         f"Event id {event.meta.event_id} already exists with different content."
                     )
                 current_version += 1
-                session.add(WorldEventORM(
-                    event_id=event.meta.event_id, stream_id=stream_id, stream_version=current_version,
-                    kind=event.kind, actor_id=event.meta.actor_id, sect_id=event.meta.sect_id,
-                    occurred_at=event.meta.occurred_at, payload=event.payload,
-                    metadata_json={
-                        "correlation_id": str(event.meta.correlation_id) if event.meta.correlation_id else None,
-                        "causation_id": str(event.meta.causation_id) if event.meta.causation_id else None,
-                        "version": event.meta.version,
-                    },
-                ))
+                session.add(
+                    WorldEventORM(
+                        event_id=event.meta.event_id,
+                        stream_id=stream_id,
+                        stream_version=current_version,
+                        kind=event.kind,
+                        actor_id=event.meta.actor_id,
+                        sect_id=event.meta.sect_id,
+                        occurred_at=event.meta.occurred_at,
+                        payload=event.payload,
+                        metadata_json={
+                            "correlation_id": str(event.meta.correlation_id)
+                            if event.meta.correlation_id
+                            else None,
+                            "causation_id": str(event.meta.causation_id)
+                            if event.meta.causation_id
+                            else None,
+                            "version": event.meta.version,
+                        },
+                    )
+                )
                 if self._outbox is not None:
                     await self._outbox.enqueue(event, session=session)
                 await session.flush()
@@ -150,7 +233,9 @@ class PostgresEventStore(IEventStore):
             rows = (await session.execute(stmt)).scalars().all()
             return [self._to_event(row) for row in rows]
 
-    async def _current_stream_version_for_update(self, session: AsyncSession, stream_id: uuid.UUID) -> int:
+    async def _current_stream_version_for_update(
+        self, session: AsyncSession, stream_id: uuid.UUID
+    ) -> int:
         stmt = (
             select(WorldEventORM.stream_version)
             .where(WorldEventORM.stream_id == stream_id)
@@ -179,8 +264,12 @@ class PostgresEventStore(IEventStore):
             actor_id=row.actor_id,
             sect_id=row.sect_id,
             occurred_at=row.occurred_at,
-            correlation_id=uuid.UUID(row.metadata_json["correlation_id"]) if row.metadata_json.get("correlation_id") else None,
-            causation_id=uuid.UUID(row.metadata_json["causation_id"]) if row.metadata_json.get("causation_id") else None,
+            correlation_id=uuid.UUID(row.metadata_json["correlation_id"])
+            if row.metadata_json.get("correlation_id")
+            else None,
+            causation_id=uuid.UUID(row.metadata_json["causation_id"])
+            if row.metadata_json.get("causation_id")
+            else None,
             version=int(row.metadata_json.get("version") or 1),
         )
         return event_cls(meta=meta, payload=row.payload)

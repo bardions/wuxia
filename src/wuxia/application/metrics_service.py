@@ -21,6 +21,7 @@ from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRun
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,26 @@ class DailyMetrics:
     story_chain_retries: int
     story_chain_dead_letters: int
     chronicle_open_rate: float
+    chronicle_open_players: int
     decision_completed_players: int
     return_after_consequence_players: int
+    registration_players: int
+    onboarding_completed_players: int
+    daily_runs_enqueued_players: int
+    action_submitted_players: int
+    historical_sites_viewed_players: int
+    expeditions_submitted_players: int
+    expedition_results_viewed_players: int
+    storyteller_fallbacks: int
+    storyteller_failures: int
+    worker_failure_ticks: int
+    worker_failures: int
+    registration_to_onboarding_rate: float
+    onboarding_to_daily_run_rate: float
+    action_to_chronicle_open_rate: float
+    site_to_expedition_rate: float
+    expedition_to_result_rate: float
+    avg_time_to_first_chronicle_seconds: float
     notification_interaction_rate: float
     daily_return_rate: float
     d1_return_rate: float
@@ -137,9 +156,27 @@ class OperationalDashboard:
     avg_chronicle_latency_seconds: float
     p95_chronicle_latency_seconds: float
     chronicle_open_rate: float
+    chronicle_open_players: int
     notification_interaction_rate: float
     decision_completed_players: int
     return_after_consequence_players: int
+    registration_players: int
+    onboarding_completed_players: int
+    daily_runs_enqueued_players: int
+    action_submitted_players: int
+    historical_sites_viewed_players: int
+    expeditions_submitted_players: int
+    expedition_results_viewed_players: int
+    storyteller_fallbacks: int
+    storyteller_failures: int
+    worker_failure_ticks: int
+    worker_failures: int
+    registration_to_onboarding_rate: float
+    onboarding_to_daily_run_rate: float
+    action_to_chronicle_open_rate: float
+    site_to_expedition_rate: float
+    expedition_to_result_rate: float
+    avg_time_to_first_chronicle_seconds: float
     daily_return_rate: float
     d1_return_rate: float
     d7_return_rate: float
@@ -393,6 +430,20 @@ class MetricsService:
                 DailySimulationRunORM.status.in_(["failed", "dead_letter"]),
             )
         )
+        worker_failure_ticks = await self._session.scalar(
+            select(func.count())
+            .select_from(WorkerFailureTickORM)
+            .where(
+                WorkerFailureTickORM.occurred_at >= start_dt,
+                WorkerFailureTickORM.occurred_at < end_dt,
+            )
+        )
+        worker_failures = await self._session.scalar(
+            select(func.coalesce(func.sum(WorkerFailureTickORM.failure_count), 0)).where(
+                WorkerFailureTickORM.occurred_at >= start_dt,
+                WorkerFailureTickORM.occurred_at < end_dt,
+            )
+        )
 
         story_chain_throughput = await self._session.scalar(
             select(func.count())
@@ -460,6 +511,86 @@ class MetricsService:
                 PlayerEngagementEventORM.created_at >= start_dt,
                 PlayerEngagementEventORM.created_at < end_dt,
                 PlayerEngagementEventORM.event_type == "return_after_consequence",
+            )
+        )
+
+        funnel_types = (
+            "registration_completed",
+            "onboarding_completed",
+            "daily_run_enqueued",
+            "action_submitted",
+            "chronicle_open",
+            "historical_sites_viewed",
+            "historical_expedition_submitted",
+            "historical_expedition_result_viewed",
+        )
+        funnel_rows = (
+            await self._session.execute(
+                select(
+                    PlayerEngagementEventORM.event_type,
+                    func.count(func.distinct(PlayerEngagementEventORM.player_id)),
+                )
+                .where(
+                    PlayerEngagementEventORM.created_at >= start_dt,
+                    PlayerEngagementEventORM.created_at < end_dt,
+                    PlayerEngagementEventORM.event_type.in_(funnel_types),
+                )
+                .group_by(PlayerEngagementEventORM.event_type)
+            )
+        ).all()
+        funnel_players = {str(event_type): int(count) for event_type, count in funnel_rows}
+        storyteller_fallbacks = await self._session.scalar(
+            select(func.count())
+            .select_from(DailyChronicleORM)
+            .where(
+                DailyChronicleORM.simulation_date == metric_date,
+                DailyChronicleORM.used_fallback.is_(True),
+            )
+        )
+        storyteller_failures = await self._session.scalar(
+            select(func.count())
+            .select_from(DailyChronicleORM)
+            .where(
+                DailyChronicleORM.simulation_date == metric_date,
+                DailyChronicleORM.generation_mode == "deterministic_failure",
+            )
+        )
+        registrations = funnel_players.get("registration_completed", 0)
+        onboardings = funnel_players.get("onboarding_completed", 0)
+        daily_runs = funnel_players.get("daily_run_enqueued", 0)
+        actions = funnel_players.get("action_submitted", 0)
+        chronicle_opens = int(chronicle_open_players or 0)
+        sites_viewed = funnel_players.get("historical_sites_viewed", 0)
+        expeditions = funnel_players.get("historical_expedition_submitted", 0)
+        expedition_results = funnel_players.get("historical_expedition_result_viewed", 0)
+
+        def _conversion(numerator: int, denominator: int) -> float:
+            return round(numerator / denominator, 4) if denominator else 0.0
+
+        first_chronicles = (
+            select(
+                SectORM.player_id.label("player_id"),
+                func.min(DailyChronicleORM.generated_at).label("first_generated_at"),
+            )
+            .join(DailyChronicleORM, DailyChronicleORM.sect_id == SectORM.id)
+            .group_by(SectORM.player_id)
+            .subquery()
+        )
+        avg_time_to_first_chronicle_seconds = await self._session.scalar(
+            select(
+                func.avg(
+                    func.extract(
+                        "epoch",
+                        first_chronicles.c.first_generated_at - PlayerORM.created_at,
+                    )
+                )
+            )
+            .select_from(first_chronicles)
+            .join(PlayerORM, PlayerORM.id == first_chronicles.c.player_id)
+            .where(
+                first_chronicles.c.first_generated_at >= start_dt,
+                first_chronicles.c.first_generated_at < end_dt,
+                PlayerORM.created_at <= first_chronicles.c.first_generated_at,
             )
         )
 
@@ -609,6 +740,28 @@ class MetricsService:
             chronicle_open_rate=chronicle_open_rate,
             decision_completed_players=int(decision_completed_players or 0),
             return_after_consequence_players=int(return_after_consequence_players or 0),
+            registration_players=funnel_players.get("registration_completed", 0),
+            onboarding_completed_players=funnel_players.get("onboarding_completed", 0),
+            daily_runs_enqueued_players=funnel_players.get("daily_run_enqueued", 0),
+            action_submitted_players=funnel_players.get("action_submitted", 0),
+            historical_sites_viewed_players=funnel_players.get("historical_sites_viewed", 0),
+            expeditions_submitted_players=funnel_players.get("historical_expedition_submitted", 0),
+            expedition_results_viewed_players=funnel_players.get(
+                "historical_expedition_result_viewed", 0
+            ),
+            storyteller_fallbacks=int(storyteller_fallbacks or 0),
+            storyteller_failures=int(storyteller_failures or 0),
+            chronicle_open_players=int(chronicle_open_players or 0),
+            worker_failure_ticks=int(worker_failure_ticks or 0),
+            worker_failures=int(worker_failures or 0),
+            registration_to_onboarding_rate=_conversion(onboardings, registrations),
+            onboarding_to_daily_run_rate=_conversion(daily_runs, onboardings),
+            action_to_chronicle_open_rate=_conversion(chronicle_opens, actions),
+            site_to_expedition_rate=_conversion(expeditions, sites_viewed),
+            expedition_to_result_rate=_conversion(expedition_results, expeditions),
+            avg_time_to_first_chronicle_seconds=round(
+                float(avg_time_to_first_chronicle_seconds or 0.0), 2
+            ),
             notification_interaction_rate=notification_interaction_rate,
             daily_return_rate=daily_return_rate,
             d1_return_rate=d1_return_rate,
@@ -868,6 +1021,26 @@ class MetricsService:
             notification_interaction_rate=float(daily.notification_interaction_rate),
             decision_completed_players=int(getattr(daily, "decision_completed_players", 0)),
             return_after_consequence_players=int(getattr(daily, "return_after_consequence_players", 0)),
+            registration_players=int(daily.registration_players),
+            onboarding_completed_players=int(daily.onboarding_completed_players),
+            daily_runs_enqueued_players=int(daily.daily_runs_enqueued_players),
+            action_submitted_players=int(daily.action_submitted_players),
+            historical_sites_viewed_players=int(daily.historical_sites_viewed_players),
+            expeditions_submitted_players=int(daily.expeditions_submitted_players),
+            expedition_results_viewed_players=int(daily.expedition_results_viewed_players),
+            storyteller_fallbacks=int(daily.storyteller_fallbacks),
+            storyteller_failures=int(daily.storyteller_failures),
+            chronicle_open_players=int(daily.chronicle_open_players),
+            worker_failure_ticks=int(daily.worker_failure_ticks),
+            worker_failures=int(daily.worker_failures),
+            registration_to_onboarding_rate=float(daily.registration_to_onboarding_rate),
+            onboarding_to_daily_run_rate=float(daily.onboarding_to_daily_run_rate),
+            action_to_chronicle_open_rate=float(daily.action_to_chronicle_open_rate),
+            site_to_expedition_rate=float(daily.site_to_expedition_rate),
+            expedition_to_result_rate=float(daily.expedition_to_result_rate),
+            avg_time_to_first_chronicle_seconds=float(
+                daily.avg_time_to_first_chronicle_seconds
+            ),
             daily_return_rate=float(daily.daily_return_rate),
             d1_return_rate=float(daily.d1_return_rate),
             d7_return_rate=float(daily.d7_return_rate),

@@ -7,11 +7,21 @@ from types import SimpleNamespace
 import pytest
 
 import wuxia.application.worker_plane as worker_plane_module
-from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
+import wuxia.worker as worker_entrypoint
+from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig, WorkerTickResult
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
+
+
+def test_worker_config_defaults_history_layer_on(monkeypatch):
+    monkeypatch.setattr(worker_entrypoint.settings, "alpha_history_layer_enabled", True)
+    assert worker_entrypoint._build_config().alpha_history_layer_enabled is True
+
+    monkeypatch.setattr(worker_entrypoint.settings, "alpha_history_layer_enabled", False)
+    assert worker_entrypoint._build_config().alpha_history_layer_enabled is False
 
 
 class _ScalarResult:
@@ -28,6 +38,7 @@ class _SessionStub:
         self.executed: list[str] = []
         self.rollback_calls = 0
         self.commit_calls = 0
+        self.added: list[object] = []
 
     async def __aenter__(self):
         return self
@@ -47,6 +58,9 @@ class _SessionStub:
 
     async def commit(self):
         self.commit_calls += 1
+
+    def add(self, item: object) -> None:
+        self.added.append(item)
 
 
 async def _false_async() -> bool:
@@ -79,6 +93,7 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
     monkeypatch.setattr(plane, "run_outbox_once", _outbox)
     monkeypatch.setattr(plane, "run_action_lifecycle_once", _zero_async)
     monkeypatch.setattr(plane, "run_treaty_lifecycle_once", _zero_async)
+    monkeypatch.setattr(plane, "run_expedition_resolution_once", _zero_async)
     monkeypatch.setattr(plane, "run_archive_snapshot_if_due", lambda: _false_async())
     monkeypatch.setattr(plane, "run_npc_decisions_once", lambda: _zero_async())
 
@@ -93,7 +108,33 @@ async def test_run_once_aggregates_worker_loop_results(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_run_archive_snapshot_once_materializes_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_worker_failure_tick_persists_only_failure_count() -> None:
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(worker_id="worker-metrics-test"),
+    )
+    timestamp = datetime(2026, 10, 23, 12, tzinfo=UTC)
+
+    await plane._persist_failure_tick(WorkerTickResult(timestamp=timestamp))
+    assert session.added == []
+    assert session.commit_calls == 0
+
+    await plane._persist_failure_tick(
+        WorkerTickResult(timestamp=timestamp, failures=2)
+    )
+    (metric,) = session.added
+    assert isinstance(metric, WorkerFailureTickORM)
+    assert metric.worker_id == "worker-metrics-test"
+    assert metric.occurred_at == timestamp
+    assert metric.failure_count == 2
+    assert session.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_run_archive_snapshot_once_materializes_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     session = _SessionStub(acquired=True)
     plane = WorkerPlane(
         session_factory=lambda: session,  # type: ignore[arg-type]
@@ -182,7 +223,11 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
     session = _SessionStub(acquired=True)
     plane = WorkerPlane(
         session_factory=lambda: session,  # type: ignore[arg-type]
-        config=WorkerPlaneConfig(worker_id="worker-sites", lease_seconds=45),
+        config=WorkerPlaneConfig(
+            worker_id="worker-sites",
+            lease_seconds=45,
+            alpha_history_layer_enabled=True,
+        ),
     )
     observed = {}
 
@@ -199,11 +244,20 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         )
         return 1
 
+    async def fake_origin_projection(db_session, *, limit, worker_id, lease_seconds):
+        observed["origin_projection_session"] = db_session
+        return 0
+
     monkeypatch.setattr(
         "wuxia.application.simulation_service.DailySimulationWorker.process_pending_chronicle_completions",
         fake_chronicle,
     )
-    monkeypatch.setattr(worker_plane_module, "process_pending_archive_fire_projections", fake_projection)
+    monkeypatch.setattr(
+        worker_plane_module, "process_pending_archive_fire_projections", fake_projection
+    )
+    monkeypatch.setattr(
+        worker_plane_module, "process_pending_site_origin_projections", fake_origin_projection
+    )
 
     assert await plane.run_outbox_once(limit=7) == 3
     assert observed == {
@@ -212,7 +266,44 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         "limit": 7,
         "worker_id": "worker-sites:historical-sites",
         "lease_seconds": 45,
+        "origin_projection_session": session,
     }
+    assert session.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_history_worker_loops_are_dormant_when_disabled(monkeypatch):
+    session = _SessionStub(acquired=True)
+    plane = WorkerPlane(
+        session_factory=lambda: session,  # type: ignore[arg-type]
+        config=WorkerPlaneConfig(
+            worker_id="worker-history-off",
+            alpha_history_layer_enabled=False,
+        ),
+    )
+    observed = {"chronicles": 0}
+
+    async def fake_chronicle(self, *, limit):
+        observed["chronicles"] += 1
+        return 2
+
+    async def unexpected_projection(*_args, **_kwargs):
+        raise AssertionError("historical projections must stay off by default")
+
+    monkeypatch.setattr(
+        "wuxia.application.simulation_service.DailySimulationWorker.process_pending_chronicle_completions",
+        fake_chronicle,
+    )
+    monkeypatch.setattr(
+        worker_plane_module, "process_pending_archive_fire_projections", unexpected_projection
+    )
+    monkeypatch.setattr(
+        worker_plane_module, "process_pending_site_origin_projections", unexpected_projection
+    )
+
+    assert await plane.run_outbox_once(limit=7) == 2
+    assert await plane.run_expedition_resolution_once(limit=7) == 0
+    assert observed["chronicles"] == 1
     assert session.commit_calls == 1
 
 
@@ -314,11 +405,13 @@ async def test_lifecycle_projects_research_evidence_idempotently() -> None:
     )
 
     await WorkerPlane._record_research_evidence_for_due_rows(
-        _Session(), [due_row]  # type: ignore[arg-type]
+        _Session(),
+        [due_row],  # type: ignore[arg-type]
     )
     first_projection = sect_row.evolution_identity_summary
     await WorkerPlane._record_research_evidence_for_due_rows(
-        _Session(), [due_row]  # type: ignore[arg-type]
+        _Session(),
+        [due_row],  # type: ignore[arg-type]
     )
 
     records = sect_row.evolution_identity_summary["evidence_records"]

@@ -22,23 +22,37 @@ from wuxia.infrastructure.database.orm.culture_packs import (
     CulturePackORM,
     SectCultureORM,
 )
+from wuxia.infrastructure.database.orm.discovery_contests import (
+    DiscoveryContestORM,
+    DiscoveryContestResolutionORM,
+    InterpretationCandidateORM,
+    InterpretationEvidenceORM,
+)
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
 from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
-from wuxia.infrastructure.database.orm.memories import MemoryORM
-from wuxia.infrastructure.database.orm.players import PlayerORM
-from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
-from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
-from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
-from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
-from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
-from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
-from wuxia.infrastructure.database.orm.relationships import RelationshipORM
-from wuxia.infrastructure.database.orm.rival_sects import (
-    InterSectRelationORM,
-    RivalSectDailyEventORM,
-    RivalSectORM,
+from wuxia.infrastructure.database.orm.legendary_discoveries import (
+    LegendaryDiscoveryORM,
+    LegendaryEvaluationORM,
+    LegendaryEvidenceORM,
 )
+from wuxia.infrastructure.database.orm.lost_discoveries import (
+    DiscoveryFragmentORM,
+    DiscoveryTransitionORM,
+    LostDiscoveryORM,
+    RecoveryEvidenceORM,
+)
+from wuxia.infrastructure.database.orm.memories import MemoryORM
+from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
+    PlayerMutationIdempotencyORM,
+)
+from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import (
+    PlayerMutationReplayMetricORM,
+)
+from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.realm_history import (
     NpcSectDecisionORM,
     RegionalLandmarkInfluenceORM,
@@ -46,9 +60,17 @@ from wuxia.infrastructure.database.orm.realm_history import (
     SeasonalRealmSnapshotORM,
     TreatyORM,
 )
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
+from wuxia.infrastructure.database.orm.relationships import RelationshipORM
+from wuxia.infrastructure.database.orm.rival_sects import (
+    InterSectRelationORM,
+    RivalSectDailyEventORM,
+    RivalSectORM,
+)
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.site_evolutions import SiteEvolutionORM
 from wuxia.infrastructure.database.orm.skill_modifiers import SkillModifierORM
 from wuxia.infrastructure.database.orm.skill_mutations import SkillMutationORM
 from wuxia.infrastructure.database.orm.skills import SkillORM
@@ -57,9 +79,40 @@ from wuxia.infrastructure.database.orm.stories import (
 )
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
+from wuxia.infrastructure.database.orm.world_history import (
+    FutureGenerationImpactORM,
+    WorldHistoryEvidenceORM,
+    WorldHistoryLegacyORM,
+)
+from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 
 __all__ = [
     "HistoricalSiteORM",
+    "DiscoveryContestORM",
+    "DiscoveryContestResolutionORM",
+    "InterpretationCandidateORM",
+    "InterpretationEvidenceORM",
+    "SiteEvolutionORM",
+    "LostDiscoveryORM",
+    "DiscoveryContestORM",
+    "DiscoveryContestResolutionORM",
+    "InterpretationCandidateORM",
+    "InterpretationEvidenceORM",
+    "DiscoveryTransitionORM",
+    "DiscoveryFragmentORM",
+    "RecoveryEvidenceORM",
+    "LegendaryDiscoveryORM",
+    "LegendaryEvidenceORM",
+    "LegendaryEvaluationORM",
+    "WorldHistoryEvidenceORM",
+    "WorldHistoryLegacyORM",
+    "FutureGenerationImpactORM",
+    "LegendaryDiscoveryORM",
+    "LegendaryEvidenceORM",
+    "LegendaryEvaluationORM",
+    "LegendaryDiscoveryORM",
+    "LegendaryEvidenceORM",
+    "LegendaryEvaluationORM",
     "ExpeditionSubmissionORM",
     "PlayerORM",
     "PlayerMutationIdempotencyORM",
@@ -107,4 +160,5 @@ __all__ = [
     "AuthAuditEventORM",
     "AuthRateLimitBucketORM",
     "DailySimulationRunORM",
+    "WorkerFailureTickORM",
 ]

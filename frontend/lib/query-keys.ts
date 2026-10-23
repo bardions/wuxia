@@ -8,6 +8,8 @@ export const queryKeys = {
   dailyChronicles: (sectId?: string) => ["daily-chronicles", sectId] as const,
   agentMemories: (agentId?: string, limit = 50, offset = 0) => ["agent-memories", agentId, limit, offset] as const,
   actionLifecycle: (sectId?: string) => ["action-lifecycle", sectId] as const,
+  historicalSites: (sectId?: string) => ["historical-sites", sectId] as const,
+  historicalExpeditions: (sectId?: string) => ["historical-expeditions", sectId] as const,
   agents: (sectId?: string) => ["agents", sectId] as const,
   notifications: ["notifications"] as const,
   notificationsList: (page: number, pageSize: number, includeDismissed: boolean) =>
@@ -16,6 +18,7 @@ export const queryKeys = {
   relationships: (sectId?: string) => ["relationships", sectId] as const,
   evolution: (sectId?: string) => ["sect-evolution", sectId] as const,
   terms: (sectId?: string) => ["sect-terms", sectId] as const,
+  culture: (sectId?: string) => ["sect-culture", sectId] as const,
   treaties: (sectId?: string) => ["diplomacy", "treaties", sectId] as const,
   rivals: (sectId?: string) => ["diplomacy", "rivals", sectId] as const,
   worldFeed: (sectId?: string) => ["realm", "world-feed", sectId] as const,

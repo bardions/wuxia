@@ -14,34 +14,54 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import wuxia.infrastructure.database.orm  # noqa: F401
+from wuxia.application.expedition_resolution_service import ExpeditionResolutionService
+from wuxia.application.historical_site_projection import (
+    process_pending_archive_fire_projections,
+    process_pending_site_origin_projections,
+)
+from wuxia.application.site_origin_producer import SiteOriginEventProducer
+from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
 from wuxia.application.world_history_service import WorldHistoryService
-from wuxia.application.historical_site_projection import process_pending_archive_fire_projections
-from wuxia.infrastructure.database.expedition_submissions_repository import record_expedition_submission
+from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.event_sourcing.events import (
     ArchiveDestroyedEvent,
+    CanonicalDiscoveryEvent,
+    ConflictEvent,
     EventKind,
+    EventMetadata,
     WorldDisasterOccurredEvent,
 )
+from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
+from wuxia.domain.sites.lifecycle import SiteLifecycleState, SiteOriginFamily
 from wuxia.domain.sites.source_predicates import (
     DestructionLevel,
     KnowledgeLossProfile,
     SiteArtifactProfile,
-    SiteDangerTier,
     SiteCandidate,
+    SiteDangerTier,
     SiteKind,
     SiteResolutionProfile,
     VisibilityScope,
 )
 from wuxia.infrastructure.database.base import Base
+from wuxia.infrastructure.database.expedition_submissions_repository import (
+    record_expedition_submission,
+)
 from wuxia.infrastructure.database.historical_sites_repository import (
     list_sites_for_sect,
     record_site_candidate,
 )
-from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
+from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
+from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.site_evolutions import SiteEvolutionORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
@@ -79,10 +99,23 @@ def _candidate(scope: VisibilityScope = VisibilityScope.PRIVATE) -> SiteCandidat
 
 async def _sect(db: AsyncSession) -> SectORM:
     suffix = uuid.uuid4().hex[:8]
-    player = PlayerORM(id=uuid.uuid4(), username=f"p{suffix}", email=f"{suffix}@example.com", created_at=datetime.now(UTC), last_active_at=datetime.now(UTC))
+    player = PlayerORM(
+        id=uuid.uuid4(),
+        username=f"p{suffix}",
+        email=f"{suffix}@example.com",
+        created_at=datetime.now(UTC),
+        last_active_at=datetime.now(UTC),
+    )
     db.add(player)
     await db.flush()
-    sect = SectORM(id=uuid.uuid4(), player_id=player.id, name=f"Sect {suffix}", tier=SectTier.MORTAL, qi_last_updated=datetime.now(UTC), created_at=datetime.now(UTC))
+    sect = SectORM(
+        id=uuid.uuid4(),
+        player_id=player.id,
+        name=f"Sect {suffix}",
+        tier=SectTier.MORTAL,
+        qi_last_updated=datetime.now(UTC),
+        created_at=datetime.now(UTC),
+    )
     db.add(sect)
     await db.flush()
     return sect
@@ -108,7 +141,9 @@ async def test_private_site_without_owner_is_rejected(session: AsyncSession):
 async def test_owner_scope_hides_other_sects_private_sites(session: AsyncSession):
     owner, other = await _sect(session), await _sect(session)
     private = await record_site_candidate(session, _candidate(), origin_sect_id=owner.id)
-    public = await record_site_candidate(session, _candidate(VisibilityScope.REGIONAL), origin_sect_id=owner.id)
+    public = await record_site_candidate(
+        session, _candidate(VisibilityScope.REGIONAL), origin_sect_id=owner.id
+    )
 
     assert {s.id for s in await list_sites_for_sect(session, owner.id)} >= {private.id, public.id}
     other_ids = {s.id for s in await list_sites_for_sect(session, other.id)}
@@ -118,7 +153,138 @@ async def test_owner_scope_hides_other_sects_private_sites(session: AsyncSession
 
 
 @pytest.mark.asyncio
-async def test_archive_fire_producer_appends_two_events_and_outbox_rows_idempotently(session: AsyncSession):
+async def test_completed_expedition_action_produces_resolvable_site_and_result(
+    session: AsyncSession,
+):
+    sect = await _sect(session)
+    now = datetime.now(UTC)
+    action_id = uuid.uuid4()
+    resolution_event_id = uuid.uuid4()
+    leader = AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Frontier leader",
+        cultivation_stage=CultivationStage.CORE_FORMATION,
+        qi_affinity=1.0,
+        loyalty=0.9,
+        traits=[],
+        goals=[],
+        created_at=now,
+    )
+    companion = AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Frontier companion",
+        cultivation_stage=CultivationStage.CORE_FORMATION,
+        qi_affinity=1.0,
+        loyalty=0.8,
+        traits=[],
+        goals=[],
+        created_at=now,
+    )
+    session.add_all((leader, companion))
+    session.add(
+        SectActionIdempotencyORM(
+            id=action_id,
+            player_id=sect.player_id,
+            sect_id=sect.id,
+            idempotency_key=f"expedition-{action_id}",
+            request_hash="a" * 64,
+            response_payload={
+                "action": "grouped_expedition",
+                "event_id": str(resolution_event_id),
+            },
+            status="committed",
+            timing_era="early_sect",
+            expected_return_at=now,
+            resolution_event_id=resolution_event_id,
+            created_at=now,
+        )
+    )
+    await session.commit()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False, autoflush=False)
+    assert (
+        await WorkerPlane(
+            factory,
+            WorkerPlaneConfig(
+                worker_id="site-producer-test",
+                alpha_history_layer_enabled=True,
+            ),
+        ).run_action_lifecycle_once(limit=1)
+        == 1
+    )
+
+    source_rows = (
+        (
+            await session.execute(
+                select(WorldEventORM).where(
+                    WorldEventORM.kind == "discovery.verified",
+                    WorldEventORM.sect_id == sect.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(source_rows) == 1
+    source = source_rows[0]
+    assert source.payload["site_origin_facts"]["action_event_id"] == str(resolution_event_id)
+    assert (
+        await process_pending_site_origin_projections(
+            session,
+            limit=10,
+            source_event_ids=(source.event_id,),
+        )
+        == 1
+    )
+    await session.commit()
+
+    sites = await list_sites_for_sect(session, sect.id)
+    assert len(sites) == 1
+    assert sites[0].origin_family == SiteOriginFamily.DISCOVERY.value
+    assert sites[0].lifecycle_state == SiteLifecycleState.RUINED.value
+    assert sites[0].resolution_profile["site_name"] == "Frontier Archive Ruin"
+
+    submission = await record_expedition_submission(
+        session,
+        player_id=sect.player_id,
+        sect_id=sect.id,
+        site_id=sites[0].id,
+        leader_agent_id=leader.id,
+        member_agent_ids=[leader.id, companion.id],
+        strategy="grouped",
+        idempotency_key=f"sitecheck-expedition-{uuid.uuid4()}",
+        request_hash="c" * 64,
+    )
+    await session.commit()
+    resolution_service = ExpeditionResolutionService(session)
+    assert await resolution_service.resolve_pending(
+        limit=1,
+        submission_ids=(submission.id,),
+    ) == 1
+    await session.commit()
+    await session.refresh(submission)
+    assert submission.resolution_status == "resolved"
+    assert submission.resolution_event_id is not None
+    assert submission.outcome is not None
+    assert submission.outcome["site_id"] == str(sites[0].id)
+    assert submission.outcome["request_hash"] == "c" * 64
+    resolution_event = await session.get(EventORM, submission.resolution_event_id)
+    assert resolution_event is not None
+    assert resolution_event.sect_id == sect.id
+    assert resolution_event.event_type is EventType.EXPEDITION
+    assert resolution_event.context["site_id"] == str(sites[0].id)
+    assert await session.scalar(
+        select(func.count())
+        .select_from(EventOutboxORM)
+        .where(EventOutboxORM.event_id == submission.resolution_event_id)
+    ) == 1
+
+
+@pytest.mark.asyncio
+async def test_archive_fire_producer_appends_two_events_and_outbox_rows_idempotently(
+    session: AsyncSession,
+):
     sect = await _sect(session)
     await session.commit()
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
@@ -141,16 +307,25 @@ async def test_archive_fire_producer_appends_two_events_and_outbox_rows_idempote
     first = await service.record_archive_fire(**args)
     replay = await service.record_archive_fire(**args)
     assert first == replay
-    assert await session.scalar(
-        select(func.count()).select_from(WorldEventORM).where(
-            WorldEventORM.event_id.in_((first.disaster_event_id, first.impact_event_id))
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(WorldEventORM)
+            .where(WorldEventORM.event_id.in_((first.disaster_event_id, first.impact_event_id)))
         )
-    ) == 2
+        == 2
+    )
     outbox_rows = (
-        await session.execute(
-            select(EventOutboxORM).where(EventOutboxORM.event_id.in_((first.disaster_event_id, first.impact_event_id)))
+        (
+            await session.execute(
+                select(EventOutboxORM).where(
+                    EventOutboxORM.event_id.in_((first.disaster_event_id, first.impact_event_id))
+                )
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(outbox_rows) == 2
     assert {row.kind for row in outbox_rows} == {
         EventKind.WORLD_DISASTER_OCCURRED.value,
@@ -161,11 +336,15 @@ async def test_archive_fire_producer_appends_two_events_and_outbox_rows_idempote
     assert isinstance(stream[-1], ArchiveDestroyedEvent)
 
     with pytest.raises(PermissionError):
-        await service.record_archive_fire(**{**args, "actor_id": uuid.uuid4(), "idempotency_key": "foreign"})
+        await service.record_archive_fire(
+            **{**args, "actor_id": uuid.uuid4(), "idempotency_key": "foreign"}
+        )
 
 
 @pytest.mark.asyncio
-async def test_archive_projection_site_write_rolls_back_with_outbox_and_replays_once(session: AsyncSession):
+async def test_archive_projection_site_write_rolls_back_with_outbox_and_replays_once(
+    session: AsyncSession,
+):
     await session.execute(
         delete(EventOutboxORM).where(EventOutboxORM.kind == EventKind.ARCHIVE_DESTROYED.value)
     )
@@ -193,10 +372,53 @@ async def test_archive_projection_site_write_rolls_back_with_outbox_and_replays_
         select(EventOutboxORM).where(EventOutboxORM.event_id == produced.impact_event_id)
     )
     projected_site = await session.scalar(
-        select(HistoricalSiteORM).where(HistoricalSiteORM.source_event_id == produced.disaster_event_id)
+        select(HistoricalSiteORM).where(
+            HistoricalSiteORM.source_event_id == produced.disaster_event_id
+        )
     )
     assert pending_row.status == "published"
     assert projected_site is not None
+    assert projected_site.lifecycle_state == "declining"
+    assert projected_site.origin_family == "disaster"
+    created_event_id = uuid.uuid5(
+        produced.disaster_event_id,
+        f"historical-site-created-v1:{projected_site.id}",
+    )
+    evolution_event_id = projected_site.last_transition_event_id
+    canonical_site_events = (
+        await session.execute(
+            select(WorldEventORM.event_id, WorldEventORM.kind).where(
+                WorldEventORM.event_id.in_((created_event_id, evolution_event_id))
+            )
+        )
+    ).all()
+    assert {event_id for event_id, _ in canonical_site_events} == {
+        created_event_id,
+        evolution_event_id,
+    }
+    assert {kind for _, kind in canonical_site_events} == {
+        "historical_site.created",
+        "historical_site.evolved",
+    }
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(SiteEvolutionORM)
+            .where(
+                SiteEvolutionORM.site_id == projected_site.id,
+                SiteEvolutionORM.source_event_id == produced.disaster_event_id,
+            )
+        )
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(EventOutboxORM.event_id == projected_site.last_transition_event_id)
+        )
+        == 1
+    )
 
     await session.rollback()
     async with factory() as replay_session:
@@ -204,7 +426,9 @@ async def test_archive_projection_site_write_rolls_back_with_outbox_and_replays_
             select(EventOutboxORM).where(EventOutboxORM.event_id == produced.impact_event_id)
         )
         rolled_back_site = await replay_session.scalar(
-            select(HistoricalSiteORM).where(HistoricalSiteORM.source_event_id == produced.disaster_event_id)
+            select(HistoricalSiteORM).where(
+                HistoricalSiteORM.source_event_id == produced.disaster_event_id
+            )
         )
         assert rolled_back_row.status == "pending"
         assert rolled_back_site is None
@@ -213,7 +437,9 @@ async def test_archive_projection_site_write_rolls_back_with_outbox_and_replays_
         await replay_session.commit()
         assert await process_pending_archive_fire_projections(replay_session) == 0
         replayed_site = await replay_session.scalar(
-            select(HistoricalSiteORM).where(HistoricalSiteORM.source_event_id == produced.disaster_event_id)
+            select(HistoricalSiteORM).where(
+                HistoricalSiteORM.source_event_id == produced.disaster_event_id
+            )
         )
         published_row = await replay_session.scalar(
             select(EventOutboxORM).where(EventOutboxORM.event_id == produced.impact_event_id)
@@ -244,12 +470,17 @@ async def test_expedition_submission_persists_inputs_once_per_player_key(session
     assert replay.member_agent_ids == [str(value) for value in submission_args["member_agent_ids"]]
     assert replay.status == "submitted"
     assert replay.resolution_status == "pending"
-    assert await session.scalar(
-        select(func.count()).select_from(ExpeditionSubmissionORM).where(
-            ExpeditionSubmissionORM.player_id == sect.player_id,
-            ExpeditionSubmissionORM.idempotency_key == "expedition-inputs-once",
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(ExpeditionSubmissionORM)
+            .where(
+                ExpeditionSubmissionORM.player_id == sect.player_id,
+                ExpeditionSubmissionORM.idempotency_key == "expedition-inputs-once",
+            )
         )
-    ) == 1
+        == 1
+    )
 
 
 @pytest.mark.asyncio
@@ -281,3 +512,383 @@ async def test_explicit_site_resolution_profile_persists_as_json(session: AsyncS
     assert site.resolution_profile["site_name"] == "Ashen Archive"
     assert site.resolution_profile["danger_tier"] == "earth"
     assert site.resolution_profile["artifacts"][0]["id"] == str(uuid.UUID(int=801))
+
+
+@pytest.mark.asyncio
+async def test_expedition_resolution_replay_materializes_once_with_provenance(
+    session: AsyncSession,
+):
+    sect = await _sect(session)
+    now = datetime.now(UTC)
+    agent = AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Expedition leader",
+        cultivation_stage=CultivationStage.CORE_FORMATION,
+        qi_affinity=1.0,
+        loyalty=0.8,
+        traits=[],
+        goals=[],
+        created_at=now,
+    )
+    companion = AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Expedition companion",
+        cultivation_stage=CultivationStage.CORE_FORMATION,
+        qi_affinity=1.0,
+        loyalty=0.8,
+        traits=[],
+        goals=[],
+        created_at=now,
+    )
+    artifact_id = uuid.uuid4()
+    site = HistoricalSiteORM(
+        id=uuid.uuid4(),
+        source_event_id=uuid.uuid4(),
+        site_kind="archive_ruin",
+        source_subject_id=uuid.uuid4(),
+        region_id=uuid.uuid4(),
+        origin_sect_id=sect.id,
+        visibility_scope="private",
+        lifecycle_state="ruined",
+        version=1,
+        resolution_profile=SiteResolutionProfile(
+            site_name="Ashen Archive",
+            danger_tier=SiteDangerTier.MORTAL,
+            primary_affinity="fire",
+            base_required_power=10.0,
+            discovered_at=now,
+            artifacts=(
+                SiteArtifactProfile(
+                    id=artifact_id,
+                    name="Ashen Leaf",
+                    mastery_affinity="fire",
+                    prestige_value=5.0,
+                    lore_summary="A source-recorded fragment.",
+                ),
+            ),
+            investigation_progress=25.0,
+        ).to_payload(),
+        created_at=now,
+    )
+    submission = ExpeditionSubmissionORM(
+        id=uuid.uuid4(),
+        player_id=sect.player_id,
+        sect_id=sect.id,
+        site_id=site.id,
+        leader_agent_id=agent.id,
+        member_agent_ids=[str(agent.id), str(companion.id)],
+        strategy="grouped",
+        idempotency_key=f"replay-{uuid.uuid4()}",
+        request_hash="b" * 64,
+        status="submitted",
+        resolution_status="pending",
+        submitted_at=now,
+    )
+    session.add_all((agent, companion, site))
+    await session.flush()
+    session.add(submission)
+    await session.commit()
+
+    service = ExpeditionResolutionService(session)
+    assert await service.resolve_pending(limit=10, submission_ids=(submission.id,)) == 1
+    await session.commit()
+    assert await service.resolve_pending(limit=10, submission_ids=(submission.id,)) == 0
+
+    await session.refresh(submission)
+    await session.refresh(site)
+    assert submission.resolution_status == "resolved"
+    assert submission.resolution_event_id == uuid.uuid5(submission.id, "expedition-resolved-v1")
+    assert submission.discovery_event_ids
+    assert site.lifecycle_state == "recovered"
+    assert site.version == 2
+    assert site.last_transition_event_id == uuid.uuid5(
+        submission.resolution_event_id,
+        f"historical-site-evolution-v1:{site.id}:recovered",
+    )
+    assert submission.outcome["site_source_event_id"] == str(site.source_event_id)
+    assert submission.outcome["request_hash"] == "b" * 64
+    assert submission.outcome["deterministic_adjustments"]["random_roll"] == 0.0
+    assert len(submission.outcome["relationship_impact"]["pairs"]) == 1
+    assert submission.outcome["relationship_impact"]["pairs"][0]["source_delta"] == 15
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventORM)
+            .where(
+                EventORM.id == submission.resolution_event_id,
+            )
+        )
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(WorldEventORM)
+            .where(
+                WorldEventORM.event_id == submission.resolution_event_id,
+            )
+        )
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(
+                EventOutboxORM.event_id == submission.resolution_event_id,
+            )
+        )
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(MemoryORM)
+            .where(
+                MemoryORM.source_event_id == submission.resolution_event_id,
+                MemoryORM.agent_id.in_((agent.id, companion.id)),
+            )
+        )
+        == 2
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(RelationshipChangeORM)
+            .where(
+                RelationshipChangeORM.relationship_event_id.in_(
+                    [
+                        pair["projection_event_id"]
+                        for pair in submission.outcome["relationship_impact"]["pairs"]
+                    ]
+                )
+            )
+        )
+        == 2
+    )
+
+
+@pytest.mark.parametrize(
+    ("family", "facts", "expected_state"),
+    [
+        (
+            SiteOriginFamily.DISCOVERY,
+            {"verification_state": "verified"},
+            SiteLifecycleState.ACTIVE,
+        ),
+        (
+            SiteOriginFamily.COLLAPSE,
+            {"collapse_state": "committed", "terminal": True},
+            SiteLifecycleState.RUINED,
+        ),
+        (
+            SiteOriginFamily.WAR,
+            {"resolution_state": "committed", "site_impact": "damage"},
+            SiteLifecycleState.DECLINING,
+        ),
+        (
+            SiteOriginFamily.MIGRATION,
+            {"settlement_state": "established"},
+            SiteLifecycleState.ACTIVE,
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_approved_site_origin_events_project_and_replay_once(
+    session: AsyncSession,
+    family,
+    facts,
+    expected_state,
+):
+    sect = await _sect(session)
+    await session.commit()
+    subject_id = uuid.uuid4()
+    region_id = uuid.uuid4()
+    producer = SiteOriginEventProducer(session)
+    idempotency_key = f"site-origin-{family.value}-{uuid.uuid4()}"
+    producer_args = dict(
+        family=family,
+        actor_id=sect.player_id,
+        sect_id=sect.id,
+        idempotency_key=idempotency_key,
+        subject_id=subject_id,
+        region_id=region_id,
+        visibility_scope=VisibilityScope.PRIVATE,
+        public_exposure=False,
+        source_facts=facts,
+        occurred_at=datetime.now(UTC),
+    )
+    source_id = await producer.record_source_outcome(**producer_args)
+    assert await producer.record_source_outcome(**producer_args) == source_id
+
+    source_outbox = await session.scalar(
+        select(EventOutboxORM).where(EventOutboxORM.event_id == source_id)
+    )
+    assert source_outbox is not None
+    assert (
+        source_outbox.kind
+        == {
+            SiteOriginFamily.DISCOVERY: "discovery.verified",
+            SiteOriginFamily.COLLAPSE: "sect.collapse",
+            SiteOriginFamily.WAR: "war.resolved",
+            SiteOriginFamily.MIGRATION: "migration.settled",
+        }[family]
+    )
+    assert source_outbox.status == "pending"
+    processed = await process_pending_site_origin_projections(
+        session,
+        source_event_ids=(source_id,),
+    )
+    await session.refresh(source_outbox)
+    assert processed == 1, (source_outbox.status, source_outbox.last_error)
+    origin_event_id = uuid.uuid5(source_id, f"historical-site-origin-v1:{family.value}")
+    origin_event = await session.scalar(
+        select(WorldEventORM).where(WorldEventORM.event_id == origin_event_id)
+    )
+    assert origin_event is not None
+    assert origin_event.kind == f"historical_site.origin.{family.value}"
+    assert origin_event.metadata_json["causation_id"] == str(source_id)
+    site = await session.scalar(
+        select(HistoricalSiteORM).where(HistoricalSiteORM.source_event_id == origin_event_id)
+    )
+    assert site is not None
+    assert site.origin_family == family.value
+    assert site.lifecycle_state == expected_state.value
+    await session.commit()
+    assert (
+        await process_pending_site_origin_projections(
+            session,
+            source_event_ids=(source_id,),
+        )
+        == 0
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(HistoricalSiteORM)
+            .where(
+                HistoricalSiteORM.source_event_id == origin_event_id,
+            )
+        )
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(EventOutboxORM.event_id == site.last_transition_event_id)
+        )
+        == 1
+    )
+
+
+@pytest.mark.asyncio
+async def test_generic_discovery_and_conflict_events_never_create_sites(session: AsyncSession):
+    sect = await _sect(session)
+    await session.commit()
+    now = datetime.now(UTC)
+    subject_id, region_id = uuid.uuid4(), uuid.uuid4()
+    facts = {
+        "family": "discovery",
+        "verification_state": "verified",
+        "subject_id": str(subject_id),
+        "origin_sect_id": str(sect.id),
+        "region_id": str(region_id),
+        "visibility_scope": "private",
+        "public_exposure": False,
+    }
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+    store = PostgresEventStore(factory, outbox=EventOutbox(factory))
+    generic_discovery_id, generic_conflict_id = uuid.uuid4(), uuid.uuid4()
+    await store.append_many(
+        [
+            CanonicalDiscoveryEvent(
+                meta=EventMetadata(
+                    event_id=generic_discovery_id,
+                    stream_id=sect.id,
+                    actor_id=sect.player_id,
+                    sect_id=sect.id,
+                    occurred_at=now,
+                ),
+                payload={"site_origin_facts": facts},
+            ),
+            ConflictEvent(
+                meta=EventMetadata(
+                    event_id=generic_conflict_id,
+                    stream_id=sect.id,
+                    actor_id=sect.player_id,
+                    sect_id=sect.id,
+                    occurred_at=now,
+                ),
+                payload={
+                    "site_origin_facts": {
+                        **facts,
+                        "family": "war",
+                        "resolution_state": "committed",
+                        "site_impact": "destruction",
+                    }
+                },
+            ),
+        ]
+    )
+
+    assert (
+        await process_pending_site_origin_projections(
+            session,
+            source_event_ids=(generic_discovery_id, generic_conflict_id),
+        )
+        == 0
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(HistoricalSiteORM)
+            .where(
+                HistoricalSiteORM.source_subject_id == subject_id,
+            )
+        )
+        == 0
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(
+                EventOutboxORM.event_id.in_((generic_discovery_id, generic_conflict_id)),
+                EventOutboxORM.status == "pending",
+            )
+        )
+        == 2
+    )
+
+
+@pytest.mark.asyncio
+async def test_origin_source_writer_rejects_unverified_discovery(session: AsyncSession):
+    sect = await _sect(session)
+    await session.commit()
+    with pytest.raises(ValueError, match="do not qualify"):
+        await SiteOriginEventProducer(session).record_source_outcome(
+            family=SiteOriginFamily.DISCOVERY,
+            actor_id=sect.player_id,
+            sect_id=sect.id,
+            idempotency_key=f"unverified-{uuid.uuid4()}",
+            subject_id=uuid.uuid4(),
+            region_id=uuid.uuid4(),
+            visibility_scope=VisibilityScope.PRIVATE,
+            public_exposure=False,
+            source_facts={"verification_state": "claimed"},
+            occurred_at=datetime.now(UTC),
+        )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(WorldEventORM)
+            .where(
+                WorldEventORM.sect_id == sect.id,
+                WorldEventORM.kind == "discovery.verified",
+            )
+        )
+        == 0
+    )

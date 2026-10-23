@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     worker_instance_id: str = "wuxia-worker"
     worker_shadow_mode: bool = False
     archive_snapshot_interval_days: int = 90
+    alpha_history_layer_enabled: bool = True
     readiness_outbox_pending_backlog_age_seconds: int = 180
     readiness_outbox_lag_seconds: int = 120
     readiness_outbox_failed_messages: int = 10

@@ -5,6 +5,8 @@ RUN npm ci
 
 FROM node:22-alpine AS builder
 WORKDIR /app
+ARG NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED=true
+ENV NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED=$NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

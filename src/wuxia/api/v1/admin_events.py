@@ -161,6 +161,24 @@ class OperationalDashboardResponse(BaseModel):
     notification_interaction_rate: float
     decision_completed_players: int = 0
     return_after_consequence_players: int = 0
+    registration_players: int = 0
+    onboarding_completed_players: int = 0
+    daily_runs_enqueued_players: int = 0
+    action_submitted_players: int = 0
+    historical_sites_viewed_players: int = 0
+    expeditions_submitted_players: int = 0
+    expedition_results_viewed_players: int = 0
+    storyteller_fallbacks: int = 0
+    storyteller_failures: int = 0
+    chronicle_open_players: int = 0
+    worker_failure_ticks: int = 0
+    worker_failures: int = 0
+    registration_to_onboarding_rate: float = 0.0
+    onboarding_to_daily_run_rate: float = 0.0
+    action_to_chronicle_open_rate: float = 0.0
+    site_to_expedition_rate: float = 0.0
+    expedition_to_result_rate: float = 0.0
+    avg_time_to_first_chronicle_seconds: float = 0.0
     daily_return_rate: float
     d1_return_rate: float = 0.0
     d7_return_rate: float = 0.0
@@ -459,6 +477,26 @@ async def operational_dashboard(
         notification_interaction_rate=dashboard.notification_interaction_rate,
         decision_completed_players=getattr(dashboard, "decision_completed_players", 0),
         return_after_consequence_players=getattr(dashboard, "return_after_consequence_players", 0),
+        registration_players=getattr(dashboard, "registration_players", 0),
+        onboarding_completed_players=getattr(dashboard, "onboarding_completed_players", 0),
+        daily_runs_enqueued_players=getattr(dashboard, "daily_runs_enqueued_players", 0),
+        action_submitted_players=getattr(dashboard, "action_submitted_players", 0),
+        historical_sites_viewed_players=getattr(dashboard, "historical_sites_viewed_players", 0),
+        expeditions_submitted_players=getattr(dashboard, "expeditions_submitted_players", 0),
+        expedition_results_viewed_players=getattr(dashboard, "expedition_results_viewed_players", 0),
+        storyteller_fallbacks=getattr(dashboard, "storyteller_fallbacks", 0),
+        storyteller_failures=getattr(dashboard, "storyteller_failures", 0),
+        chronicle_open_players=getattr(dashboard, "chronicle_open_players", 0),
+        worker_failure_ticks=getattr(dashboard, "worker_failure_ticks", 0),
+        worker_failures=getattr(dashboard, "worker_failures", 0),
+        registration_to_onboarding_rate=getattr(dashboard, "registration_to_onboarding_rate", 0.0),
+        onboarding_to_daily_run_rate=getattr(dashboard, "onboarding_to_daily_run_rate", 0.0),
+        action_to_chronicle_open_rate=getattr(dashboard, "action_to_chronicle_open_rate", 0.0),
+        site_to_expedition_rate=getattr(dashboard, "site_to_expedition_rate", 0.0),
+        expedition_to_result_rate=getattr(dashboard, "expedition_to_result_rate", 0.0),
+        avg_time_to_first_chronicle_seconds=getattr(
+            dashboard, "avg_time_to_first_chronicle_seconds", 0.0
+        ),
         daily_return_rate=dashboard.daily_return_rate,
         d1_return_rate=dashboard.d1_return_rate,
         d7_return_rate=dashboard.d7_return_rate,

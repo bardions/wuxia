@@ -21,6 +21,7 @@ def _build_config() -> WorkerPlaneConfig:
         outbox_stale_seconds=settings.worker_outbox_stale_seconds,
         shadow_mode=settings.worker_shadow_mode,
         archive_snapshot_interval_days=settings.archive_snapshot_interval_days,
+        alpha_history_layer_enabled=settings.alpha_history_layer_enabled,
     )
 
 

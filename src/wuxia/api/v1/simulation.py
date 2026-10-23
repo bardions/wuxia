@@ -17,6 +17,8 @@ from wuxia.api.dependencies import (
     SimulationWorkerSvc,
     enforce_sect_ownership,
 )
+from wuxia.application.engagement_telemetry import record_engagement_event
+from wuxia.application.engagement_telemetry import record_engagement_event
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.core.api_errors import ApiError
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
@@ -61,6 +63,7 @@ router = APIRouter(prefix="/simulation", tags=["simulation"])
 @router.post("/daily/enqueue", response_model=EnqueueSimulationResponse, status_code=status.HTTP_202_ACCEPTED)
 async def enqueue_daily_simulation(
     payload: EnqueueSimulationRequest,
+    session: DB,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
     scheduler: SimulationSchedulerSvc,
@@ -71,6 +74,20 @@ async def enqueue_daily_simulation(
         sect_id=payload.sect_id,
     )
     run = await scheduler.enqueue(sect_id=payload.sect_id, simulation_date=payload.simulation_date)
+    record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        event_type="daily_run_enqueued",
+        metadata={"simulation_date": payload.simulation_date.isoformat()},
+    )
+    record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=payload.sect_id,
+        event_type="daily_run_enqueued",
+        metadata={"simulation_date": payload.simulation_date.isoformat()},
+    )
     return EnqueueSimulationResponse(
         run_id=run.run_id,
         sect_id=run.sect_id,

@@ -1,9 +1,10 @@
 """Sect-level culture selection and persistence endpoints."""
+
 from __future__ import annotations
 
-import uuid
 import hashlib
 import json
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Header, Query, status
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
-from wuxia.api.dependencies import AuthSvc, CurrentPrincipal, DB, enforce_sect_ownership
+from wuxia.api.dependencies import DB, AuthSvc, CurrentPrincipal, enforce_sect_ownership
 from wuxia.api.schemas import (
     SectEvolutionDiscoveryRead,
     SectEvolutionRead,
@@ -19,31 +20,50 @@ from wuxia.api.schemas import (
     build_sect_evolution_read,
     build_sect_summary,
 )
+from wuxia.application.engagement_telemetry import (
+    record_engagement_event as _record_engagement_event,
+)
 from wuxia.application.term_service import resolve_sect_terms
 from wuxia.core.api_errors import ApiError
+from wuxia.core.config import settings
+from wuxia.domain.agents.models import RelationshipType
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
 from wuxia.domain.events.models import EventType
-from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
-from wuxia.domain.agents.models import RelationshipType
 from wuxia.domain.sect.evidence import (
     ConfirmedMentorship,
     ConfirmedSectDiscovery,
     ConfirmedTreatyFulfillment,
 )
+from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
+from wuxia.infrastructure.database.expedition_submissions_repository import (
+    list_expedition_submissions,
+    record_expedition_submission,
+)
+from wuxia.infrastructure.database.historical_sites_repository import (
+    get_visible_site_for_sect,
+    list_sites_for_sect,
+)
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM
-from wuxia.infrastructure.database.orm.relationships import RelationshipORM
-from wuxia.infrastructure.database.expedition_submissions_repository import record_expedition_submission
-from wuxia.infrastructure.database.historical_sites_repository import get_visible_site_for_sect, list_sites_for_sect
-from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
 from wuxia.infrastructure.database.orm.realm_history import (
     RegionalLandmarkInfluenceORM,
     TreatyORM,
 )
+from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
+
+
+def _require_history_layer_enabled() -> None:
+    if not settings.alpha_history_layer_enabled:
+        raise ApiError(
+            code="FEATURE_NOT_FOUND",
+            message="Historical sites are not available.",
+            status=404,
+        )
 
 
 class RecallReferenceRead(BaseModel):
@@ -119,11 +139,13 @@ class HistoricalSiteRead(BaseModel):
     source_event_id: uuid.UUID
     site_kind: str
     source_subject_id: uuid.UUID
+    origin_family: str
     region_id: uuid.UUID
     origin_sect_id: uuid.UUID | None
     visibility_scope: str
     lifecycle_state: str
     version: int
+    last_transition_event_id: uuid.UUID | None = None
     has_resolution_profile: bool
     created_at: datetime
 
@@ -144,6 +166,11 @@ class ExpeditionSubmissionRead(BaseModel):
     status: str
     resolution_status: str
     submitted_at: datetime
+    outcome: dict | None = None
+    resolution_event_id: uuid.UUID | None = None
+    discovery_event_ids: list[uuid.UUID] = Field(default_factory=list)
+    resolution_blockers: list[str] = Field(default_factory=list)
+    resolved_at: datetime | None = None
 
 
 @router.get("/{sect_id}/historical-sites", response_model=list[HistoricalSiteRead])
@@ -154,24 +181,109 @@ async def get_historical_sites(
     auth_service: AuthSvc,
 ) -> list[HistoricalSiteRead]:
     """Return the sect's private sites and currently visible regional/world sites."""
+    _require_history_layer_enabled()
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
     sites = await list_sites_for_sect(session, sect_id)
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        event_type="historical_sites_viewed",
+        metadata={"site_count": len(sites)},
+    )
     return [
         HistoricalSiteRead(
             id=site.id,
             source_event_id=site.source_event_id,
             site_kind=site.site_kind,
             source_subject_id=site.source_subject_id,
+            origin_family=site.origin_family,
             region_id=site.region_id,
             origin_sect_id=site.origin_sect_id,
             visibility_scope=site.visibility_scope,
             lifecycle_state=site.lifecycle_state,
             version=site.version,
+            last_transition_event_id=site.last_transition_event_id,
             has_resolution_profile=site.resolution_profile is not None,
             created_at=site.created_at,
         )
         for site in sites
     ]
+
+
+@router.get("/{sect_id}/expeditions", response_model=list[ExpeditionSubmissionRead])
+async def get_expedition_submissions(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[ExpeditionSubmissionRead]:
+    _require_history_layer_enabled()
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    submissions = await list_expedition_submissions(
+        session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        limit=limit,
+    )
+    return [
+        ExpeditionSubmissionRead(
+            id=submission.id,
+            site_id=submission.site_id,
+            sect_id=submission.sect_id,
+            leader_agent_id=submission.leader_agent_id,
+            member_agent_ids=[uuid.UUID(agent_id) for agent_id in submission.member_agent_ids],
+            strategy=submission.strategy,
+            status=submission.status,
+            resolution_status=submission.resolution_status,
+            submitted_at=submission.submitted_at,
+            outcome=submission.outcome,
+            resolution_event_id=submission.resolution_event_id,
+            discovery_event_ids=[uuid.UUID(value) for value in submission.discovery_event_ids],
+            resolution_blockers=submission.resolution_blockers,
+            resolved_at=submission.resolved_at,
+        )
+        for submission in submissions
+    ]
+
+
+@router.post(
+    "/{sect_id}/expeditions/{submission_id}/viewed", status_code=status.HTTP_204_NO_CONTENT
+)
+async def record_expedition_result_view(
+    sect_id: uuid.UUID,
+    submission_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> None:
+    _require_history_layer_enabled()
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    submission = await session.scalar(
+        select(ExpeditionSubmissionORM).where(
+            ExpeditionSubmissionORM.id == submission_id,
+            ExpeditionSubmissionORM.player_id == principal.player_id,
+            ExpeditionSubmissionORM.sect_id == sect_id,
+        )
+    )
+    if submission is None:
+        raise ApiError(
+            code="EXPEDITION_NOT_FOUND", message="Expedition record was not found.", status=404
+        )
+    if submission.resolution_status != "resolved":
+        raise ApiError(
+            code="EXPEDITION_NOT_RESOLVED",
+            message="Expedition result is not ready to view.",
+            status=409,
+        )
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        event_type="historical_expedition_result_viewed",
+        metadata={"submission_id": str(submission_id)},
+    )
 
 
 @router.post(
@@ -188,23 +300,38 @@ async def submit_expedition(
     auth_service: AuthSvc,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160),
 ) -> ExpeditionSubmissionRead:
-    """Persist the player's roster choice; deterministic resolution is not yet invoked."""
+    """Persist the player's roster choice for deterministic worker resolution."""
+    _require_history_layer_enabled()
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
     key = idempotency_key.strip()
     if not key:
-        raise ApiError(code="IDEMPOTENCY_KEY_REQUIRED", message="Idempotency-Key cannot be blank.", status=422)
+        raise ApiError(
+            code="IDEMPOTENCY_KEY_REQUIRED", message="Idempotency-Key cannot be blank.", status=422
+        )
 
     site = await get_visible_site_for_sect(session, sect_id=sect_id, site_id=site_id)
     if site is None:
         raise ApiError(code="SITE_NOT_FOUND", message="Historical site was not found.", status=404)
-    if site.lifecycle_state != "ruin":
-        raise ApiError(code="SITE_NOT_EXPEDITION_READY", message="This site is not currently expedition-ready.", status=409)
+    if site.lifecycle_state not in {"declining", "ruined"}:
+        raise ApiError(
+            code="SITE_NOT_EXPEDITION_READY",
+            message="This site is not currently expedition-ready.",
+            status=409,
+        )
 
     member_ids = payload.member_agent_ids
     if len(set(member_ids)) != len(member_ids):
-        raise ApiError(code="DUPLICATE_EXPEDITION_MEMBER", message="Expedition roster cannot contain duplicate agents.", status=422)
+        raise ApiError(
+            code="DUPLICATE_EXPEDITION_MEMBER",
+            message="Expedition roster cannot contain duplicate agents.",
+            status=422,
+        )
     if payload.leader_agent_id not in member_ids:
-        raise ApiError(code="EXPEDITION_LEADER_NOT_IN_ROSTER", message="The selected leader must be included in the roster.", status=422)
+        raise ApiError(
+            code="EXPEDITION_LEADER_NOT_IN_ROSTER",
+            message="The selected leader must be included in the roster.",
+            status=422,
+        )
     owned_ids = set(
         (
             await session.execute(
@@ -213,10 +340,16 @@ async def submit_expedition(
                     AgentORM.id.in_(member_ids),
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     if not set(member_ids).issubset(owned_ids):
-        raise ApiError(code="EXPEDITION_ROSTER_NOT_OWNED", message="Every expedition member must belong to this sect.", status=403)
+        raise ApiError(
+            code="EXPEDITION_ROSTER_NOT_OWNED",
+            message="Every expedition member must belong to this sect.",
+            status=403,
+        )
 
     canonical_request = {
         "sect_id": str(sect_id),
@@ -245,6 +378,13 @@ async def submit_expedition(
             message="Idempotency-Key was already used for different expedition inputs.",
             status=409,
         )
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        event_type="historical_expedition_submitted",
+        metadata={"submission_id": str(submission.id), "site_id": str(site_id)},
+    )
     return ExpeditionSubmissionRead(
         id=submission.id,
         site_id=submission.site_id,
@@ -255,6 +395,13 @@ async def submit_expedition(
         status=submission.status,
         resolution_status=submission.resolution_status,
         submitted_at=submission.submitted_at,
+        outcome=getattr(submission, "outcome", None),
+        resolution_event_id=getattr(submission, "resolution_event_id", None),
+        discovery_event_ids=[
+            uuid.UUID(value) for value in getattr(submission, "discovery_event_ids", [])
+        ],
+        resolution_blockers=getattr(submission, "resolution_blockers", []),
+        resolved_at=getattr(submission, "resolved_at", None),
     )
 
 
@@ -306,7 +453,10 @@ async def update_sect_name(
         if existing is not None:
             raise ApiError(
                 code="SECT_NAME_EXISTS",
-                message=f"A sect named '{clean_name}' already exists. Please choose a different name.",
+                message=(
+                    f"A sect named '{clean_name}' already exists. "
+                    "Please choose a different name."
+                ),
                 status=409,
             )
         sect.name = clean_name
@@ -331,17 +481,25 @@ async def get_sect_evolution(
             status=404,
         )
     recent_events = (
-        await session.execute(
-            select(EventORM)
-            .where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DISCOVERY,
+        (
+            await session.execute(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.DISCOVERY,
+                )
+                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .limit(12)
             )
-            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
-            .limit(12)
         )
-    ).scalars().all()
-    recent_discoveries = [_build_discovery_read(event) for event in recent_events if _is_sect_evolution_discovery(event)]
+        .scalars()
+        .all()
+    )
+    recent_discoveries = [
+        _build_discovery_read(event)
+        for event in recent_events
+        if _is_sect_evolution_discovery(event)
+    ]
     mentorships = await _confirmed_mentorships(session, sect_id)
     profile_discoveries = await _profile_sect_discoveries(session, sect_id)
     treaty_fulfillments = await _profile_treaty_fulfillments(session, sect_id)
@@ -358,17 +516,21 @@ async def _profile_sect_discoveries(
     session: DB, sect_id: uuid.UUID
 ) -> tuple[ConfirmedSectDiscovery, ...]:
     rows = (
-        await session.execute(
-            select(EventORM)
-            .where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DISCOVERY,
-                EventORM.context["system"].as_string() == "sect_evolution",
+        (
+            await session.execute(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.DISCOVERY,
+                    EventORM.context["system"].as_string() == "sect_evolution",
+                )
+                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .limit(256)
             )
-            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
-            .limit(256)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     discoveries: list[ConfirmedSectDiscovery] = []
     for event in rows:
         context = event.context if isinstance(event.context, dict) else {}
@@ -377,7 +539,11 @@ async def _profile_sect_discoveries(
         source_event_id = context.get("source_event_id")
         discovery_type = context.get("discovery_type")
         stage = context.get("stage")
-        if not isinstance(source_event_id, str) or not isinstance(discovery_type, str) or not isinstance(stage, str):
+        if (
+            not isinstance(source_event_id, str)
+            or not isinstance(discovery_type, str)
+            or not isinstance(stage, str)
+        ):
             continue
         try:
             source_id = uuid.UUID(source_event_id)
@@ -400,18 +566,22 @@ async def _profile_treaty_fulfillments(
     session: DB, sect_id: uuid.UUID
 ) -> tuple[ConfirmedTreatyFulfillment, ...]:
     rows = (
-        await session.execute(
-            select(EventORM)
-            .where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DIPLOMACY,
-                EventORM.context["system"].as_string() == "diplomacy",
-                EventORM.context["transition"].as_string() == "treaty_fulfilled",
+        (
+            await session.execute(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.DIPLOMACY,
+                    EventORM.context["system"].as_string() == "diplomacy",
+                    EventORM.context["transition"].as_string() == "treaty_fulfilled",
+                )
+                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .limit(256)
             )
-            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
-            .limit(256)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     fulfillments: list[ConfirmedTreatyFulfillment] = []
     for event in rows:
         context = event.context if isinstance(event.context, dict) else {}
@@ -440,7 +610,9 @@ async def _profile_treaty_fulfillments(
     return tuple(fulfillments)
 
 
-async def _confirmed_mentorships(session: DB, sect_id: uuid.UUID) -> tuple[ConfirmedMentorship, ...]:
+async def _confirmed_mentorships(
+    session: DB, sect_id: uuid.UUID
+) -> tuple[ConfirmedMentorship, ...]:
     source_agent = aliased(AgentORM)
     target_agent = aliased(AgentORM)
     rows = (
@@ -458,7 +630,9 @@ async def _confirmed_mentorships(session: DB, sect_id: uuid.UUID) -> tuple[Confi
             .join(EventORM, EventORM.id == RelationshipORM.last_event_id)
             .where(
                 RelationshipORM.sect_id == sect_id,
-                RelationshipORM.relationship_type.in_((RelationshipType.MENTOR, RelationshipType.DISCIPLE)),
+                RelationshipORM.relationship_type.in_(
+                    (RelationshipType.MENTOR, RelationshipType.DISCIPLE)
+                ),
                 source_agent.sect_id == sect_id,
                 target_agent.sect_id == sect_id,
                 EventORM.sect_id == sect_id,
@@ -474,9 +648,7 @@ async def _confirmed_mentorships(session: DB, sect_id: uuid.UUID) -> tuple[Confi
     for row_id, mentor_id, disciple_id, relation_type, event_id, occurred_at in rows:
         if event_id is None or relation_type is not RelationshipType.MENTOR:
             continue
-        reciprocal = by_direction.get(
-            (disciple_id, mentor_id, event_id, RelationshipType.DISCIPLE)
-        )
+        reciprocal = by_direction.get((disciple_id, mentor_id, event_id, RelationshipType.DISCIPLE))
         if reciprocal is None:
             continue
         mentorships[(event_id, mentor_id, disciple_id)] = ConfirmedMentorship(
@@ -506,32 +678,54 @@ def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
         event_id=event.id,
         occurred_at=event.occurred_at,
         stage=stage,
-        prior_stage=_parse_stage(event.context.get("prior_stage") if isinstance(event.context, dict) else None),
+        prior_stage=_parse_stage(
+            event.context.get("prior_stage") if isinstance(event.context, dict) else None
+        ),
         discovery_type=str(event.context.get("discovery_type", "discovery")),
         is_drift=bool(event.context.get("is_drift", False)),
-        mastery=event.context.get("mastery") if isinstance(event.context.get("mastery"), str) else None,
+        mastery=event.context.get("mastery")
+        if isinstance(event.context.get("mastery"), str)
+        else None,
         composite_identity=(
             event.context.get("composite_identity")
             if isinstance(event.context.get("composite_identity"), str)
             else None
         ),
-        identity_key=event.context.get("identity_key") if isinstance(event.context.get("identity_key"), str) else None,
-        identity_kind=event.context.get("identity_kind") if isinstance(event.context.get("identity_kind"), str) else None,
-        identity_name=event.context.get("identity_name") if isinstance(event.context.get("identity_name"), str) else None,
+        identity_key=event.context.get("identity_key")
+        if isinstance(event.context.get("identity_key"), str)
+        else None,
+        identity_kind=event.context.get("identity_kind")
+        if isinstance(event.context.get("identity_kind"), str)
+        else None,
+        identity_name=event.context.get("identity_name")
+        if isinstance(event.context.get("identity_name"), str)
+        else None,
         tradition_score=float(event.context.get("tradition_score", 0.0) or 0.0),
         mastery_tier=_parse_mastery_tier(event.context.get("mastery_tier")),
         prior_mastery_tier=_parse_optional_mastery_tier(event.context.get("prior_mastery_tier")),
-        hall_key=event.context.get("hall_key") if isinstance(event.context.get("hall_key"), str) else None,
-        hall_name=event.context.get("hall_name") if isinstance(event.context.get("hall_name"), str) else None,
+        hall_key=event.context.get("hall_key")
+        if isinstance(event.context.get("hall_key"), str)
+        else None,
+        hall_name=event.context.get("hall_name")
+        if isinstance(event.context.get("hall_name"), str)
+        else None,
         milestone_event=(
             event.context.get("milestone_event")
             if isinstance(event.context.get("milestone_event"), str)
             else None
         ),
-        school_key=event.context.get("school_key") if isinstance(event.context.get("school_key"), str) else None,
-        school_name=event.context.get("school_name") if isinstance(event.context.get("school_name"), str) else None,
-        tradition_key=event.context.get("tradition_key") if isinstance(event.context.get("tradition_key"), str) else None,
-        tradition_name=event.context.get("tradition_name") if isinstance(event.context.get("tradition_name"), str) else None,
+        school_key=event.context.get("school_key")
+        if isinstance(event.context.get("school_key"), str)
+        else None,
+        school_name=event.context.get("school_name")
+        if isinstance(event.context.get("school_name"), str)
+        else None,
+        tradition_key=event.context.get("tradition_key")
+        if isinstance(event.context.get("tradition_key"), str)
+        else None,
+        tradition_name=event.context.get("tradition_name")
+        if isinstance(event.context.get("tradition_name"), str)
+        else None,
         summary=str(event.context.get("summary", "Sect evolution discovery recorded.")),
     )
 
@@ -578,16 +772,20 @@ async def get_sect_identity_history(
             status=404,
         )
     events = (
-        await session.execute(
-            select(EventORM)
-            .where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type == EventType.DISCOVERY,
+        (
+            await session.execute(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.DISCOVERY,
+                )
+                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .limit(limit)
             )
-            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
-            .limit(limit)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [_build_discovery_read(event) for event in events if _is_sect_evolution_discovery(event)]
 
 
@@ -613,14 +811,16 @@ async def get_public_sect_dossier(
     dominant_masteries = [str(m) for m in identity_summary.get("dominant_masteries", [])]
     if not dominant_masteries:
         dominant_masteries = [
-            kind for kind, state in mastery_states.items()
+            kind
+            for kind, state in mastery_states.items()
             if isinstance(state, dict) and state.get("score", 0) > 20
         ]
     if not dominant_masteries:
         dominant_masteries = ["scholar"]
 
     active_traditions = [
-        str(h) for h in (
+        str(h)
+        for h in (
             identity_summary.get("discovered_traditions")
             or identity_summary.get("discovered_schools")
             or identity_summary.get("discovered_halls")
@@ -637,17 +837,22 @@ async def get_public_sect_dossier(
     )
 
     stage = str(identity_summary.get("stage") or "tradition")
-    prestige = float(getattr(sect, "momentum_lifetime_total", 0.0) or getattr(sect, "prestige", 45.0) or 45.0)
+    prestige = float(
+        getattr(sect, "momentum_lifetime_total", 0.0) or getattr(sect, "prestige", 45.0) or 45.0
+    )
 
     active_treaties_count = len(
         (
             await session.execute(
                 select(TreatyORM.id).where(
-                    (TreatyORM.initiator_sect_id == sect_id) | (TreatyORM.target_sect_id == sect_id),
+                    (TreatyORM.initiator_sect_id == sect_id)
+                    | (TreatyORM.target_sect_id == sect_id),
                     TreatyORM.status == "active",
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
 
     landmarks_controlled_count = len(
@@ -658,27 +863,52 @@ async def get_public_sect_dossier(
                     RegionalLandmarkInfluenceORM.status == "dominant",
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
 
     turning_events = (
-        await session.execute(
-            select(EventORM)
-            .where(EventORM.sect_id == sect_id)
-            .order_by(EventORM.occurred_at.desc())
-            .limit(10)
+        (
+            await session.execute(
+                select(EventORM)
+                .where(EventORM.sect_id == sect_id)
+                .order_by(EventORM.occurred_at.desc())
+                .limit(10)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
-    tournaments_won_count = sum(1 for e in turning_events if "tournament" in e.event_type and (e.context or {}).get("winner_sect_id") == str(sect_id))
-    feuds_won_count = sum(1 for e in turning_events if "feud" in e.event_type and (e.context or {}).get("victor") == "player")
-    ruins_conquered_count = sum(1 for e in turning_events if "ruin" in e.event_type or "expedition" in e.event_type)
+    tournaments_won_count = sum(
+        1
+        for e in turning_events
+        if "tournament" in e.event_type and (e.context or {}).get("winner_sect_id") == str(sect_id)
+    )
+    feuds_won_count = sum(
+        1
+        for e in turning_events
+        if "feud" in e.event_type and (e.context or {}).get("victor") == "player"
+    )
+    ruins_conquered_count = sum(
+        1 for e in turning_events if "ruin" in e.event_type or "expedition" in e.event_type
+    )
 
     recall_refs: list[RecallReferenceRead] = []
     for evt in turning_events[:5]:
         ctx = evt.context or {}
-        headline = str(ctx.get("headline") or ctx.get("summary") or ctx.get("scene") or f"{evt.event_type.replace('_', ' ').title()} recorded.")
-        significance = str(ctx.get("consequence") or ctx.get("story_hook") or "A foundational turning point preserved in the living record.")
+        headline = str(
+            ctx.get("headline")
+            or ctx.get("summary")
+            or ctx.get("scene")
+            or f"{evt.event_type.replace('_', ' ').title()} recorded."
+        )
+        significance = str(
+            ctx.get("consequence")
+            or ctx.get("story_hook")
+            or "A foundational turning point preserved in the living record."
+        )
         recall_refs.append(
             RecallReferenceRead(
                 event_id=evt.id,
@@ -690,30 +920,42 @@ async def get_public_sect_dossier(
         )
 
     historical_title = (
-        "Legendary Immortal Sanctuary" if prestige > 500
-        else "Renowned Regional Sect" if prestige > 250
-        else "Established Provincial Power" if prestige > 100
-        else "Emerging Local Sect" if prestige > 30
+        "Legendary Immortal Sanctuary"
+        if prestige > 500
+        else "Renowned Regional Sect"
+        if prestige > 250
+        else "Established Provincial Power"
+        if prestige > 100
+        else "Emerging Local Sect"
+        if prestige > 30
         else "Cloistered Mountain Hermitage"
     )
 
     legacy_milestones = [
         f"Chartered under {identity_name}",
-        f"Maintains {active_treaties_count} active diplomatic pact{'s' if active_treaties_count != 1 else ''} across the province",
+        (
+            f"Maintains {active_treaties_count} active diplomatic "
+            f"pact{'s' if active_treaties_count != 1 else ''} across the province"
+        ),
         f"Mastered core tenets of {', '.join(dominant_masteries).title()} cultivation",
     ]
     if landmarks_controlled_count > 0:
-        legacy_milestones.append(f"Exerts prevailing hegemony across {landmarks_controlled_count} regional landmark{'s' if landmarks_controlled_count != 1 else ''}")
+        legacy_milestones.append(
+            f"Exerts prevailing hegemony across {landmarks_controlled_count} regional "
+            f"landmark{'s' if landmarks_controlled_count != 1 else ''}"
+        )
     if tournaments_won_count > 0:
         legacy_milestones.append(f"Claimed {tournaments_won_count} tournament championship laurels")
 
     alliance_rivalry_summary = (
         f"Recognized across the Nine Provinces as a {stage} power. "
-        f"Maintains {active_treaties_count} active accords while defending territorial influence against regional rivals."
+        f"Maintains {active_treaties_count} active accords while defending "
+        "territorial influence against regional rivals."
     )
     world_reputation_summary = (
         f"The sect's renown is recognized as '{historical_title}'. "
-        f"Disciples and wandering cultivators associate its halls with {', '.join(active_traditions)}."
+        "Disciples and wandering cultivators associate its halls with "
+        f"{', '.join(active_traditions)}."
     )
 
     return PublicSectDossierRead(
@@ -806,7 +1048,9 @@ async def set_sect_culture(
             status=404,
         )
 
-    pack = await session.scalar(select(CulturePackORM).where(CulturePackORM.slug == payload.culture_slug))
+    pack = await session.scalar(
+        select(CulturePackORM).where(CulturePackORM.slug == payload.culture_slug)
+    )
     if pack is None:
         raise ApiError(
             code="CULTURE_PACK_NOT_CONFIGURED",
@@ -815,7 +1059,9 @@ async def set_sect_culture(
         )
 
     locale = payload.locale or pack.default_locale
-    existing = await session.scalar(select(SectCultureORM).where(SectCultureORM.sect_id == payload.sect_id))
+    existing = await session.scalar(
+        select(SectCultureORM).where(SectCultureORM.sect_id == payload.sect_id)
+    )
     if existing is not None:
         existing.culture_pack_id = pack.id
         existing.locale_code = locale

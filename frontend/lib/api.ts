@@ -26,6 +26,8 @@ import type {
   Event,
   EventConsequences,
   HistoricalEpochSummary,
+  HistoricalExpedition,
+  HistoricalSite,
   OperationalDashboard,
   Notification,
   NotificationSummary,
@@ -39,6 +41,7 @@ import type {
   SectActionPreview,
   SectActionLifecycle,
   SectActionResult,
+  SectCulture,
   SectEvolution,
   Treaty,
   WorldFeedItem,
@@ -218,6 +221,20 @@ export async function getSectTerms(sectId: string): Promise<SectTerms> {
   return request<SectTerms>(`/api/v1/sects/${sectId}/terms`);
 }
 
+export async function getSectCulture(sectId: string): Promise<SectCulture | null> {
+  if (demoMode) return null;
+  try {
+    const response = await fetch(
+      `/api/backend/api/v1/sects/culture?sect_id=${encodeURIComponent(sectId)}`,
+      { credentials: "include" },
+    );
+    if (!response.ok) return null;
+    return (await response.json()) as SectCulture | null;
+  } catch {
+    return null;
+  }
+}
+
 export async function executeSectAction({ sectId, action, targetAgentId, actingAgentId, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
     const cost =
@@ -246,6 +263,45 @@ export async function getActiveSectActions(sectId?: string): Promise<SectActionL
   if (!sectId) return [];
   if (demoMode) return [];
   return request<SectActionLifecycle[]>(`/api/v1/sect-actions/active?sect_id=${sectId}`);
+}
+
+export async function getHistoricalSites(sectId: string): Promise<HistoricalSite[]> {
+  if (demoMode) return [];
+  return request<HistoricalSite[]>(`/api/v1/sects/${sectId}/historical-sites`);
+}
+
+export async function getHistoricalExpeditions(sectId: string): Promise<HistoricalExpedition[]> {
+  if (demoMode) return [];
+  return request<HistoricalExpedition[]>(`/api/v1/sects/${sectId}/expeditions`);
+}
+
+export async function submitHistoricalExpedition({
+  sectId,
+  siteId,
+  leaderAgentId,
+  memberAgentIds,
+  strategy,
+  idempotencyKey,
+}: {
+  sectId: string;
+  siteId: string;
+  leaderAgentId: string;
+  memberAgentIds: string[];
+  strategy: "split" | "grouped";
+  idempotencyKey: string;
+}): Promise<HistoricalExpedition> {
+  if (demoMode) throw new Error("Historical expeditions are unavailable in demo mode.");
+  return requestMutation<HistoricalExpedition>({
+    path: `/api/v1/sects/${sectId}/historical-sites/${siteId}/expeditions`,
+    body: { leader_agent_id: leaderAgentId, member_agent_ids: memberAgentIds, strategy },
+    idempotencyKey,
+  });
+}
+
+export async function recordHistoricalExpeditionResultViewed(sectId: string, submissionId: string): Promise<void> {
+  await requestMutation<void>({
+    path: `/api/v1/sects/${sectId}/expeditions/${submissionId}/viewed`,
+  });
 }
 
 export async function previewSectAction({ sectId, action, sectSize = 1, efficiencyBonus = 0 }: { sectId: string; action: string; sectSize?: number; efficiencyBonus?: number }): Promise<SectActionPreview> {

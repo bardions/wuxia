@@ -22,18 +22,28 @@ class HistoricalSiteORM(Base):
             "visibility_scope <> 'private' OR origin_sect_id IS NOT NULL",
             name="ck_historical_sites_private_has_owner",
         ),
+        CheckConstraint(
+            "lifecycle_state IN ('active', 'declining', 'ruined', 'lost', 'recovered')",
+            name="ck_historical_sites_lifecycle_state",
+        ),
+        CheckConstraint(
+            "origin_family IN ('disaster', 'discovery', 'collapse', 'war', 'migration')",
+            name="ck_historical_sites_origin_family",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     source_event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     site_kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    origin_family: Mapped[str] = mapped_column(String(24), nullable=False, default="disaster")
     source_subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     region_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     origin_sect_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="SET NULL"), nullable=True, index=True
     )
     visibility_scope: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
-    lifecycle_state: Mapped[str] = mapped_column(String(32), nullable=False, default="ruin")
+    lifecycle_state: Mapped[str] = mapped_column(String(32), nullable=False, default="ruined")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     resolution_profile: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    last_transition_event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

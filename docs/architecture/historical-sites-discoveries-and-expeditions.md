@@ -1,12 +1,12 @@
 # Historical Sites, Discoveries, and Expeditions
 
-**Status:** Architecture proposal, staged after the Memory interpretation vertical slice  
+**Status:** Architecture contract; site projection and deterministic expedition resolution are implemented in the current slice
 **Authority:** Deterministic backend and canonical event history  
 **Scope:** Historical sites, expedition evidence, contested/lost/rediscovered interpretations, and later shared-world consequences
 
-**Resolved product decisions (2026-10-12):** Expeditions never create sites. Site creation is limited to qualifying canonical events in the source families listed in Section B. The player selects eligible expedition members, leader, and strategy; the server validates sect ownership and eligibility. Exact event predicates, site visibility/access policy, persistence, and runtime materialization remain implementation work.
+**Resolved product decisions (2026-10-12):** Expeditions never create sites. Site creation is limited to qualifying canonical events in the source families listed in Section B. The player selects eligible expedition members, leader, and strategy; the server validates sect ownership and eligibility. See Section U.2 for the implemented resolution boundary and remaining profile-authoring requirements.
 
-This document is the canonical system design for connecting world history to sites, expeditions, and discoveries. It is a design contract, not a claim that the full system is implemented. The existing ruins evaluator is a pure domain prototype. The live implementation currently has a bounded evidence projection, research evidence from an explicitly assigned actor, an owner-scoped interpretation read model, and a player-facing Memory evidence panel.
+This document is the canonical system design for connecting world history to sites, expeditions, and discoveries. Not every source family or long-term interpretation feature is implemented. The current expedition slice adds a deterministic resolver worker for explicitly profiled sites, transactional canonical event/outbox and projection writes, relationship/memory materialization, artifact discovery events, and replay coverage. It does not infer missing source profiles or apply unmodeled health/prestige/affinity state.
 
 ## A. Executive Vision
 
@@ -62,18 +62,17 @@ No single player owns an unclaimed shared-world site merely because their client
 
 ## C. Site Lifecycle
 
-Site lifecycle is a graph of deterministic transitions, not a single progression ladder:
+Historical Sites V1 uses exactly five persisted states:
 
-- `active`: functional original place.
-- `damaged`: usable or occupied, but materially changed by a canonical event.
-- `abandoned`: no active steward is recorded.
-- `ruin`: structural failure is canonically recorded.
-- `buried` / `inaccessible`: access is blocked by an event or verified condition.
-- `recovered`: access or stewardship is restored; this does not erase prior history.
-- `repurposed`: a canonical action assigns a new use while preserving the original identity.
-- `exhausted`: no further recoverable site evidence is available under the current site version.
+- `active`: a verified, established, or currently functioning place.
+- `declining`: a committed event records material damage or weakening.
+- `ruined`: a committed destruction or terminal collapse is recorded.
+- `lost`: canonical evidence records that the location or its recoverable record is lost.
+- `recovered`: a canonical source event records renewed access or stewardship; prior history is retained.
 
-Transitions require a canonical source event and are idempotent by `(source_event_id, site_id, transition_kind)`. A site may be damaged, recovered, and damaged again. Current state is a projection; the transition/event history is authoritative. Names, physical descriptions, and cultural terminology are presentation fields and cannot alter transition rules.
+`SiteLifecycle` validates state transitions. Every `SiteEvolution` stores the site ID, cause-event ID, deterministic evolution/event ID, prior and next state, source family, reason, and site version. `HistoricalSite.lifecycle_state` is the current projection; `site_evolutions` and canonical `historical_site.evolved` events are the replayable transition history. Evolution IDs derive from the source event, site, and target state.
+
+Site origin is restricted to five structured source families: committed disaster impact, verified discovery, committed terminal collapse, committed war resolution with site impact, and established migration. `SiteOriginEventProducer.record_source_outcome` is the internal source writer for verified discovery, collapse, war, and settlement outcomes; it validates family facts and emits stable root kinds (`discovery.verified`, `sect.collapse`, `war.resolved`, `migration.settled`). The worker derives dedicated `historical_site.origin.*` events only from those root kinds. Ordinary `DISCOVERY` and `CONFLICT` events are never upgraded by label. Each origin predicate requires family-specific committed/verified facts, subject, region, sect provenance, and visibility exposure. Private origins require a sect; regional/world origins require explicit public exposure. The owning gameplay system must call the source writer only after its deterministic rule has committed the corresponding outcome. There is deliberately no expedition origin predicate or event kind.
 
 ## D. Ruin and Expedition System
 
@@ -105,24 +104,24 @@ The current `MemoryInterpretation` (`living_legacy`, `open_knowledge`) is a narr
 
 ## F. Contested Discovery Architecture
 
-A contest exists when two or more interpretations independently meet their evidence predicates. The projection stores each candidate's score and bounded supporting/contradicting source IDs. `contested` has no selected winner.
+`InterpretationCandidate` is a stable candidate key in a `DiscoveryContest` and must cite canonical event IDs with an explicit evidence kind and polarity. Candidate creation validates each event is in the discovery's sect and contains exactly one matching structured `interpretation_evidence` declaration. Model output, narrative prose, untagged events, and cross-sect evidence are never accepted.
 
-Potential future terminal/continuing states include consensus, permanent dispute, reconciled/synthesized interpretation, and lost/fragmented knowledge. These are design targets, not current runtime states. A contest does not create an automatic schism. Schism, reconciliation, or consensus can change only through a later canonical social/political event with an explicit deterministic rule.
+`ResolutionEngine` applies fixed, versioned evidence weights, deduplicates support by canonical source event, and preserves contradiction as a separate score and citation list. A candidate needs at least two independent supporting events and positive net score to count as independently supported. Scores are deterministic audit/ranking facts and never choose an outcome by themselves. Consensus requires exactly one independently supported reading; permanent dispute retains all independently supported alternatives; schism requires an explicit canonical resolution directive naming at least two supported readings; synthesis requires a new independently supported candidate that declares and cites at least two supported component readings. Every resolution directive cites canonical evidence events and uses an outcome-specific event kind. No AI-generated reasoning or automatic schism/gameplay effect is permitted.
 
 ## G. Contested Discovery Flow
 
-1. Canonical events and materialized memories produce typed, attributed evidence.
-2. Deterministic hypothesis predicates select eligible candidate readings.
-3. Candidate scores aggregate bounded evidence strength and independence; repeated copies of one event do not create independent support.
-4. Contradicting evidence is retained, not subtracted until invisible.
-5. One eligible candidate yields `single`; multiple eligible candidates yield `contested`; none yields `none`.
-6. Resolution, if designed later, requires canonical acts such as investigation, public testimony, teaching, archive comparison, reconciliation, or destruction. It is never decided by an LLM or by numeric tie-break alone.
+1. Canonical same-sect events carry exact `interpretation_evidence` facts.
+2. `DiscoveryContestService.record_candidate` validates citations, stores immutable candidate/evidence rows, and appends `discovery.contest.candidate` with an outbox row atomically.
+3. `ResolutionEngine` computes fixed weighted scores using distinct source events; duplicate copies of one event do not increase support.
+4. Contradicting citations remain visible and are not erased by net scores.
+5. A separate canonical outcome-specific resolution-evidence event cites supporting sources; unsupported or mismatched outcome directives are rejected.
+6. `DiscoveryContestService.resolve` records the deterministic resolution snapshot and appends `discovery.contest.resolved` plus outbox atomically. Replay returns the same resolution ID without duplicate effects.
 
 A score ranks evidence support for display/analysis. It is not a percentage truth probability, gameplay power, or mandate to select a winner.
 
 ## H. Evidence Data Model
 
-These are logical entities. The first prototype stores a bounded evidence and interpretation projection in `sects.evolution_identity_summary`; it does not yet persist these as separate tables.
+Sect profile `MemoryInterpretation` remains a separate bounded read projection. Contested discovery records below are persisted separately and do not overwrite that profile.
 
 | Entity | Purpose and essential fields | Relationships / persistence |
 | --- | --- | --- |
@@ -130,9 +129,10 @@ These are logical entities. The first prototype stores a bounded evidence and in
 | `EvidenceRecord` | Stable evidence ID, kind, event ID, actor ID/role, qualifier, bounded contribution, timestamp, schema version | Derived from one or more event facts; replay-safe projection |
 | `EvidenceActor` | Explicit participant UUID, canonical role, attribution basis | References event participant; never inferred from prose |
 | `HypothesisEvidence` | Hypothesis key, evidence IDs, support/opposition role, deterministic predicate version | Derived link/projection; rebuildable |
-| `InterpretationCandidate` | Candidate key, score, support/contradiction event IDs, supporting actors, evidence kinds | Bounded candidate projection under a concept |
-| `DiscoveryContest` | Concept, candidate set, contest status, opened/resolved event IDs, resolver version | Later aggregate/projection; not implemented |
-| `DiscoveryRecord` | Stable discovery ID, lifecycle state, candidate/consensus, provenance, timestamps | Later projection linked to canonical evidence and resolution events |
+| `InterpretationCandidate` | Stable key, cited event IDs, evidence kind/polarity, optional synthesis components | `interpretation_candidates` and `interpretation_evidence`; citations validated against canonical source facts |
+| `DiscoveryContest` | Discovery/sect, open/resolved status, outcome, version, last event | `discovery_contests`; one contest per persisted discovery |
+| `ContestResolution` | Outcome, selected/component keys, canonical directive citations, score snapshot, ruleset version | `discovery_contest_resolutions` and canonical `discovery.contest.resolved` |
+| `DiscoveryRecord` | Stable discovery ID, lifecycle state, candidate/outcome, provenance, timestamps | `lost_discoveries`, linked canonical source events and resolution records |
 | `HistoricalScar` | Scar ID/type, cause event IDs, site/sect/region scope, start/end or persistence state | Later projection; context/history signal, not permanent buff |
 | `DiscoveryFragment` | Fragment ID/type, source event/site, holder/access scope, completeness, verification evidence IDs | Later site/evidence projection; no player-invented source |
 | `HistoricalSite` | Site ID/kind, source event ID, region, scope/owner, lifecycle state/version, access, artifacts | Future persistence plus append-only transition facts |
@@ -190,9 +190,13 @@ Avoid fixed recipes. Candidate predicates should be authored as evidence require
 
 ## O. Legendary Discoveries
 
-Creation, Chaos, Rebirth, Forgotten Paths, Paradox, Oblivion, Origin, Fate, and Infinity are concept examples only. They are not fixed recipes, content commitments, direct power tiers, or current runtime keys.
+The implemented concept set is `Creation`, `Paradox`, `Fate`, `Infinity`, `Origin`, `Oblivion`, and `Rebirth`. They are evidence hypotheses, not progression-tree nodes, rarity tiers, or unlock recipes. `LegendaryDiscoveryService` consumes caller-selected canonical source IDs whose structured `legendary_evidence` facts name an explicit `generation_id`, evidence kind, polarity, bounded weight, and concept. The special concept key `*` is allowed only for a validated archive-loss scar; that generic scar can support concepts already evidenced by traditions/discoveries, but cannot create a candidate by itself. Generation IDs are source facts; the evaluator never infers generations from wall-clock years, names, prose, or actor order. Legacy history without generation/source annotations remains insufficient.
 
-A future rare interpretation needs diverse independent evidence, multiple historical conditions, explicit risk/counterplay, bounded exposure, and a documented failure mode. Same named concepts can yield different contested readings by history. PvE/PvP effects must create choices and vulnerabilities, not dominant meta bonuses. No rarity lottery or hand-authored combo table may override evidence predicates.
+Eligibility requires at least three distinct generations; tradition evidence in at least two generations; discovery evidence in at least two generations; at least one historical scar; at least one independently sourced counter-evidence event; and a positive capped support-minus-counter score. Historical-scar evidence currently qualifies only from a committed archive-destruction event with recorded losses. Traditions must be established canonical tradition events; discovery evidence must be an established/discovered sect-evolution or lost-discovery lifecycle event; counter-evidence must be a separate canonical event with a structured counterevidence basis. Each source event can contribute to only one generation and one polarity per candidate. Per-generation/per-kind and total evidence caps limit repetition strategies.
+
+Emergent output carries a deterministic advantage key and a paired vulnerability key. These are bounded historical options/risks recorded in the history projection, not direct combat/economy modifiers. Each advantage has an explicit countervulnerability, such as requiring verified sources to restore lost knowledge or leaving reconstructed traditions exposed to new counterevidence. If multiple concepts independently meet the evidence predicate, every eligible concept is marked `contested`; no score chooses a winner. No AI-generated reasoning, rarity roll, fixed mastery combination, or progression tree participates.
+
+Persistence: migration `2026_10_21_0040_legendary_discoveries.py` adds the current legendary projection, source evidence links, and append-only evaluation snapshots. `LegendaryDiscoveryEvaluatedEvent` records all cited event IDs, generation IDs, support/counter scores, status, paired tradeoff keys, and ruleset version through the transactional outbox. Deterministic replay coverage is in `tests/unit/domain/test_legendary_discoveries.py` and `tests/integration/test_legendary_discoveries_postgres.py`.
 
 ## P. PvE Impact Design
 
@@ -247,6 +251,51 @@ Evidence/discovery:
 
 Rediscovery later consumes authorized fragments and records a new canonical verification/reinterpretation event. No flow creates a site or discovery from generated prose.
 
+## U.4 Lost Discoveries V1 Event Flow
+
+`LostDiscovery` is a sect-scoped current-state projection keyed by `(sect_id, discovery_key)` and anchored to its original canonical source event. Its lifecycle is `unknown -> hypothesis -> discovery -> tradition -> legacy -> lost -> fragmented -> rediscovered`; `rediscovered` may later become `lost` again. Losing a discovery changes availability and state only. It never deletes or rewrites the original discovery or its source history.
+
+Only dedicated canonical cause events advance the lifecycle: `discovery.hypothesis`, `discovery.milestone`, `discovery.forgotten`, `discovery.fragment.recorded`, `discovery.recovery.evidence`, and `discovery.rediscovered`. Generic event labels or narrative prose do not create these facts. Each transition stores its source event ID, deterministic event ID, prior/next state, and monotonically increasing version in `discovery_transitions`; the same transaction appends a `discovery.lifecycle.transition` event and outbox row.
+
+`DiscoveryFragment` requires a canonical `discovery.fragment.recorded` source event and a non-empty structured content mapping. Content is stored as a canonical SHA-256 digest, not as trusted prose. `RecoveryEvidence` requires a separate canonical `discovery.recovery.evidence` source event, a supported evidence kind, same-sect provenance, and an existing fragment ID. The `discovery.rediscovered` transition is rejected unless at least one valid recovery evidence record cites a persisted fragment and comes from a different event than the transition itself. Replaying any source event returns the original deterministic transition/evidence IDs without duplicate rows.
+
+Persistence: migration `2026_10_21_0038_lost_discoveries.py` creates `lost_discoveries`, `discovery_transitions`, `discovery_fragments`, and `discovery_recovery_evidence`. `LostDiscoveryService` owns transaction-level source validation and materialization; `src/wuxia/domain/discoveries/lifecycle.py` is the pure rules contract. PostgreSQL replay and evidence-rejection coverage is in `tests/integration/test_lost_discovery_postgres.py`.
+
+```mermaid
+flowchart TD
+	A[Canonical discovery source] --> B[discovery.hypothesis]
+	B --> C[discovery.lifecycle.transition: hypothesis]
+	C --> D[discovery.milestone events: discovery / tradition / legacy]
+	D --> E[discovery.forgotten]
+	E --> F[discovery.lifecycle.transition: lost]
+	F --> G[Canonical fragment-recorded event + structured digest]
+	G --> H[discovery.lifecycle.transition: fragmented]
+	H --> I[Separate canonical recovery-evidence event]
+	I --> J{Evidence cites persisted fragment?}
+	J -->|no| K[Reject; remain fragmented]
+	J -->|yes| L[discovery.rediscovered]
+	L --> M[discovery.lifecycle.transition: rediscovered]
+	M -. forgotten again, preserving history .-> E
+```
+
+	## U.5 Contested Discovery Event Flow
+
+	```mermaid
+	flowchart TD
+		A[Canonical source event with interpretation_evidence] --> B[Validate sect, discovery, candidate key, kind, polarity]
+		B --> C[Persist immutable InterpretationCandidate and citations]
+		C --> D[discovery.contest.candidate event plus outbox]
+		C --> E[ResolutionEngine fixed weights and distinct-source scores]
+		E --> F[Keep support and contradiction separately]
+		F --> G[Outcome-specific canonical resolution-evidence event]
+		G --> H{Explicit directive cites supported sources and passes outcome rules?}
+		H -->|No| I[Reject; contest remains open]
+		H -->|Yes| J[Persist deterministic resolution snapshot]
+		J --> K[discovery.contest.resolved event plus outbox]
+		K --> L[Consensus / Permanent Dispute / Schism / Synthesis]
+		E -. score alone never selects outcome .-> L
+	```
+
 ## U.1 Mobile PWA and Offline Policy
 
 The game is expected to evolve as an installable mobile PWA. Historical-site UX must work at narrow phone widths, touch-first, and under intermittent connectivity without weakening server authority.
@@ -277,7 +326,7 @@ Proposed phases:
 
 Counterfactual test: equalize mastery/capability state at the end of two fixtures, vary only source event/fragment history, and assert distinct candidate support/provenance. Do not add PvE/PvP effects in this vertical slice.
 
-The product choices are fixed: only the approved canonical historical-event families create sites, and the player selects the expedition roster/leader. The archive-fire predicate, passive persistence, projection worker, and owner-scoped site read route are implemented. Other producer families, expedition roster persistence/mutation, outcome materialization, and site-related gameplay effects remain implementation work; this document does not claim them to be live.
+The product choices are fixed: only the five approved canonical source families create sites, and the player selects the expedition roster/leader. The typed family predicates, site/evolution persistence, canonical `historical_site.created` and `historical_site.evolved` events, archive-fire projection, family-specific origin projection worker, and owner-scoped site read route are implemented. Existing archive-fire is the only pre-existing source producer wired end-to-end; discovery/collapse/war/migration producers must emit their dedicated typed origin events with the required structured facts. Ordinary generic discoveries and expeditions cannot create sites.
 
 ## W. Acceptance Criteria
 
@@ -296,11 +345,109 @@ The product choices are fixed: only the approved canonical historical-event fami
 
 ## X. Long-Term Roadmap
 
-1. **Producer contracts:** add the structured source fields/predicates above to owning event producers and test positive, near-miss, and replay/duplicate cases; most families are not currently emitted as qualifying facts.
-2. **Persistence:** site identity/lifecycle and player-selected expedition command inputs with ownership checks, idempotency, and replay tests.
-3. **Materialization:** invoke the existing deterministic resolver only from the owning lifecycle worker; write event, participants, artifact links, site state, and evidence projection atomically.
-4. **Evidence breadth:** add only producer-backed kinds and predicates; maintain contested/none/single semantics.
-5. **Historical knowledge lifecycle:** fragments, loss, rediscovery, synthesis/reconciliation as explicit event-driven projections.
+1. **Producer integration:** invoke `SiteOriginEventProducer.record_source_outcome` from the owning verified-discovery, collapse, war-resolution, and migration-settlement workflows once those gameplay workflows exist. The typed source writer and worker projection are implemented; no prose or generic event label may synthesize qualifying facts.
+2. **Persistence:** site identity/lifecycle and player-selected expedition command inputs with ownership checks, idempotency, and replay tests are implemented for the current slice.
+3. **Materialization:** the worker invokes deterministic resolution and writes canonical outcome/discovery events, participants, memories, relationship changes, site state, and outbox rows atomically. Artifact acquisitions are recorded in discovery payloads rather than a normalized inventory table.
+4. **Evidence breadth:** add only producer-backed interpretation kinds/predicates; preserve distinct support and contradiction sources.
+5. **Historical knowledge lifecycle:** loss, fragments, recovery evidence, and rediscovery are implemented; future work includes authorized read APIs and history reconstruction.
 6. **Player experience:** site dossier/planner, evidence trail, contest history, and privacy-aware source links.
 7. **Shared world/PvE/PvP:** separate designs for site competition and counterplay; no automatic power meta.
 8. **Operations:** measure storage, projection size, replay duration, query authorization, and worker costs before expanding taxonomy or granularity.
+
+## U.6 Contested Discoveries V1
+
+`DiscoveryContest` is one per persisted `LostDiscovery`. `DiscoveryContestService.record_candidate` requires a stable lowercase candidate key and canonical source events in the discovery's sect. Each source must declare exactly one matching `interpretation_evidence` item containing discovery ID, candidate key, evidence kind, and polarity. Candidate identity/citations are immutable; a changed reading requires a new key. Evidence kinds and weights are fixed in `src/wuxia/domain/discoveries/contests.py`: primary record (3), verified fragment (2), independent record (2), witness testimony (1). For each candidate, only the maximum weight per canonical source event and polarity is counted. At least two distinct supporting events and positive net score are required for independent support. Contradictions are retained separately.
+
+Resolution is never inferred from scores. `record_resolution_evidence` validates actor ownership and the proposed outcome against the current candidate evidence, then appends a typed outcome event (`discovery.contest.resolution.consensus`, `.permanent_dispute`, `.schism`, or `.synthesis`). `resolve` revalidates the event kind, contest, evidence-source IDs, and supported candidate set before writing the resolution snapshot and `discovery.contest.resolved`. Consensus requires exactly one supported candidate; permanent dispute retains every supported candidate; schism explicitly names at least two supported readings; synthesis cites at least two supported components and a separately supported synthesized candidate with source evidence drawn from those components. No AI reasoning, numeric winner selection, automatic schism, or gameplay effect is produced.
+
+Migration `2026_10_21_0039_discovery_contests.py` persists contests, immutable candidates, canonical citations, and resolution snapshots. Candidate and resolution canonical events/outbox rows are written atomically with projections. Replay keys are deterministic from discovery/candidate identity or resolution idempotency key; exact replay returns the original IDs, while changed content under a reused identity is rejected. PostgreSQL replay coverage is in `tests/integration/test_discovery_contests_postgres.py`; deterministic scoring/outcome coverage is in `tests/unit/domain/test_discovery_contests.py`.
+
+```mermaid
+flowchart TD
+	A[Same-sect canonical event with structured interpretation_evidence] --> B[Validate discovery, candidate, evidence kind, polarity]
+	B --> C[Persist immutable candidate and cited event links]
+	C --> D[discovery.contest.candidate plus outbox]
+	C --> E[Fixed weighted scoring by distinct source event]
+	E --> F[Preserve support and contradiction separately]
+	F --> G[Outcome-specific canonical resolution-evidence event]
+	G --> H{Explicitly cites supported candidates and source evidence?}
+	H -->|No| I[Reject; keep contest open]
+	H -->|Yes| J[Persist ruleset-versioned resolution snapshot]
+	J --> K[discovery.contest.resolved plus outbox]
+	K --> L[Consensus / Permanent Dispute / Schism / Synthesis]
+	E -. score never chooses truth .-> L
+```
+
+## U.7 Legendary Discoveries Event Flow
+
+```mermaid
+flowchart TD
+	A[Canonical tradition / discovery / archive scar / counter-evidence events] --> B[Explicit legendary_evidence facts include generation IDs]
+	B --> C[Validate source family, sect, generation, polarity and scar predicate]
+	C --> D[Cap duplicate evidence per source, generation and kind]
+	D --> E[Require 3 generations, multi-generation traditions/discoveries, scar and counter-evidence]
+	E --> F[Deterministic concept scoring with fixed ruleset]
+	F --> G{One or more concepts eligible?}
+	G -->|No| H[Persist insufficient evidence evaluation]
+	G -->|One| I[Persist emergent LegendaryDiscovery]
+	G -->|Several| J[Persist all as contested; select no winner]
+	I --> K[Paired advantage and vulnerability keys]
+	J --> K
+	K --> L[Canonical legendary_discovery.evaluated event and outbox]
+	F -. Never infer from prose, calendar time, or a progression tree .-> G
+```
+
+## U.8 World History Engine V1
+
+`WorldHistoryEngine.record_evidence` is the source-owner boundary. A producer supplies a persisted same-sect canonical event ID, entity ID, explicit source-generation ID, evidence kind, polarity, and bounded weight. The engine requires the exact matching `world_history_evidence` declaration on that source event, then validates the source/entity relationship for sites, committed archive-loss scars, persisted fragments, legendary evaluations, rediscoveries, established traditions, or structured counter-evidence. Untagged events and prose contribute nothing. Evidence IDs derive deterministically from source/entity/generation/type/polarity; replay does not duplicate the evidence row or canonical evidence event.
+
+At a real cohort boundary, the sect owner calls `open_generation` with a new generation ID and explicit ancestor IDs. Empty lineage, self-ancestry, non-owner calls, or lineage with no previously recorded world-history evidence are rejected. The stable `world.generation.opened` event records the lineage. In the same transaction, `HistoryReducer` filters to those source generations, deduplicates and bounds evidence, `LegacyProjector` rebuilds the per-generation legacy projection, and `HistoricalImpactEngine` derives cited future options and vulnerabilities. Future impacts are context-only and do not mutate combat, economy, ownership, or progression.
+
+The persisted lifecycle is `canonical source event -> validated HistoryEvidence -> world_history_evidence -> explicit world.generation.opened -> HistoryReducer -> LegacyProjector -> HistoricalImpactEngine -> generation legacy/impact projections and canonical events`. Tables `world_history_evidence`, `world_history_legacy`, and `future_generation_impacts` are introduced by `2026_10_21_0041_world_history_engine.py`. Canonical projection kinds are `world.history.evidence.recorded`, `world.history.legacy.projected`, and `world.history.impact.projected`; all use the transactional outbox. Existing source adapters cover historical-site creation, committed archive loss, fragments, legendary evaluations, rediscovery transitions, established traditions, and counter-evidence. A source that lacks an explicit generation/evidence declaration contributes nothing. The archive-fire producer may attach a concept-neutral scar fact only when its owner provides `historical_generation_id` and loss is recorded.
+
+```mermaid
+flowchart TD
+	A[Canonical source event] --> B[Owner validates source-specific fact and generation]
+	B --> C[record_evidence checks exact world_history_evidence declaration]
+	C --> D[Persist evidence link + world.history.evidence.recorded/outbox]
+	D --> E[Owner opens generation with explicit ancestor IDs]
+	E --> F[world.generation.opened event]
+	F --> G[HistoryReducer deduplicates and bounds selected lineage]
+	G --> H[LegacyProjector writes rebuildable legacy]
+	H --> I[HistoricalImpactEngine writes cited future options/vulnerabilities]
+	I --> J[Legacy and impact projection events/outbox]
+	J --> K[Future cohort receives historical context only]
+	B -. Missing tag or invalid source .-> L[No evidence contribution]
+```
+
+Tests: `tests/unit/domain/test_world_history_engine.py` and `tests/integration/test_world_history_engine_postgres.py`.
+
+## U.2 Implemented Expedition Resolution Flow
+
+`POST /api/v1/sects/{sect_id}/historical-sites/{site_id}/expeditions` validates the current visible site, owner, selected leader, unique roster, and sect ownership. It stores an idempotent `expedition_submissions` row and returns `202 submitted/pending`. The worker claims pending rows with row locks and `SKIP LOCKED`, locks each site, rechecks private-site ownership and readiness, and records stable blocker codes instead of inventing absent inputs. An expedition can only reference a site created by one of the approved source families.
+
+The resolver accepts only schema-version 1 site profiles. Combat power uses the existing realm combat formula with a zero random roll and only explicit persisted `combat_power` skill modifiers; generic skill categories are not treated as mastery. Mastery requires an exact `latent_affinity` category/value match to the site's primary affinity. Mentorship requires reciprocal, selected-roster `MENTOR`/`DISCIPLE` relationship rows. Investigation progress is clamped to the documented preparation multiplier. The outcome event records the submission hash, source site event, site/profile versions, each member's power sources, mastery evidence, mentor-edge IDs, multipliers, artifact IDs, outcome, and resulting site version.
+
+One transaction appends the stable UUID5 expedition event and (only on successful artifact recovery) a causally linked discovery event to `world_events` and the transactional outbox; writes corresponding `events` and participant projections; applies deterministic relationship interactions and their provenance-bearing relationship events; creates memories linked to their source event; and marks the submission resolved with its outcome and event IDs. Successful resolution of an existing declining/ruined site emits a separate site-evolution event to `recovered`; the expedition is never an origin. Replaying a resolved submission creates no additional effects. Failed attempts leave the site in its prior V1 state; blocked inputs remain pending and are retried fairly.
+
+Current limits: site profile authoring remains explicit and is not generated from prose; generic character attributes and a health/injury state model do not exist, so they are not fabricated. Artifact acquisitions are recorded in discovery payloads rather than a normalized inventory table. The worker records the existing deterministic evaluator's prestige/affinity values as outcome facts, but does not mutate a dedicated prestige or affinity balance because no such canonical resource projection is defined here. No random reward selection occurs.
+
+## U.3 Historical Sites V1 Event Flow
+
+```mermaid
+flowchart TD
+	A[Canonical source outcome] --> B[Typed root event with structured source facts]
+	B --> C[Transactional outbox]
+	C --> D[SiteOriginEventProducer validates and emits stable historical_site.origin event]
+	D --> E[Family predicate and visibility validation]
+	E -->|qualifies| F[HistoricalSite current-state row]
+	F --> G[SiteEvolution origin ledger row]
+	G --> H[historical_site.created + historical_site.evolved canonical events]
+	H --> I[Transactional outbox and replay-safe consumers]
+	I --> J[Owner-scoped site read model]
+	J --> K[Optional player-selected expedition]
+	K --> L[Canonical expedition result]
+	L -->|successful recovery| M[SiteLifecycle transition to recovered]
+	M --> N[SiteEvolution row + historical_site.evolved event]
+	L -. never creates .-> F
+```

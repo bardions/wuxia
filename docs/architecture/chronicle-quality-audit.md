@@ -12,7 +12,7 @@
 4. **Budget fitting stopped too early.** One fact line that exceeded remaining character budget stopped selection, even if later compact facts would fit.
 5. **Sparse-day prose filled gaps with unsupported anticipation.** Default hooks predicted tomorrow's sparring, trials, rumors, and lineage/social effects without a canonical scheduled event.
 6. **Repeated prose could survive grounding.** Grounding checks factual support, not exact repeated paragraphs.
-7. **Memory coverage remains intentionally indirect in the daily narrative.** Selected canonical memory signals influence event ranking and agent-journal entries. Their summaries are not inserted into the LLM's daily Chronicle prompt; doing so needs explicit memory-aware grounding.
+7. **Memory coverage is intentionally bounded and subjective.** Selected canonical memory signals influence event ranking and journals; a source-linked shortlist may also enter the LLM prompt only as an explicitly attributed recollection, enforced by the memory-aware grounding contract below. It is not objective proof of the remembered event.
 
 ## Implemented Deterministic Ranking
 

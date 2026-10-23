@@ -177,6 +177,38 @@ export function OperationsScreen() {
             />
           </div>
 
+          <section className="mt-8 border-y border-[var(--border-subtle)] py-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-lg font-bold">Alpha Funnel</h2>
+              <span className="font-mono text-xs text-[var(--text-muted)]">Unique players · {data.metric_date}</span>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4 lg:grid-cols-8">
+              <Metric label="Registered" value={String(data.registration_players ?? 0)} detail="Players registered today." />
+              <Metric label="Onboarded" value={String(data.onboarding_completed_players ?? 0)} detail="Players who completed the Arrival Letter." />
+              <Metric label="Day Enqueued" value={String(data.daily_runs_enqueued_players ?? 0)} detail="Players who enqueued a daily simulation." />
+              <Metric label="Actions" value={String(data.action_submitted_players ?? 0)} detail="Players who submitted a sect action." />
+              <Metric label="Chronicles Opened" value={String(data.chronicle_open_players ?? 0)} detail="Players who opened the Chronicle." />
+              <Metric label="Sites Viewed" value={String(data.historical_sites_viewed_players ?? 0)} detail="Players who opened Historical Sites." />
+              <Metric label="Expeditions" value={String(data.expeditions_submitted_players ?? 0)} detail="Players who submitted a site expedition." />
+              <Metric label="Results Viewed" value={String(data.expedition_results_viewed_players ?? 0)} detail="Players who viewed a resolved expedition result." />
+            </div>
+            <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3 lg:grid-cols-6">
+              <Metric label="Registration → Onboarding" value={formatPercent(data.registration_to_onboarding_rate ?? 0)} detail="Same-day unique-player conversion." />
+              <Metric label="Onboarding → Daily Run" value={formatPercent(data.onboarding_to_daily_run_rate ?? 0)} detail="Same-day unique-player conversion." />
+              <Metric label="Action → Chronicle Open" value={formatPercent(data.action_to_chronicle_open_rate ?? 0)} detail="Same-day unique-player conversion." />
+              <Metric label="Site → Expedition" value={formatPercent(data.site_to_expedition_rate ?? 0)} detail="Same-day unique-player conversion." />
+              <Metric label="Expedition → Result" value={formatPercent(data.expedition_to_result_rate ?? 0)} detail="Same-day unique-player conversion." />
+              <Metric label="Time to First Chronicle" value={`${((data.avg_time_to_first_chronicle_seconds ?? 0) / 60).toFixed(1)}m`} detail="Average registration-to-first-Chronicle time for today's first Chronicles." />
+            </div>
+          </section>
+
+          <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric label="Storyteller Fallbacks" value={String(data.storyteller_fallbacks ?? 0)} detail="Daily chronicles rendered with deterministic fallback." />
+            <Metric label="Storyteller Failures" value={String(data.storyteller_failures ?? 0)} detail="Fallbacks specifically caused by a storyteller generation failure." warning={(data.storyteller_failures ?? 0) > 0} />
+            <Metric label="Simulation Failures" value={String(data.simulation_failures)} detail="Daily runs currently failed or dead-lettered." warning={data.simulation_failures > 0} />
+            <Metric label="Worker Failure Ticks" value={String(data.worker_failure_ticks ?? 0)} detail={`${data.worker_failures ?? 0} loop failures recorded across worker ticks.`} warning={(data.worker_failures ?? 0) > 0} />
+          </section>
+
           <section className="mt-8 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 sm:p-6">
             <h2 className="font-serif text-lg font-bold">Alert Thresholds</h2>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
