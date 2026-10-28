@@ -81,7 +81,7 @@ export function HistoricalSitesScreen() {
 
   return (
     <AppShell headerTitle="Historical Sites" headerSubtitle="Field records and expeditions">
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-5xl space-y-8 px-4 py-6 sm:px-6">
         {!sect && <p className="text-sm text-[var(--text-secondary)]">Create a sect to view its site records.</p>}
         {sites.isLoading && <p className="text-sm text-[var(--text-secondary)]">Loading site records...</p>}
         {sites.isError && <p role="alert" className="text-sm text-[var(--cinnabar)]">Site records could not be loaded. Refresh to retry.</p>}
@@ -139,7 +139,7 @@ export function HistoricalSitesScreen() {
               <div className="mt-5 space-y-4">
                 <label className="block text-sm text-[var(--text-primary)]">
                   Leader
-                  <select value={chosenLeader} onChange={(event) => setLeaderId(event.target.value)} className="mt-1 block w-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-sm">
+                  <select value={chosenLeader} onChange={(event) => setLeaderId(event.target.value)} className="mt-1 block min-h-11 w-full border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-sm">
                     <option value="">Choose a leader</option>
                     {(agents.data ?? []).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
                   </select>
@@ -148,7 +148,7 @@ export function HistoricalSitesScreen() {
                   <legend className="mb-2 text-sm text-[var(--text-primary)]">Expedition roster</legend>
                   <div className="max-h-48 space-y-2 overflow-y-auto border border-[var(--border-subtle)] p-3">
                     {(agents.data ?? []).map((agent) => (
-                      <label key={agent.id} className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                      <label key={agent.id} className="flex min-h-11 items-center gap-2 text-sm text-[var(--text-secondary)]">
                         <input type="checkbox" checked={agent.id === chosenLeader || memberIds.includes(agent.id)} disabled={agent.id === chosenLeader} onChange={() => toggleMember(agent.id)} />
                         <span>{agent.name}</span>
                         {agent.id === chosenLeader && <span className="text-xs">Leader</span>}
@@ -160,14 +160,14 @@ export function HistoricalSitesScreen() {
                   <legend className="mb-2 text-sm text-[var(--text-primary)]">Strategy</legend>
                   <div className="flex gap-4">
                     {(["grouped", "split"] as const).map((value) => (
-                      <label key={value} className="flex items-center gap-2 text-sm capitalize text-[var(--text-secondary)]">
+                      <label key={value} className="flex min-h-11 items-center gap-2 text-sm capitalize text-[var(--text-secondary)]">
                         <input type="radio" name="expedition-strategy" value={value} checked={strategy === value} onChange={() => setStrategy(value)} />
                         {value}
                       </label>
                     ))}
                   </div>
                 </fieldset>
-                <button type="button" disabled={!canSubmit} onClick={sendExpedition} className="inline-flex items-center gap-2 border border-[var(--jade)] bg-[var(--jade)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" disabled={!canSubmit} onClick={sendExpedition} className="inline-flex min-h-11 items-center gap-2 border border-[var(--jade)] bg-[var(--jade)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50">
                   {submit.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
                   Submit expedition
                 </button>
@@ -203,7 +203,7 @@ export function HistoricalSitesScreen() {
             })}
           </ul>
         </section>
-      </main>
+      </div>
     </AppShell>
   );
 }

@@ -5,31 +5,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bell,
-  BookOpen,
   ChevronDown,
   ChevronRight,
   CircleHelp,
   Compass,
   EyeOff,
-  Handshake,
-  History,
-  Home,
   Lock,
-  MessageSquare,
   Mountain,
   ScrollText,
   Settings,
   ShieldAlert,
   Sparkles,
   Sun,
-  Swords,
-  Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { useEvents, useNotificationSummary, useNotifications, usePlayer, useRelationshipHistory } from "@/lib/hooks";
-import { canReveal, evaluateMilestones, getSectDay } from "@/lib/early-game";
-
-const historyLayerEnabled = process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true";
+import { useAppShellData } from "@/components/layout/app-shell-data";
+import {
+  getCoreNavigationItems,
+  getMobileNavigationItems,
+  getRealmNavigationItems,
+} from "@/components/layout/app-shell-navigation";
+import { getAppShellPolicy, isAppShellRouteActive } from "@/components/layout/app-shell-policy";
 
 function useIsOffline() {
   const [isOffline, setIsOffline] = useState(false);
@@ -60,14 +56,6 @@ interface AppShellProps {
   action?: React.ReactNode;
 }
 
-interface NavItemConfig {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  badge?: number | string;
-  highlight?: boolean;
-}
-
 export function AppShell({
   children,
   headerTitle,
@@ -75,134 +63,24 @@ export function AppShell({
   action,
 }: AppShellProps) {
   const pathname = usePathname();
-  const player = usePlayer();
-  const sect = player.data?.sects[0];
-  const sectDay = getSectDay(sect);
-  const notifications = useNotifications();
-  const notificationSummary = useNotificationSummary();
-  const events = useEvents(sect?.id);
-  const relationships = useRelationshipHistory(sect?.id);
-
-  const milestoneState = evaluateMilestones({
+  const { sect, events, relationships, unreadCount } = useAppShellData();
+  const {
+    milestoneState,
+    momentumPercentage,
+    currentLockedRule,
+    showRealmSection,
+  } = getAppShellPolicy({
+    pathname,
     sect,
-    events: events.data || [],
-    relationships: relationships.data || [],
+    events,
+    relationships,
   });
-
-  const unreadCount =
-    notificationSummary.data?.unread_count ??
-    notifications.data?.filter((n) => n.unread).length ??
-    0;
-
-  const momentumPercentage =
-    sect && sect.momentum_cap > 0
-      ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
-      : 0;
-
   const isFoundingComplete = milestoneState.isFoundingComplete;
   const isRealmUnlocked = milestoneState.hasRealmUnlocked;
   const [fogExpanded, setFogExpanded] = useState(false);
-
-  const fullCoreNavItems: NavItemConfig[] = [
-    { href: "/", label: "Today", icon: Home },
-    { href: "/chronicles", label: "Chronicles", icon: BookOpen },
-    { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
-    { href: "/sect", label: "Sect & Traditions", icon: Mountain },
-    { href: "/sect/evolution", label: "Mastery Evolution", icon: Sparkles },
-    { href: "/agents", label: "Disciples & Elders", icon: Users },
-    ...(historyLayerEnabled ? [{ href: "/historical-sites", label: "Historical Sites", icon: Compass }] : []),
-    { href: "/story-chains", label: "Story Threads", icon: Compass },
-    { href: "/gossip", label: "Social & Gossip", icon: MessageSquare },
-    {
-      href: "/notifications",
-      label: "Notifications",
-      icon: Bell,
-      badge: unreadCount > 0 ? unreadCount : undefined,
-    },
-  ];
-
-  const coreNavItems: NavItemConfig[] = isFoundingComplete
-    ? fullCoreNavItems
-    : [
-        { href: "/", label: "Today", icon: Home },
-        { href: "/agents", label: "People", icon: Users },
-        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
-        ...(milestoneState.hasDecisionsUnlocked ? [{ href: "/decisions", label: "Decisions", icon: Swords, highlight: true }] : []),
-      ];
-
-  const realmNavItems: NavItemConfig[] = [
-    { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
-    { href: "/archive", label: "Realm Archive", icon: History },
-  ];
-
-  const mobileBottomNavItems = isFoundingComplete
-    ? [
-        { href: "/", label: "Today", icon: Home },
-        { href: "/chronicles", label: "Chronicle", icon: BookOpen },
-        { href: "/sect", label: "Sect", icon: Mountain },
-        { href: "/agents", label: "People", icon: Users },
-        ...(historyLayerEnabled ? [{ href: "/historical-sites", label: "Sites", icon: Compass }] : []),
-        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
-      ]
-    : [
-        { href: "/", label: "Today", icon: Home },
-        { href: "/agents", label: "People", icon: Users },
-        ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
-      ];
-
-  const isRouteActive = (href: string) => {
-    if (href === "/") {
-      return pathname === "/";
-    }
-    return pathname.startsWith(href);
-  };
-
-  const lockedRouteRules: { route: string; isUnlocked: boolean; requirement: string }[] = [
-    {
-      route: "/archive",
-      isUnlocked: milestoneState.hasAnnalsUnlocked,
-      requirement: "First seasonal snapshot or 10 days of chronicles",
-    },
-    {
-      route: "/decisions",
-      isUnlocked: milestoneState.hasDecisionsUnlocked,
-      requirement: "Completion of Founding Chapter 6 or explicit daily decision event",
-    },
-    {
-      route: "/diplomacy",
-      isUnlocked: milestoneState.hasRealmUnlocked,
-      requirement: "Sealing the Founding Charter and achieving Provincial Renown",
-    },
-    {
-      route: "/gossip",
-      isUnlocked: milestoneState.hasFirstRelationship,
-      requirement: "First interpersonal bond or discord event between cultivators",
-    },
-    {
-      route: "/operations",
-      isUnlocked: milestoneState.isFoundingComplete,
-      requirement: "Sealing the Founding Charter",
-    },
-    {
-      route: "/sect",
-      isUnlocked: milestoneState.isFoundingComplete,
-      requirement: "Completion of the 6 Founding Chapters",
-    },
-    {
-      route: "/historical-sites",
-      isUnlocked: milestoneState.isFoundingComplete,
-      requirement: "Completion of the Founding Chapters",
-    },
-    {
-      route: "/story-chains",
-      isUnlocked: milestoneState.isFoundingComplete || /^\/story-chains\/[^/]+$/.test(pathname),
-      requirement: "Completion of the Founding Era or active story thread",
-    },
-  ];
-
-  const currentLockedRule = lockedRouteRules.find(
-    (rule) => !rule.isUnlocked && (pathname === rule.route || pathname.startsWith(`${rule.route}/`))
-  );
+  const coreNavItems = getCoreNavigationItems(milestoneState, unreadCount);
+  const realmNavItems = getRealmNavigationItems();
+  const mobileBottomNavItems = getMobileNavigationItems(milestoneState);
 
   const visibleContent = currentLockedRule ? (
     <section className="mx-auto max-w-xl border-l-2 border-[var(--border-subtle)] py-8 pl-5 sm:pl-7 space-y-5">
@@ -333,7 +211,7 @@ export function AppShell({
         {/* Nav Links */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {coreNavItems.map((item) => {
-            const active = isRouteActive(item.href);
+            const active = isAppShellRouteActive(pathname, item.href);
             const Icon = item.icon;
             return (
               <Link
@@ -366,7 +244,7 @@ export function AppShell({
           })}
 
           {/* Later-era systems stay absent until their story has earned a place in the world. */}
-          {(milestoneState.hasAnnalsUnlocked || canReveal(sectDay, 10)) && (
+          {showRealmSection && (
             <div className="pt-3">
               <div className="border-t border-[var(--border-subtle)] pt-3 pb-1 px-3">
                 <div className="flex items-center justify-between">
@@ -395,7 +273,7 @@ export function AppShell({
               {(isRealmUnlocked || fogExpanded) && (
                 <div className="space-y-1 mt-1">
                   {realmNavItems.map((item) => {
-                    const active = isRouteActive(item.href);
+                    const active = isAppShellRouteActive(pathname, item.href);
                     const Icon = item.icon;
                     return (
                       <Link
@@ -467,7 +345,7 @@ export function AppShell({
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href={"/" as never}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)] lg:hidden active:scale-95 transition-transform"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--gold)] text-[var(--gold)] lg:hidden active:scale-95 transition-transform"
               aria-label="Home"
             >
               <Mountain className="h-4 w-4" />
@@ -506,7 +384,7 @@ export function AppShell({
             {/* Notification Bell */}
             <Link
               href={"/notifications" as never}
-              className="relative grid h-10 w-10 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+              className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
@@ -539,14 +417,14 @@ export function AppShell({
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         {mobileBottomNavItems.map((item) => {
-          const active = isRouteActive(item.href);
+          const active = isAppShellRouteActive(pathname, item.href);
           const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href as never}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center gap-1 px-3 py-1.5 text-[10px] font-medium transition-colors active:scale-95 ${
+              className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 px-1.5 py-1 text-[10px] font-medium transition-colors active:scale-95 ${
                 active
                   ? "text-[var(--jade)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"

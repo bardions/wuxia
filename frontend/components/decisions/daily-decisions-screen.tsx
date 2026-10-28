@@ -259,26 +259,33 @@ function DecisionCard({
   );
 }
 
-function formatReturnCountdown(expectedReturnAt?: string): { countdown: string; label: string } {
-  const targetDate = expectedReturnAt ? new Date(expectedReturnAt) : (() => {
-    const d = new Date();
-    d.setHours(24, 0, 0, 0);
-    return d;
-  })();
+function formatReturnTiming(expectedReturnAt?: string): {
+  timestamp: string;
+  label: string;
+  countdown: string | null;
+  overdue: boolean;
+} | null {
+  if (!expectedReturnAt) return null;
+  const targetDate = new Date(expectedReturnAt);
+  if (!Number.isFinite(targetDate.getTime())) return null;
 
-  const now = new Date();
-  const diffMs = Math.max(0, targetDate.getTime() - now.getTime());
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-  const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+  const diffMs = targetDate.getTime() - Date.now();
+  const overdue = diffMs <= 0;
+  const remainingMs = Math.max(0, diffMs);
+  const diffHours = Math.floor(remainingMs / (1000 * 60 * 60));
+  const diffMinutes = Math.floor((remainingMs % (1000 * 60 * 60)) / (1000 * 60));
 
-  const timeLabel = targetDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const isTomorrow = targetDate.getDate() !== now.getDate();
-  const datePrefix = isTomorrow ? "Tomorrow at " : "Today at ";
+  const countdown = overdue
+    ? null
+    : diffHours > 0
+      ? `${diffHours}h ${diffMinutes}m remaining`
+      : `${diffMinutes}m remaining`;
+  const label = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(targetDate);
 
-  const countdown = diffHours > 0 ? `${diffHours}h ${diffMinutes}m remaining` : `${diffMinutes}m remaining`;
-  const label = `${datePrefix}${timeLabel}`;
-
-  return { countdown, label };
+  return { timestamp: expectedReturnAt, countdown, label, overdue };
 }
 
 function DecisionSheet({
@@ -322,7 +329,8 @@ function DecisionSheet({
     research: "Lamps are being lit in the archive hall.",
   };
 
-  const returnInfo = formatReturnCountdown(result?.expected_return_at);
+  const isCompleted = result?.status === "resolved" || Boolean(result?.completed_at);
+  const returnInfo = result && !isCompleted ? formatReturnTiming(result.expected_return_at) : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
@@ -346,13 +354,13 @@ function DecisionSheet({
             onClick={onClose}
             aria-label="Close decision review"
             title="Close decision review"
-            className="grid h-9 w-9 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
+            className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className={`mt-5 grid gap-3 ${returnInfo ? "sm:grid-cols-2" : ""}`}>
           <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
             <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               Momentum Cost
@@ -366,17 +374,28 @@ function DecisionSheet({
               </p>
             )}
           </div>
-          <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
-            <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              Expected Return
-            </p>
-            <p className="mt-1 text-xs font-mono font-medium text-[var(--gold)]">
-              {returnInfo.label}
-            </p>
-            <p className="mt-0.5 text-[10px] font-mono text-[var(--text-muted)]">
-              {returnInfo.countdown}
-            </p>
-          </div>
+          {returnInfo && (
+            <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
+              <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                Expected Return
+              </p>
+              <time
+                dateTime={returnInfo.timestamp}
+                className="mt-1 block text-xs font-mono font-medium text-[var(--gold)]"
+              >
+                {returnInfo.label}
+              </time>
+              {returnInfo.overdue ? (
+                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                  Expected return time has passed; the outcome is still pending.
+                </p>
+              ) : returnInfo.countdown ? (
+                <p className="mt-0.5 text-[10px] font-mono text-[var(--text-muted)]">
+                  {returnInfo.countdown}
+                </p>
+              ) : null}
+            </div>
+          )}
         </div>
 
         <div className="mt-6 space-y-5 text-xs">
@@ -479,16 +498,19 @@ function DecisionSheet({
               <p className="text-xs font-semibold text-[var(--text-primary)]">
                 {result.status === "resolved" ? "Decision resolved." : "Decision recorded."}
               </p>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--gold)]">
-                <Clock className="h-3 w-3" />
-                {returnInfo.countdown}
-              </span>
+              {returnInfo?.countdown && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--gold)]">
+                  <Clock className="h-3 w-3" />
+                  {returnInfo.countdown}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
               {result.what_changed || result.consequence || (result.status === "resolved" ? "The recorded outcome is available." : "Work is pending. No completed outcome is recorded yet.")}
             </p>
             <p className="text-[11px] text-[var(--text-muted)] font-mono">
-              Attention {Math.round(result.momentum_before)}% → {Math.round(result.momentum_after)}%. Return then to see what changed.
+              Attention {Math.round(result.momentum_before)}% → {Math.round(result.momentum_after)}%.{" "}
+              {isCompleted ? "The recorded outcome is available." : "Return to see what changed."}
             </p>
             {result.relationship_consequence && <p className="text-xs text-[var(--text-secondary)]">{result.relationship_consequence}</p>}
             {result.status === "resolved" || result.completed_at ? <EventSourceLink eventId={result.event_id}>View recorded consequence</EventSourceLink> : <p className="text-xs text-[var(--text-muted)]">Outcome event pending.</p>}

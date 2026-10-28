@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import type { Locator } from "@playwright/test";
 
 const localOrigins = [
   "http://127.0.0.1:3000",
@@ -7,6 +8,17 @@ const localOrigins = [
   "http://127.0.0.1:13000",
   "http://localhost:13000",
 ];
+
+async function expectMinimumTarget(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    const label = (await locator.getAttribute("aria-label")) || (await locator.innerText()).trim();
+    expect(box.width, `${label} width`).toBeGreaterThanOrEqual(44);
+    expect(box.height, `${label} height`).toBeGreaterThanOrEqual(44);
+  }
+}
 
 test("login route loads", async ({ page }) => {
   await page.goto("/login");
@@ -27,6 +39,27 @@ test("login route has no critical accessibility violations", async ({ page }) =>
     (violation) => violation.impact === "critical"
   );
   expect(critical, JSON.stringify(critical, null, 2)).toEqual([]);
+});
+
+test("keyboard focus remains visible on auth form fields", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").focus();
+  await page.keyboard.press("Tab");
+
+  const focusStyle = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    const style = window.getComputedStyle(active);
+    return {
+      focusVisible: active.matches(":focus-visible"),
+      outlineStyle: style.outlineStyle,
+      outlineWidth: Number.parseFloat(style.outlineWidth),
+    };
+  });
+
+  expect(focusStyle?.focusVisible).toBe(true);
+  expect(focusStyle?.outlineStyle).not.toBe("none");
+  expect(focusStyle?.outlineWidth).toBeGreaterThanOrEqual(2);
 });
 
 test("research actor selection survives retry and sends CSRF header", async ({
@@ -280,6 +313,7 @@ test("notifications page uses paging defaults and batch acknowledge mutation", a
   page,
   context,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await context.addCookies(
     localOrigins.flatMap((url) => [
       {
@@ -394,6 +428,22 @@ test("notifications page uses paging defaults and batch acknowledge mutation", a
 
   await expect(page.getByText("26 unread")).toBeVisible();
   await expect(page.getByRole("button", { name: "Acknowledge page (3)" })).toBeVisible();
+  const mobileNavigation = page.getByRole("navigation", { name: "Mobile Navigation" });
+  const touchTargets = [
+    page.getByRole("button", { name: /Switch to (Light|Dark) Mode|Toggle theme/ }),
+    page.getByRole("link", { name: "Home" }),
+    page.getByRole("link", { name: "Notifications" }),
+    page.getByRole("button", { name: "Acknowledge page (3)" }),
+    page.getByRole("button", { name: "Dismiss page" }),
+    page.getByRole("button", { name: "Show dismissed" }),
+    page.getByRole("button", { name: "Previous" }),
+    page.getByRole("button", { name: "Next", exact: true }),
+    page.getByRole("button", { name: "Acknowledge" }).first(),
+    page.getByRole("button", { name: "Dismiss notification" }).first(),
+    mobileNavigation.getByRole("link", { name: "Today" }),
+    mobileNavigation.getByRole("link", { name: "People" }),
+  ];
+  for (const target of touchTargets) await expectMinimumTarget(target);
 
   await page.getByRole("button", { name: "Acknowledge page (3)" }).click();
   await expect.poll(() => batchBodies.length).toBe(1);

@@ -1,7 +1,7 @@
 # Frontend Evolution Implementation Plan
 
 **Date:** 2026-10-28
-**Status:** F01 implemented and validated locally on 2026-10-28; F02-F20 remain proposed backlog items.
+**Status:** F01-F08 implemented and validated locally on 2026-10-28; F09-F20 remain proposed backlog items.
 **Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
 
 ## 1. Purpose and Guardrails
@@ -62,11 +62,11 @@ flowchart TD
 | Task | Reason | Effort / Risk | Dependencies | Acceptance |
 |---|---|---|---|---|
 | F01 Session/cache isolation | One service-worker data cache is shared by the origin; logout purges Cache Storage, but the app QueryClient has no explicit reset. | M / High | Session lifecycle and offline policy | Account-switch, logout, expiry, stale-query, multi-tab, and same-account offline tests pass; no cross-account data renders. Detailed plan is in Section 13. |
-| F02 Remove invented ETA fallback | Decisions must not promise a time the server did not provide. | S / Low | Confirm current response contract | Missing ETA renders no ETA; supplied server ETA renders unchanged. |
-| F03 Remove unsupported narrative fallback | Presentation must not assert unrecorded treaty/Chronicle causes. | S / Medium | Identify source fields | Missing narrative shows explicit unavailable/not-recorded copy; canonical source links remain. |
-| F04 Fix minimum targets and page landmarks | Small controls and nested landmarks create mobile/accessibility debt. | S / Low | None | Primary controls are at least 44px; each page has one `<main>` and visible focus. |
-| F05 Reconcile design docs | Dark-first frontend guidance conflicts with parchment-primary Figma direction. | XS / Low | Product owner approval | One approved visual source is linked from the frontend docs and roadmap. |
-| F06 Establish route screenshot baseline | Prevent redesign regressions and expose current mobile constraints. | S / Low | Stable test fixtures | Core routes captured at 390, 768, and 1280px; baselines are reproducible in CI/local. |
+| F02 Remove invented ETA fallback | Decisions must not promise a time the server did not provide. | DONE 2026-10-28 | No API change | Pre-submit and missing/invalid ETA states show no return time; valid server timestamps render as semantic `<time>`; overdue pending actions do not say “0m remaining”; resolved actions show no return countdown. |
+| F03 Remove unsupported narrative fallback | Presentation must not assert unrecorded treaty/Chronicle causes or dispatch timing. | DONE 2026-10-28 | No API change | Chronicle/treaty prose renders only from supplied fields; absent or blank prose has an explicit state; fixed dispatch claims and fabricated treaty outcomes/advice are absent; source links remain. |
+| F04 Fix minimum targets and page landmarks | Small controls and nested landmarks create mobile/accessibility debt. | DONE 2026-10-28 | None | Audited primary controls meet 44px targets; form controls retain visible keyboard focus; Historical Sites has one page `<main>`. Focused Playwright matrix passes. |
+| F05 Reconcile design docs | Frontend architecture summary must not conflict with the approved visual direction. | DONE 2026-10-28 | Existing owner approval is recorded in `docs/design/figma-ai-brief.md`; no new approval required. | `frontend-alpha.md` states parchment-primary/dark-alternate and points to the Figma brief for exact token values; runtime code is unchanged. |
+| F06 Establish route screenshot baseline | Prevent redesign regressions and expose current mobile constraints. | DONE 2026-10-28 | Stable deterministic API fixtures | 13 core screen states captured at 390, 768, and 1280px (39 snapshots); production-server visual test command is wired into CI; Archive requires populated dossier fixture data; local visual runs fail rather than reuse an existing server. |
 
 ### Phase 2: Design System Stabilization
 
@@ -186,8 +186,8 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 | F04 | Reconcile dark/parchment docs and approve one visual source. | P1 | XS | Low | High |
 | F05 | Define complete semantic token set. | P1 | M | Medium | High |
 | F06 | Map Tailwind to tokens; prohibit new raw palette literals. | P1 | M | Medium | High |
-| F07 | Add accessible CVA primitives and variants. | P1 | M | Medium | High |
-| F08 | Separate AppShell data, milestone policy, nav config, and presentation. | P1 | M | Medium | High |
+| F07 | Add accessible CVA primitives and variants. | DONE 2026-10-28 | Existing CSS-variable roles; no route or API changes. | Shared Button/IconButton/Badge variants are used by ThemeToggle, Notifications, and StoryStatus; visual and focused behavior gates pass. |
+| F08 | Separate AppShell data, milestone policy, nav config, and presentation. | DONE 2026-10-28 | No route, API, or query-contract changes. | AppShell query composition, milestone/route policy, and navigation config are extracted into dedicated modules; existing JSX remains the presentation layer. Selector, route-gate, typecheck, build, and visual parity checks pass. |
 | F09 | Extract Arrival/Today view model and presentation. | P1 | L | Medium | High |
 | F10 | Use server-owned decision availability/cost/ETA contracts. | P1 | M | Medium | High |
 | F11 | Add runtime Zod validation at high-use API boundaries. | P1 | M | Low | High |
@@ -259,6 +259,13 @@ Use one session-data coordinator shared by the app provider, auth transitions, a
 - `npm --prefix frontend run typecheck`: passed.
 - `node --check frontend/public/sw.js`: passed.
 - Focused `smoke.spec.ts` cache/session matrix: **5 passed**.
+- F02: frontend typecheck passed; `routes.spec.ts` timing regression: **1 passed** for pre-submit, missing/future ETA, overdue pending action, and resolved action states.
+- F03: frontend typecheck passed; focused Today/Chronicle/Diplomacy factual-state route group: **5 passed**, plus a blank-prose Chronicle record regression. Missing Chronicle prose and treaty narratives no longer receive authored fallback claims; the fixed dawn dispatch label and renewal advice are removed.
+- F04: frontend typecheck passed; consolidated Playwright matrix: **8 passed**. Covers 44px theme/header, notification, mobile-nav, social-filter, Sect rename, Decision close, treaty proposal close, and expedition form targets; keyboard focus visibility on auth, Sect rename, Memorial Hall search, and Diplomacy fields; and one main landmark on Historical Sites. Removed local outline suppression where it defeated the shared focus ring.
+- F05: documentation-only reconciliation. `frontend-alpha.md` now follows the approved parchment-primary/dark-alternate direction and defers exact token values to the Figma brief; `frontend-living-chronicle-implementation-plan.md` already matched. No CSS, component, route, or runtime theme behavior changed.
+- F06: added `npm run test:e2e:visual`, an isolated Playwright config using the Docker-equivalent standalone server, deterministic API fixtures, fixed clock/locale/theme, and service-worker blocking. It captures 13 screen states across 390x844, 768x1024, and 1280x900. Archive readiness asserts the populated public dossier so a UUID-route mismatch cannot silently snapshot an empty fallback. The visual server refuses to reuse an existing process. All 39 baselines were generated and a rerun passed **39/39** without snapshot updates. CI runs the visual gate immediately after build and browser installation, before behavioral E2E starts the development server.
+- F07: added `lib/utils.ts` (`cn` via clsx/tailwind-merge) and CVA Button, IconButton, and Badge primitives. Migrated ThemeToggle, Notifications controls, and StoryStatus as pilot consumers. Frontend typecheck, focused notification/auth regressions, production build, and the 39-case visual baseline suite passed; no API or route behavior changed.
+- F08: extracted AppShell query reads to `app-shell-data.ts`, milestone/route derivation to `app-shell-policy.ts`, and navigation lists to `app-shell-navigation.ts`; the AppShell JSX remains the presentation layer. Added selector parity tests. Focused policy tests passed **2/2**, existing route-gate tests passed **2/2**, typecheck and production build passed, and visual baselines passed **39/39**; routes, API contracts, and query keys are unchanged.
 - `CI=1 npm --prefix frontend run test:e2e:chromium -- --retries=0 --reporter=line`: **98 passed**.
 - Local playtest frontend was restored at `http://localhost:3000` against the API on port 8000 after isolated Playwright execution.
 

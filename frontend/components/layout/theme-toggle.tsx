@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -30,25 +31,23 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   if (!mounted) {
     return (
-      <button
-        type="button"
-        className={`grid h-8 w-8 place-items-center rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] ${className || ""}`}
-        aria-label="Toggle theme"
-      >
-        <Moon className="h-4 w-4" />
-      </button>
+      <IconButton
+        label="Toggle theme"
+        icon={<Moon className="h-4 w-4" />}
+        intent="ghost"
+        className={`border-[var(--border-subtle)] text-[var(--text-muted)] ${className || ""}`}
+      />
     );
   }
 
   return (
-    <button
-      type="button"
+    <IconButton
+      label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+      tooltip={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+      icon={theme === "dark" ? <Sun className="h-4 w-4 text-[var(--gold)]" /> : <Moon className="h-4 w-4 text-[var(--jade)]" />}
+      intent="ghost"
       onClick={toggleTheme}
-      className={`grid h-8 w-8 place-items-center rounded-md border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--jade)] active:scale-95 transition-all ${className || ""}`}
-      aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-    >
-      {theme === "dark" ? <Sun className="h-4 w-4 text-[var(--gold)]" /> : <Moon className="h-4 w-4 text-[var(--jade)]" />}
-    </button>
+      className={`border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--jade)] active:scale-95 transition-all ${className || ""}`}
+    />
   );
 }

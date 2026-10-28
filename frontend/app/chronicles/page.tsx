@@ -110,6 +110,9 @@ export default function ChroniclesPage() {
           agents={agents.data || []}
           sect={sect}
           fontSize={fontSize}
+          chronicleState={chronicle
+            ? chronicles.isError ? "stale" : "ready"
+            : chronicles.isError ? "error" : chronicles.isPending ? "loading" : "empty"}
         />
       ) : (
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">

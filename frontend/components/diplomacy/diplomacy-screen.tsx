@@ -310,13 +310,15 @@ export function DiplomacyScreen() {
                             (e) =>
                               (e.context?.treaty_id === treaty.id ||
                                 (e.context?.target_sect_name === treaty.target_sect_name && e.event_type.includes("treaty"))) &&
-                              (e.context?.narrative || e.context?.consequence || e.context?.scene)
+                              [e.context?.narrative, e.context?.consequence, e.context?.scene]
+                                .some((value) => typeof value === "string" && value.trim().length > 0)
                           );
 
-                          const narrativeText =
-                            matchingEvent?.context?.narrative ||
-                            matchingEvent?.context?.consequence ||
-                            matchingEvent?.context?.scene;
+                          const narrativeText = [
+                            matchingEvent?.context?.narrative,
+                            matchingEvent?.context?.consequence,
+                            matchingEvent?.context?.scene,
+                          ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
 
                           if (treaty.status === "breached") {
                             return (
@@ -325,9 +327,9 @@ export function DiplomacyScreen() {
                                   Breach Chronicle
                                 </span>
                                 <p className="font-serif italic text-[var(--text-primary)] leading-relaxed">
-                                  {typeof narrativeText === "string"
+                                  {narrativeText
                                     ? narrativeText
-                                    : `Hostilities erupted, rupturing the accord between ${sect?.name || "the sect"} and ${treaty.target_sect_name}. Disciples now view the border passes with open suspicion.`}
+                                    : "No breach narrative is attached to this treaty record."}
                                 </p>
                               </div>
                             );
@@ -340,9 +342,9 @@ export function DiplomacyScreen() {
                                   Fulfillment Annal
                                 </span>
                                 <p className="font-serif italic text-[var(--text-primary)] leading-relaxed">
-                                  {typeof narrativeText === "string"
+                                  {narrativeText
                                     ? narrativeText
-                                    : `The full term of this treaty concluded in good faith. Both sects have deepened their mutual renown and trade pathways.`}
+                                    : "No fulfillment narrative is attached to this treaty record."}
                                 </p>
                               </div>
                             );
@@ -355,7 +357,7 @@ export function DiplomacyScreen() {
                                   Impending Expiration
                                 </span>
                                 <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                                  This accord will expire in {treaty.days_remaining} days. Prepare envoys to propose a renewal before the pact dissolves.
+                                  The treaty record shows this accord expires in {treaty.days_remaining} days.
                                 </p>
                               </div>
                             );
@@ -918,7 +920,8 @@ export function DiplomacyScreen() {
                 <button
                   type="button"
                   onClick={() => setIsProposeOpen(false)}
-                  className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]"
+                  aria-label="Close treaty proposal"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -950,7 +953,7 @@ export function DiplomacyScreen() {
                       if (e.target.value === "rival-2") setTargetSectName("Iron Lotus Sect");
                       if (e.target.value === "rival-3") setTargetSectName("Viper Nest Pavilion");
                     }}
-                    className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)] focus:outline-none"
+                    className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)]"
                   >
                     <option value="rival-1">Azure Crane Pavilion (Scholarly / Commercial)</option>
                     <option value="rival-2">Iron Lotus Sect (Martial / Defensive)</option>
@@ -1035,7 +1038,7 @@ export function DiplomacyScreen() {
                     <select
                       value={sharedMastery}
                       onChange={(e) => setSharedMastery(e.target.value)}
-                      className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)] focus:outline-none capitalize"
+                      className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)] capitalize"
                     >
                       <option value="scholar">Scholar & Scripture Archives</option>
                       <option value="alchemy">Alchemy & Pill Forging</option>

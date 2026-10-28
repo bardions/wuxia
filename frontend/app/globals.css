@@ -16,6 +16,10 @@
   --jade: #2dd4bf;
   --jade-deep: #0f766e;
   --cinnabar: #f87171;
+  --badge-positive-border: color-mix(in srgb, var(--jade) 40%, transparent);
+  --badge-positive-surface: color-mix(in srgb, var(--jade) 10%, transparent);
+  --badge-caution-border: color-mix(in srgb, var(--cinnabar) 40%, transparent);
+  --badge-caution-surface: color-mix(in srgb, var(--cinnabar) 10%, transparent);
   --gold: #fbbf24;
   --mist: #93c5fd;
   --header-bg: rgba(13, 17, 19, 0.92);
@@ -53,7 +57,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 button, a { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--jade); outline-offset: 3px; }
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 3px;
+}
 ::selection { background: rgba(118, 170, 152, 0.3); }
 
 .chronicle-copy {

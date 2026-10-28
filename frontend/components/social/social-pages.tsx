@@ -68,7 +68,7 @@ function FilterBar<T extends string>({
           type="button"
           key={item.value}
           onClick={() => onChange(item.value)}
-          className={`min-h-9 shrink-0 rounded-full border px-3 text-xs transition-colors active:scale-95 ${
+          className={`min-h-11 min-w-11 shrink-0 rounded-full border px-3 text-xs transition-colors active:scale-95 ${
             selected === item.value
               ? "border-[var(--jade)] bg-[rgba(61,118,104,0.2)] text-[var(--jade)] font-medium"
               : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--jade)]"

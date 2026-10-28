@@ -18,6 +18,7 @@ jobs:
         working-directory: frontend
     env:
       NEXT_PUBLIC_DEMO_MODE: "false"
+      NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED: "true"
       FASTAPI_INTERNAL_URL: https://frontend-build.invalid
 
     steps:
@@ -350,6 +351,9 @@ jobs:
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
+
+      - name: Run frontend route visual baselines
+        run: npm run test:e2e:visual
 
       - name: Run targeted notifications Playwright slice
         run: npm run test:e2e:notifications

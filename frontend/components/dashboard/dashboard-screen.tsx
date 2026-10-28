@@ -225,12 +225,16 @@ function DayOneToday({
   chronicle,
   events,
   arrivalLetterCompletedAt,
+  chronicleLoading,
+  chronicleError,
 }: {
   sect: NonNullable<ReturnType<typeof usePlayer>["data"]>["sects"][number] | undefined;
   agents: Agent[];
   chronicle?: Chronicle;
   events: { id: string; event_type: string; occurred_at: string; context?: Record<string, unknown>; participants?: { agent_id: string; role: string }[] }[];
   arrivalLetterCompletedAt?: string | null;
+  chronicleLoading: boolean;
+  chronicleError: boolean;
 }) {
   const [arrivalError, setArrivalError] = React.useState("");
   const [arrivalCompletionConfirmed, setArrivalCompletionConfirmed] = React.useState(false);
@@ -384,7 +388,11 @@ function DayOneToday({
               {result?.consequence && <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Entered into the founding record</span>}
             </div>
             <p className="mt-3 max-w-3xl font-serif text-lg leading-8 text-[var(--text-primary)]">
-              {eventScene || eventTension || chronicle?.narrative || "The first account of this sect is still being written."}
+              {eventScene || eventTension || chronicle?.narrative || (chronicleError
+                ? "Chronicle prose could not be loaded."
+                : chronicleLoading
+                  ? "Loading Chronicle prose…"
+                  : "No Chronicle prose is recorded for this entry yet.")}
             </p>
             {result?.consequence && <p className="mt-2 text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Freshly entered into the founding record</p>}
             {!result && eventTension && eventTension !== eventScene && (
@@ -835,10 +843,11 @@ export function DashboardScreen() {
     .find((question): question is string => Boolean(question));
 
   if (sectDay < 20 && completedFoundingActions < 6) {
-    return <DayOneToday sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} />;
+    return <DayOneToday sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError && !chronicles.data} />;
   }
 
   const chronicle = chronicles.data?.[0];
+  const chronicleRecordedAt = chronicle?.generated_at || latestCanonicalEvent?.occurred_at;
   const allAgents = agents.data || [];
   const unreadCount =
     notificationSummary.data?.unread_count ??
@@ -977,9 +986,9 @@ export function DashboardScreen() {
                 <span>Today&apos;s Chronicle Record</span>
               </span>
               <span className="text-xs font-mono text-[var(--text-muted)]">
-                {chronicle
-                  ? formatDate(chronicle.generated_at, { month: "long", day: "numeric", year: "numeric" })
-                  : "Recorded at Dawn"}
+                {chronicleRecordedAt
+                  ? formatDate(chronicleRecordedAt, { month: "long", day: "numeric", year: "numeric" })
+                  : "No recorded date"}
               </span>
               <span className="hidden sm:inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2 py-0.5 text-[10px] font-mono text-[var(--gold)]">
                 {estimateReadingTime(chronicle?.narrative)}
@@ -1001,15 +1010,18 @@ export function DashboardScreen() {
           {/* Chronicle Story Narrative */}
           <div className="space-y-4">
             <h1 className="font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl text-[var(--text-primary)]">
-              {chronicle ? "What Moved the Sect in the Living Mountains" : "Waiting Upon the Chronicler's Ink"}
+              {chronicle ? "What Moved the Sect in the Living Mountains" : chronicles.isPending && !chronicles.data ? "Loading Chronicle record" : chronicles.isError && !chronicles.data ? "Chronicle unavailable" : "No Chronicle prose recorded"}
             </h1>
 
             <div className="border-y border-[var(--border-subtle)] py-5 text-sm sm:text-base leading-relaxed text-[var(--text-primary)] font-serif">
               <InteractiveNarrative
-                text={
-                  chronicle?.narrative ||
-                  "No chronicle has been recorded for this day yet. The next canonical event will give the record its next line."
-                }
+                text={chronicle?.narrative || (chronicles.isPending && !chronicles.data
+                  ? "Loading Chronicle prose…"
+                  : chronicles.isError && !chronicles.data
+                    ? "Chronicle prose could not be loaded."
+                    : events.data?.length
+                      ? "Events are recorded, but no Chronicle prose is available for this entry."
+                      : "No Chronicle prose is recorded yet.")}
                 agents={allAgents}
                 sectName={sect?.name}
                 className="leading-relaxed"
@@ -1027,15 +1039,11 @@ export function DashboardScreen() {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-[var(--gold)] bg-[rgba(217,160,91,0.08)] p-4 text-xs">
                   <div className="space-y-1">
                     <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--gold)] font-bold">
-                      Looming Future Pressure
+                      Recorded follow-up
                     </span>
                     <p className="text-[var(--text-primary)] font-serif italic">
                       &ldquo;{pressure}&rdquo;
                     </p>
-                  </div>
-                  <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 font-mono text-[11px] text-[var(--gold)]">
-                    <Clock className="h-3 w-3" />
-                    <span>Next Dawn Dispatch in ~18h</span>
                   </div>
                 </div>
               );

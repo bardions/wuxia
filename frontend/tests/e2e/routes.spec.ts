@@ -359,6 +359,147 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Required Milestone")).toBeVisible();
   });
 
+  test("Historical Sites route exposes one main landmark and 44px primary form controls", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/sects/sect-1/historical-sites", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "site-1",
+          source_event_id: "event-site-1",
+          site_kind: "archive_ruin",
+          source_subject_id: "subject-1",
+          origin_family: "discovery",
+          region_id: "region-1",
+          origin_sect_id: "sect-1",
+          visibility_scope: "private",
+          lifecycle_state: "ruined",
+          version: 1,
+          last_transition_event_id: null,
+          has_resolution_profile: true,
+          created_at: "2026-10-28T08:00:00Z",
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/expeditions", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "agent-leader",
+          sect_id: "sect-1",
+          name: "Mei",
+          cultivation_stage: "foundation",
+          loyalty: 0.8,
+          qi_affinity: 0.7,
+          traits: [],
+          goals: [],
+        }]),
+      });
+    });
+
+    await page.goto("/historical-sites");
+    await expect(page.getByRole("heading", { name: "Recorded Sites" })).toBeVisible();
+    await expect(page.getByRole("main")).toHaveCount(1);
+    for (const control of [
+      page.locator("select"),
+      page.getByRole("button", { name: "Submit expedition" }),
+    ]) {
+      const box = await control.boundingBox();
+      expect(box).not.toBeNull();
+      if (box) {
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  test("relationship filter chips meet the 44px touch target", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.goto("/relationships");
+    const allFilter = page.getByRole("button", { name: "All", exact: true });
+    const box = await allFilter.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("decision return timing is shown only when the server provides it", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let expectedReturnAt: string | undefined;
+    let actionStatus: "committed" | "resolved" = "committed";
+    let completedAt: string | undefined;
+    await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          player_id: "player-1",
+          action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          momentum_current: 62,
+          qi_current: 0,
+          occurred_at: "2099-06-15T10:00:00Z",
+          event_id: "event-decision-1",
+          status: actionStatus,
+          ...(expectedReturnAt ? { expected_return_at: expectedReturnAt } : {}),
+          ...(completedAt ? { completed_at: completedAt } : {}),
+        }),
+      });
+    });
+
+    await page.goto("/decisions");
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const closeDecisionReview = page.getByRole("button", { name: "Close decision review" });
+    const closeDecisionBox = await closeDecisionReview.boundingBox();
+    expect(closeDecisionBox).not.toBeNull();
+    if (closeDecisionBox) {
+      expect(closeDecisionBox.width).toBeGreaterThanOrEqual(44);
+      expect(closeDecisionBox.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(page.getByText("Expected Return", { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Decision recorded.")).toBeVisible();
+    await expect(page.getByText("Expected Return", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/\b(?:\d+h\s+)?\d+m remaining\b/)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    expectedReturnAt = "2099-06-16T12:30:00Z";
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Expected Return", { exact: true })).toBeVisible();
+    await expect(page.locator('time[datetime="2099-06-16T12:30:00Z"]')).toBeVisible();
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    expectedReturnAt = "2020-01-01T12:00:00Z";
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Expected return time has passed; the outcome is still pending.")).toBeVisible();
+    await expect(page.getByText(/\b(?:\d+h\s+)?\d+m remaining\b/)).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    expectedReturnAt = "2099-06-16T12:30:00Z";
+    actionStatus = "resolved";
+    completedAt = "2099-06-16T12:00:00Z";
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Decision resolved.")).toBeVisible();
+    await expect(page.getByText("Expected Return", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Return then to see what changed/)).toHaveCount(0);
+    await expect(page.getByText("The recorded outcome is available.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/\b(?:\d+h\s+)?\d+m remaining\b/)).toHaveCount(0);
+  });
+
   test("navigation milestone gating covers Chapter 3 and completed-founding player", async ({ page, context }) => {
     // 1. Chapter 3 player
     await seedSession(page, context, 1);
@@ -1039,9 +1180,33 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/sect");
-    await page.getByRole("button", { name: "Rename Sect" }).click();
+    const renameSectButton = page.getByRole("button", { name: "Rename Sect" });
+    const renameButtonBox = await renameSectButton.boundingBox();
+    expect(renameButtonBox).not.toBeNull();
+    if (renameButtonBox) {
+      expect(renameButtonBox.width).toBeGreaterThanOrEqual(44);
+      expect(renameButtonBox.height).toBeGreaterThanOrEqual(44);
+    }
+    await renameSectButton.click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const nameInput = page.getByRole("dialog").locator('input[type="text"]');
+    const closeRenameDialog = page.getByRole("button", { name: "Close rename dialog" });
+    const closeRenameBox = await closeRenameDialog.boundingBox();
+    expect(closeRenameBox).not.toBeNull();
+    if (closeRenameBox) {
+      expect(closeRenameBox.width).toBeGreaterThanOrEqual(44);
+      expect(closeRenameBox.height).toBeGreaterThanOrEqual(44);
+    }
+    await closeRenameDialog.focus();
+    await page.keyboard.press("Tab");
+    await expect(nameInput).toBeFocused();
+    const nameInputFocus = await nameInput.evaluate((input) => {
+      const style = window.getComputedStyle(input);
+      return { visible: input.matches(":focus-visible"), outline: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+    });
+    expect(nameInputFocus.visible).toBe(true);
+    expect(nameInputFocus.outline).not.toBe("none");
+    expect(nameInputFocus.width).toBeGreaterThanOrEqual(2);
     await nameInput.fill("Cloud Peak Reframed");
     const saveButton = page.getByRole("button", { name: "Save Name" });
     await saveButton.click();
@@ -1075,17 +1240,75 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/");
-    await expect(page.getByText("The first account of this sect is still being written.")).toBeVisible();
+    await expect(page.getByText("No Chronicle prose is recorded for this entry yet.")).toBeVisible();
     await expect(page.getByText(/morning mist|incense burner|outer realm|old hands/i)).toHaveCount(0);
 
     await page.goto("/chronicles");
     await expect(page.getByText("undefined", { exact: true })).toHaveCount(0);
     await expect(page.getByText("No canonical events have entered the chronicle yet.")).toBeVisible();
     await page.locator('button[title="Regional Annal Newspaper View"]').click();
+    await expect(page.getByText("No Chronicle prose is recorded yet.")).toBeVisible();
     await expect(page.getByText("No canonical shift has been recorded for this entry.")).toBeVisible();
     await expect(page.getByText("No canonical interpretation has been recorded for this entry.")).toBeVisible();
     await expect(page.getByText("No canonical events are recorded for this dispatch.")).toBeVisible();
+    await expect(page.getByText("Next Dawn Dispatch · 06:00")).toHaveCount(0);
+    await expect(page.getByText("Causal Fact Pipeline Verified")).toHaveCount(0);
+    await expect(page.getByText(/chronicler's ink is currently drying/i)).toHaveCount(0);
     await expect(page.getByText(/Mount Hua|Spirit Jade|Auspicious Winds|Grand Scribe/i)).toHaveCount(0);
+  });
+
+  test("Newspaper explains an existing Chronicle record with blank prose", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "chronicle-blank",
+          event_id: "event-blank",
+          sect_id: "sect-1",
+          narrative: "   ",
+          generated_at: "2026-10-28T08:00:00Z",
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/chronicles");
+    await page.getByRole("button", { name: /Newspaper/i }).click();
+    await expect(page.getByRole("heading", { name: "Chronicle record has no prose" })).toBeVisible();
+    await expect(page.getByText("The Chronicle record contains no prose text.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What the day gathered" })).toHaveCount(0);
+  });
+
+  test("Today labels recorded follow-up without a client-generated dawn estimate", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "event-recorded-follow-up",
+          sect_id: "sect-1",
+          event_type: "sect_event",
+          severity: 0.4,
+          occurred_at: "2026-10-28T08:00:00Z",
+          context: { future_hook: "Will the elder answer the question?" },
+          participants: [],
+        }]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("Recorded follow-up")).toBeVisible();
+    await expect(page.getByText("Will the elder answer the question?")).toBeVisible();
+    await expect(page.getByText("Next Dawn Dispatch in ~18h")).toHaveCount(0);
+    await expect(page.getByText("Recorded at Dawn", { exact: true })).toHaveCount(0);
   });
 
   test("Sect evolution surfaces identity trajectory, lineage progression, and progression signage", async ({ page, context }) => {
@@ -1777,6 +2000,9 @@ test.describe("Alpha route smoke", () => {
         ]),
       });
     });
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What happened today?" })).toBeVisible();
@@ -1793,7 +2019,7 @@ test.describe("Alpha route smoke", () => {
       await page.goto("/chronicles");
       await expect(page.getByRole("heading", { name: /What the Day Gathered|A Question Worth Carrying/ })).toBeVisible();
       await page.getByRole("button", { name: /Newspaper/i }).click();
-      await expect(page.getByRole("heading", { name: /What the day gathered|Waiting upon the chronicler's ink/i })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /What the day gathered|No Chronicle prose recorded/i })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   });
@@ -2408,6 +2634,18 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Sanctum of Ancestral Remembrance")).toBeVisible();
     await expect(page.getByText("Patriarch Shen Feng")).toBeVisible();
 
+    const memorialSearch = page.getByPlaceholder("Search tomb records...");
+    await page.getByRole("button", { name: "Martyrs of the Sect" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(memorialSearch).toBeFocused();
+    const memorialSearchFocus = await memorialSearch.evaluate((input) => {
+      const style = window.getComputedStyle(input);
+      return { visible: input.matches(":focus-visible"), outline: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+    });
+    expect(memorialSearchFocus.visible).toBe(true);
+    expect(memorialSearchFocus.outline).not.toBe("none");
+    expect(memorialSearchFocus.width).toBeGreaterThanOrEqual(2);
+
     const readAnnalsButton = page.getByRole("button", { name: /Read Year 1 spring Annals/i });
     await expect(readAnnalsButton).toBeVisible();
     await readAnnalsButton.click();
@@ -2550,6 +2788,84 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("banner").getByText("Diplomacy & Treaties")).toBeVisible();
     await expect(page.getByText("Breach Chronicle")).toBeVisible();
     await expect(page.getByText("Iron Talon disciples raided the eastern medicinal valley")).toBeVisible();
+  });
+
+  test("Diplomacy does not invent treaty narratives or renewal advice", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "treaty-breached-no-prose",
+            kind: "non_aggression_pact",
+            initiator_sect_id: "sect-1",
+            initiator_sect_name: "Cloud Peak Sect",
+            target_sect_id: "rival-breach",
+            target_sect_name: "Iron Talon Pavilion",
+            status: "breached",
+            proposed_at: "2026-08-01T00:00:00Z",
+            expires_at: "2026-09-01T00:00:00Z",
+            duration_days: 30,
+            days_remaining: 0,
+            trade_yield_bonus: 0,
+            breach_penalty_score: 50,
+            notes: "A non-aggression pact was recorded.",
+          },
+          {
+            id: "treaty-fulfilled-no-prose",
+            kind: "trade_agreement",
+            initiator_sect_id: "sect-1",
+            initiator_sect_name: "Cloud Peak Sect",
+            target_sect_id: "rival-fulfilled",
+            target_sect_name: "Jade River Sect",
+            status: "fulfilled",
+            proposed_at: "2026-07-01T00:00:00Z",
+            expires_at: "2026-08-01T00:00:00Z",
+            duration_days: 30,
+            days_remaining: 0,
+            trade_yield_bonus: 0,
+            breach_penalty_score: 0,
+            notes: "A trade agreement was recorded.",
+          },
+          {
+            id: "treaty-active-expiring",
+            kind: "trade_agreement",
+            initiator_sect_id: "sect-1",
+            initiator_sect_name: "Cloud Peak Sect",
+            target_sect_id: "rival-active",
+            target_sect_name: "Pine Gate Sect",
+            status: "active",
+            proposed_at: "2026-09-01T00:00:00Z",
+            expires_at: "2026-11-01T00:00:00Z",
+            duration_days: 60,
+            days_remaining: 3,
+            trade_yield_bonus: 0,
+            breach_penalty_score: 0,
+            notes: "An active trade agreement was recorded.",
+          },
+        ]),
+      });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/landmarks**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/rivals**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/realm/world-feed**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/diplomacy");
+    await expect(page.getByText("No breach narrative is attached to this treaty record.")).toBeVisible();
+    await expect(page.getByText("No fulfillment narrative is attached to this treaty record.")).toBeVisible();
+    await expect(page.getByText("The treaty record shows this accord expires in 3 days.")).toBeVisible();
+    await expect(page.getByText(/Hostilities erupted|concluded in good faith|Prepare envoys/i)).toHaveCount(0);
   });
 
   test("Annals surface dynamic reading time estimation and tournament annals", async ({ page, context }) => {
@@ -2767,6 +3083,24 @@ test.describe("Alpha route smoke", () => {
     await page.goto("/diplomacy");
     await expect(page.getByText("No active or past treaties.")).toBeVisible();
     await page.getByRole("button", { name: "Propose Diplomatic Treaty" }).click();
+    const proposalClose = page.getByRole("button", { name: "Close treaty proposal" });
+    const proposalCloseBox = await proposalClose.boundingBox();
+    expect(proposalCloseBox).not.toBeNull();
+    if (proposalCloseBox) {
+      expect(proposalCloseBox.width).toBeGreaterThanOrEqual(44);
+      expect(proposalCloseBox.height).toBeGreaterThanOrEqual(44);
+    }
+    const targetSectSelect = page.getByRole("combobox").first();
+    await proposalClose.focus();
+    await page.keyboard.press("Tab");
+    await expect(targetSectSelect).toBeFocused();
+    const targetSelectFocus = await targetSectSelect.evaluate((select) => {
+      const style = window.getComputedStyle(select);
+      return { visible: select.matches(":focus-visible"), outline: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
+    });
+    expect(targetSelectFocus.visible).toBe(true);
+    expect(targetSelectFocus.outline).not.toBe("none");
+    expect(targetSelectFocus.width).toBeGreaterThanOrEqual(2);
     await page.getByRole("button", { name: "Seal & Dispatch Treaty" }).click();
 
     await expect(page.getByText("Server-confirmed proposal record.")).toBeVisible();

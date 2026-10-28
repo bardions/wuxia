@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, RefreshCw, X } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import {
   mutationMessage,
   useNotificationSummary,
@@ -60,23 +62,24 @@ function NotificationItem({
             {notification.sect_name} · {notification.notification_kind}
           </p>
           <div className="mt-4 flex gap-2">
-            <button
+            <Button
+              intent="outline"
+              size="sm"
               onClick={() => onAction(notification.event_id, "acknowledge")}
               disabled={pending}
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
               {pending ? "Updating..." : "Acknowledge"}
-            </button>
-            <button
+            </Button>
+            <IconButton
               onClick={() => onAction(notification.event_id, "dismiss")}
               disabled={pending}
-              aria-label="Dismiss notification"
-              title="Dismiss notification"
-              className="grid h-9 w-9 place-items-center rounded-md border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--cinnabar)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+              label="Dismiss notification"
+              tooltip="Dismiss notification"
+              intent="outline"
+              className="border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--cinnabar)] active:scale-95 transition-all"
+              icon={<X className="h-3.5 w-3.5" />}
+            />
           </div>
         </div>
       </div>
@@ -185,47 +188,52 @@ export function NotificationsScreen() {
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
+            intent="outline"
+            size="sm"
             onClick={() => runBatchAction("acknowledge")}
             disabled={isPending || !items.length}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" />
             {batchMutation.isPending ? "Updating..." : `Acknowledge Page (${unreadOnPage})`}
-          </button>
-          <button
+          </Button>
+          <Button
+            intent="outline"
+            size="sm"
             onClick={() => runBatchAction("dismiss")}
             disabled={isPending || !items.length}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--cinnabar)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             <EyeOff className="h-3.5 w-3.5" />
             Dismiss Page
-          </button>
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
+            intent="outline"
+            size="sm"
             onClick={() => {
               setPage(1);
               setIncludeDismissed((value) => !value);
             }}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all"
           >
             {includeDismissed ? "Hide dismissed" : "Show dismissed"}
-          </button>
-          <button
+          </Button>
+          <Button
+            intent="outline"
+            size="sm"
             onClick={() => setPage((current) => Math.max(1, current - 1))}
             disabled={page === 1 || notifications.isFetching}
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ChevronLeft className="h-3.5 w-3.5" /> Previous
-          </button>
-          <button
+          </Button>
+          <Button
+            intent="outline"
+            size="sm"
             onClick={() => setPage((current) => current + 1)}
             disabled={!canGoNext || notifications.isFetching}
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-[var(--border-strong)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             Next <ChevronRight className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
 

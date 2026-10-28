@@ -75,14 +75,12 @@ The current Alpha production gate for auth is CSRF protection on cookie-authenti
 
 ## Design System
 
-The visual language is dark-first, mobile-first, and readability-led:
+The approved V2 visual direction is **parchment-primary with the existing dark theme as a complete alternate**. This is presentation guidance; it does not change route behavior, data truth, reveal timing, or server authority. The Figma V2 brief is the canonical source for semantic token names and exact theme values: [`docs/design/figma-ai-brief.md`](../design/figma-ai-brief.md). This architecture document describes how the system is used and should not maintain a second palette table.
 
-- ink surfaces: `#0d1113`, `#141a1c`, `#1a2224`
-- primary text: `#e8ece9`
-- jade: stable progress and trust
-- cinnabar: conflict and danger
-- gold: discovery, mastery, and tradition
-- mist: information and history
+- parchment is the primary V2 canvas; ink-green surfaces and restrained cinnabar accents carry the approved literary direction.
+- semantic color roles communicate stable progress/trust, conflict/danger, discovery/mastery/tradition, and information/history. Use the Figma brief's role values rather than adding page-specific hex colors.
+- both themes use the same semantic roles; components must not infer behavior or game state from theme or color.
+- the current implementation's CSS variables live in `frontend/app/globals.css`; token migration and parity are tracked separately in the frontend evolution roadmap.
 
 Chronicle prose uses a readable serif with a 17px mobile minimum and approximately 1.7 line height. Interface text uses a practical sans-serif. Cards are restrained, use an 8px radius, and are reserved for repeated objects or focused tools; page sections remain open.
 

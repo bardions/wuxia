@@ -234,7 +234,7 @@ export function MemorialHall({ sectName = "The Living Sect", onSelectEra }: Memo
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search tomb records..."
-            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] pl-9 pr-3 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--gold)] focus:outline-none"
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] pl-9 pr-3 py-1.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--gold)]"
           />
         </div>
       </div>

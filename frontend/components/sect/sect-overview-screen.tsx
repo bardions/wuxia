@@ -175,7 +175,7 @@ export function SectOverviewScreen() {
                 <button
                   type="button"
                   onClick={openEditModal}
-                  className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--jade)] transition-colors active:scale-95"
+                  className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--jade)] transition-colors active:scale-95"
                   title="Rename Sect"
                   aria-label="Rename Sect"
                 >
@@ -369,7 +369,8 @@ export function SectOverviewScreen() {
               <button
                 type="button"
                 onClick={closeEditModal}
-                className="grid h-8 w-8 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
+                className="grid h-11 w-11 place-items-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"
+                aria-label="Close rename dialog"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -386,7 +387,7 @@ export function SectOverviewScreen() {
                   onChange={(e) => setNewSectName(e.target.value)}
                   placeholder="e.g. Azure Cloud Mist Sect"
                   maxLength={120}
-                  className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--jade)] focus:outline-none"
+                  className="mt-1.5 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--jade)]"
                   autoFocus
                 />
                 <p className="mt-1 text-[11px] text-[var(--text-muted)]">

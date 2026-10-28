@@ -7,7 +7,6 @@ import {
   Award,
   BookOpen,
   Calendar,
-  Clock,
   Compass,
   Crown,
   Flame,
@@ -32,6 +31,7 @@ interface NewspaperLayoutProps {
   agents?: Agent[];
   sect?: Sect | null;
   fontSize?: "normal" | "large";
+  chronicleState: "loading" | "error" | "empty" | "ready" | "stale";
 }
 
 function formatDate(value?: string) {
@@ -50,8 +50,10 @@ export function ChronicleNewspaperLayout({
   agents = [],
   sect,
   fontSize = "normal",
+  chronicleState,
 }: NewspaperLayoutProps) {
-  const narrative = chronicle?.narrative || "The chronicler's ink is currently drying on the parchment...";
+  const narrative = chronicle?.narrative?.trim() || "";
+  const hasNarrative = narrative.length > 0;
   const paragraphs = narrative.split(/\n+/).filter((p) => p.trim().length > 0);
   const leadParagraph = paragraphs[0] || "";
   const remainingParagraphs = paragraphs.slice(1);
@@ -108,7 +110,10 @@ export function ChronicleNewspaperLayout({
         {/* Left / Center: Lead Headline & Multi-Column Story */}
         <div className="space-y-6">
           {/* Main Headline */}
-          <ChronicleSection eyebrow="The Daily Record" title={chronicle ? "What the day gathered" : "Waiting upon the chronicler's ink"}>
+          <ChronicleSection
+            eyebrow="The Daily Record"
+            title={hasNarrative ? "What the day gathered" : chronicleState === "loading" ? "Loading Chronicle record" : chronicleState === "error" ? "Chronicle unavailable" : chronicle ? "Chronicle record has no prose" : "No Chronicle prose recorded"}
+          >
             <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--cinnabar)]">
               Event-backed dispatch
             </span>
@@ -116,6 +121,29 @@ export function ChronicleNewspaperLayout({
               Rendered from the current chronicle and event record
             </p>
           </ChronicleSection>
+
+          {chronicleState === "stale" && (
+            <p role="alert" className="border-l-2 border-[var(--cinnabar)] pl-3 text-xs text-[var(--text-secondary)]">
+              Chronicle refresh failed; showing the last available record.
+            </p>
+          )}
+
+          {!hasNarrative && (
+            <p
+              role={chronicleState === "error" ? "alert" : "status"}
+              className="border-l-2 border-[var(--border-strong)] py-2 pl-3 text-sm text-[var(--text-secondary)]"
+            >
+              {chronicle && !hasNarrative
+                ? "The Chronicle record contains no prose text."
+                : chronicleState === "loading"
+                ? "Loading the Chronicle record…"
+                : chronicleState === "error"
+                  ? "Chronicle prose could not be loaded."
+                  : events.length > 0
+                    ? "Events are recorded, but no Chronicle prose is available for this entry."
+                    : "No Chronicle prose is recorded yet."}
+            </p>
+          )}
 
           {/* Lead Paragraph with Authentic Drop Cap */}
           {leadParagraph && (
@@ -158,19 +186,12 @@ export function ChronicleNewspaperLayout({
             </div>
           )}
 
-          {/* Tomorrow's Horizon • Anticipation & Unresolved Pressure */}
-          <ChronicleSection eyebrow="Looking Ahead" title="Tomorrow's Horizon" className="border-t border-[var(--border-subtle)] pt-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(217,160,91,0.25)] pb-3">
-              <div className="flex items-center gap-2">
-                <Compass className="h-4 w-4 text-[var(--gold)]" />
-                <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--gold)]">
-                  Tomorrow&apos;s Horizon • Anticipation &amp; Future Stakes
-                </h3>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--gold)]">
-                <Clock className="h-3 w-3" />
-                Next Dawn Dispatch • 06:00
-              </span>
+          <ChronicleSection eyebrow="Recorded Context" title="Event Context" className="border-t border-[var(--border-subtle)] pt-6">
+            <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <Compass className="h-4 w-4 text-[var(--gold)]" />
+              <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--gold)]">
+                Details attached to this record
+              </h3>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
@@ -196,7 +217,7 @@ export function ChronicleNewspaperLayout({
 
             {(futureHook || whatHappensNext) && (
               <div className="rounded-xl border border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-3 text-xs space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Looming Future Pressure</p>
+                <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--jade)]">Recorded follow-up</p>
                 <p className="text-[var(--text-primary)] font-serif italic leading-relaxed">
                   {futureHook || whatHappensNext}
                 </p>
@@ -210,11 +231,11 @@ export function ChronicleNewspaperLayout({
             )}
           </ChronicleSection>
 
-          {/* Chronicle Provenance Seal */}
+          {/* Chronicle and source-record status */}
           <div className="flex items-center justify-between rounded-xl border border-[rgba(217,160,91,0.2)] bg-[rgba(217,160,91,0.05)] p-4 text-xs font-mono">
             <div className="flex items-center gap-2 text-[var(--gold)]">
               <Sparkles className="h-4 w-4" />
-              <span>Causal Fact Pipeline Verified</span>
+              <span>{chronicle ? "Chronicle record" : events.length ? "Source events recorded" : "No source record yet"}</span>
             </div>
             <Link
               href={"/story-chains" as never}
