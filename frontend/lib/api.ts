@@ -16,7 +16,7 @@ import {
 } from "./demo-data";
 import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-client";
 import { getCsrfToken } from "./csrf";
-import { purgeCacheOnAccountChange } from "./purge-user-cache";
+import { getCacheOwner, purgeCacheOnAccountChange } from "./purge-user-cache";
 import { DEFAULT_TERMS, type SectTerms } from "./terms";
 import type {
   Agent,
@@ -51,7 +51,11 @@ const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 async function request<T>(path: string): Promise<T> {
   if (demoMode) throw new Error("API_NOT_CONFIGURED");
-  const response = await fetch(`/api/backend${path}`, { credentials: "include" });
+  const cacheOwner = getCacheOwner();
+  const response = await fetch(`/api/backend${path}`, {
+    credentials: "include",
+    headers: cacheOwner ? { "x-wuxia-cache-owner": cacheOwner } : undefined,
+  });
   if (!response.ok) {
     throw await toApiClientError(response);
   }

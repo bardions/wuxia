@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { authErrorMessage } from "@/lib/auth/auth-errors";
 import { validateEmail, validatePassword, validateUsername } from "@/lib/auth/auth-schema";
+import { purgeUserDataCache } from "@/lib/purge-user-cache";
 import {
   AuthCard,
   AuthHeader,
@@ -58,6 +59,7 @@ export function RegisterForm() {
         setServerError(customMsg || authErrorMessage(response.status));
         return;
       }
+      await purgeUserDataCache();
       window.location.href = new URLSearchParams(window.location.search).get("next") || "/";
     } catch {
       setServerError("The gate cannot be reached right now. Check your connection and try again.");

@@ -558,6 +558,8 @@ test("session expiry purges the user-scoped data cache", async ({ page, context 
   await page.evaluate(async () => {
     const cache = await caches.open("wuxia-data-cache-v2");
     await cache.put("/api/v1/player", new Response("{}"));
+    const ownerCache = await caches.open("wuxia-data-cache-v3-11111111-1111-4111-8111-111111111111");
+    await ownerCache.put("/api/v1/player", new Response("{}"));
   });
 
   await context.addCookies(
@@ -573,15 +575,18 @@ test("session expiry purges the user-scoped data cache", async ({ page, context 
   await page.goto("/");
   await expect(page).toHaveURL(/\/session-expired/);
   await expect
-    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
-    .toBe(false);
+    .poll(() => page.evaluate(async () =>
+      (await caches.keys()).filter((name) => name.startsWith("wuxia-data-cache-")),
+    ))
+    .toEqual([]);
 });
 
 test("a different signed-in player purges the previous account's data cache", async ({ page, context }) => {
+  const nextPlayerId = "22222222-2222-4222-8222-222222222222";
   await page.goto("/login");
   await page.evaluate(async () => {
-    localStorage.setItem("wuxia_cache_owner", "player-old");
-    const cache = await caches.open("wuxia-data-cache-v2");
+    localStorage.setItem("wuxia_cache_owner", "11111111-1111-4111-8111-111111111111");
+    const cache = await caches.open("wuxia-data-cache-v3-11111111-1111-4111-8111-111111111111");
     await cache.put("/api/v1/player", new Response("{}"));
   });
 
@@ -591,27 +596,33 @@ test("a different signed-in player purges the previous account's data cache", as
       { name: "wuxia_csrf_token", value: "csrf-test-token", url },
     ])
   );
+  await page.route("**/api/backend/**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
   await page.route("**/api/backend/api/v1/player", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: "player-new", username: "keeper", email: "keeper@example.com", sects: [] }),
+      body: JSON.stringify({ id: nextPlayerId, username: "keeper", email: "keeper@example.com", sects: [] }),
     });
   });
 
   await page.goto("/");
   await expect
-    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
-    .toBe(false);
+    .poll(() => page.evaluate(async () =>
+      (await caches.keys()).filter((name) => name.startsWith("wuxia-data-cache-")),
+    ))
+    .toEqual([]);
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("wuxia_cache_owner")))
-    .toBe("player-new");
+    .toBe(nextPlayerId);
 });
 
 test("sign out purges the user-scoped data cache", async ({ page, context }) => {
+  const playerId = "33333333-3333-4333-8333-333333333333";
   await page.goto("/login");
   await page.evaluate(async () => {
-    const cache = await caches.open("wuxia-data-cache-v2");
+    const cache = await caches.open("wuxia-data-cache-v3-33333333-3333-4333-8333-333333333333");
     await cache.put("/api/v1/player", new Response("{}"));
   });
 
@@ -621,11 +632,14 @@ test("sign out purges the user-scoped data cache", async ({ page, context }) => 
       { name: "wuxia_csrf_token", value: "csrf-test-token", url },
     ])
   );
+  await page.route("**/api/backend/**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
   await page.route("**/api/backend/api/v1/player", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: "player-1", username: "keeper", email: "keeper@example.com", sects: [] }),
+      body: JSON.stringify({ id: playerId, username: "keeper", email: "keeper@example.com", sects: [] }),
     });
   });
   await page.route("**/api/auth/logout", async (route) => {
@@ -640,6 +654,106 @@ test("sign out purges the user-scoped data cache", async ({ page, context }) => 
   await page.getByRole("button", { name: /Sign out/ }).click();
   await expect(page).toHaveURL(/\/login/);
   await expect
-    .poll(() => page.evaluate(() => caches.has("wuxia-data-cache-v2")))
-    .toBe(false);
+    .poll(() => page.evaluate(async () =>
+      (await caches.keys()).filter((name) => name.startsWith("wuxia-data-cache-")),
+    ))
+    .toEqual([]);
+});
+
+test("account owner change clears private query data in other tabs", async ({ page, context }) => {
+  let activePlayerId = "44444444-4444-4444-8444-444444444444";
+  await context.addCookies(
+    localOrigins.map((url) => ({ name: "wuxia_access_token", value: "access-token", url })),
+  );
+  await page.route("**/api/backend/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/api/v1/player")) {
+      const isNewPlayer = activePlayerId === "55555555-5555-4555-8555-555555555555";
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: activePlayerId,
+          username: "keeper",
+          email: "keeper@example.test",
+          sects: [{
+            id: isNewPlayer ? "sect-new" : "sect-old",
+            name: isNewPlayer ? "New Sect" : "Old Sect",
+            tier: "mortal",
+            momentum_current: 70,
+            momentum_cap: 100,
+          }],
+        }),
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("Old Sect").first()).toBeVisible();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/login");
+  activePlayerId = "55555555-5555-4555-8555-555555555555";
+  await secondTab.evaluate(() => localStorage.setItem("wuxia_cache_owner", "55555555-5555-4555-8555-555555555555"));
+
+  await expect(page.getByText("New Sect").first()).toBeVisible();
+  await expect(page.getByText("Old Sect")).toHaveCount(0);
+  await secondTab.close();
+});
+
+test("offline API cache only serves the matching verified player", async ({ page, context }) => {
+  await page.goto("/login");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+  const ownerA = "11111111-1111-4111-8111-111111111111";
+  const ownerB = "22222222-2222-4222-8222-222222222222";
+  await page.evaluate(async ({ ownerA }) => {
+    const request = new Request(`${location.origin}/api/backend/api/v1/agents`, {
+      headers: { "x-wuxia-cache-owner": ownerA },
+    });
+    const cache = await caches.open(`wuxia-data-cache-v3-${ownerA}`);
+    await cache.put(request, new Response(JSON.stringify([{ id: "agent-a" }]), {
+      headers: { "content-type": "application/json" },
+    }));
+  }, { ownerA });
+
+  await context.setOffline(true);
+  const result = await page.evaluate(async ({ ownerA, ownerB }) => {
+    async function read(path: string, ownerId?: string) {
+      try {
+        const response = await fetch(path, {
+          headers: ownerId ? { "x-wuxia-cache-owner": ownerId } : undefined,
+        });
+        return { status: response.status, body: await response.text() };
+      } catch {
+        return { status: 0, body: "network failure" };
+      }
+    }
+    return {
+      ownerA: await read("/api/backend/api/v1/agents", ownerA),
+      ownerB: await read("/api/backend/api/v1/agents", ownerB),
+      ownerless: await read("/api/backend/api/v1/agents"),
+      privateSites: await read("/api/backend/api/v1/sects/sect-a/historical-sites", ownerA),
+    };
+  }, { ownerA, ownerB });
+
+  expect(result.ownerA.status).toBe(200);
+  expect(result.ownerA.body).toContain("agent-a");
+  expect(result.ownerB.status).toBe(503);
+  expect(result.ownerB.body).not.toContain("agent-a");
+  expect(result.ownerless.status).toBe(0);
+  expect(result.privateSites.status).toBe(0);
+  await context.setOffline(false);
+  await page.evaluate(async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.startsWith("wuxia-data-cache-v3-")).map((name) => caches.delete(name)));
+    await (await navigator.serviceWorker.getRegistration())?.unregister();
+  });
 });

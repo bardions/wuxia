@@ -1,7 +1,7 @@
 # Frontend Evolution Implementation Plan
 
-**Date:** 2026-10-28  
-**Status:** Proposed execution roadmap; no implementation work is authorized by this plan alone.  
+**Date:** 2026-10-28
+**Status:** F01 implemented and validated locally on 2026-10-28; F02-F20 remain proposed backlog items.
 **Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
 
 ## 1. Purpose and Guardrails
@@ -224,9 +224,13 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 
 ## 13. F01 Detailed Implementation Plan: Session and Offline-Cache Isolation
 
-### Goal and current behavior
+### Goal and implementation status
 
 Prevent stale TanStack Query data or service-worker responses from one signed-in account appearing after logout, session expiry, or account change, while preserving read-only offline reflection for the currently verified account. The service worker currently stores user-scoped reads in the shared `wuxia-data-cache-v2`; `getPlayer()` purges on a changed player ID; logout and 401 handling purge Cache Storage. The existing Playwright tests cover cache deletion on expiry, changed player, and sign-out. The app-level QueryClient has a 15-minute `gcTime` and no explicit clear/reset on those transitions.
+
+**Implemented locally:** private API reads now carry the last server-verified player UUID as `x-wuxia-cache-owner`; the service worker caches only exact allowlisted read paths under an owner-specific `wuxia-data-cache-v3-{playerId}` cache. Requests without a valid owner bypass the offline cache. Logout, 401/session expiry, successful login/register, and verified account changes clear the QueryClient and purge old user caches. Other tabs clear private query data and reload when the owner changes. Historical-site/expedition endpoints and unknown API routes remain uncached. Legacy `wuxia-data-cache-v2` is removed on worker activation and purge.
+
+The cache owner is an isolation hint, not an authorization credential. FastAPI/BFF authorization remains authoritative. Cache Storage is only used for read-only reflection; no bearer tokens or mutation responses are cached.
 
 ### Design decision
 
@@ -236,12 +240,12 @@ Use one session-data coordinator shared by the app provider, auth transitions, a
 
 | Step | Work | Effort | Acceptance |
 |---|---|---:|---|
-| F01.1 Inventory cacheable requests | Replace substring matching with an explicit exact-path allowlist; document which payloads are user-scoped. Exclude site evidence, expedition records, auth/session routes, mutations, and unknown API paths. | S | Only approved GET paths can enter data cache. |
-| F01.2 Add session-data coordinator | Add a provider-owned boundary for `verifiedPlayerId`, private-query readiness, QueryClient clearing, and service-worker messages. Keep ownership sourced from successful authenticated `/api/v1/player`, never from display copy. | M | Private queries do not run against stale prior identity during login/account change. |
-| F01.3 Scope service-worker data cache | Associate cached responses with the verified account scope; ensure each client’s offline fallback only reads that scope. Do not treat cache names or client-supplied scope as authorization. | M | A cached response from account A cannot satisfy account B’s request, including after reload and across open tabs. |
-| F01.4 Reset state at transitions | On successful login/register, sign-out, 401/session expiry, and verified player-ID change: clear user QueryClient data and purge/rotate the prior service-worker data scope before enabling new private reads. | M | No previous player, sect, notifications, agents, relationships, or private evidence remains renderable after transition. |
-| F01.5 Preserve offline semantics | For the same verified account, permitted read-only records can remain available offline with an explicit banner. Mutations stay disabled/fail closed; unknown/private evidence remains uncached. | S | Same-account offline reflection works; no queued mutation or “will sync” claim appears. |
-| F01.6 Add regression matrix | Extend current `smoke.spec.ts` expiry/switch/logout tests with QueryClient stale-data, owner-scope, multi-tab, reload/offline, and cache-allowlist cases. | M | All cases pass in Chromium; existing auth/CSRF tests remain green. |
+| F01.1 Inventory cacheable requests | Replace substring matching with an exact-path allowlist. Exclude site evidence, expedition records, auth/session routes, mutations, and unknown API paths. | DONE | Allowlisted GETs only; private site/expedition and unknown APIs bypass cache. |
+| F01.2 Add session-data coordinator | Broadcast purge/reset transitions to the provider-owned QueryClient; ownership is set only after successful authenticated `/api/v1/player`. | DONE | Account changes clear prior private queries; absent owner disables offline API reads. |
+| F01.3 Scope service-worker data cache | Use an owner-specific Cache Storage namespace and only match within that namespace. Keep owner IDs as isolation hints, never authorization. | DONE | Offline responses are isolated by UUID owner scope; legacy shared cache is purged. |
+| F01.4 Reset state at transitions | Clear private QueryClient data and cached reads on login/register, sign-out, 401/session expiry, account switch, and cross-tab owner change. | DONE | Auth transition and multi-tab regressions pass. |
+| F01.5 Preserve offline semantics | Same-owner read-only reflection remains available; mutations and private historical-site evidence remain online-only. | DONE | Same-owner offline read works; ownerless, other-owner, and private-site reads receive no cached response. |
+| F01.6 Add regression matrix | Extend `smoke.spec.ts` for expiry, switch, logout, cross-tab query reset, owner-scoped offline data, and uncached endpoints. | DONE | Focused F01 tests: 5 passed; full isolated Chromium suite: 98 passed. |
 
 ### Implementation boundaries
 
@@ -250,19 +254,19 @@ Use one session-data coordinator shared by the app provider, auth transitions, a
 - Keep `wuxia-data-cache-v2` migration safe: on activation, delete the old shared cache after the new behavior is active; do not leave the old origin-wide cache readable.
 - Avoid introducing optimistic query data for session identity. Clear first, resolve identity, then enable private queries.
 
-### Test matrix and commands
+### Verification evidence (2026-10-28)
 
-1. Account A loads `/player`, `/agents`, and relationship history; disconnect; same account reads only its own cached data.
-2. Sign out while offline/online; verify Cache Storage and QueryClient private data are cleared.
-3. Sign in as account B in the same browser; verify no A data flashes before B identity resolves and no A cache fallback can satisfy B requests.
-4. Expired session returns to `/session-expired`; private cache and in-memory query data are unavailable.
-5. Open two tabs; change session in one; the other receives a session-change/purge signal or fails closed on its next private read.
-6. Assert unknown API paths, `/historical-sites`, expedition results, and non-GET requests are never cached.
-7. Run `npm --prefix frontend run typecheck` and the focused Playwright auth/cache tests, then the full Chromium suite.
+- `npm --prefix frontend run typecheck`: passed.
+- `node --check frontend/public/sw.js`: passed.
+- Focused `smoke.spec.ts` cache/session matrix: **5 passed**.
+- `CI=1 npm --prefix frontend run test:e2e:chromium -- --retries=0 --reporter=line`: **98 passed**.
+- Local playtest frontend was restored at `http://localhost:3000` against the API on port 8000 after isolated Playwright execution.
+
+The non-CI full-suite attempt reused the local playtest server and produced unrelated auth/fixture failures against its API; the isolated CI-mode run is the reported full-suite result.
 
 ### Rollout, rollback, and exit
 
-Ship behind a cache-policy version bump. If owner scoping or cross-tab behavior fails, disable authenticated API caching and keep the app shell/offline notice only; do not restore the shared cache. Exit when all transition tests pass, same-account offline behavior is documented, no private site evidence is cached, and logout/session expiry are confirmed to clear both storage layers.
+The cache-policy version is `wuxia-data-cache-v3-{playerId}`. If owner scoping or cross-tab behavior fails, disable authenticated API caching and keep the app shell/offline notice only; do not restore the shared cache. F01 exits locally with the recorded tests; staging/shared-device verification remains a release follow-up, not evidence supplied by this local run.
 
 ## 14. Implementation Orders
 

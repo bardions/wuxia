@@ -51,9 +51,9 @@ async function parseErrorBody(response: Response): Promise<ApiErrorBody | undefi
   }
 }
 
-function redirectSessionExpired(): void {
+async function redirectSessionExpired(): Promise<void> {
   if (typeof window === "undefined") return;
-  void purgeUserDataCache();
+  await purgeUserDataCache();
   window.location.assign(`/session-expired?next=${encodeURIComponent(window.location.pathname)}`);
 }
 
@@ -62,7 +62,7 @@ export async function toApiClientError(response: Response): Promise<ApiClientErr
   const code = extractBodyCode(body) || `HTTP_${response.status}`;
 
   if (response.status === 401) {
-    redirectSessionExpired();
+    await redirectSessionExpired();
     return new ApiClientError(401, code, "Your session expired. Please sign in again.", body);
   }
 
