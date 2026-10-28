@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "key": "nordic",
+  "version": "1.0.1",
+  "display_name": "Iron Fjords",
+  "names": {
+    "given": [
+      "Bjorn", "Astrid", "Erik", "Sigrid", "Leif", "Freya", "Ragnar", "Ingrid", "Halvar", "Gudrun",
+      "Olaf", "Ylva", "Sven", "Runa", "Gunnar", "Helga", "Torsten", "Solveig", "Ivar", "Maren"
+    ],
+    "lineage": [
+      "of Stonefjord", "of the Gray Strand", "of Ravenhold", "of the Long Water", "of Ashvik",
+      "of Wolfskerry"
+    ],
+    "epithets": ["the Weathered", "Far-Sailer", "the Steadfast", "Oath-Keeper"],
+    "lineage_rule": "clan"
+  },
+  "titles": {
+    "founder": "Chieftain",
+    "elder": "Hearth-Elder",
+    "disciple": "Oathsworn",
+    "envoy": "Herald",
+    "merchant": "Trader",
+    "traveler": "Wayfarer",
+    "guest": "Guest"
+  },
+  "terminology": {
+    "community_kind": "clan",
+    "community_member": {"singular": "clan member", "plural": "clan members"},
+    "founder": "chieftain",
+    "founding_elder": {"singular": "law-speaker", "plural": "law-speakers"},
+    "elder": "hearth-elder",
+    "disciple": {"singular": "oathsworn", "plural": "oathsworn"},
+    "practitioner": "raider",
+    "momentum": "wind",
+    "qi": "ember",
+    "cultivation": "forging",
+    "training": "drill",
+    "breakthrough": "proving",
+    "chronicle": "saga",
+    "tradition": "custom"
+  },
+  "value_priors": {
+    "mastery": [35, 70],
+    "honor": [65, 95],
+    "knowledge": [20, 55],
+    "community": [35, 70],
+    "lineage": [60, 90],
+    "faith": [25, 60],
+    "exploration": [60, 90],
+    "order": [20, 55]
+  },
+  "voice_card": {
+    "form": "saga",
+    "summary": "Terse saga telling. Deeds, kin and oaths come first; feeling is shown through what people do. Kennings and plain nouns over ornament.",
+    "lexicon": ["longhouse", "oath", "fjord", "kin"],
+    "banned": ["okay", "smartphone", "level up", "game over", "sect", "qi", "cultivation", "cultivator"],
+    "tone": ["terse", "stoic", "plain-spoken"],
+    "calendar": "Winters since the First Landing"
+  },
+  "portrait": {
+    "layers": {
+      "hair": ["braid_a", "braid_b", "loose_a", "cropped_a"],
+      "garment": ["wool_tunic_a", "fur_mantle_a", "wool_tunic_b"],
+      "headwear": ["none", "leather_cap", "iron_band"],
+      "accessory": ["none", "carved_pendant", "torc"]
+    },
+    "palettes": {
+      "slate": ["#2c3a46", "#cfd8dc", "#7b8f9a"],
+      "ember": ["#5a2d1f", "#e8d8c3", "#b0714f"]
+    }
+  },
+  "lore_snippets": [
+    {"id": "ls_hearth", "text": "The longhouse hearth is never allowed to go cold while a guest is under the roof."}
+  ],
+  "realizations": {
+    "tradition_theme": {
+      "mastery": ["craft"],
+      "honor": ["oath"],
+      "knowledge": ["lore"],
+      "community": ["hearth"],
+      "lineage": ["kin"],
+      "faith": ["rune"],
+      "exploration": ["voyage"],
+      "order": ["law"]
+    },
+    "tradition_practice": {
+      "meditate": ["still watch"],
+      "train": ["shield-drill"],
+      "seek_breakthrough": ["proving"],
+      "forge_alliance": ["troth-pledging"],
+      "challenge": ["holmgang"],
+      "mentor": ["fostering"],
+      "betray": ["oath-breaking"],
+      "upgrade_building": ["hall-raising"],
+      "patrol": ["shore-watch"],
+      "rest": ["hearth rest"]
+    },
+    "tradition_occasion": {
+      "conflict": ["after a feud"],
+      "alliance": ["when troth is pledged"],
+      "breakthrough": ["at a proving"],
+      "betrayal": ["after oath-breaking"],
+      "discovery": ["at a new landfall"],
+      "site_creation": ["when a place enters the saga"],
+      "site_evolution": ["when an old stead changes"],
+      "ritual": ["at the winter feast"],
+      "training": ["in the drill-hour"],
+      "death": ["at a funeral feast"],
+      "diplomacy": ["when heralds arrive"],
+      "trade": ["when traders land"],
+      "espionage": ["when rumors cross the water"],
+      "competition": ["before the games"],
+      "expedition": ["when a crew returns from the far shore"]
+    },
+    "tradition_name": {
+      "form": ["{theme} {practice}", "{practice} of the {theme}"]
+    },
+    "tradition_line": {
+      "form": ["{practice} bound to {theme}, kept most often {occasion}."]
+    }
+  }
+}

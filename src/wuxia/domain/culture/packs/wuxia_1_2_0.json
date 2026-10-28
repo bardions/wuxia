@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "key": "wuxia",
+  "version": "1.2.0",
+  "display_name": "Jade Mountains",
+  "names": {
+    "given": [
+      "Shen Tao", "Lan Mei", "Qiu Ren", "Bao Lin", "Jia Wen", "Yun Zhao", "Wei Fang", "Hai Rong",
+      "Mu Chen", "Lei Jun", "Lin Yue", "Guo An", "Su Nian", "Duan Yi", "He Qiao", "Zhou Min",
+      "Feng Rui", "Tang Xue", "Xu Bo", "Yan Ke", "Luo Xin", "Bai He", "Chen Yu", "Song Li",
+      "Ren Xia", "Mo Zhen", "Jiang Ning", "Pei An", "Lu Wen", "Xie Lan", "Gao Shun", "Cai Ning",
+      "Huo Yan", "Zhuo Qing", "Fan Yi", "Tian Ru", "Wen Hao", "Ye Lian", "Kong Rui", "Shi Yan",
+      "Cui Mei", "Dai Feng", "Fu Lan", "Gu Chen", "Hua Min", "Jin Wei", "Qin Yao", "Rong Zhi"
+    ],
+    "lineage": [],
+    "epithets": [
+      "the Patient", "of Reed Hall", "Keeper of the Gate", "the Even-Handed", "of the Lantern Court",
+      "the Quiet Blade"
+    ],
+    "lineage_rule": "none"
+  },
+  "titles": {
+    "founder": "Sect Master",
+    "elder": "Founding Elder",
+    "disciple": "Disciple",
+    "envoy": "Envoy",
+    "merchant": "Trader",
+    "traveler": "Wayfarer",
+    "guest": "Guest"
+  },
+  "terminology": {
+    "community_kind": "sect",
+    "community_member": "disciple",
+    "founder": "sect master",
+    "founding_elder": "founding elder",
+    "elder": "elder",
+    "disciple": "disciple",
+    "practitioner": "cultivator",
+    "momentum": "momentum",
+    "qi": "qi",
+    "cultivation": "cultivation",
+    "training": "training",
+    "breakthrough": "breakthrough",
+    "chronicle": "annal",
+    "tradition": "tradition"
+  },
+  "value_priors": {
+    "mastery": [55, 90],
+    "honor": [35, 75],
+    "knowledge": [35, 80],
+    "community": [30, 70],
+    "lineage": [40, 80],
+    "faith": [10, 50],
+    "exploration": [10, 50],
+    "order": [45, 85]
+  },
+  "voice_card": {
+    "form": "annal",
+    "summary": "Measured, ink-and-bamboo annals. Short declarative sentences, seasonal imagery, restraint about feeling. Deeds are recorded; motives are never asserted beyond the record.",
+    "lexicon": ["lantern", "courtyard", "mountain gate", "ink", "circle"],
+    "banned": ["okay", "smartphone", "boss", "level up", "game over"],
+    "tone": ["measured", "restrained", "seasonal"],
+    "calendar": "Year of the Founding"
+  },
+  "portrait": {
+    "layers": {
+      "hair": ["topknot_a", "topknot_b", "loose_a", "braid_a"],
+      "garment": ["robe_a", "robe_b", "sash_a"],
+      "headwear": ["none", "cloth_band", "bamboo_hat"],
+      "accessory": ["none", "jade_pendant", "scroll_case"]
+    },
+    "palettes": {
+      "ink": ["#1f2a30", "#d8d2c4", "#7a8f86"],
+      "jade": ["#2f5d50", "#e6e0d0", "#a1b8a9"]
+    }
+  },
+  "lore_snippets": [
+    {"id": "ls_lantern", "text": "A lantern is lit at the mountain gate whenever a new disciple arrives."},
+    {"id": "ls_ink", "text": "The sect keeps its annals in ink, and corrections are written beside the line, never over it."}
+  ],
+  "realizations": {
+    "tradition_theme": {
+      "mastery": ["craft"],
+      "honor": ["honor"],
+      "knowledge": ["learning"],
+      "community": ["circle"],
+      "lineage": ["ancestry"],
+      "faith": ["devotion"],
+      "exploration": ["wandering"],
+      "order": ["discipline"]
+    },
+    "tradition_practice": {
+      "meditate": ["quiet sitting"],
+      "train": ["iron practice"],
+      "seek_breakthrough": ["gate-seeking"],
+      "forge_alliance": ["oath-binding"],
+      "challenge": ["duel-taking"],
+      "mentor": ["teaching of the young"],
+      "betray": ["knife-turning"],
+      "upgrade_building": ["hall-raising"],
+      "patrol": ["gate-watching"],
+      "rest": ["lantern rest"]
+    },
+    "tradition_occasion": {
+      "conflict": ["after a quarrel"],
+      "alliance": ["when oaths are sworn"],
+      "breakthrough": ["at a breakthrough"],
+      "betrayal": ["after a betrayal"],
+      "discovery": ["at a discovery"],
+      "site_creation": ["when a place enters the annals"],
+      "site_evolution": ["when an old place changes"],
+      "ritual": ["at the rites"],
+      "training": ["in the training hour"],
+      "death": ["at a passing"],
+      "diplomacy": ["when envoys meet"],
+      "trade": ["when traders come"],
+      "espionage": ["when whispers spread"],
+      "competition": ["before a contest"],
+      "expedition": ["when a party returns from the frontier"]
+    },
+    "tradition_name": {
+      "form": ["{theme} {practice}", "{practice} of {theme}"]
+    },
+    "tradition_line": {
+      "form": ["Kept as {practice} in the name of {theme}, most often {occasion}."]
+    },
+    "archetype_label": {
+      "bold_visionary": ["restless visionary"],
+      "careful_steward": ["measured steward"],
+      "exacting_archivist": ["exacting archivist"],
+      "gentle_mentor": ["warm mediator"],
+      "stern_traditionalist": ["stern traditionalist"],
+      "observant_challenger": ["observant challenger"],
+      "protective_skeptic": ["protective skeptic"],
+      "quiet_truth_teller": ["quiet truth-teller"],
+      "restless_improviser": ["restless improviser"],
+      "earnest_rival": ["earnest rival"],
+      "steady_peacemaker": ["steady peacemaker"]
+    },
+    "archetype_line": {
+      "bold_visionary": ["We need not agree at once. We do need to hear what the disagreement is protecting."],
+      "careful_steward": ["A roof can shelter us. Only what we do for one another can make this a home."],
+      "exacting_archivist": ["A clear account can survive correction. Let us make this one clear together."],
+      "gentle_mentor": ["Let us hear the whole account before we decide what it asks of us."],
+      "stern_traditionalist": ["The old way was slow because slowness kept people safe. Show me what your way keeps safe."],
+      "observant_challenger": ["I may have the detail wrong, but I do not think we should leave it out."],
+      "protective_skeptic": ["I am not trying to stop us. I am asking who carries the cost if this goes wrong."],
+      "quiet_truth_teller": ["Before we praise the work, can we remember who actually carried it?"],
+      "restless_improviser": ["I changed the plan because it was failing. I should have told you first."],
+      "earnest_rival": ["I wanted them to admit I could do it too. I did not mean to make them look small."],
+      "steady_peacemaker": ["Nobody has to lose this argument. Let us find what each of you is really asking for."]
+    },
+    "archetype_stake": {
+      "bold_visionary": ["Needs the elder's judgment and the disciples' trust to pull in the same direction."],
+      "careful_steward": ["Feels responsible for keeping the circle together without silencing it."],
+      "exacting_archivist": ["Respects honest disagreement, though rarely shows it at first."],
+      "gentle_mentor": ["Often bridges people, but worries both sides will see that as taking neither seriously."],
+      "stern_traditionalist": ["Wants the disciples' respect, and sometimes mistakes obedience for it."],
+      "observant_challenger": ["Wants the elder's respect without giving up the right to question them."],
+      "protective_skeptic": ["Protects the others first and explains the reason only when challenged."],
+      "quiet_truth_teller": ["Wants fairness between peers but dislikes being made the judge between them."],
+      "restless_improviser": ["Wants freedom to improvise and a team that will still trust them afterwards."],
+      "earnest_rival": ["Competes fiercely with a peer and quietly wants their approval."],
+      "steady_peacemaker": ["Keeps friendships whole, and fears being valued only for keeping the peace."]
+    },
+    "desire": {
+      "be_trusted_for_judgment": ["Be trusted for judgment as well as effort.", "Be asked for an opinion before the decision is made."],
+      "build_lasting_home": ["Build a place where capable people can disagree and still remain.", "Make this mountain a home that outlasts its founders."],
+      "earn_recognition": ["Have honest work noticed by the people who matter.", "Be remembered for something done rather than something said."],
+      "preserve_the_record": ["Preserve a history honest enough for the next generation to question.", "Make sure the people who did the work are named in the record."],
+      "protect_the_vulnerable": ["Make sure no younger disciple is left to face danger alone.", "Be the person who notices danger early enough to matter."],
+      "master_the_craft": ["Become strong without having to make a friend smaller.", "Prove there is room in the sect for people who solve problems differently."]
+    },
+    "fear": {
+      "being_dismissed": ["Being dismissed before finishing the explanation.", "That a careful objection will be taken for disrespect."],
+      "scattering_of_the_circle": ["That the first hard disagreement will scatter the circle.", "That a quarrel will become a wound no apology can reach."],
+      "preventable_harm": ["That an overlooked risk will harm someone who trusted the circle.", "A preventable mistake becoming the first story outsiders tell about the sect."],
+      "losing_a_friend": ["That telling the truth will cost a friendship they need.", "That an honest rivalry will turn into a lasting feud."],
+      "being_seen_as_weak": ["That caution will be called cowardice after someone is hurt.", "That asking for help will be remembered as failure."],
+      "being_forgotten": ["That the quiet work will be left out of the account.", "That the founding years will be remembered without the people who carried them."]
+    },
+    "habit": {
+      "counts_everyone_present": ["Counts each person present before giving advice.", "Notes who is missing from a gathering before it begins."],
+      "checks_twice": ["Checks every knot and latch twice before leaving camp.", "Walks the perimeter again whenever a decision feels unsettled."],
+      "records_names": ["Keeps a small list of names in the sleeve of their robe.", "Rewrites a sentence whenever one word claims more than the evidence."],
+      "takes_things_apart": ["Takes apart broken tools to see which piece still has a use.", "Rearranges the training yard whenever an old layout stops working."],
+      "waits_before_speaking": ["Waits for everyone to finish before answering.", "Offers tea to the quietest person before opening a discussion."],
+      "practices_when_watched": ["Practices a difficult move only when someone else is watching.", "Recreates a movement in the dirt when words fail."]
+    },
+    "flaw": {
+      "speaks_too_late": ["Notices the problem early but speaks only when it can no longer be ignored.", "Rehearses an objection so long that the moment passes."],
+      "mistakes_caution_for_duty": ["Treats every risk as a personal duty, and tires the people who share the work.", "Questions each decision after seeing a younger disciple put at risk, and fears being blamed for slowing the group."],
+      "holds_grudges_quietly": ["Keeps the memory of a slight long after the other person has forgotten it.", "Says nothing about an insult, then measures every later kindness against it."],
+      "acts_before_asking": ["Changes a shared plan without asking when the original method seems to be failing.", "Begins the work first and explains afterward."],
+      "corrects_in_public": ["Corrects mistakes aloud, and rarely notices who is embarrassed.", "Publicly challenges a peer for taking credit, then wonders whether the peer knew."],
+      "avoids_naming_conflict": ["Can read hurt in a room but hesitates to name the conflict directly.", "Offers comfort in place of the harder conversation."]
+    },
+    "tension_scene": {
+      "overlooked_detail": ["At the first gathering, {elder} challenges {lead}'s account of what happened in the courtyard. {lead} insists an important detail was missed; {witness} watches as the circle falls quiet."],
+      "risk_warning": ["At the first gathering, {lead} questions the elder's plan after spotting a risk to one of the younger disciples. {elder} asks whether the danger is real; {witness} waits for the answer."],
+      "omitted_credit": ["At the first gathering, {lead} interrupts the elder's account to say another disciple's work has gone unmentioned. {elder} asks them to explain; {witness} looks toward the absent name in the record."],
+      "unauthorized_change": ["At the first gathering, {elder} confronts {lead} for changing a shared plan without permission. {lead} says the original method was failing; {witness} knows the work still got done."],
+      "rivalry_slight": ["At the first gathering, {elder} asks {lead} to explain why they mocked a peer's failed attempt in the courtyard. {lead} says they wanted a fair chance; {witness} saw the peer leave hurt."]
+    },
+    "tension_tension": {
+      "overlooked_detail": ["{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation."],
+      "risk_warning": ["{lead} wants the risk taken seriously. {elder} wants to know whether caution should change the plan."],
+      "omitted_credit": ["{lead} wants the missing person acknowledged. {elder} wants to know whether the omission was careless or deliberate."],
+      "unauthorized_change": ["{lead} wants the result considered. {elder} wants the breach of trust acknowledged."],
+      "rivalry_slight": ["{lead} wants recognition. The peer wants an apology that does not erase the rivalry."]
+    },
+    "tension_question": {
+      "overlooked_detail": ["Will {lead} explain the missed detail when the circle responds?"],
+      "risk_warning": ["Will the circle treat {lead}'s warning as care or hesitation?"],
+      "omitted_credit": ["Will the circle correct the record while the person left out is still listening?"],
+      "unauthorized_change": ["Can the circle recognize the useful result without excusing the broken trust?"],
+      "rivalry_slight": ["Will the peer accept an apology if the competition continues?"]
+    }
+  }
+}

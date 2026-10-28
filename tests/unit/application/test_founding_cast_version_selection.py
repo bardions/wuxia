@@ -87,7 +87,7 @@ async def test_new_sect_is_provisioned_with_v2_and_persists_version_seed_and_pac
         meta = agent.traits[0]
         assert meta["cast_generation_version"] == 2
         assert meta["cast_seed"] == str(sect_id)
-        assert meta["culture_pack"]["key"] == "wuxia" and meta["culture_pack"]["version"] == "1.1.0"
+        assert meta["culture_pack"]["key"] == "wuxia" and meta["culture_pack"]["version"] == "1.2.0"
         assert len(meta["culture_pack"]["content_hash"]) == 64
 
 

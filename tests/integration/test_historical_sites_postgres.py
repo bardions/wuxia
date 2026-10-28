@@ -196,7 +196,7 @@ async def test_completed_expedition_action_produces_resolvable_site_and_result(
             },
             status="committed",
             timing_era="early_sect",
-            expected_return_at=now,
+            expected_return_at=datetime(1970, 1, 1, tzinfo=UTC),
             resolution_event_id=resolution_event_id,
             created_at=now,
         )

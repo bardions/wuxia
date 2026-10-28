@@ -13,6 +13,7 @@ from wuxia.application.historical_site_projection import (
     process_pending_archive_fire_projections,
     project_archive_fire_outbox_row,
 )
+from wuxia.domain.sites.lifecycle import SiteOriginFamily
 
 
 def _payload(*, impact_state: str = "committed", with_resolution_profile: bool = False) -> dict:
@@ -90,7 +91,11 @@ class _ProcessingSession(_Session):
             row
             for row in self.rows
             if row.status == "pending"
-            or (row.status == "failed" and row.next_retry_at is not None and row.next_retry_at <= now)
+            or (
+                row.status == "failed"
+                and row.next_retry_at is not None
+                and row.next_retry_at <= now
+            )
         ]
         return _RowsResult(claimable)
 
@@ -103,11 +108,15 @@ class _ProcessingSession(_Session):
 async def test_committed_archive_fire_projects_candidate_and_publishes(monkeypatch):
     stored = []
 
-    async def record(_session, candidate, *, origin_sect_id):
-        stored.append((candidate, origin_sect_id))
+    async def materialize(*, source_event_id, family, resolution_profile):
+        stored.append((source_event_id, family, resolution_profile))
         return object()
 
-    monkeypatch.setattr(projection, "record_site_candidate", record)
+    monkeypatch.setattr(
+        projection,
+        "HistoricalSiteService",
+        lambda _session: SimpleNamespace(materialize_origin=materialize),
+    )
     now = datetime.now(UTC)
     row = SimpleNamespace(
         kind="world.disaster.archive_destroyed",
@@ -123,8 +132,7 @@ async def test_committed_archive_fire_projects_candidate_and_publishes(monkeypat
 
     assert await project_archive_fire_outbox_row(_Session(), row) is True
     assert len(stored) == 1
-    assert stored[0][1] == uuid.UUID(int=1)
-    assert stored[0][0].source_event_id == uuid.UUID(int=2)
+    assert stored[0] == (uuid.UUID(int=2), SiteOriginFamily.DISASTER, None)
     assert row.status == "published"
     assert row.published_at is not None
     assert row.last_error is None
@@ -136,24 +144,36 @@ async def test_committed_archive_fire_projects_candidate_and_publishes(monkeypat
 async def test_explicit_resolution_profile_is_passed_to_persistence(monkeypatch):
     stored = []
 
-    async def record(_session, candidate, *, origin_sect_id):
-        stored.append(candidate.resolution_profile)
+    async def materialize(*, source_event_id, family, resolution_profile):
+        stored.append((source_event_id, family, resolution_profile))
         return object()
 
-    monkeypatch.setattr(projection, "record_site_candidate", record)
-    row = SimpleNamespace(kind="world.disaster.archive_destroyed", payload=_payload(with_resolution_profile=True))
+    monkeypatch.setattr(
+        projection,
+        "HistoricalSiteService",
+        lambda _session: SimpleNamespace(materialize_origin=materialize),
+    )
+    row = SimpleNamespace(
+        kind="world.disaster.archive_destroyed",
+        payload=_payload(with_resolution_profile=True),
+    )
 
     assert await project_archive_fire_outbox_row(_Session(), row) is True
-    assert stored[0].site_name == "Ashen Archive"
-    assert stored[0].artifacts[0].id == uuid.UUID(int=20)
-    assert stored[0].primary_affinity == "scholar"
+    assert stored[0][0:2] == (uuid.UUID(int=2), SiteOriginFamily.DISASTER)
+    assert stored[0][2].site_name == "Ashen Archive"
+    assert stored[0][2].artifacts[0].id == uuid.UUID(int=20)
+    assert stored[0][2].primary_affinity == "scholar"
 
 
 @pytest.mark.asyncio
 async def test_malformed_explicit_resolution_profile_remains_retryable():
     payload = _payload(with_resolution_profile=True)
     del payload["archive_impact"]["resolution_profile"]["base_required_power"]
-    row = SimpleNamespace(kind="world.disaster.archive_destroyed", payload=payload, status="processing")
+    row = SimpleNamespace(
+        kind="world.disaster.archive_destroyed",
+        payload=payload,
+        status="processing",
+    )
 
     with pytest.raises(InvalidArchiveFirePayload, match="resolution_profile"):
         await project_archive_fire_outbox_row(_Session(), row)
@@ -162,26 +182,37 @@ async def test_malformed_explicit_resolution_profile_remains_retryable():
 
 @pytest.mark.asyncio
 async def test_replay_is_delegated_to_idempotent_repository(monkeypatch):
-    keys = set()
+    calls = []
 
-    async def record(_session, candidate, *, origin_sect_id):
-        keys.add(candidate.stable_key)
+    async def materialize(*, source_event_id, family, resolution_profile):
+        calls.append((source_event_id, family, resolution_profile))
         return object()
 
-    monkeypatch.setattr(projection, "record_site_candidate", record)
+    monkeypatch.setattr(
+        projection,
+        "HistoricalSiteService",
+        lambda _session: SimpleNamespace(materialize_origin=materialize),
+    )
     row = SimpleNamespace(kind="world.disaster.archive_destroyed", payload=_payload())
 
     assert await project_archive_fire_outbox_row(_Session(), row) is True
     assert await project_archive_fire_outbox_row(_Session(), row) is True
-    assert keys == {(uuid.UUID(int=2), "archive_ruin", uuid.UUID(int=6))}
+    assert calls == [
+        (uuid.UUID(int=2), SiteOriginFamily.DISASTER, None),
+        (uuid.UUID(int=2), SiteOriginFamily.DISASTER, None),
+    ]
 
 
 @pytest.mark.asyncio
 async def test_noncommitted_archive_fire_does_not_write_site(monkeypatch):
-    async def unexpected_write(*_args, **_kwargs):
+    async def unexpected_write(*, source_event_id, family, resolution_profile):
         raise AssertionError("non-committed event must not write")
 
-    monkeypatch.setattr(projection, "record_site_candidate", unexpected_write)
+    monkeypatch.setattr(
+        projection,
+        "HistoricalSiteService",
+        lambda _session: SimpleNamespace(materialize_origin=unexpected_write),
+    )
     row = SimpleNamespace(
         kind="world.disaster.archive_destroyed",
         payload=_payload(impact_state="pending"),
@@ -208,7 +239,11 @@ async def test_malformed_payload_raises_without_marking_published():
 async def test_invalid_knowledge_certainty_is_rejected():
     payload = _payload()
     payload["archive_impact"]["knowledge_loss_profile"]["certainty"] = 1.1
-    row = SimpleNamespace(kind="world.disaster.archive_destroyed", payload=payload, status="processing")
+    row = SimpleNamespace(
+        kind="world.disaster.archive_destroyed",
+        payload=payload,
+        status="processing",
+    )
     with pytest.raises(InvalidArchiveFirePayload):
         await project_archive_fire_outbox_row(_Session(), row)
     assert row.status == "processing"

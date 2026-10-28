@@ -158,7 +158,7 @@ def test_pin_resolves_the_pinned_version_not_the_latest() -> None:
     registry = builtin_registry()
     old = TermResolver.for_pin(registry, registry.pin("wuxia", "1.0.0"))
     new = TermResolver.for_pin(registry, registry.pin("wuxia"))
-    assert (old.pack_version, new.pack_version) == ("1.0.0", "1.1.0")
+    assert (old.pack_version, new.pack_version) == ("1.0.0", "1.2.0")
     assert old.resolve("community_kind") == new.resolve("community_kind") == "sect"
     assert old.resolve("qi") == "reserve"  # 1.0.0 predates the term; neutral fallback
     assert new.resolve("qi") == "qi"

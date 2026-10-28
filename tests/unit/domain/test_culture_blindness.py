@@ -703,8 +703,9 @@ def test_presentations_really_differ_and_the_scenarios_are_not_vacuous() -> None
 def test_a_name_dependent_rule_is_detected(monkeypatch: pytest.MonkeyPatch) -> None:
     original = decision_module._score_action
 
-    def leaky(action_type: Any, agent: Agent, evaluation: Any) -> float:
-        return original(action_type, agent, evaluation) + (ord(agent.name[:1] or "a") % 7) / 100
+    def leaky(action_type: Any, agent: Agent, evaluation: Any, now: datetime) -> float:
+        name_bias = (ord(agent.name[:1] or "a") % 7) / 100
+        return original(action_type, agent, evaluation, now) + name_bias
 
     monkeypatch.setattr(decision_module, "_score_action", leaky)
     detected = 0

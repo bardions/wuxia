@@ -68,7 +68,9 @@ async def _sect(session: AsyncSession, label: str) -> SectORM:
 
 
 @pytest.mark.asyncio
-async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(session: AsyncSession):
+async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
+    session: AsyncSession,
+):
     initiator = await _sect(session, "initiator")
     target = await _sect(session, "target")
     now = datetime.now(UTC)
@@ -94,6 +96,7 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(s
     )
     session.add(treaty)
     await session.commit()
+    treaty_id = treaty.id
 
     completed = await fulfill_due_treaties(session, now=now)
     assert completed == 1
@@ -104,7 +107,7 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(s
             select(EventORM).where(
                 EventORM.context["system"].as_string() == "diplomacy",
                 EventORM.context["transition"].as_string() == "treaty_fulfilled",
-                EventORM.context["treaty_id"].as_string() == str(treaty.id),
+                EventORM.context["treaty_id"].as_string() == str(treaty_id),
             )
         )
     ).scalars().all()
@@ -114,7 +117,7 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(s
     outbox = (
         await session.execute(
             select(EventOutboxORM).where(
-                EventOutboxORM.idempotency_key.like(f"treaty-fulfilled:{treaty.id}:%")
+                EventOutboxORM.idempotency_key.like(f"treaty-fulfilled:{treaty_id}:%")
             )
         )
     ).scalars().all()
@@ -122,7 +125,7 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(s
 
     await session.rollback()
     async with async_sessionmaker(session.bind, expire_on_commit=False)() as replay_session:
-        reloaded_treaty = await replay_session.get(TreatyORM, treaty.id)
+        reloaded_treaty = await replay_session.get(TreatyORM, treaty_id)
         assert reloaded_treaty.status == TreatyStatus.ACTIVE.value
         replay_count = await fulfill_due_treaties(replay_session, now=now)
         assert replay_count == 1
@@ -131,6 +134,6 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(s
         assert await replay_session.scalar(
             select(func.count()).select_from(EventORM).where(
                 EventORM.context["transition"].as_string() == "treaty_fulfilled",
-                EventORM.context["treaty_id"].as_string() == str(treaty.id),
+                EventORM.context["treaty_id"].as_string() == str(treaty_id),
             )
         ) == 2

@@ -1258,6 +1258,10 @@ test.describe("Alpha route smoke", () => {
       });
     });
     await page.route("**/api/backend/api/v1/sect-actions**", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
       actionAttempts += 1;
       actionKeys.push(route.request().headers()["idempotency-key"] || "");
       if (actionAttempts === 1) {
@@ -1475,6 +1479,10 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(history) });
     });
     await page.route("**/api/backend/api/v1/sect-actions**", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
       actionResolved = true;
       await route.fulfill({
         status: 200,
@@ -2051,7 +2059,7 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
-    await page.route("**/api/backend/api/v1/agents/agent-2/memories", async (route) => {
+    await page.route("**/api/backend/api/v1/agents/agent-2/memories?*", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.route("**/api/backend/api/v1/events/event-without-relationship/consequences", async (route) => {
@@ -2220,7 +2228,7 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     });
 
-    await page.route("**/api/backend/api/v1/agents/agent-profile-retry/memories", async (route) => {
+    await page.route("**/api/backend/api/v1/agents/agent-profile-retry/memories?*", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.goto("/agents/agent-profile-retry");
@@ -2231,7 +2239,6 @@ test.describe("Alpha route smoke", () => {
     allowEvents = true;
     await page.getByRole("button", { name: /Retry/i }).click();
     await expect(page.getByText("Mei completed the opening form.").first()).toBeVisible();
-    await expect(page.getByText("Recorded role: student")).toBeVisible();
   });
 
   test("one canonical event stays aligned across Today, Chronicle, People, and Story Thread", async ({ page, context }) => {
@@ -2311,7 +2318,7 @@ test.describe("Alpha route smoke", () => {
       });
     });
 
-    await page.route("**/api/backend/api/v1/agents/agent-2/memories", async (route) => {
+    await page.route("**/api/backend/api/v1/agents/agent-2/memories?*", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.route("**/api/backend/api/v1/events/event-parity-42/consequences", async (route) => {

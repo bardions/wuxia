@@ -63,7 +63,7 @@ test("unavailable consequence data is not reported as no consequences", async ({
 
 test("a memory profile links its canonical source without inferring an account", async ({ page, context }) => {
   await setup(page, context);
-  await page.route(`${API}/agents/lin/memories`, (route) => route.fulfill(json(record.memories)));
+  await page.route(`${API}/agents/lin/memories?*`, (route) => route.fulfill(json(record.memories)));
   await page.goto("/agents/lin");
   const memory = page.getByTestId("agent-memory");
   await expect(memory).toContainText(record.memories[0].summary);

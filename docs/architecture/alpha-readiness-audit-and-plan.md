@@ -112,7 +112,7 @@ With the flag off, Historical Sites entry points/page are hidden and the four si
 | 3.4 | Replace or label the static "Expedition Crossing" card so it does not imply historical-site expeditions | Implemented; card routes to Historical Sites with current behavior described |
 | 3.5 | Name the active culture and voice effect once in the UI | Visible in one place |
 
-Phase 3 verification: production frontend build and TypeScript check pass; focused first-session, deterministic-Chronicle, and deep-link Playwright tests pass. The full `routes.spec.ts` suite now completes with **39 passed / 15 failed**. Shared mocks were added for culture, active actions, events, relationships, agents, and gated evolution reads after finding dummy test cookies could reach the real backend and be cleared by 401 responses. The remaining 15 founding/navigation/profile/Chronicle/realm assertions and timeouts are real outstanding route-suite failures and must be triaged before alpha. No participant walkthrough has occurred, so comprehension remains unproven.
+Phase 3 verification: production frontend build and TypeScript check pass; focused first-session, deterministic-Chronicle, and deep-link Playwright tests pass. A historical `routes.spec.ts` run on 2026-10-23 had **39 passed / 15 failed** while dummy test cookies could reach the real backend. After route/mock repairs, the complete Chromium suite passed **96 tests on 2026-10-28** (see Phase 5). No participant walkthrough has occurred, so comprehension remains unproven.
 
 ### Phase 4: Measure the alpha (implemented locally; staging verification pending)
 
@@ -129,22 +129,35 @@ Phase 4 verification: 33 focused backend tests passed, including real PostgreSQL
 
 | # | Task | Verification |
 |---|---|---|
-| 5.0 | Fix duplicate `pk_events` in sect-evolution discovery materialization | Implemented; reproduced under `autoflush=False`; scratch run completed 9 Chronicles with 0 worker failures |
-| 5.1 | Full test suite plus targeted PostgreSQL integration suites | Green, recorded |
-| 5.2 | Frontend e2e suite, updated for site and expedition screens | Green |
-| 5.3 | Fresh-account rehearsal on staging: registration through three simulated days, no manual database edits | Checklist signed |
-| 5.4 | Worker restart, replay, and stale-outbox recovery | No duplicate events or chronicles |
-| 5.5 | Azure failure behavior: a Chronicle failure must not block the day | Graceful fallback shown |
-| 5.6 | Rollback: flag off plus database backup before alpha | Rollback rehearsed once |
+| 5.0 | Fix duplicate `pk_events` in sect-evolution discovery materialization | Implemented; reproduced under `autoflush=False`; scratch run completed 9 Chronicles with 0 worker failures; PostgreSQL replay regression passes |
+| 5.1 | Full test suite plus targeted PostgreSQL integration suites | Backend GREEN: 1,161 passed on a fresh database at head `2026_10_23_0042`; frontend Chromium E2E is GREEN at 96 passed |
+| 5.2 | Frontend e2e suite, updated for site and expedition screens | GREEN: full Chromium suite passes after repairing the six route/mock assertions; current result is 96 passed |
+| 5.3 | Fresh-account rehearsal on staging: registration through three simulated days, no manual database edits | BLOCKED: no staging environment is deployed |
+| 5.4 | Worker restart, replay, and stale-outbox recovery | PARTIAL: clean-database outbox lease/reclaim, dead-letter/requeue, duplicate-discovery replay, and site-result replay tests pass; worker restart rehearsal remains outstanding |
+| 5.5 | Azure failure behavior: a Chronicle failure must not block the day | BLOCKED: requires deployed staging and Azure storyteller credentials |
+| 5.6 | Rollback: flag off plus database backup before alpha | BLOCKED: requires deployed staging and a rehearsed backup/rollback |
+
+Phase 5 verification snapshot (2026-10-23):
+
+- `POSTGRES_INTEGRATION_URL=... .venv/bin/pytest -q`: **1,161 passed** on a fresh database migrated to head `2026_10_23_0042`.
+- Added append-only culture pack revisions for the new historical-site and expedition tradition wording: Wuxia `1.2.0`; Nordic, Scholar, and Great River `1.0.1`. Existing pack versions remain unchanged. The Wuxia cast fingerprint was deliberately advanced with the pack version, and registration/pin-resolution tests verify the new version while preserving old pins.
+- Clean-database reliability slice (`test_postgres_event_store.py`, `test_story_chain_sect_evolution_replay_postgres.py`, and the expedition-to-site/result integration): **6 passed**. This covers lease claims and stale reclaim, dead-letter/requeue, readiness, duplicate discovery materialization with `autoflush=False`, and the site result/outbox path.
+- `test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe`: **1 passed** on the clean database after retaining the treaty ID before rollback, avoiding async lazy loading of an expired ORM attribute.
+- Founding journey integration: **1 passed** after updating stale assertions to require the source-linked relationship Chronicle while allowing additional canonical events/memories and keeping the daily-summary contract distinct.
+- Focused versioned-pack, migration-head, culture-blindness, tradition-wording, and archive-fire projection tests pass; Ruff passes on all touched Python tests.
+- `CI=1 npm --prefix frontend run test:e2e:chromium -- --retries=0 --reporter=line`: **96 passed** on 2026-10-28. Frontend typecheck passes.
+- Local backend and frontend automated reliability gates are GREEN. Staging fresh-account, Azure storyteller-failure, worker-restart, and rollback rehearsals remain blocked because no staging environment is deployed.
 
 ### Phase 6: Run the playtest
 
 | # | Task | Verification |
 |---|---|---|
-| 6.1 | Use `docs/architecture/people-before-sect-playtest-protocol.md` and its variant accounts, each on a fresh baseline | Accounts provisioned |
-| 6.2 | Run three to five moderated sessions on the slice | Notes per session |
-| 6.3 | Ask the same questions each time: what is the game, what did you do, what happened because of it, what would you do next | Comparable answers |
-| 6.4 | Record results in the docs, replacing "outstanding" claims with evidence | Validation status updated |
+| 6.1 | Use `docs/architecture/people-before-sect-playtest-protocol.md` and its variant accounts, each on a fresh baseline | VERIFIED locally 2026-10-28: 8 accounts, 4 per variant; no Arrival completions or simulation runs; credential artifact is owner-only; DB at `2026_10_23_0042` |
+| 6.2 | Run the protocol sample of 8-12 moderated sessions, split 4-6 per variant | BLOCKED: recruit and schedule human participants; no sessions have been run. This follows the protocol and supersedes the older 3-5-session target. |
+| 6.3 | Ask the same questions and tasks in every session | READY: exact prompts, timing, task steps, and scoring are in the playtest protocol; do not coach participants during timed tasks |
+| 6.4 | Record results in the docs, replacing "outstanding" claims with evidence | PENDING sessions; no participant evidence has been recorded |
+
+Phase 6 preparation snapshot (2026-10-28): the isolated local playtest database is at migration head `2026_10_23_0042` and contains 8 authenticated accounts, 8 sects, and 40 agents. Variant A and B each have 4 accounts; all 8 are tagged to their assigned variant, and the player records show 0 Arrival completions and the database has 0 simulation runs. The credential artifact exists with mode `0600`; its contents were not displayed. The local API `/readyz` returned `ready` and the frontend returned HTTP 200. The full Chromium suite passed 96 tests. Local playtest services are running at `http://localhost:3000` (frontend) and `http://localhost:8000` (API), connected to `localhost:5433/wuxia`. The API uses placeholder Azure OpenAI credentials, so this does not validate live storytelling or staging. No human sessions or outcome data are claimed.
 
 ## 4. Exit Criteria
 

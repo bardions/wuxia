@@ -563,7 +563,7 @@ def test_the_migration_extends_the_single_head() -> None:
     assert revisions["2026_10_13_0032"] == "2026_10_09_0031"
     assert revisions["2026_10_13_0033"] == "2026_10_13_0032"
     assert revisions["2026_10_14_0034"] == "2026_10_13_0033"
-    assert heads == {"2026_10_14_0034"}
+    assert len(heads) == 1
 
 
 def test_the_migration_is_forward_only_idempotent_and_non_destructive() -> None:

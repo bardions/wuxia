@@ -36,9 +36,9 @@ FRONTEND_KEYS = (
     "relationship_stake",
     "opening_line",
 )
-# Pinned fingerprint of 20 casts from wuxia@1.0.0. If this fails, persisted-cast reproducibility
+# Pinned fingerprint of 20 casts from wuxia@1.2.0. If this fails, persisted-cast reproducibility
 # changed: bump the pack version or GENERATION_VERSION instead of editing the constant.
-GOLDEN_CAST_DIGEST = "f92ec4edd584ace3ac371c69a0893c212e3ae6c2ff7434469117b51e8cb9a42d"
+GOLDEN_CAST_DIGEST = "45659cecf76b218f8bddab06e80c0da6218bdcb1fbdcc0d4f828bea02e956a42"
 
 
 def synthetic_pack(*, key: str = "iron_fjords", version: str = "1.0.0", drop: str | None = None):

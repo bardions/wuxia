@@ -1,0 +1,280 @@
+# Frontend Evolution Implementation Plan
+
+**Date:** 2026-10-28  
+**Status:** Proposed execution roadmap; no implementation work is authorized by this plan alone.  
+**Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
+
+## 1. Purpose and Guardrails
+
+This document turns the frontend audit into an incremental engineering backlog. It is subordinate to [`frontend-living-chronicle-implementation-plan.md`](frontend-living-chronicle-implementation-plan.md) for product behavior and to [`docs/design/figma-ai-brief.md`](../design/figma-ai-brief.md) for the approved visual direction.
+
+- Preserve current routes, auth/BFF behavior, CSRF, idempotency, API contracts, canonical-event provenance, and server authority.
+- Refactor presentation in reversible slices; do not rebuild the app or introduce a parallel frontend.
+- Do not add product concepts, client-side simulation, future-system screens, or unsupported narrative claims.
+- Keep offline behavior read-only. Private evidence and expeditions remain uncached.
+- Every phase leaves a working application and has a measurable exit gate.
+
+## 2. Target Frontend Architecture
+
+```text
+Figma AI design + semantic variables
+  -> token source and CSS variables
+  -> Tailwind semantic utilities
+  -> accessible primitives and variants
+  -> domain components
+  -> feature view models/selectors
+  -> route containers and TanStack Query hooks
+  -> API adapters with runtime validation
+  -> Next.js BFF and existing FastAPI contracts
+```
+
+- **Route container:** owns route parameters, query/mutation orchestration, and navigation.
+- **View model:** maps canonical API facts to display labels, status, ordering, and links; it does not invent facts or outcomes.
+- **Domain component:** renders people, events, relationships, chronicles, memories, decisions, or evidence from typed props.
+- **Presentation component:** handles responsive layout, typography, spacing, theme, and visual states only.
+- **Primitive:** buttons, fields, tabs, dialogs, surfaces, status, loading, empty, error, and offline states.
+- TanStack Query remains the server-state owner. React state remains transient UI state. Use URL state for shareable tabs/filters; do not add a global game-state store.
+
+## 3. Dependency Graph
+
+```mermaid
+flowchart TD
+  A[F01 session and offline cache isolation] --> B[Approve one design source of truth]
+  B --> C[Semantic token contract]
+  C --> D[Tailwind token mapping]
+  D --> E[Accessible shared primitives]
+  E --> F[AppShell policy/data separation]
+  F --> G[Arrival and Today pilot]
+  G --> H[Chronicle and People migration]
+  H --> I[Identity, Archive, Diplomacy, Settings migration]
+  E --> J[390 / 768 / 1280 visual and accessibility gates]
+  G --> J
+  I --> J
+  J --> K[Staged rollout and rollback]
+```
+
+**Critical path:** F01 → token contract → primitives → shell separation → Arrival/Today pilot → responsive parity gate. Later screens can migrate in parallel only after the pilot validates the component and view-model boundaries.
+
+## 4. Phased Implementation Plan
+
+### Phase 1: Immediate Stabilization
+
+| Task | Reason | Effort / Risk | Dependencies | Acceptance |
+|---|---|---|---|---|
+| F01 Session/cache isolation | One service-worker data cache is shared by the origin; logout purges Cache Storage, but the app QueryClient has no explicit reset. | M / High | Session lifecycle and offline policy | Account-switch, logout, expiry, stale-query, multi-tab, and same-account offline tests pass; no cross-account data renders. Detailed plan is in Section 13. |
+| F02 Remove invented ETA fallback | Decisions must not promise a time the server did not provide. | S / Low | Confirm current response contract | Missing ETA renders no ETA; supplied server ETA renders unchanged. |
+| F03 Remove unsupported narrative fallback | Presentation must not assert unrecorded treaty/Chronicle causes. | S / Medium | Identify source fields | Missing narrative shows explicit unavailable/not-recorded copy; canonical source links remain. |
+| F04 Fix minimum targets and page landmarks | Small controls and nested landmarks create mobile/accessibility debt. | S / Low | None | Primary controls are at least 44px; each page has one `<main>` and visible focus. |
+| F05 Reconcile design docs | Dark-first frontend guidance conflicts with parchment-primary Figma direction. | XS / Low | Product owner approval | One approved visual source is linked from the frontend docs and roadmap. |
+| F06 Establish route screenshot baseline | Prevent redesign regressions and expose current mobile constraints. | S / Low | Stable test fixtures | Core routes captured at 390, 768, and 1280px; baselines are reproducible in CI/local. |
+
+### Phase 2: Design System Stabilization
+
+Deliver semantic color, spacing, typography, shape, elevation, focus, and motion tokens; map Tailwind utilities to those variables; add accessible component variants; document token naming and theme inheritance. Acceptance: changing the palette and type scale does not require feature-file edits, and both parchment and dark themes pass contrast checks.
+
+### Phase 3: Component Refactoring
+
+Extract presentation from behavior-heavy screens while preserving hooks, mutation functions, query keys, and API responses. Migrate one screen at a time; keep existing components available until parity checks pass. Component classifications and migration steps are in Section 5.
+
+### Phase 4: Frontend Architecture Improvements
+
+- Keep App Router route files thin and preserve existing route paths.
+- Separate AppShell presentation from nav configuration, milestone policy, and data queries.
+- Introduce feature view-model selectors for Today, People/Profile, Chronicle, Identity, and Archive.
+- Validate API responses at adapter boundaries using existing Zod dependency, beginning with Player, Event, Action, and Site data.
+- Keep server-state in TanStack Query; keep transient view state local; move only shareable state into the URL.
+- Treat middleware as a navigation/UX gate, not an authorization boundary; the BFF and API remain authoritative.
+
+Acceptance: a layout-only change can be made without editing API hooks or domain selectors; route guards, query keys, and auth semantics remain covered.
+
+### Phase 5: Figma AI Readiness
+
+Require Figma handoffs to include semantic variable names, component variants, target breakpoints, loading/empty/error/offline/pending/committed states, interaction transitions, route mapping, and canonical API facts. Do not copy generated markup directly into production. Pilot Figma → tokens → primitives → Arrival/Today presentation → screenshot/behavior gate before migrating other routes.
+
+### Phase 6: Mobile Optimization
+
+Prioritize navigation density, 44px controls, safe-area behavior, long-name wrapping, narrative readability, modal bounds/focus, and first-response reachability. Verify each surface at 390px first, 768px second, 1280px third. Measure bundle/Web Vitals before optimizing performance; do not infer performance from source size alone.
+
+### Phase 7: UX Cleanup
+
+Focus on comprehension, discoverability, hierarchy, and accurate status language. Today should answer what happened, who is involved, what changed, and what the player can do. Keep secondary systems secondary; use one shared vocabulary for available, review-only, pending, committed, failed, unavailable, and offline.
+
+### Phase 8: Future-Proofing Extension Points
+
+Do not implement Historical Sites, Expeditions, Discoveries, Rediscovery, or World History features beyond current supported behavior. Keep extension points limited to typed event/site/evidence view models, status renderers, provenance links, and feature-owned query hooks. Unknown event kinds must render a neutral factual fallback; unsupported concepts remain absent or explicitly unavailable.
+
+## 5. Component Migration Plan
+
+| Component / family | Classification | Rationale and migration strategy |
+|---|---|---|
+| `components/chronicles/chronicle-section.tsx`, `story-status.tsx`, `interactive-narrative.tsx` | Keep, then refine | Useful shared semantic pieces; map their styles to tokens and add variant/state tests. |
+| `components/events/consequence-timeline.tsx` | Keep, then refine | Reusable provenance surface; preserve canonical IDs and participant meaning while extracting style variants. |
+| `components/agents/agent-memories.tsx` | Keep, then refine | Feature-bound data hook is reasonable; keep API contract and extract only visual list states. |
+| `components/layout/app-shell.tsx` | Refactor | Reused but owns data reads, gates, nav, offline state, and shell; split those responsibilities without changing routes. |
+| `components/layout/theme-toggle.tsx` | Refactor | Keep behavior; use shared IconButton and theme tokens; meet minimum target and test hydration/theme persistence. |
+| `components/dashboard/dashboard-screen.tsx` and embedded Arrival | Refactor | Extract `TodayContainer`, `TodayViewModel`, `ArrivalLetter`, `Situation`, `PeoplePresent`, `Response`, and `Consequence`; keep mutation/idempotency logic intact. |
+| `components/decisions/daily-decisions-screen.tsx` | Refactor | Separate server-backed decision data and mutations from cards/sheet presentation; remove client-authored costs/ETAs. |
+| `app/chronicles/page.tsx`, `newspaper-layout.tsx`, `daily-annals.tsx` | Refactor | Keep scroll/newspaper variants as presentation; move selection and event mapping to a feature container/view model. |
+| `app/agents/page.tsx`, `components/agents/agent-profile-screen.tsx` | Refactor | Extract roster/profile view models, shared PersonCard, relationship summary, memory list, and event timeline. |
+| `components/agents/lineage-map.tsx` | Keep, then refine | Preserve as a specialized visualization; ensure list/timeline alternatives work on mobile and with reduced motion. |
+| `components/sect/sect-overview-screen.tsx`, `sect-evolution-screen.tsx` | Refactor | Keep evidence semantics and selectors; separate rendering from evolution/status derivation. |
+| `components/archive/archive-screen.tsx`, `memorial-hall.tsx` | Refactor | Split by existing tab/domain boundary; share timeline, record, and status components. |
+| `components/diplomacy/diplomacy-screen.tsx`, `landmark-heatmap.tsx` | Refactor | Preserve treaty mutation and map facts; split tabs and remove ungrounded narrative fallbacks. |
+| `components/social/social-pages.tsx` | Refactor | Split Relationships and Gossip presentation; keep grounded item derivation in explicit selector functions. |
+| `components/notifications/notifications-screen.tsx` | Refactor | Preserve paging/idempotent mutation behavior; extract NotificationRow, BatchToolbar, and pagination primitives. |
+| `components/sites/historical-sites-screen.tsx` | Keep behavior, refactor presentation | Preserve online-only owner-scoped facts, pending/blocker state, and result provenance; isolate form and record list. |
+| `components/auth/*` and auth route handlers | Keep | Preserve BFF, cookie, CSRF, validation, and refresh behavior; redesign presentation only. |
+| `components/onboarding/new-player-guide.tsx` | Keep, then refine | Keep existing guide state/behavior; make layout and typography token-driven. |
+| `components/operations/operations-screen-fixed.tsx` | Keep, refactor presentation | Admin-only surface; use shared metric/status primitives, preserve BFF authorization. |
+| `components/story-chains/story-chain-screens.tsx` | Refactor | Split index/detail presentation while preserving source event and story-step contracts. |
+| `components/section-page.tsx` | Verify usage; delete only if unused | Search references before removal; do not preserve or expand a generic abstraction without real consumers. |
+| `frontend/app/**/page.tsx` routes | Keep routes; normalize composition | Preserve every route; convert direct Agents/Chronicles/Settings page composition into thin route containers incrementally. |
+
+## 6. Design System Plan
+
+- **Color:** use the approved semantic roles from the Figma brief for parchment primary and dark alternate; components consume roles, not palette-specific hex values.
+- **Spacing:** 4px base scale with named 4/8/12/16/20/24/32/40/48/64px steps; no arbitrary spacing for standard layout gaps.
+- **Typography:** semantic roles for narrative, interface, data, display, heading, body, label, and caption; preserve Noto Serif/IBM Plex Sans/IBM Plex Mono.
+- **Shape:** small controls 4px, standard cards 8px, sheets 16–24px top radius, badges fully rounded. No accidental `rounded-xl`/`rounded-2xl` drift.
+- **Elevation:** define none/raised/dialog tokens; avoid per-screen shadow recipes.
+- **Motion/focus:** semantic durations and easing, reduced-motion alternative, consistent focus ring and disabled/loading states.
+- **Variants:** CVA variants for intent, size, state, and density; component state is not encoded by arbitrary combinations of Tailwind classes in each page.
+- **Icons:** continue Lucide; use icon-only controls only with accessible names and tooltips where needed.
+
+## 7. Figma AI Pipeline
+
+1. Designer produces screen frames and semantic variable names from the approved brief.
+2. Engineer maps variables to the token source and records any missing token before component work.
+3. Components are assembled from existing primitives/domain components; generated HTML is reference material only.
+4. Feature container/view model binds canonical API facts to the new presentation.
+5. Run route-specific behavior tests, responsive screenshots, keyboard/reduced-motion checks, and factual-state review.
+6. Roll out one route behind the existing route/component boundary; retain rollback until parity acceptance.
+
+A handoff is incomplete without 390/768/1280 frames, interaction transitions, data provenance, unavailable states, and a route/component/API mapping.
+
+## 8. Mobile Priority by Screen
+
+| Screen | First priority | Acceptance |
+|---|---|---|
+| Arrival | Cast readability and one reachable Continue action | Five names wrap; primary action visible without horizontal scroll. |
+| Today | Scene and primary response before secondary panels | At 390px, first response is findable within the first screen or one short scroll; no repeated consequence. |
+| Chronicle | Reading comfort and source link | 17px narrative, stable line length, readable controls, no clipping. |
+| People | Fast roster scanning and person navigation | Names/roles/behavior fit; list remains usable without relying on lineage visualization. |
+| Profile | Long-form story order and evidence links | Memories/relationships/events stack cleanly; links meet 44px target. |
+| Identity | Evidence and contested states | No dense desktop-only diagrams; unsupported values remain unavailable. |
+| Archive | Browse chronology before secondary dossiers | Tabs wrap/scroll accessibly; selected state is visible and URL-restorable where useful. |
+| Diplomacy | Treaty list before visualization | Map is optional; treaty actions and states remain keyboard and touch accessible. |
+| Settings | Account/theme controls | Sign-out and theme controls meet target size; no claims for nonexistent preferences. |
+| Historical Sites | Roster form and blockers | Site facts and submit state remain readable; no private data enters offline cache. |
+
+## 9. UX Acceptance
+
+- A first-time player can identify the person, current situation, and response without a systems tour.
+- Every displayed status maps to canonical server state or is labeled as an interpretation/unavailable value.
+- A mutation is not presented as committed before server confirmation.
+- Consequence, person, and source event remain connected across Today, Chronicle, People, and Story Thread.
+- Secondary tabs do not hide the primary task on mobile.
+- Empty, pending, failed, offline, and unavailable states are distinct; failed reads never masquerade as empty data.
+
+## 10. Implementation Backlog
+
+| ID | Title / description | Priority | Effort | Risk | Value |
+|---|---|---:|---:|---:|---:|
+| F01 | Session and offline-cache isolation; detailed in Section 13. | P0 | M | High | High |
+| F02 | Remove fabricated ETA and future-time fallback. | P0 | S | Low | High |
+| F03 | Remove unsupported Chronicle/treaty narrative fallbacks. | P0 | S | Medium | High |
+| F04 | Reconcile dark/parchment docs and approve one visual source. | P1 | XS | Low | High |
+| F05 | Define complete semantic token set. | P1 | M | Medium | High |
+| F06 | Map Tailwind to tokens; prohibit new raw palette literals. | P1 | M | Medium | High |
+| F07 | Add accessible CVA primitives and variants. | P1 | M | Medium | High |
+| F08 | Separate AppShell data, milestone policy, nav config, and presentation. | P1 | M | Medium | High |
+| F09 | Extract Arrival/Today view model and presentation. | P1 | L | Medium | High |
+| F10 | Use server-owned decision availability/cost/ETA contracts. | P1 | M | Medium | High |
+| F11 | Add runtime Zod validation at high-use API boundaries. | P1 | M | Low | High |
+| F12 | Extract People/Profile/Identity selectors and domain components. | P1 | L | Medium | High |
+| F13 | Split Archive/Diplomacy into feature modules without route/API changes. | P1 | L | Medium | Medium |
+| F14 | Standardize async/loading/empty/error/retry/offline states. | P1 | M | Low | High |
+| F15 | Add route-guard matrix and guest-safe behavior tests. | P1 | S | Low | Medium |
+| F16 | Add 390/768/1280 screenshot, keyboard, and reduced-motion gates. | P1 | M | Low | High |
+| F17 | Migrate one route at a time with screenshot/behavior parity and rollback. | P1 | L | Medium | High |
+| F18 | Publish Figma handoff map: tokens, components, routes, API facts, unsupported states. | P1 | S | Low | High |
+| F19 | Move shareable tabs/filters to URL state where useful. | P2 | S | Low | Medium |
+| F20 | Remove only confirmed-unused legacy components/helpers. | P2 | S | Low | Low |
+
+## 11. Quick Wins
+
+1. F02 remove invented ETA; 2. F03 remove unsupported prose; 3. F04 approve one design source; 4. raise theme-toggle target; 5. raise notification/filter targets; 6. add focus-visible states; 7. fix nested `<main>`; 8. add Historical Sites retry; 9. test route-guard coverage; 10. test milestone gates; 11. capture 390px Today baseline; 12. capture 768px baseline; 13. capture 1280px baseline; 14. ensure safe-area nav clearance; 15. label unavailable values instead of zero; 16. standardize empty/error copy; 17. centralize status color maps; 18. share event-type formatting; 19. URL-sync Archive/Diplomacy tabs; 20. add a Figma route/API handoff template.
+
+## 12. 90-Day Roadmap
+
+| Week | Objective / deliverable | Success criteria |
+|---|---|---|
+| 1 | Complete F01 and F02/F03 trust fixes. | Privacy and factual-state tests pass. |
+| 2 | Reconcile design docs; approve token names/owners. | One canonical design source and semantic token spec. |
+| 3 | Tailwind mapping and primitive starter set. | Two themes change without feature-file palette edits. |
+| 4 | Responsive/accessibility test harness. | Core-route baselines at 390/768/1280. |
+| 5 | Split AppShell policy/data/presentation. | Route/milestone tests pass; layout no longer fetches history. |
+| 6 | Extract Arrival/Today view model. | Existing API/mutation behavior unchanged. |
+| 7 | Pilot Arrival/Today presentation migration. | Mobile first-response and parity gates pass. |
+| 8 | Migrate Chronicle presentation. | Prose/source semantics preserved in each layout. |
+| 9 | Migrate People/Profile. | Memory, bond, and source links pass. |
+| 10 | Migrate Identity/Archive. | Evidence/contested/unavailable states pass. |
+| 11 | Migrate Diplomacy/Settings/Sites. | Mutation, blocker, auth, and mobile checks pass. |
+| 12 | Full route/accessibility/performance/rollback gate. | No unresolved P0; release decision documented. |
+
+## 13. F01 Detailed Implementation Plan: Session and Offline-Cache Isolation
+
+### Goal and current behavior
+
+Prevent stale TanStack Query data or service-worker responses from one signed-in account appearing after logout, session expiry, or account change, while preserving read-only offline reflection for the currently verified account. The service worker currently stores user-scoped reads in the shared `wuxia-data-cache-v2`; `getPlayer()` purges on a changed player ID; logout and 401 handling purge Cache Storage. The existing Playwright tests cover cache deletion on expiry, changed player, and sign-out. The app-level QueryClient has a 15-minute `gcTime` and no explicit clear/reset on those transitions.
+
+### Design decision
+
+Use one session-data coordinator shared by the app provider, auth transitions, and service worker. Private reads are not enabled until the current player identity is confirmed. Cache keys are scoped to that confirmed player; logout/expiry/account change purges the prior account scope and clears the QueryClient. Keep static app-shell caching separate. Historical-site private data and all mutations remain network-only and uncached. If account-scoped offline caching cannot be proven safe in the first slice, temporarily disable caching of authenticated API responses while preserving static-shell offline access.
+
+### Work sequence
+
+| Step | Work | Effort | Acceptance |
+|---|---|---:|---|
+| F01.1 Inventory cacheable requests | Replace substring matching with an explicit exact-path allowlist; document which payloads are user-scoped. Exclude site evidence, expedition records, auth/session routes, mutations, and unknown API paths. | S | Only approved GET paths can enter data cache. |
+| F01.2 Add session-data coordinator | Add a provider-owned boundary for `verifiedPlayerId`, private-query readiness, QueryClient clearing, and service-worker messages. Keep ownership sourced from successful authenticated `/api/v1/player`, never from display copy. | M | Private queries do not run against stale prior identity during login/account change. |
+| F01.3 Scope service-worker data cache | Associate cached responses with the verified account scope; ensure each client’s offline fallback only reads that scope. Do not treat cache names or client-supplied scope as authorization. | M | A cached response from account A cannot satisfy account B’s request, including after reload and across open tabs. |
+| F01.4 Reset state at transitions | On successful login/register, sign-out, 401/session expiry, and verified player-ID change: clear user QueryClient data and purge/rotate the prior service-worker data scope before enabling new private reads. | M | No previous player, sect, notifications, agents, relationships, or private evidence remains renderable after transition. |
+| F01.5 Preserve offline semantics | For the same verified account, permitted read-only records can remain available offline with an explicit banner. Mutations stay disabled/fail closed; unknown/private evidence remains uncached. | S | Same-account offline reflection works; no queued mutation or “will sync” claim appears. |
+| F01.6 Add regression matrix | Extend current `smoke.spec.ts` expiry/switch/logout tests with QueryClient stale-data, owner-scope, multi-tab, reload/offline, and cache-allowlist cases. | M | All cases pass in Chromium; existing auth/CSRF tests remain green. |
+
+### Implementation boundaries
+
+- Likely owners: `frontend/app/providers.tsx`, `frontend/lib/purge-user-cache.ts`, `frontend/lib/api-client.ts`, `frontend/lib/api.ts`, `frontend/public/sw.js`, login/register/logout/session handlers, and `frontend/tests/e2e/smoke.spec.ts`.
+- No backend contract or migration change is expected. Do not place bearer/refresh tokens in Cache Storage, localStorage, cache names, or service-worker messages.
+- Keep `wuxia-data-cache-v2` migration safe: on activation, delete the old shared cache after the new behavior is active; do not leave the old origin-wide cache readable.
+- Avoid introducing optimistic query data for session identity. Clear first, resolve identity, then enable private queries.
+
+### Test matrix and commands
+
+1. Account A loads `/player`, `/agents`, and relationship history; disconnect; same account reads only its own cached data.
+2. Sign out while offline/online; verify Cache Storage and QueryClient private data are cleared.
+3. Sign in as account B in the same browser; verify no A data flashes before B identity resolves and no A cache fallback can satisfy B requests.
+4. Expired session returns to `/session-expired`; private cache and in-memory query data are unavailable.
+5. Open two tabs; change session in one; the other receives a session-change/purge signal or fails closed on its next private read.
+6. Assert unknown API paths, `/historical-sites`, expedition results, and non-GET requests are never cached.
+7. Run `npm --prefix frontend run typecheck` and the focused Playwright auth/cache tests, then the full Chromium suite.
+
+### Rollout, rollback, and exit
+
+Ship behind a cache-policy version bump. If owner scoping or cross-tab behavior fails, disable authenticated API caching and keep the app shell/offline notice only; do not restore the shared cache. Exit when all transition tests pass, same-account offline behavior is documented, no private site evidence is cached, and logout/session expiry are confirmed to clear both storage layers.
+
+## 14. Implementation Orders
+
+- **Ideal:** F01 → F02/F03 → tokens → primitives → AppShell → Arrival/Today → Chronicle/People → remaining routes → full gates.
+- **Fastest visible:** F02/F03 and touch targets → token-map common literals → Arrival/Today pilot → Chronicle; defer deep module splits until each screen migration.
+- **Lowest risk:** add tests first → extract without visual changes → migrate one route per release → retain old presentation until parity. This is slower but maximizes rollback options.
+
+## 15. Non-Goals and Avoid
+
+- No full rewrite, router replacement, global store, or new API client framework.
+- No copying Figma-generated markup wholesale or creating a second design system beside Tailwind/CSS variables.
+- No generic abstraction without at least two real consumers.
+- No caching private evidence or adding offline mutation queues.
+- No deleting current routes, weakening auth, or moving domain/gameplay authority into React.
+- No full migration of every route before the Arrival/Today pilot passes its behavior and responsive gates.
