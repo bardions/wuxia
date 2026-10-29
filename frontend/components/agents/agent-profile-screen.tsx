@@ -14,7 +14,6 @@ import {
   Flame,
   GitFork,
   Heart,
-  History,
   Link2,
   Medal,
   Mountain,
@@ -30,9 +29,10 @@ import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { AgentMemories } from "@/components/agents/agent-memories";
-import { RelationshipReason } from "@/components/events/consequence-timeline";
+import { AgentEventTimeline, AgentRelationships } from "@/components/agents/agent-history";
+import { getAgentProfileViewModel, type ProfileMilestoneViewModel } from "@/components/agents/people-view-model";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
-import { dedupeRelationshipHistory, deriveAgentRole, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
+import { deriveAgentVignette } from "@/lib/agent-identity";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -53,57 +53,6 @@ function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title
         </h2>
       </div>
     </div>
-  );
-}
-
-function EventTimeline({ events }: { events: Event[] }) {
-  return (
-    <section>
-      <SectionHeading eyebrow="Recorded Deeds" title="Chronicle Timeline" icon={History} />
-      <div className="relative ml-3 border-l border-[var(--border-strong)] pl-7 space-y-6">
-        {events.length ? (
-          events.map((event) => (
-            <article className="relative" key={event.id}>
-              <span className="absolute -left-[2.1rem] top-0 grid h-7 w-7 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--gold)] shadow-sm">
-                {event.event_type === "discovery" ? (
-                  <Sparkles className="h-3.5 w-3.5" />
-                ) : event.event_type.includes("expedition") ? (
-                  <Compass className="h-3.5 w-3.5 text-[var(--cinnabar)]" />
-                ) : (
-                  <Swords className="h-3.5 w-3.5 text-[var(--jade)]" />
-                )}
-              </span>
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-[10px] text-[var(--text-muted)]">
-                  {formatDate(event.occurred_at)}
-                </p>
-                <Link
-                  href={`/story-chains/${event.id}`}
-                  className="inline-flex min-h-11 items-center gap-1 text-[11px] font-semibold text-[var(--gold)] hover:underline"
-                >
-                  <span>Read story chain</span>
-                  <ChevronRight className="h-3 w-3" />
-                </Link>
-              </div>
-              <h3 className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
-                {titleCase(event.event_type)}
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                {typeof event.context?.consequence === "string"
-                  ? event.context.consequence
-                  : typeof event.context?.story_hook === "string"
-                  ? event.context.story_hook
-                  : "No account of this deed has been written yet."}
-              </p>
-            </article>
-          ))
-        ) : (
-          <p className="text-xs text-[var(--text-secondary)] italic">
-            No event naming this person as a participant is available in this record.
-          </p>
-        )}
-      </div>
-    </section>
   );
 }
 
@@ -223,91 +172,8 @@ function IdentityDetail({ label, tone, value }: { label: string; tone: "gold" | 
   );
 }
 
-function RelationshipsPanel({
-  agent,
-  agents,
-  relationships,
-}: {
-  agent: Agent;
-  agents: Agent[];
-  relationships: RelationshipHistoryEntry[];
-}) {
-  const related = dedupeRelationshipHistory(
-    relationships.filter((item) => item.source_agent_id === agent.id || item.target_agent_id === agent.id),
-    agent.id,
-  );
-
-  return (
-    <section className="space-y-3">
-      <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
-      {related.length ? (
-        <div className="space-y-3">
-          {related.map((item) => {
-            const otherId =
-              item.source_agent_id === agent.id ? item.target_agent_id : item.source_agent_id;
-            const other = agents.find((candidate) => candidate.id === otherId);
-            const eventId = item.relationship_event_id;
-            const meaning = deriveRelationshipMeaning(item);
-            return (
-              <article
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4 space-y-2"
-                key={item.id}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <Link
-                      href={`/agents/${other?.id || otherId}`}
-                      className="inline-flex min-h-11 items-center text-xs font-bold text-[var(--text-primary)] hover:text-[var(--jade)] transition-colors"
-                    >
-                      {other?.name || "Fellow Cultivator"}
-                    </Link>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <StoryStatus
-                        label={meaning.directionLabel}
-                        tone={meaning.directionTone === "negative" ? "caution" : meaning.directionTone}
-                      />
-                      <span className="text-[11px] text-[var(--text-secondary)]">
-                        {titleCase(item.old_type)} to {titleCase(item.new_type)}
-                      </span>
-                    </div>
-                  </div>
-                  {eventId && (
-                    <Link
-                      href={`/story-chains/${eventId}`}
-                      className="inline-flex min-h-11 items-center gap-1 text-[10px] font-mono font-medium text-[var(--gold)] hover:underline"
-                      title="View cause in story thread"
-                    >
-                      <span>View cause</span>
-                      <ChevronRight className="h-3 w-3" />
-                    </Link>
-                  )}
-                </div>
-
-                <RelationshipReason change={item} />
-
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)] font-serif italic">
-                  &ldquo;{meaning.meaningText}&rdquo;
-                </p>
-
-                <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2 text-[10px] font-mono text-[var(--text-muted)]">
-                  <span>{formatDate(item.occurred_at)}</span>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="text-xs text-[var(--text-secondary)] italic">
-          No relationship change involving this person is recorded here. This history does not establish whether a bond exists.
-        </p>
-      )}
-    </section>
-  );
-}
-
-function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) {
-  const latest = events[0];
-  if (!latest) {
+function MilestoneSummary({ agent, summary }: { agent: Agent; summary?: ProfileMilestoneViewModel }) {
+  if (!summary) {
     return (
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
         <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
@@ -319,37 +185,26 @@ function MilestoneSummary({ agent, events }: { agent: Agent; events: Event[] }) 
     );
   }
 
-  const headline =
-    typeof latest.context?.what_changed === "string"
-      ? latest.context.what_changed
-      : typeof latest.context?.summary === "string"
-        ? latest.context.summary
-        : typeof latest.context?.consequence === "string"
-          ? latest.context.consequence
-          : typeof latest.context?.scene === "string"
-            ? latest.context.scene
-            : "No account of this milestone has been written yet.";
-
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
       <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
       <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">
-        {titleCase(latest.event_type)}
+        {titleCase(summary.event.event_type)}
       </h2>
-      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{headline}</p>
-      {typeof latest.context?.why_it_matters === "string" && (
+      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{summary.headline}</p>
+      {summary.whyItMatters && (
         <p className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-          <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {latest.context.why_it_matters}
+          <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {summary.whyItMatters}
         </p>
       )}
-      {typeof latest.context?.future_hook === "string" && (
+      {summary.futureHook && (
         <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
-          {latest.context.future_hook}
+          {summary.futureHook}
         </p>
       )}
-      {typeof latest.context?.next_question === "string" && (
+      {summary.nextQuestion && (
         <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
-          {latest.context.next_question}
+          {summary.nextQuestion}
         </p>
       )}
     </section>
@@ -364,10 +219,8 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const relationshipsQuery = useRelationshipHistory(sect?.id);
   const sectDay = getSectDay(sect);
 
-  const agent = agentsQuery.data?.find((candidate) => candidate.id === agentId);
-  const events = (eventsQuery.data || []).filter((event) =>
-    event.participants?.some((participant) => participant.agent_id === agentId)
-  );
+  const profile = getAgentProfileViewModel(agentId, agentsQuery.data || [], eventsQuery.data || [], relationshipsQuery.data || []);
+  const { agent, events, role } = profile;
 
   const milestoneState = evaluateMilestones({
     sect,
@@ -375,7 +228,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
     relationships: relationshipsQuery.data || [],
   });
 
-  if (!agent) {
+  if (!agent || !role) {
     return (
       <AppShell headerTitle="Cultivator Dossier" headerSubtitle="Person">
         <div className="py-16 text-center">
@@ -391,8 +244,6 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
       </AppShell>
     );
   }
-
-  const role = deriveAgentRole(agent);
 
   return (
     <AppShell headerTitle={agent.name} headerSubtitle={`Dossier • ${agent.cultivation_stage}`}>
@@ -460,8 +311,8 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           )}
           {(!eventsQuery.isError || events.length > 0) && !eventsQuery.isPending && (
             <>
-              <MilestoneSummary agent={agent} events={events} />
-              <EventTimeline events={events} />
+              <MilestoneSummary agent={agent} summary={profile.milestone} />
+              <AgentEventTimeline events={events} />
               <CurrentThreadPanel events={events} />
             </>
           )}
@@ -523,14 +374,14 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
                 </button>
               </div>
               {relationshipsQuery.data?.length ? (
-                <RelationshipsPanel agent={agent} agents={agentsQuery.data || []} relationships={relationshipsQuery.data} />
+                <AgentRelationships agent={agent} agents={agentsQuery.data || []} relationships={profile.relationships} />
               ) : null}
             </section>
           ) : milestoneState.hasFirstRelationship ? (
-            <RelationshipsPanel
+            <AgentRelationships
               agent={agent}
               agents={agentsQuery.data || []}
-              relationships={relationshipsQuery.data || []}
+              relationships={profile.relationships}
             />
           ) : (
             <section className="space-y-3">

@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   Clock,
   Compass,
-  Handshake,
   Search,
   Swords,
   Trophy,
@@ -19,8 +18,8 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { mutationMessage, useAgents, useExecuteSectAction, usePlayer } from "@/lib/hooks";
-import type { SectActionResult } from "@/lib/types";
+import { mutationMessage, useAgents, useExecuteSectAction, usePlayer, useSectActionPreview } from "@/lib/hooks";
+import type { SectActionPreview, SectActionResult } from "@/lib/types";
 import { EventSourceLink } from "@/components/events/consequence-timeline";
 
 const decisions = [
@@ -28,145 +27,43 @@ const decisions = [
     id: "sword-hall",
     title: "Fund Sword Hall",
     family: "train_disciple",
-    cost: 10,
     icon: Swords,
     summary: "Strengthens martial training and sword-focused forms.",
-    outcomes: [
-      "Creates a canonical training action",
-      "Supports sword mastery signals",
-      "Gives training-focused disciples more attention",
-    ],
-    risks: ["Other traditions receive less relative attention today"],
-    factions: ["Sword Hall", "Training disciples"],
-    supported: true,
   },
   {
     id: "beast-pavilion",
     title: "Fund Beast Pavilion",
     family: "expedition",
-    cost: 15,
     icon: Compass,
     summary: "Sends the sect's attention toward wild expeditions and beast taming.",
-    outcomes: [
-      "Creates a canonical expedition action",
-      "Supports expedition and survival signals",
-      "May surface field-related discovery events",
-    ],
-    risks: ["Indoor research receives less relative attention today"],
-    factions: ["Beast Pavilion", "Expedition disciples"],
-    supported: true,
   },
   {
     id: "split-expedition",
     title: "Split Expedition Teams",
     family: "split_expedition",
-    cost: 18,
     icon: Search,
     summary: "Break the sect into small scouting pairs to widen map coverage and uncover multiple opportunities at once.",
-    outcomes: [
-      "Creates a split-team expedition strategy action",
-      "Improves discovery coverage and risk-taking signals",
-      "Raises the odds of rare terrain, herb, or ruin hooks",
-    ],
-    risks: ["High danger and ambush exposure; disciples may be isolated or injured"],
-    factions: ["Exploration pairs", "Terrain scouts", "Rival tracks"],
-    supported: true,
   },
   {
     id: "grouped-expedition",
     title: "Grouped Cohort",
     family: "grouped_expedition",
-    cost: 12,
     icon: Users,
     summary: "Keep the sect together for a focused assault, better survival, and stronger kinship under pressure.",
-    outcomes: [
-      "Creates a grouped expedition strategy action",
-      "Supports cohesion and survival signals",
-      "Raises success odds for a single dangerous target or ruins push",
-    ],
-    risks: ["Narrower territory coverage and fewer simultaneous opportunities"],
-    factions: ["Elder guard", "Disciples", "Peak defenders"],
-    supported: true,
   },
   {
     id: "prestige-contest",
     title: "Host Prestige Contest",
     family: "prestige_contest",
-    cost: 22,
     icon: Trophy,
     summary: "Invite public rivals to a formal challenge that strengthens the sect's reputation and exercises the realm's social pressure.",
-    outcomes: [
-      "Creates a public prestige challenge action",
-      "Raises recognition pressure and rivalry signals",
-      "May improve future recruitment reach while public recognition is sustained",
-    ],
-    risks: ["A public challenge can draw attention, scrutiny, and rival counterplay"],
-    factions: ["Public audience", "Rival sects", "Recognition networks"],
-    supported: true,
   },
   {
     id: "support-research",
     title: "Support Archive Research",
     family: "research",
-    cost: 20,
     icon: BookOpen,
     summary: "Strengthens archive work, scripture doctrine, and discovery pressure.",
-    outcomes: [
-      "Creates a canonical research action",
-      "Supports scholarly and alchemy mastery signals",
-      "May create future discovery events",
-    ],
-    risks: ["Research consumes a meaningful share of today's Momentum"],
-    factions: ["Archive", "Research scholars"],
-    supported: true,
-  },
-  {
-    id: "promote-disciple",
-    title: "Promote Disciple",
-    family: "promotion",
-    cost: null,
-    icon: Users,
-    summary: "Changes a disciple's standing and future influence.",
-    outcomes: ["Candidate selection and outcome preview are required"],
-    risks: ["Promotion can alter goals, loyalties, and expectations"],
-    factions: ["Candidate's school", "Mentors", "Elders"],
-    supported: false,
-  },
-  {
-    id: "assign-mentor",
-    title: "Assign Mentor",
-    family: "mentor",
-    cost: null,
-    icon: Handshake,
-    summary: "Creates or changes a formal Mentor and Disciple bond.",
-    outcomes: ["Candidate selection and relationship validation are required"],
-    risks: ["Existing loyalties may become strained"],
-    factions: ["Mentor's school", "Disciple's peers"],
-    supported: false,
-  },
-  {
-    id: "conduct-diplomacy",
-    title: "Conduct Diplomacy",
-    family: "diplomacy",
-    cost: null,
-    icon: Handshake,
-    summary: "Changes an existing relationship or external sect counterpart pressure.",
-    outcomes: ["Counterpart selection and relationship preview are required"],
-    risks: ["An exchange can strengthen or strain a relationship"],
-    factions: ["Selected counterpart", "Diplomacy emissaries"],
-    supported: false,
-  },
-  {
-    id: "investigate-conflict",
-    title: "Investigate Conflict",
-    family: "conflict",
-    cost: null,
-    icon: Search,
-    summary: "Directs attention toward an unresolved conflict and its consequences.",
-    outcomes: ["Conflict selection and investigation preview are required"],
-    risks: ["Investigation may deepen faction tension"],
-    factions: ["Conflicting disciples", "Witnesses"],
-    supported: false,
   },
 ] as const;
 
@@ -232,25 +129,13 @@ function DecisionCard({
             <h3 className="font-serif text-lg font-semibold text-[var(--text-primary)] group-hover:text-[var(--jade)] transition-colors">
               {decision.title}
             </h3>
-            {decision.cost ? (
-              <span className="font-mono text-xs font-bold text-[var(--jade)]">
-                {decision.cost}% Momentum
-              </span>
-            ) : (
-              <span className="text-[11px] text-[var(--text-muted)]">Target required</span>
-            )}
+            <span className="text-[11px] text-[var(--text-muted)]">Review action</span>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
             {decision.summary}
           </p>
           <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
-            <span
-              className={`text-[11px] font-medium ${
-                decision.supported ? "text-[var(--jade)]" : "text-[var(--text-muted)]"
-              }`}
-            >
-              {decision.supported ? "Available to commit" : "Specialized preview required"}
-            </span>
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">Review server preview</span>
             <ArrowRight className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--jade)]" />
           </div>
         </div>
@@ -290,9 +175,12 @@ function formatReturnTiming(expectedReturnAt?: string): {
 
 function DecisionSheet({
   decision,
-  currentMomentum,
   pending,
   result,
+  preview,
+  previewReady,
+  previewLoading,
+  previewError,
   error,
   agents,
   agentsLoading,
@@ -302,11 +190,15 @@ function DecisionSheet({
   onClose,
   onConfirm,
   onRetry,
+  onPreviewRetry,
 }: {
   decision: Decision;
-  currentMomentum: number;
   pending: boolean;
   result?: SectActionResult;
+  preview?: SectActionPreview;
+  previewReady: boolean;
+  previewLoading: boolean;
+  previewError: boolean;
   error?: string;
   agents: { id: string; name: string }[];
   agentsLoading: boolean;
@@ -316,21 +208,16 @@ function DecisionSheet({
   onClose: () => void;
   onConfirm: () => void;
   onRetry: () => void;
+  onPreviewRetry: () => void;
 }) {
-  const remaining =
-    decision.cost === null ? null : Math.max(0, currentMomentum - decision.cost);
-
-  const actionAtmosphere: Record<string, string> = {
-    train_disciple: "The training yard is already stirring.",
-    expedition: "Scouts are gathering at the mountain gate.",
-    split_expedition: "Pairs are checking their packs and choosing their paths.",
-    grouped_expedition: "The cohort is forming beneath the expedition standard.",
-    prestige_contest: "Messengers are carrying the challenge beyond the valley.",
-    research: "Lamps are being lit in the archive hall.",
-  };
-
   const isCompleted = result?.status === "resolved" || Boolean(result?.completed_at);
-  const returnInfo = result && !isCompleted ? formatReturnTiming(result.expected_return_at) : null;
+  const returnInfo = result
+    ? isCompleted ? null : formatReturnTiming(result.expected_return_at ?? undefined)
+    : formatReturnTiming(preview?.estimated_return_at || undefined);
+  const previewExpired = !result && returnInfo?.overdue === true;
+  const displayedCost = result?.cost ?? preview?.cost;
+  const displayedMomentumBefore = result?.momentum_before ?? preview?.momentum_before;
+  const displayedMomentumAfter = result?.momentum_after ?? preview?.momentum_after;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
@@ -360,24 +247,39 @@ function DecisionSheet({
           </button>
         </div>
 
+        {previewLoading && !preview && (
+          <p role="status" className="mt-4 text-xs text-[var(--text-secondary)]">Loading server preview…</p>
+        )}
+        {previewError && (
+          <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--cinnabar)]">
+            <span>Decision preview could not be loaded.</span>
+            <button type="button" onClick={onPreviewRetry} className="min-h-11 font-semibold text-[var(--jade)] underline">Retry preview</button>
+          </div>
+        )}
+        {preview && !result && !preview.can_execute && (
+          <p role="status" className="mt-4 text-xs text-[var(--text-secondary)]">
+            {preview.blocking_reason || "This decision is not available."}
+          </p>
+        )}
+
         <div className={`mt-5 grid gap-3 ${returnInfo ? "sm:grid-cols-2" : ""}`}>
           <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
             <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               Momentum Cost
             </p>
             <p className="mt-1 font-mono text-xl font-bold text-[var(--jade)]">
-              {decision.cost === null ? "Target dependent" : `${decision.cost}%`}
+              {displayedCost === undefined || displayedCost === null ? "Unavailable" : `${displayedCost}%`}
             </p>
-            {remaining !== null && (
+            {displayedMomentumBefore !== undefined && displayedMomentumAfter !== null && displayedMomentumAfter !== undefined && (
               <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                {Math.round(currentMomentum)}% → {Math.round(remaining)}% remaining
+                {Math.round(displayedMomentumBefore)}% → {Math.round(displayedMomentumAfter)}% remaining
               </p>
             )}
           </div>
           {returnInfo && (
             <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
               <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Expected Return
+                {result ? "Expected Return" : "Estimated Return if committed"}
               </p>
               <time
                 dateTime={returnInfo.timestamp}
@@ -386,9 +288,18 @@ function DecisionSheet({
                 {returnInfo.label}
               </time>
               {returnInfo.overdue ? (
-                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
-                  Expected return time has passed; the outcome is still pending.
-                </p>
+                result ? (
+                  <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                    Expected return time has passed; the outcome is still pending.
+                  </p>
+                ) : (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[10px] text-[var(--text-muted)]">Preview estimate expired; refresh before committing.</p>
+                    <button type="button" onClick={onPreviewRetry} disabled={previewLoading} className="min-h-10 text-[10px] font-semibold text-[var(--jade)] underline disabled:opacity-60">
+                      Refresh preview
+                    </button>
+                  </div>
+                )
               ) : returnInfo.countdown ? (
                 <p className="mt-0.5 text-[10px] font-mono text-[var(--text-muted)]">
                   {returnInfo.countdown}
@@ -435,49 +346,46 @@ function DecisionSheet({
             </div>
           )}
 
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
-              Expected Outcomes
-            </p>
-            <ul className="mt-2.5 space-y-2">
-              {decision.outcomes.map((outcome) => (
-                <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={outcome}>
-                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--jade)]" />
-                  <span>{outcome}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
-              Risks & Tradeoffs
-            </p>
-            <ul className="mt-2.5 space-y-2">
-              {decision.risks.map((risk) => (
-                <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={risk}>
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
-                  <span>{risk}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">
-              Impacted Factions & Groups
-            </p>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {decision.factions.map((faction) => (
-                <span
-                  className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
-                  key={faction}
-                >
-                  {faction}
-                </span>
-              ))}
+          {preview?.expected_outcomes.length ? (
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">Expected Outcomes</p>
+              <ul className="mt-2.5 space-y-2">
+                {preview.expected_outcomes.map((outcome) => (
+                  <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={outcome}>
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--jade)]" />
+                    <span>{outcome}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          </div>
+          ) : null}
+
+          {preview?.risks.length ? (
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">Risks & Tradeoffs</p>
+              <ul className="mt-2.5 space-y-2">
+                {preview.risks.map((risk) => (
+                  <li className="flex items-start gap-2 leading-5 text-[var(--text-secondary)]" key={risk}>
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                    <span>{risk}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {preview?.impacted_factions.length ? (
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-medium">Impacted Factions & Groups</p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {preview.impacted_factions.map((faction) => (
+                  <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-selected)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]" key={faction}>
+                    {faction}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {error && (
@@ -532,14 +440,21 @@ function DecisionSheet({
               onClick={error ? onRetry : onConfirm}
               disabled={
                 pending ||
-                !decision.supported ||
-                (decision.cost !== null && currentMomentum < decision.cost)
+                !previewReady ||
+                previewExpired ||
+                !preview?.can_execute
               }
               className="h-11 flex-1 rounded-md bg-[var(--jade-deep)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending
                 ? "Recording..."
-                : decision.supported
+                : previewLoading
+                  ? "Refreshing preview..."
+                  : previewError
+                    ? "Preview unavailable"
+                      : previewExpired
+                        ? "Estimate expired"
+                        : previewReady && preview?.can_execute
                   ? "Confirm decision"
                   : "Not available yet"}
             </button>
@@ -561,11 +476,13 @@ export function DailyDecisionsScreen() {
   const currentMomentum = sect?.momentum_current || 0;
   const mutation = useExecuteSectAction(sect?.id);
   const agentsQuery = useAgents(sect?.id);
+  const previewQuery = useSectActionPreview(sect?.id, selected?.family);
 
   const makeRequestKey = (decision: Decision) =>
     globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
 
   const commitDecision = (decision: Decision) => {
+    if (!previewQuery.data?.can_execute || !previewQuery.isSuccess || previewQuery.isFetching) return;
     const nextKey = requestKey || makeRequestKey(decision);
     setRequestKey(nextKey);
     setError("");
@@ -589,6 +506,7 @@ export function DailyDecisionsScreen() {
               : nextError
           );
           setResult(undefined);
+          void previewQuery.refetch();
         },
       }
     );
@@ -668,9 +586,12 @@ export function DailyDecisionsScreen() {
       {selected && (
         <DecisionSheet
           decision={selected}
-          currentMomentum={currentMomentum}
           pending={mutation.isPending}
           result={result}
+          preview={previewQuery.data}
+          previewReady={previewQuery.isSuccess && !previewQuery.isFetching && !previewQuery.isError}
+          previewLoading={previewQuery.isFetching}
+          previewError={previewQuery.isError}
           error={error}
           agents={agentsQuery.data ?? []}
           agentsLoading={agentsQuery.isLoading}
@@ -680,6 +601,7 @@ export function DailyDecisionsScreen() {
           onClose={closeDecision}
           onConfirm={() => commitDecision(selected)}
           onRetry={() => commitDecision(selected)}
+          onPreviewRetry={() => void previewQuery.refetch()}
         />
       )}
     </AppShell>

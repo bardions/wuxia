@@ -26,6 +26,7 @@ from wuxia.domain.agents.memory_hooks import build_founding_response_memory_hook
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.events.models import EventParticipantRole
 from wuxia.domain.momentum.models import (
+    EXECUTABLE_MOMENTUM_ACTIONS,
     MomentumAction,
     calculate_daily_momentum,
     calculate_momentum_cost,
@@ -217,12 +218,12 @@ class SectActionService:
         response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
-        action_value = str(action.value if isinstance(action, MomentumAction) else action)
+        action_value = self._validate_executable_action(action)
         request_hash = self._request_hash(
             sect_id=sect_id,
             action=action_value,
-            sect_size=sect_size,
-            efficiency_bonus=efficiency_bonus,
+            sect_size=1,
+            efficiency_bonus=0.0,
             target_agent_id=target_agent_id,
             acting_agent_id=acting_agent_id,
             response_kind=response_kind,
@@ -272,8 +273,6 @@ class SectActionService:
 
         cost = calculate_momentum_cost(
             action=action,
-            sect_size=sect_size,
-            efficiency_bonus=efficiency_bonus,
         )
         momentum_before = float(getattr(sect, "momentum_current", 0.0))
         if momentum_before < cost:
@@ -759,24 +758,45 @@ class SectActionService:
             raise SectNotFoundError(f"Sect {sect_id} does not exist.")
         if sect.player_id != player_id:
             raise DomainError("action preview must target the player-owned sect.")
+        action_value = self._validate_executable_action(action)
         try:
-            cost = calculate_momentum_cost(action=action, sect_size=sect_size, efficiency_bonus=efficiency_bonus)
+            cost = calculate_momentum_cost(action=action_value)
         except (KeyError, ValueError) as exc:
             raise DomainError(f"Unsupported sect action: {action}.") from exc
         momentum_before = round(float(getattr(sect, "momentum_current", 0.0)), 4)
         can_execute = momentum_before >= cost
+        previewed_at = datetime.now(tz=UTC)
+        timing_era, duration = self._timing_for_action(
+            sect=sect,
+            occurred_at=previewed_at,
+            action=action_value,
+            immediate=False,
+        )
         return {
             "sect_id": sect_id,
-            "action": str(action.value if isinstance(action, MomentumAction) else action),
+            "action": action_value,
             "cost": round(cost, 4),
             "momentum_before": momentum_before,
             "momentum_after": round(momentum_before - cost, 4) if can_execute else None,
             "can_execute": can_execute,
             "blocking_reason": None if can_execute else "Insufficient Momentum.",
+            "timing_era": timing_era,
+            "estimated_return_at": previewed_at + duration,
             "expected_outcomes": ["A canonical sect action will be recorded.", "The action may reinforce related evolution signals."],
             "risks": ["Other sect priorities receive less relative attention today."],
             "impacted_factions": [],
         }
+
+    @staticmethod
+    def _validate_executable_action(action: MomentumAction | str) -> str:
+        action_value = str(action.value if isinstance(action, MomentumAction) else action)
+        try:
+            normalized_action = MomentumAction(action_value)
+        except ValueError as exc:
+            raise DomainError(f"Unsupported sect action: {action_value}.") from exc
+        if normalized_action not in EXECUTABLE_MOMENTUM_ACTIONS:
+            raise DomainError(f"Unsupported sect action: {action_value}.")
+        return action_value
 
 
 class QiAllocationService:

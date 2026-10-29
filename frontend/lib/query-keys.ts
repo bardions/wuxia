@@ -8,6 +8,7 @@ export const queryKeys = {
   dailyChronicles: (sectId?: string) => ["daily-chronicles", sectId] as const,
   agentMemories: (agentId?: string, limit = 50, offset = 0) => ["agent-memories", agentId, limit, offset] as const,
   actionLifecycle: (sectId?: string) => ["action-lifecycle", sectId] as const,
+  sectActionPreview: (sectId?: string, action?: string) => ["sect-action-preview", sectId, action] as const,
   historicalSites: (sectId?: string) => ["historical-sites", sectId] as const,
   historicalExpeditions: (sectId?: string) => ["historical-expeditions", sectId] as const,
   agents: (sectId?: string) => ["agents", sectId] as const,

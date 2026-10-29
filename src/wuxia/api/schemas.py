@@ -427,6 +427,8 @@ class SectActionPreviewRead(BaseModel):
     momentum_after: float | None = None
     can_execute: bool
     blocking_reason: str | None = None
+    timing_era: str
+    estimated_return_at: datetime | None = None
     expected_outcomes: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
     impacted_factions: list[str] = Field(default_factory=list)

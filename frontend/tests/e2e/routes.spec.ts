@@ -66,6 +66,36 @@ test.describe("Alpha route smoke", () => {
     });
   });
 
+  test("malformed player payload reaches the route error state instead of appearing sectless", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ id: "player-1", username: "keeper", email: "keeper@example.com", sects: "not-an-array" }),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "This page could not be read." })).toBeVisible();
+    await expect(page.getByText("Create a sect to begin your chronicle.")).toHaveCount(0);
+  });
+
+  test("malformed event payload does not become an empty Today state", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{ id: "event-invalid", event_type: 3, severity: "unknown", occurred_at: "not-a-date" }]),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "This page could not be read." })).toBeVisible();
+    await expect(page.getByText("No Chronicle prose is recorded for this entry yet.")).toHaveCount(0);
+  });
+
   test("first-session Today explains the real loop and shows server states", async ({ page, context }) => {
     await seedSession(page, context, 1);
     await page.route("**/api/backend/api/v1/events**", async (route) => {
@@ -169,6 +199,8 @@ test.describe("Alpha route smoke", () => {
             id: "event-founding-1",
             sect_id: "sect-1",
             event_type: "sect_founded",
+            severity: 0.25,
+            occurred_at: "2026-09-01T08:00:00Z",
             context: {
               scene: "At the first gathering, Elder Ren challenges Mei's account of what happened in the courtyard. Mei insists an important detail was missed; Li Shen watches as the circle falls quiet.",
               tension: "Mei wants the detail heard. Elder Ren wants to keep the circle disciplined without dismissing a useful observation.",
@@ -430,11 +462,184 @@ test.describe("Alpha route smoke", () => {
     }
   });
 
+  test("server decision previews control cost, availability, and estimates", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let canExecute = true;
+    let previewBodies: Record<string, unknown>[] = [];
+    let submittedBody: Record<string, unknown> | undefined;
+    await page.route("**/api/backend/api/v1/sects/sect-1/actions/preview", async (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      previewBodies.push(body);
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          action: body.action,
+          cost: 27.5,
+          momentum_before: 60,
+          momentum_after: canExecute ? 32.5 : null,
+          can_execute: canExecute,
+          blocking_reason: canExecute ? null : "Blocked by server policy.",
+          timing_era: "early_sect",
+          estimated_return_at: "2099-06-16T12:30:00Z",
+          expected_outcomes: ["Server-recorded training action"],
+          risks: ["Other priorities receive less relative attention."],
+          impacted_factions: ["Training disciples"],
+        }),
+      });
+    });
+    await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
+      submittedBody = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          player_id: "player-1",
+          action: "train_disciple",
+          cost: 27.5,
+          momentum_before: 60,
+          momentum_after: 32.5,
+          momentum_current: 32.5,
+          qi_current: 0,
+          occurred_at: "2099-06-15T10:00:00Z",
+          status: "committed",
+          expected_return_at: "2099-06-16T12:30:00Z",
+        }),
+      });
+    });
+
+    await page.goto("/decisions");
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await expect(page.getByText("27.5%", { exact: true })).toBeVisible();
+    await expect(page.getByText("10% Momentum", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Estimated Return if committed", { exact: true })).toBeVisible();
+    await expect(page.locator('time[datetime="2099-06-16T12:30:00Z"]')).toBeVisible();
+    await expect(page.getByText("Server-recorded training action")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText("Decision recorded.")).toBeVisible();
+    expect(previewBodies[0]).toEqual({ action: "train_disciple" });
+    expect(submittedBody).toMatchObject({ sect_id: "sect-1", action: "train_disciple" });
+    expect(submittedBody).not.toHaveProperty("sect_size");
+    expect(submittedBody).not.toHaveProperty("efficiency_bonus");
+
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    canExecute = false;
+    await page.getByRole("button", { name: /Fund Beast Pavilion/ }).click();
+    await expect(page.getByText("Blocked by server policy.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Not available yet" })).toBeDisabled();
+    expect(previewBodies.at(-1)).toEqual({ action: "expedition" });
+  });
+
+  test("decision preview failure blocks commit and can be retried", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let previewAttempts = 0;
+    await page.route("**/api/backend/api/v1/sects/sect-1/actions/preview", async (route) => {
+      previewAttempts += 1;
+      if (previewAttempts === 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "preview unavailable" }) });
+        return;
+      }
+      if (previewAttempts === 2) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ sect_id: "sect-1", action: "train_disciple", cost: "not-a-number" }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          can_execute: true,
+          timing_era: "early_sect",
+          estimated_return_at: null,
+          expected_outcomes: ["A canonical sect action will be recorded."],
+          risks: [],
+          impacted_factions: [],
+        }),
+      });
+    });
+
+    await page.goto("/decisions");
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Decision preview could not be loaded." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Preview unavailable" })).toBeDisabled();
+    await page.getByRole("button", { name: "Retry preview" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Decision preview could not be loaded." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Preview unavailable" })).toBeDisabled();
+    await page.getByRole("button", { name: "Retry preview" }).click();
+    await expect(page.getByText("10%", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm decision" })).toBeEnabled();
+    expect(previewAttempts).toBe(3);
+  });
+
+  test("expired decision preview requires refresh without claiming an outcome is pending", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let previewAttempts = 0;
+    await page.route("**/api/backend/api/v1/sects/sect-1/actions/preview", async (route) => {
+      previewAttempts += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          can_execute: true,
+          timing_era: "early_sect",
+          estimated_return_at: previewAttempts === 1 ? "2020-01-01T12:00:00Z" : "2099-06-16T12:30:00Z",
+          expected_outcomes: [],
+          risks: [],
+          impacted_factions: [],
+        }),
+      });
+    });
+
+    await page.goto("/decisions");
+    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await expect(page.getByText("Preview estimate expired; refresh before committing.")).toBeVisible();
+    await expect(page.getByText("Expected return time has passed; the outcome is still pending.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Estimate expired" })).toBeDisabled();
+    await page.getByRole("button", { name: "Refresh preview" }).click();
+    await expect(page.locator('time[datetime="2099-06-16T12:30:00Z"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm decision" })).toBeEnabled();
+    expect(previewAttempts).toBe(2);
+  });
+
   test("decision return timing is shown only when the server provides it", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let expectedReturnAt: string | undefined;
     let actionStatus: "committed" | "resolved" = "committed";
     let completedAt: string | undefined;
+    await page.route("**/api/backend/api/v1/sects/sect-1/actions/preview", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          sect_id: "sect-1",
+          action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          can_execute: true,
+          timing_era: "early_sect",
+          estimated_return_at: null,
+          expected_outcomes: [],
+          risks: [],
+          impacted_factions: [],
+        }),
+      });
+    });
     await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
       await route.fulfill({
         status: 201,
@@ -815,6 +1020,7 @@ test.describe("Alpha route smoke", () => {
             id: "event-1",
             sect_id: "sect-1",
             event_type: "teaching_exchange",
+            severity: 0.4,
             occurred_at: "2026-09-06T08:00:00Z",
             context: {
               scene: "Elder Ren stayed after the lesson and offered a personal promise.",
@@ -1435,6 +1641,8 @@ test.describe("Alpha route smoke", () => {
             id: "event-founding-2",
             sect_id: "sect-1",
             event_type: "founding_scene",
+          severity: 0.3,
+          occurred_at: "2026-09-01T08:01:00Z",
             context: {
               chapter: 2,
               system: "founding_era",
@@ -1451,6 +1659,8 @@ test.describe("Alpha route smoke", () => {
             id: "event-founding-1",
             sect_id: "sect-1",
             event_type: "sect_founded",
+          severity: 0.25,
+          occurred_at: "2026-09-01T08:00:00Z",
             context: {
               scene: "The founding members met by the mountain gate.",
               tension: "The disciples are uncertain what path the sect will take.",
@@ -1498,9 +1708,23 @@ test.describe("Alpha route smoke", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
+          sect_id: "sect-1",
+          player_id: "player-1",
           action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          qi_current: 0,
+          momentum_current: 62,
+          occurred_at: "2026-09-01T08:00:00Z",
           applied: true,
           target_agent_id: "agent-2",
+          response_kind: "ask_what_they_saw",
+          status: "resolved",
+          timing_era: "founding_era",
+          expected_return_at: "2026-09-01T08:00:00Z",
+          completed_at: "2026-09-01T08:00:00Z",
+          event_id: "event-founding-result-1",
           consequence: "The chosen disciple stayed after the others left.",
           relationship_consequence: "The disciple and elder now carry this moment between them.",
           relationship_event_id: "relationship-event-1",
@@ -1581,6 +1805,7 @@ test.describe("Alpha route smoke", () => {
             id: "founding-scene-5",
             sect_id: "sect-1",
             event_type: "founding_scene",
+            severity: 0.3,
             occurred_at: "2026-09-05T06:00:00Z",
             context: {
               system: "founding_era",
@@ -1601,6 +1826,7 @@ test.describe("Alpha route smoke", () => {
             id: `founding-action-${index + 1}`,
             sect_id: "sect-1",
             event_type: "training",
+            severity: 0.25,
             occurred_at: `2026-09-0${index + 1}T05:00:00Z`,
             context: { system: "founding_era", chapter: index + 1, resolution_mode: "immediate" },
             participants: [{ agent_id: `agent-${index + 2}`, role: "target" }],
@@ -1646,6 +1872,7 @@ test.describe("Alpha route smoke", () => {
           id: "founding-scene-6",
           sect_id: "sect-1",
           event_type: "founding_scene",
+          severity: 0.3,
           occurred_at: "2026-09-06T06:00:00Z",
           context: {
             system: "founding_era",
@@ -1665,6 +1892,7 @@ test.describe("Alpha route smoke", () => {
           id: `founding-action-${index + 1}`,
           sect_id: "sect-1",
           event_type: "training",
+          severity: 0.25,
           occurred_at: `2026-09-0${index + 1}T05:00:00Z`,
           context: { system: "founding_era", chapter: index + 1, resolution_mode: "immediate", response_kind: "stay_with_them" },
           participants: [{ agent_id: `agent-${Math.min(index + 2, 5)}`, role: "target" }],
@@ -1673,6 +1901,7 @@ test.describe("Alpha route smoke", () => {
           id: "founding-action-6",
           sect_id: "sect-1",
           event_type: "training",
+          severity: 0.25,
           occurred_at: "2026-09-06T06:01:00Z",
           context: { system: "founding_era", chapter: 6, resolution_mode: "immediate", response_kind: "invite_them_to_speak", consequence: "The circle heard Mei's account.", future_hook: "Whose voice will represent the sect when the wider realm answers?" },
           participants: [{ agent_id: "agent-2", role: "target" }],
@@ -1711,10 +1940,23 @@ test.describe("Alpha route smoke", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
+          sect_id: "sect-1",
+          player_id: "player-1",
           action: "train_disciple",
+          cost: 10,
+          momentum_before: 72,
+          momentum_after: 62,
+          qi_current: 0,
+          momentum_current: 62,
+          occurred_at: "2026-09-06T06:01:00Z",
           applied: true,
           target_agent_id: "agent-2",
           response_kind: "invite_them_to_speak",
+          status: "resolved",
+          timing_era: "founding_era",
+          expected_return_at: "2026-09-06T06:01:00Z",
+          completed_at: "2026-09-06T06:01:00Z",
+          event_id: "founding-action-result-6",
           consequence: "The circle heard Mei's account.",
           relationship_event_id: "relationship-final",
           relationship_consequence: "Mei and Elder Ren's exchange was recorded.",
@@ -1781,6 +2023,7 @@ test.describe("Alpha route smoke", () => {
           id: "disc-1",
           sect_id: "sect-1",
           event_type: "identity_discovery",
+          severity: 0.3,
           context: { system: "sect_evolution", discovery_type: "mastery_manifestation", mastery: "scholar", summary: "The disciples gathered to preserve the old scripts." },
           occurred_at: "2026-09-06T08:00:00Z",
           participants: [],
@@ -1977,6 +2220,8 @@ test.describe("Alpha route smoke", () => {
             id: "event-founding-1",
             sect_id: "sect-1",
             event_type: "sect_founded",
+            severity: 0.25,
+            occurred_at: "2026-09-01T08:00:00Z",
             context: {
               scene: "The founding members met by the mountain gate.",
               consequence: "The first step was taken together.",
@@ -2115,7 +2360,7 @@ test.describe("Alpha route smoke", () => {
         },
         linked_events: [],
         relationships: [{ id: "rel-linked", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-chain-999", interaction_kind: "shared_trial", score_before: 20, score_after: 30, delta: 10, old_type: "distant", new_type: "respectful", story_hook: "This linked shift belongs to the selected expedition.", occurred_at: "2026-09-08T00:00:00Z" }],
-        memories: [{ id: "memory-999", agent_id: "agent-1", event_id: "event-chain-999", source_event_id: "event-chain-999", memory_type: "shared_trial", summary: "Ren remembered deciphering the talisman with the cohort.", created_at: "2026-09-08T00:00:00Z" }],
+        memories: [{ id: "memory-999", agent_id: "agent-1", event_id: "event-chain-999", source_event_id: "event-chain-999", memory_type: "shared_trial", summary: "Ren remembered deciphering the talisman with the cohort.", importance: 0.7, emotional_weight: 0.4, created_at: "2026-09-08T00:00:00Z" }],
         chronicles: [{ id: "chron-999", event_id: "event-chain-999", sect_id: "sect-1", narrative: "The expedition party returned at dusk carrying stone rubbings from the pagoda.\n\nElder Ren gathered the disciples to demonstrate the ancient talisman form.", generated_at: "2026-09-08T06:00:00Z" }],
         journals: [], truncated: false,
       }) });

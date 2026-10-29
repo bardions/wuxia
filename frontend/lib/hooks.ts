@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
 	executeSectAction,
+	previewSectAction,
 	completeArrivalLetter,
 	getActiveSectActions,
 	getAgents,
@@ -37,17 +38,43 @@ import {
 	updateSectName,
 } from "./api";
 import { mutationErrorMessage } from "./api-client";
+import { ApiContractError } from "./api-schemas";
 import { queryKeys } from "./query-keys";
 import { formatTerms, resolveTerm, type TermKey, type TermOptions } from "./terms";
-import type { HistoricalExpedition, NotificationsQuery, SectActionResult } from "./types";
+import type { HistoricalExpedition, NotificationsQuery, SectActionPreview, SectActionResult } from "./types";
 
-export function usePlayer() { return useQuery({ queryKey: queryKeys.player, queryFn: getPlayer }); }
+export function usePlayer() {
+	return useQuery({
+		queryKey: queryKeys.player,
+		queryFn: getPlayer,
+		throwOnError: (error) => error instanceof ApiContractError,
+	});
+}
 export function useChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.chronicles(sectId), queryFn: () => getChronicles(sectId), enabled: Boolean(sectId) }); }
 export function useDailyChronicles(sectId?: string) { return useQuery({ queryKey: queryKeys.dailyChronicles(sectId), queryFn: () => getDailyChronicles(sectId!), enabled: Boolean(sectId), retry: false }); }
 export function useAgentMemories(agentId?: string, offset = 0, limit = 50) { return useQuery({ queryKey: queryKeys.agentMemories(agentId, limit, offset), queryFn: () => getAgentMemories(agentId!, { limit, offset }), enabled: Boolean(agentId), retry: false }); }
-export function useEvents(sectId?: string) { return useQuery({ queryKey: queryKeys.events(sectId), queryFn: () => getEvents(sectId), enabled: Boolean(sectId) }); }
+export function useEvents(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.events(sectId),
+		queryFn: () => getEvents(sectId),
+		enabled: Boolean(sectId),
+		throwOnError: (error) => error instanceof ApiContractError,
+	});
+}
 export function useEventConsequences(eventId?: string) { return useQuery({ queryKey: queryKeys.eventConsequences(eventId), queryFn: () => getEventConsequences(eventId!), enabled: Boolean(eventId), retry: false }); }
 export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId), refetchInterval: 15000 }); }
+export function useSectActionPreview(sectId?: string, action?: string) {
+	return useQuery<SectActionPreview>({
+		queryKey: queryKeys.sectActionPreview(sectId, action),
+		queryFn: () => {
+			if (!sectId || !action) throw new Error("A sect and action are required to preview a decision.");
+			return previewSectAction({ sectId, action });
+		},
+		enabled: Boolean(sectId && action),
+		staleTime: 0,
+		retry: false,
+	});
+}
 export function useHistoricalSites(sectId?: string) { return useQuery({ queryKey: queryKeys.historicalSites(sectId), queryFn: () => getHistoricalSites(sectId!), enabled: Boolean(sectId), retry: false }); }
 export function useHistoricalExpeditions(sectId?: string) { return useQuery({ queryKey: queryKeys.historicalExpeditions(sectId), queryFn: () => getHistoricalExpeditions(sectId!), enabled: Boolean(sectId), retry: false, refetchInterval: 5000 }); }
 export function useSubmitHistoricalExpedition(sectId?: string) {
@@ -144,6 +171,7 @@ export function useExecuteSectAction(sectId?: string) {
 			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.sectActionPreview(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.relationships(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.evolution(sectId) }),

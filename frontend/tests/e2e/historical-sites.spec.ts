@@ -2,6 +2,77 @@ import { expect, test } from "@playwright/test";
 
 const origins = ["http://localhost:3000", "http://127.0.0.1:3000"];
 
+test("malformed site payload renders an error instead of an empty site record", async ({ page, context }) => {
+  await context.addCookies(origins.flatMap((url) => [
+    { name: "wuxia_access_token", value: "access-token", url },
+    { name: "wuxia_csrf_token", value: "csrf-test-token", url },
+  ]));
+
+  await page.route("**/api/backend/api/v1/**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "player-1",
+        username: "keeper",
+        email: "keeper@example.test",
+        sects: [{ id: "sect-1", name: "Frontier Sect", tier: "mortal", sect_age: 20, chronicle_day: 20, momentum_current: 72, momentum_cap: 100 }],
+      }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/sects/sect-1/historical-sites", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([{ id: "site-1", site_kind: "discovery_site" }]),
+    });
+  });
+
+  await page.goto("/historical-sites");
+  await expect(page.getByRole("alert").filter({ hasText: "Site records could not be loaded." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No sites recorded" })).toHaveCount(0);
+});
+
+test("malformed expedition payload renders an error instead of an empty history", async ({ page, context }) => {
+  await context.addCookies(origins.flatMap((url) => [
+    { name: "wuxia_access_token", value: "access-token", url },
+    { name: "wuxia_csrf_token", value: "csrf-test-token", url },
+  ]));
+
+  await page.route("**/api/backend/api/v1/**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/player", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "player-1",
+        username: "keeper",
+        email: "keeper@example.test",
+        sects: [{ id: "sect-1", name: "Frontier Sect", tier: "mortal", sect_age: 20, chronicle_day: 20, momentum_current: 72, momentum_cap: 100 }],
+      }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/sects/sect-1/historical-sites", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/sects/sect-1/expeditions", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([{ id: "expedition-1", status: "submitted" }]),
+    });
+  });
+
+  await page.goto("/historical-sites");
+  await expect(page.getByRole("alert").filter({ hasText: "Expedition records could not be loaded." })).toBeVisible();
+  await expect(page.getByText("No expedition submissions yet.")).toHaveCount(0);
+});
+
 test("player can submit an expedition from a recorded site", async ({ page, context }) => {
   await context.addCookies(origins.flatMap((url) => [
     { name: "wuxia_access_token", value: "access-token", url },

@@ -64,6 +64,6 @@ The included `Dockerfile` uses Next.js standalone output and is suitable for Azu
 - Authentication UX is implemented at `/login`, `/register`, and `/session-expired`; `/forgot-password` is a future-contract preview only.
 - Preview data is used only when `NEXT_PUBLIC_DEMO_MODE=true`; live API failures surface through route error states.
 - Gameplay mutations must be added only through authenticated FastAPI contracts; they must not be implemented as client-side state transitions.
-- Daily Decisions currently executes only training, expedition, and research action families. Promotion, mentorship, diplomacy, and conflict investigation remain disabled until deterministic backend previews exist.
-- Daily Decisions previews are server-authoritative. Durable PostgreSQL idempotency is still required before enabling additional mutations or automatic retries.
+- Daily Decisions presents training, expedition, split/grouped expedition, prestige contest, and research action families. The server preview owns availability and Momentum cost; unsupported families are not presented as executable.
+- Preview timing is an estimate from the server; committed `expected_return_at` is authoritative. Sect-action mutations use durable PostgreSQL idempotency and retries reuse the same request key.
 - The PWA manifest and mobile shell are present. Current service-worker caching is limited to the app shell; authenticated read caching should be expanded only after the authenticated read path is stable.

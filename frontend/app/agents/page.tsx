@@ -2,138 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Crown, GitFork, LayoutGrid, RefreshCw, Shield, Sparkles, UserCheck, Users } from "lucide-react";
+import { GitFork, LayoutGrid, RefreshCw, Shield, Sparkles, UserCheck, Users } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { LineageMap } from "@/components/agents/lineage-map";
+import { PersonCard } from "@/components/agents/person-card";
+import { getPeopleRosterViewModel } from "@/components/agents/people-view-model";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
-import { StoryStatus } from "@/components/chronicles/story-status";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory, useTerms } from "@/lib/hooks";
-import type { TermTable } from "@/lib/terms";
-import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
-import { deriveAgentRole, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
-
-function titleCase(value: string): string {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function isLeader(agent: Agent): boolean {
-  const role = deriveAgentRole(agent);
-  return role.isMaster || role.isElder;
-}
-
-function getRoleLabel(agent: Agent, terms?: Partial<TermTable>): string {
-  return deriveAgentRole(agent, terms).label;
-}
-
-function AgentCard({
-  agent,
-  leader,
-  latestEvent,
-  latestRelationship,
-  relatedAgentName,
-  terms,
-}: {
-  agent: Agent;
-  leader?: boolean;
-  latestEvent?: Event;
-  latestRelationship?: RelationshipHistoryEntry;
-  relatedAgentName?: string;
-  terms?: Partial<TermTable>;
-}) {
-  const roleLabel = getRoleLabel(agent, terms);
-  const vignette = deriveAgentVignette(agent);
-  const eventContext = latestEvent?.context || {};
-  const observedBehavior =
-    [eventContext.what_changed, eventContext.consequence, eventContext.scene].find(
-      (value): value is string => typeof value === "string" && value.trim().length > 0,
-    ) || vignette.summary;
-  const unresolvedHook = [eventContext.future_hook, eventContext.next_question, eventContext.story_hook].find(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
-  );
-  const relationshipMeaning = latestRelationship
-    ? deriveRelationshipMeaning(latestRelationship)
-    : undefined;
-  const sourceEventId = latestEvent?.id;
-
-  return (
-    <article className={`group flex flex-col justify-between rounded-xl border p-5 transition-all ${
-        leader
-          ? "border-[rgba(217,160,91,0.4)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(28,24,18,0.9))] shadow-md hover:border-[var(--gold)] hover:bg-[var(--surface-raised)]"
-          : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--jade)] hover:bg-[var(--surface-raised)]"
-      }`}>
-      <Link href={`/agents/${agent.id}`} className="block focus-visible:outline-none">
-      <div>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className={`grid h-12 w-12 shrink-0 place-items-center rounded-full font-serif text-lg font-semibold border ${
-                leader
-                  ? "bg-[rgba(217,160,91,0.15)] text-[var(--gold)] border-[var(--gold)]"
-                  : "bg-[var(--surface-selected)] text-[var(--jade)] border-[rgba(118,170,152,0.2)]"
-              }`}
-            >
-              {agent.name.slice(0, 1)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="truncate font-serif text-lg font-semibold text-[var(--text-primary)] group-hover:text-[var(--jade)] transition-colors">
-                  {agent.name}
-                </p>
-                {leader && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
-                    <Crown className="h-2.5 w-2.5" />
-                    {roleLabel}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                Realm: <span className="text-[var(--jade)] font-medium">{agent.cultivation_stage}</span>
-              </p>
-            </div>
-          </div>
-          <ChevronRight className="h-4 w-4 text-[var(--text-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--jade)] shrink-0 mt-1" />
-        </div>
-      </div>
-
-      <div className="mt-5 border-t border-[var(--border-subtle)] pt-3 space-y-1.5 text-xs text-[var(--text-secondary)]">
-        {observedBehavior && <p className="font-medium text-[var(--text-primary)]">{observedBehavior}</p>}
-        {vignette.openingLine && (
-          <p className="font-serif italic leading-relaxed text-[var(--text-muted)]">
-            &ldquo;{vignette.openingLine}&rdquo;
-          </p>
-        )}
-        {unresolvedHook && (
-          <p className="border-l-2 border-[var(--gold)] pl-2 font-serif italic text-[var(--text-secondary)]">
-            {unresolvedHook}
-          </p>
-        )}
-      </div>
-      </Link>
-      {latestRelationship && (
-        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
-          <StoryStatus
-            label={relationshipMeaning?.directionLabel || "Relationship recorded"}
-            tone={relationshipMeaning?.directionTone === "negative" ? "caution" : relationshipMeaning?.directionTone || "neutral"}
-          />
-          <p className="mt-1 text-xs font-semibold text-[var(--text-primary)]">
-            {relatedAgentName || "Another cultivator"}: {titleCase(latestRelationship.old_type)} to {titleCase(latestRelationship.new_type)}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{latestRelationship.story_hook}</p>
-        </div>
-      )}
-      {sourceEventId && (
-        <Link
-          href={`/story-chains/${sourceEventId}`}
-          className="mt-4 inline-flex min-h-10 items-center gap-1 text-[11px] font-semibold text-[var(--jade)] hover:underline"
-        >
-          <span>Read the source thread</span>
-          <ChevronRight className="h-3 w-3" />
-        </Link>
-      )}
-    </article>
-  );
-}
 
 export default function AgentsPage() {
   const player = usePlayer();
@@ -153,38 +29,14 @@ export default function AgentsPage() {
   const [viewMode, setViewMode] = useState<"roster" | "lineage">("roster");
 
   const allAgents = agents.data || [];
-  const leaders = allAgents.filter(isLeader);
-  const disciples = allAgents.filter((a) => !isLeader(a));
-  const latestEventByAgent = new Map<string, Event>();
-  for (const event of events.data || []) {
-    for (const participant of event.participants || []) {
-      const existing = latestEventByAgent.get(participant.agent_id);
-      if (!existing || new Date(event.occurred_at).getTime() > new Date(existing.occurred_at).getTime()) {
-        latestEventByAgent.set(participant.agent_id, event);
-      }
-    }
-  }
-  const latestRelationshipByAgent = new Map<string, RelationshipHistoryEntry>();
-  for (const relationship of relationships.data || []) {
-    for (const agentId of [relationship.source_agent_id, relationship.target_agent_id]) {
-      const existing = latestRelationshipByAgent.get(agentId);
-      if (!existing || new Date(relationship.occurred_at).getTime() > new Date(existing.occurred_at).getTime()) {
-        latestRelationshipByAgent.set(agentId, relationship);
-      }
-    }
-  }
-  const getLatestRelationshipProps = (agent: Agent) => {
-    const relationship = latestRelationshipByAgent.get(agent.id);
-    const otherAgentId = relationship
-      ? relationship.source_agent_id === agent.id
-        ? relationship.target_agent_id
-        : relationship.source_agent_id
-      : undefined;
-    return {
-      latestRelationship: relationship,
-      relatedAgentName: allAgents.find((candidate) => candidate.id === otherAgentId)?.name,
-    };
-  };
+  const roster = getPeopleRosterViewModel({
+    agents: allAgents,
+    events: events.data || [],
+    relationships: relationships.data || [],
+    terms: terms.table,
+  });
+  const leaders = roster.leaders;
+  const disciples = roster.disciples;
 
   return (
     <AppShell
@@ -270,8 +122,8 @@ export default function AgentsPage() {
           {leaders.length > 0 && (
             <ChronicleSection eyebrow="Who holds the sect together" title={`Founders & Elders (${leaders.length})`}>
               <div className="grid gap-4 sm:grid-cols-2">
-                  {leaders.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} leader terms={terms.table} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
+                  {leaders.map((person) => (
+                  <PersonCard key={person.agent.id} model={person} />
                 ))}
               </div>
             </ChronicleSection>
@@ -281,8 +133,8 @@ export default function AgentsPage() {
           <ChronicleSection eyebrow="Who will inherit it" title={`${terms.format("The {disciple:title,plural}")} (${disciples.length})`}>
             <div className="grid gap-4 sm:grid-cols-2">
               {disciples.length > 0 ? (
-                disciples.map((agent) => (
-                  <AgentCard key={agent.id} agent={agent} terms={terms.table} latestEvent={latestEventByAgent.get(agent.id)} {...getLatestRelationshipProps(agent)} />
+                disciples.map((person) => (
+                  <PersonCard key={person.agent.id} model={person} />
                 ))
               ) : allAgents.length === 0 && !agents.isPending && !agents.isError ? (
                 <div className="col-span-2 rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">

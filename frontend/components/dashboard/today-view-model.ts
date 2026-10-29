@@ -1,0 +1,122 @@
+import type { Agent } from "@/lib/types";
+import { dedupeRelationshipHistory, deriveAgentRole, deriveRelationshipMeaning } from "@/lib/agent-identity";
+
+export type TodayEventLike = {
+  id?: string;
+  event_type?: string;
+  occurred_at?: string;
+  context?: Record<string, unknown>;
+  participants?: { agent_id: string; role: string }[];
+};
+
+export type TodayResponseOption = {
+  kind: string;
+  label: string;
+  description: string;
+};
+
+export type TodayViewModel = {
+  currentEvent?: TodayEventLike;
+  mentionedPeople: Agent[];
+  peopleToday: Agent[];
+  hasCanonicalPeople: boolean;
+  eventConsequence?: string;
+  eventSummary?: string;
+  eventScene?: string;
+  eventTension?: string;
+  eventQuestion?: string;
+  responseOptions: TodayResponseOption[];
+  completedFoundingActions: number;
+  foundingEvents: TodayEventLike[];
+  foundingPeople: Agent[];
+  foundingOpenQuestion?: string;
+  canonicalChapter?: number;
+  foundingChapter: number;
+};
+
+export const titleCase = (value: string) =>
+  value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+export const deriveKeyRole = (agent: Agent): { title: string; isMaster: boolean; isElder: boolean } => {
+  const role = deriveAgentRole(agent);
+  return { title: role.label, isMaster: role.isMaster, isElder: role.isElder };
+};
+
+export function eventText(event: { context?: Record<string, unknown> } | undefined, key: string): string | undefined {
+  const value = event?.context?.[key];
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+export function eventResponseOptions(event: { context?: Record<string, unknown> } | undefined): TodayResponseOption[] {
+  const raw = event?.context?.response_options;
+  if (!Array.isArray(raw)) return [];
+
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const option = item as { kind?: unknown; label?: unknown; description?: unknown };
+    return typeof option.kind === "string" && typeof option.label === "string"
+      ? [{
+          kind: option.kind,
+          label: option.label,
+          description: typeof option.description === "string" ? option.description : "",
+        }]
+      : [];
+  });
+}
+
+export function getTodayViewModel({
+  agents,
+  events,
+}: {
+  agents: Agent[];
+  events: TodayEventLike[];
+}): TodayViewModel {
+  const currentEvent = events[0];
+  const mentionedIds = new Set(currentEvent?.participants?.map((participant) => participant.agent_id) || []);
+  const mentionedPeople = agents.filter((agent) => mentionedIds.has(agent.id));
+  const peopleToday = mentionedPeople.length > 0 ? mentionedPeople : agents.slice(0, 3);
+  const hasCanonicalPeople = mentionedPeople.length > 0;
+  const eventConsequence = eventText(currentEvent, "consequence");
+  const eventSummary = eventText(currentEvent, "summary");
+  const eventScene = eventText(currentEvent, "scene");
+  const eventTension = eventText(currentEvent, "tension");
+  const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
+  const responseOptions = eventResponseOptions(currentEvent);
+  const completedFoundingActions = events.filter(
+    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate",
+  ).length;
+  const foundingEvents = events.filter((event) => event.context?.system === "founding_era");
+  const foundingPeopleIds = [...new Set(
+    foundingEvents.flatMap((event) => event.participants?.map((participant) => participant.agent_id) || []),
+  )];
+  const foundingPeople = foundingPeopleIds
+    .map((agentId) => agents.find((agent) => agent.id === agentId))
+    .filter((agent): agent is Agent => Boolean(agent));
+  const foundingOpenQuestion = [...foundingEvents]
+    .sort((left, right) => new Date(right.occurred_at ?? 0).getTime() - new Date(left.occurred_at ?? 0).getTime())
+    .map((event) => eventText(event, "next_question"))
+    .find((question): question is string => Boolean(question));
+  const canonicalChapter = events
+    .map((event) => event.context?.chapter)
+    .find((chapter): chapter is number => typeof chapter === "number");
+  const foundingChapter = Math.min(6, Math.max(1, canonicalChapter || 1 + completedFoundingActions));
+
+  return {
+    currentEvent,
+    mentionedPeople,
+    peopleToday,
+    hasCanonicalPeople,
+    eventConsequence,
+    eventSummary,
+    eventScene,
+    eventTension,
+    eventQuestion,
+    responseOptions,
+    completedFoundingActions,
+    foundingEvents,
+    foundingPeople,
+    foundingOpenQuestion,
+    canonicalChapter,
+    foundingChapter,
+  };
+}

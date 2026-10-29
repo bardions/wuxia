@@ -27,6 +27,16 @@ class MomentumAction(StrEnum):
     SECT_PROJECT = "sect_project"
 
 
+EXECUTABLE_MOMENTUM_ACTIONS = frozenset({
+    MomentumAction.TRAIN_DISCIPLE,
+    MomentumAction.EXPEDITION,
+    MomentumAction.SPLIT_EXPEDITION,
+    MomentumAction.GROUPED_EXPEDITION,
+    MomentumAction.PRESTIGE_CONTEST,
+    MomentumAction.RESEARCH,
+})
+
+
 @dataclass(frozen=True)
 class MomentumBudget:
     """Daily momentum budget with a hard cap and deterministic normalization."""

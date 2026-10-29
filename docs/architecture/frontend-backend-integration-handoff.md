@@ -34,6 +34,7 @@ Current live paths:
 | `getNotifications()` | `GET /api/v1/notifications` |
 | `getRelationshipHistory(sectId)` | `GET /api/v1/relationships/history?sect_id={id}` |
 | `getSectEvolution(sectId)` | `GET /api/v1/sects/{id}/evolution` |
+| `previewSectAction(...)` | `POST /api/v1/sects/{id}/actions/preview` |
 | `executeSectAction(...)` | `POST /api/v1/sect-actions` |
 
 The route prefix is important. `/api/...` is not the current FastAPI mount.
@@ -48,11 +49,11 @@ The current backend request is:
 {
   "sect_id": "uuid",
   "action": "train_disciple",
-  "sect_size": 1,
-  "efficiency_bonus": 0,
-  "occurred_at": "optional ISO timestamp"
+  "acting_agent_id": "optional uuid"
 }
 ```
+
+Legacy `sect_size`, `efficiency_bonus`, and `occurred_at` request fields remain accepted for compatibility but are ignored by the public action route. The server currently uses the canonical baseline values `sect_size=1` and `efficiency_bonus=0`; it stamps action time itself.
 
 The current response is:
 
@@ -66,70 +67,60 @@ The current response is:
   "momentum_after": 62.0,
   "qi_current": 0.0,
   "momentum_current": 62.0,
-  "occurred_at": "ISO timestamp"
+  "occurred_at": "ISO timestamp",
+  "status": "committed",
+  "timing_era": "early_sect",
+  "expected_return_at": "ISO timestamp"
 }
 ```
 
-The frontend currently executes only these canonical families:
+The Decisions screen presents these canonical action families:
 
-| UI decision | Action key | Base cost |
-|---|---|---:|
-| Fund Sword Hall | `train_disciple` | 10% |
-| Fund Beast Pavilion | `expedition` | 15% |
-| Support Research | `research` | 20% |
+| UI decision | Action key |
+|---|---|
+| Fund Sword Hall | `train_disciple` |
+| Fund Beast Pavilion | `expedition` |
+| Split Expedition Teams | `split_expedition` |
+| Grouped Cohort | `grouped_expedition` |
+| Host Prestige Contest | `prestige_contest` |
+| Support Archive Research | `research` |
 
-Costs are calculated by the backend Momentum model. The frontend card values are display defaults for the current default sect size and efficiency; the server response is authoritative.
+The action key and descriptive label are presentation metadata only. The server preview supplies the cost and executable state; the committed action response supplies the final cost, Momentum values, and actual return timestamp.
 
-## Current limitations
+## Preview contract
 
-The frontend currently sends `sect_size=1` and `efficiency_bonus=0` because no player-facing sect configuration projection is connected to the action form. Before production, obtain these values from canonical sect state or move cost calculation entirely behind a preview endpoint.
-
-These UI decisions are intentionally review-only:
-
-- Promote Disciple
-- Assign Mentor
-- Conduct Diplomacy
-- Investigate Conflict
-
-They need candidate/counterpart selection, deterministic preview data, and action-specific backend validation before execution.
-
-## Required backend work
-
-Add a deterministic preview endpoint:
+The existing deterministic, read-only endpoint is:
 
 ```text
 POST /api/v1/sects/{sect_id}/actions/preview
 ```
 
-Suggested request:
+Request:
 
 ```json
-{
-  "action": "assign_mentor",
-  "candidate_ids": ["uuid", "uuid"],
-  "context": {}
-}
+{ "action": "train_disciple" }
 ```
 
-Suggested response:
+Response:
 
 ```json
 {
-  "action": "assign_mentor",
-  "momentum_cost": null,
+  "sect_id": "uuid",
+  "action": "train_disciple",
+  "cost": 10.0,
   "momentum_before": 72.0,
-  "momentum_after": null,
-  "expected_outcomes": [],
-  "risks": [],
-  "impacted_factions": [],
-  "affected_agent_ids": [],
-  "source_event_types": [],
-  "can_execute": false,
-  "blocking_reason": "mentor and disciple selection is required"
+  "momentum_after": 62.0,
+  "can_execute": true,
+  "blocking_reason": null,
+  "timing_era": "early_sect",
+  "estimated_return_at": "ISO timestamp",
+  "expected_outcomes": ["A canonical sect action will be recorded."],
+  "risks": ["Other sect priorities receive less relative attention today."],
+  "impacted_factions": []
 }
 ```
 
-Preview and execution must call the same domain rules. Do not duplicate cost, eligibility, relationship, or faction logic in TypeScript.
+Preview and execution share the server Momentum cost and timing rules. Preview timestamps are estimates; `expected_return_at` from the committed response is authoritative. The frontend must not derive costs, availability, or ETA locally. Unsupported action families are not presented as executable until the backend supplies their selection inputs and deterministic validation.
 
 The backend now includes durable idempotency support for sect-action mutations. Client retries should continue sending a stable idempotency key so replays return the original result without duplicate Momentum spend or duplicate canonical events.
 
@@ -263,6 +254,6 @@ Against a configured backend:
 - Momentum cost model: `src/wuxia/domain/momentum/models.py`
 - Integration architecture: this document
 
-The preview contract is implemented at `POST /api/v1/sects/{sect_id}/actions/preview` and exposed through `previewSectAction()` in the frontend adapter. It is read-only and uses the same Momentum cost calculation as execution.
+The preview contract is implemented at `POST /api/v1/sects/{sect_id}/actions/preview` and exposed through `previewSectAction()` and `useSectActionPreview()` in the frontend. The Decisions sheet requires an executable preview before enabling confirmation, and labels preview timing as an estimate.
 
 Durable mutation idempotency is implemented for the sect-action path. Before enabling additional Daily Decisions families or automatic mutation retries on new endpoints, apply the same PostgreSQL-backed request-record pattern, require `Idempotency-Key`, and return the original response on replay without duplicate side effects.

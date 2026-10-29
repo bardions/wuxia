@@ -1,7 +1,7 @@
 # Frontend Evolution Implementation Plan
 
 **Date:** 2026-10-28
-**Status:** F01-F08 implemented and validated locally on 2026-10-28; F09-F20 remain proposed backlog items.
+**Status:** F01-F13 implemented and validated locally through 2026-10-29; F14-F20 remain proposed backlog items.
 **Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
 
 ## 1. Purpose and Guardrails
@@ -189,10 +189,10 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 | F07 | Add accessible CVA primitives and variants. | DONE 2026-10-28 | Existing CSS-variable roles; no route or API changes. | Shared Button/IconButton/Badge variants are used by ThemeToggle, Notifications, and StoryStatus; visual and focused behavior gates pass. |
 | F08 | Separate AppShell data, milestone policy, nav config, and presentation. | DONE 2026-10-28 | No route, API, or query-contract changes. | AppShell query composition, milestone/route policy, and navigation config are extracted into dedicated modules; existing JSX remains the presentation layer. Selector, route-gate, typecheck, build, and visual parity checks pass. |
 | F09 | Extract Arrival/Today view model and presentation. | P1 | L | Medium | High |
-| F10 | Use server-owned decision availability/cost/ETA contracts. | P1 | M | Medium | High |
-| F11 | Add runtime Zod validation at high-use API boundaries. | P1 | M | Low | High |
-| F12 | Extract People/Profile/Identity selectors and domain components. | P1 | L | Medium | High |
-| F13 | Split Archive/Diplomacy into feature modules without route/API changes. | P1 | L | Medium | Medium |
+| F10 | Use server-owned decision availability/cost/ETA contracts. | DONE 2026-10-28 | M | Medium | High |
+| F11 | Add runtime Zod validation at high-use API boundaries. | DONE 2026-10-29 | M | Low | High |
+| F12 | Extract People/Profile/Identity selectors and domain components. | DONE 2026-10-29 | L | Medium | High |
+| F13 | Split Archive/Diplomacy into feature modules without route/API changes. | DONE 2026-10-29 | No route, API, query, filter, or mutation-contract changes. | Archive Chronicle, Dossier, and Memorial views are extracted; Diplomacy query/mutation orchestration remains in the route while treaty, rival, feed, landmark, and proposal presentation is modularized. Route tests, typecheck, production build, and responsive screenshot parity pass. |
 | F14 | Standardize async/loading/empty/error/retry/offline states. | P1 | M | Low | High |
 | F15 | Add route-guard matrix and guest-safe behavior tests. | P1 | S | Low | Medium |
 | F16 | Add 390/768/1280 screenshot, keyboard, and reduced-motion gates. | P1 | M | Low | High |

@@ -1,0 +1,111 @@
+import { expect, test } from "@playwright/test";
+import { getAgentProfileViewModel, getPeopleRosterViewModel } from "../../components/agents/people-view-model";
+import { getDiplomacyViewModel } from "../../components/diplomacy/diplomacy-view-model";
+import { getSectEvolutionViewModel } from "../../components/sect-evolution/sect-evolution-view-model";
+import type { Agent, Event, RegionalLandmarkInfluence, RelationshipHistoryEntry, SectEvolution, WorldFeedItem } from "../../lib/types";
+
+const agents: Agent[] = [
+  { id: "elder", name: "Elder Ren", cultivation_stage: "foundation", loyalty: 0.9, qi_affinity: 0.8, traits: [{ role: "founding_elder" }] },
+  { id: "mei", name: "Mei", cultivation_stage: "breath_gathering", loyalty: 0.8, qi_affinity: 0.7, traits: [{ role: "disciple" }] },
+  { id: "jun", name: "Jun Wei", cultivation_stage: "breath_gathering", loyalty: 0.7, qi_affinity: 0.6, traits: [{ role: "disciple" }] },
+];
+
+const events: Event[] = [
+  { id: "old", event_type: "training", severity: 0.2, occurred_at: "2026-10-01T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }] },
+  { id: "new", event_type: "discovery", severity: 0.4, occurred_at: "2026-10-02T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }, { agent_id: "jun", role: "witness" }] },
+];
+
+const relationships: RelationshipHistoryEntry[] = [
+  { id: "bond-old", sect_id: "sect-1", source_agent_id: "mei", target_agent_id: "elder", relationship_event_id: "old-bond", interaction_kind: "training", score_before: 10, score_after: 12, delta: 2, old_type: "distant", new_type: "distant", story_hook: "Older account.", occurred_at: "2026-10-01T08:00:00Z" },
+  { id: "bond-new", sect_id: "sect-1", source_agent_id: "jun", target_agent_id: "mei", relationship_event_id: "new-bond", interaction_kind: "teaching", score_before: 12, score_after: 16, delta: 4, old_type: "neutral", new_type: "friendly", story_hook: "Newer account.", occurred_at: "2026-10-02T08:00:00Z" },
+];
+
+test("People selector preserves input grouping and selects latest canonical facts", () => {
+  const model = getPeopleRosterViewModel({ agents, events, relationships });
+  expect(model.leaders.map((item) => item.agent.id)).toEqual(["elder"]);
+  expect(model.disciples.map((item) => item.agent.id)).toEqual(["mei", "jun"]);
+  expect(model.disciples[0].latestEvent?.id).toBe("new");
+  expect(model.disciples[0].latestRelationship?.id).toBe("bond-new");
+  expect(model.disciples[0].relatedAgentName).toBe("Jun Wei");
+});
+
+test("Profile selector filters canonical events by participant and does not invent a missing person", () => {
+  const profile = getAgentProfileViewModel("mei", agents, events, relationships);
+  expect(profile.events.map((event) => event.id)).toEqual(["old", "new"]);
+  expect(profile.milestone?.event.id).toBe("old");
+  expect(profile.milestone?.headline).toBe("No account of this milestone has been written yet.");
+  expect(profile.relationships.map((relationship) => relationship.id)).toEqual(["bond-new", "bond-old"]);
+
+  const missing = getAgentProfileViewModel("unknown", agents, events, relationships);
+  expect(missing.agent).toBeUndefined();
+  expect(missing.role).toBeUndefined();
+  expect(missing.events).toEqual([]);
+  expect(missing.milestone).toBeUndefined();
+  expect(missing.relationships).toEqual([]);
+});
+
+test("Identity selector requires canonical discovery support and preserves contested interpretation", () => {
+  const evolution: SectEvolution = {
+    sect_id: "sect-1",
+    mastery_states: [
+      { kind: "scholar", score: 60, stage: "tradition", evolution_tier: "tradition" },
+      { kind: "sword", score: 30, stage: "individual", evolution_tier: "individual" },
+      { kind: "alchemy", score: 55, stage: "tradition", evolution_tier: "tradition" },
+    ],
+    identity_summary: {
+      dominant_masteries: ["scholar"],
+      composite_identity: null,
+      stage: "tradition",
+      tradition_score: 60,
+      support_masteries: [],
+      tradition_scores: { scholar: 60 },
+      mastery_focus_tier: "tradition",
+      memory_interpretation: {
+        concept_key: "sect_memory",
+        status: "contested",
+        selected_key: null,
+        candidates: [],
+        evaluated_at: "2026-10-29T08:00:00Z",
+        schema_version: 1,
+      },
+    },
+    identity_trend: { direction: "stable", headline: "No new identity signal.", source: "canonical_events", stage: "tradition" },
+    recent_discoveries: [{
+      event_id: "discovery-scholar",
+      occurred_at: "2026-10-29T08:00:00Z",
+      stage: "tradition",
+      discovery_type: "mastery_manifestation",
+      is_drift: false,
+      mastery: "Scholar",
+      tradition_score: 60,
+      mastery_tier: "tradition",
+      summary: "The canonical record supports scholarly practice.",
+    }],
+    recent_identity_events: [],
+  };
+
+  const model = getSectEvolutionViewModel(evolution);
+  expect(model.supportedIdentityPatterns.map((state) => state.kind)).toEqual(["scholar"]);
+  expect(model.discoveries).toEqual(evolution.recent_discoveries);
+  expect(model.identitySummary?.memory_interpretation).toEqual(evolution.identity_summary.memory_interpretation);
+});
+
+test("Diplomacy selector filters landmarks by region and feed by category", () => {
+  const landmarks: RegionalLandmarkInfluence[] = [
+    { landmark_id: "north-pass", landmark_name: "North Pass", region_name: "Northern Reach", dominant_affinity: "sword", status: "contested", sect_influence_shares: [], prestige_gravity: 10 },
+    { landmark_id: "south-lake", landmark_name: "South Lake", region_name: "Southern Reach", dominant_affinity: "water", status: "unclaimed", sect_influence_shares: [], prestige_gravity: 5 },
+  ];
+  const worldFeed: WorldFeedItem[] = [
+    { id: "discovery-1", feed_type: "discovery", title: "A hidden manual", summary: "A manual was found.", provenance_system: "exploration", occurred_at: "2026-10-28T08:00:00Z" },
+    { id: "rival-1", feed_type: "rival_move", title: "Rival scouts", summary: "Scouts crossed the pass.", provenance_system: "rivalry", occurred_at: "2026-10-29T08:00:00Z" },
+  ];
+
+  const all = getDiplomacyViewModel({ landmarks, worldFeed, selectedRegion: "all", feedFilter: "all" });
+  expect(all.distinctRegions).toEqual(["Northern Reach", "Southern Reach"]);
+  expect(all.filteredLandmarks.map((landmark) => landmark.landmark_id)).toEqual(["north-pass", "south-lake"]);
+  expect(all.filteredWorldFeed.map((item) => item.id)).toEqual(["discovery-1", "rival-1"]);
+
+  const filtered = getDiplomacyViewModel({ landmarks, worldFeed, selectedRegion: "Northern Reach", feedFilter: "rival_move" });
+  expect(filtered.filteredLandmarks.map((landmark) => landmark.landmark_id)).toEqual(["north-pass"]);
+  expect(filtered.filteredWorldFeed.map((item) => item.id)).toEqual(["rival-1"]);
+});

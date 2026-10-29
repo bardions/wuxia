@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   demoAgents,
   demoChronicles,
@@ -18,6 +19,17 @@ import { ApiClientError, mutationErrorMessage, toApiClientError } from "./api-cl
 import { getCsrfToken } from "./csrf";
 import { getCacheOwner, purgeCacheOnAccountChange } from "./purge-user-cache";
 import { DEFAULT_TERMS, type SectTerms } from "./terms";
+import {
+  EventConsequencesSchema,
+  EventSchema,
+  HistoricalExpeditionSchema,
+  HistoricalSiteSchema,
+  PlayerSchema,
+  SectActionLifecycleSchema,
+  SectActionPreviewSchema,
+  SectActionResultSchema,
+  parseApiPayload,
+} from "./api-schemas";
 import type {
   Agent,
   AgentMemory,
@@ -119,9 +131,25 @@ async function requestMutation<T>({
   return response.json() as Promise<T>;
 }
 
+async function requestValidated<T>(path: string, schema: Parameters<typeof parseApiPayload<T>>[0], resource: string): Promise<T> {
+  return parseApiPayload(schema, await request<unknown>(path), resource);
+}
+
+async function requestMutationValidated<T>(
+  options: Parameters<typeof requestMutation<unknown>>[0],
+  schema: Parameters<typeof parseApiPayload<T>>[0],
+  resource: string,
+): Promise<T> {
+  return parseApiPayload(schema, await requestMutation<unknown>(options), resource);
+}
+
+function parseDemo<T>(payload: unknown, schema: Parameters<typeof parseApiPayload<T>>[0], resource: string): T {
+  return parseApiPayload(schema, payload, `${resource} demo fixture`);
+}
+
 export async function getPlayer(): Promise<Player> {
-  if (demoMode) return demoPlayer;
-  const player = await request<Player>("/api/v1/player");
+  if (demoMode) return parseDemo(demoPlayer, PlayerSchema, "Player");
+  const player = await requestValidated("/api/v1/player", PlayerSchema, "Player");
   await purgeCacheOnAccountChange(player.id);
   return player;
 }
@@ -143,20 +171,21 @@ export async function getAgentMemories(
   return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories?limit=${limit}&offset=${offset}`);
 }
 export async function getEvents(sectId?: string): Promise<Event[]> {
-  if (demoMode) return demoEvents;
-  return request<Event[]>(`/api/v1/events${sectId ? `?sect_id=${sectId}` : ""}`);
+  const schema = z.array(EventSchema);
+  if (demoMode) return parseDemo(demoEvents, schema, "Event list");
+  return requestValidated(`/api/v1/events${sectId ? `?sect_id=${sectId}` : ""}`, schema, "Event list");
 }
 export async function getEventConsequences(eventId: string): Promise<EventConsequences> {
   if (demoMode) {
     const event = demoEvents.find((item) => item.id === eventId);
     if (!event) throw new Error("Event record not found.");
-    return {
+    return parseDemo({
       event, linked_events: [], memories: [], journals: [], daily_chronicles: [], truncated: false,
       relationships: demoRelationships.filter((item) => item.relationship_event_id === eventId),
       chronicles: demoChronicles.filter((item) => item.event_id === eventId),
-    };
+    }, EventConsequencesSchema, "Event consequences");
   }
-  return request<EventConsequences>(`/api/v1/events/${encodeURIComponent(eventId)}/consequences`);
+  return requestValidated(`/api/v1/events/${encodeURIComponent(eventId)}/consequences`, EventConsequencesSchema, "Event consequences");
 }
 export async function getAgents(sectId?: string): Promise<Agent[]> {
   if (demoMode) return demoAgents;
@@ -249,13 +278,13 @@ export async function executeSectAction({ sectId, action, targetAgentId, actingA
       action === "expedition" ? 15 :
       10;
     const momentumAfter = Math.max(0, 72 - cost);
-    return { sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), acting_agent_id: actingAgentId, consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." };
+    return parseDemo({ sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), acting_agent_id: actingAgentId, consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." }, SectActionResultSchema, "Sect action result");
   }
-  return requestMutation<SectActionResult>({
+  return requestMutationValidated({
     path: "/api/v1/sect-actions",
-    body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, response_kind: responseKind, sect_size: 1, efficiency_bonus: 0 },
+    body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, response_kind: responseKind },
     idempotencyKey,
-  });
+  }, SectActionResultSchema, "Sect action result");
 }
 
 export async function completeArrivalLetter(idempotencyKey?: string): Promise<{ completed_at: string }> {
@@ -265,18 +294,21 @@ export async function completeArrivalLetter(idempotencyKey?: string): Promise<{ 
 
 export async function getActiveSectActions(sectId?: string): Promise<SectActionLifecycle[]> {
   if (!sectId) return [];
-  if (demoMode) return [];
-  return request<SectActionLifecycle[]>(`/api/v1/sect-actions/active?sect_id=${sectId}`);
+  const schema = z.array(SectActionLifecycleSchema);
+  if (demoMode) return parseDemo([], schema, "Active sect actions");
+  return requestValidated(`/api/v1/sect-actions/active?sect_id=${sectId}`, schema, "Active sect actions");
 }
 
 export async function getHistoricalSites(sectId: string): Promise<HistoricalSite[]> {
-  if (demoMode) return [];
-  return request<HistoricalSite[]>(`/api/v1/sects/${sectId}/historical-sites`);
+  const schema = z.array(HistoricalSiteSchema);
+  if (demoMode) return parseDemo([], schema, "Historical sites");
+  return requestValidated(`/api/v1/sects/${sectId}/historical-sites`, schema, "Historical sites");
 }
 
 export async function getHistoricalExpeditions(sectId: string): Promise<HistoricalExpedition[]> {
-  if (demoMode) return [];
-  return request<HistoricalExpedition[]>(`/api/v1/sects/${sectId}/expeditions`);
+  const schema = z.array(HistoricalExpeditionSchema);
+  if (demoMode) return parseDemo([], schema, "Historical expeditions");
+  return requestValidated(`/api/v1/sects/${sectId}/expeditions`, schema, "Historical expeditions");
 }
 
 export async function submitHistoricalExpedition({
@@ -295,11 +327,11 @@ export async function submitHistoricalExpedition({
   idempotencyKey: string;
 }): Promise<HistoricalExpedition> {
   if (demoMode) throw new Error("Historical expeditions are unavailable in demo mode.");
-  return requestMutation<HistoricalExpedition>({
+  return requestMutationValidated({
     path: `/api/v1/sects/${sectId}/historical-sites/${siteId}/expeditions`,
     body: { leader_agent_id: leaderAgentId, member_agent_ids: memberAgentIds, strategy },
     idempotencyKey,
-  });
+  }, HistoricalExpeditionSchema, "Historical expedition");
 }
 
 export async function recordHistoricalExpeditionResultViewed(sectId: string, submissionId: string): Promise<void> {
@@ -308,7 +340,7 @@ export async function recordHistoricalExpeditionResultViewed(sectId: string, sub
   });
 }
 
-export async function previewSectAction({ sectId, action, sectSize = 1, efficiencyBonus = 0 }: { sectId: string; action: string; sectSize?: number; efficiencyBonus?: number }): Promise<SectActionPreview> {
+export async function previewSectAction({ sectId, action }: { sectId: string; action: string }): Promise<SectActionPreview> {
   if (demoMode) {
     const cost =
       action === "research" ? 20 :
@@ -317,12 +349,12 @@ export async function previewSectAction({ sectId, action, sectSize = 1, efficien
       action === "grouped_expedition" ? 12 :
       action === "expedition" ? 15 :
       10;
-    return { sect_id: sectId, action, cost, momentum_before: 72, momentum_after: Math.max(0, 72 - cost), can_execute: true, expected_outcomes: ["A canonical sect action will be recorded."], risks: ["Other priorities receive less relative attention."], impacted_factions: [] };
+    return parseDemo({ sect_id: sectId, action, cost, momentum_before: 72, momentum_after: Math.max(0, 72 - cost), can_execute: true, timing_era: "early_sect", estimated_return_at: null, expected_outcomes: ["A canonical sect action will be recorded."], risks: ["Other priorities receive less relative attention."], impacted_factions: [] }, SectActionPreviewSchema, "Sect action preview");
   }
-  return requestMutation<SectActionPreview>({
+  return requestMutationValidated({
     path: `/api/v1/sects/${sectId}/actions/preview`,
-    body: { action, sect_size: sectSize, efficiency_bonus: efficiencyBonus },
-  });
+    body: { action },
+  }, SectActionPreviewSchema, "Sect action preview");
 }
 
 export async function updateSectName({ sectId, name }: { sectId: string; name: string }): Promise<void> {

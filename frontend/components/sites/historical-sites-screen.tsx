@@ -181,7 +181,7 @@ export function HistoricalSitesScreen() {
         <section aria-labelledby="expedition-history-heading" className="border-t border-[var(--border-subtle)] pt-5">
           <h2 id="expedition-history-heading" className="font-serif text-xl text-[var(--text-primary)]">Expedition Records</h2>
           {expeditions.isError && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">Expedition records could not be loaded.</p>}
-          {sortedExpeditions.length === 0 && !expeditions.isLoading && <p className="mt-3 text-sm text-[var(--text-secondary)]">No expedition submissions yet.</p>}
+          {sortedExpeditions.length === 0 && !expeditions.isLoading && !expeditions.isError && <p className="mt-3 text-sm text-[var(--text-secondary)]">No expedition submissions yet.</p>}
           <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
             {sortedExpeditions.map((expedition) => {
               const site = sites.data?.find((item) => item.id === expedition.site_id);

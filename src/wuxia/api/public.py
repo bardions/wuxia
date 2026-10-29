@@ -1088,12 +1088,9 @@ async def execute_sect_action(
         sect_id=payload.sect_id,
         action=payload.action,
         idempotency_key=idempotency_key,
-        sect_size=payload.sect_size,
-        efficiency_bonus=payload.efficiency_bonus,
         target_agent_id=payload.target_agent_id,
         acting_agent_id=payload.acting_agent_id,
         response_kind=payload.response_kind,
-        occurred_at=payload.occurred_at or datetime.now(tz=UTC),
     )
     _record_engagement_event(
         session=session,
@@ -1166,8 +1163,6 @@ async def preview_sect_action(
         player_id=principal.player_id,
         sect_id=sect_id,
         action=payload.action,
-        sect_size=payload.sect_size,
-        efficiency_bonus=payload.efficiency_bonus,
     )
     return SectActionPreviewRead(**result)
 

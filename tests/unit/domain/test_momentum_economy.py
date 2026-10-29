@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from wuxia.application.backend_services import SectActionService
-from wuxia.core.exceptions import InsufficientMomentumError, RequestIdempotencyConflictError
+from wuxia.core.exceptions import DomainError, InsufficientMomentumError, RequestIdempotencyConflictError
 from wuxia.domain.momentum.models import (
     MomentumAction,
     calculate_daily_momentum,
@@ -138,6 +139,155 @@ def test_sect_action_service_rejects_underfunded_momentum() -> None:
                 efficiency_bonus=0.0,
             )
         )
+
+
+def test_sect_action_preview_is_read_only_and_matches_server_owned_commit_quote() -> None:
+    sect_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    sect = SimpleNamespace(
+        id=sect_id,
+        player_id=player_id,
+        name="Preview Sect",
+        tier=SectTier.MORTAL,
+        qi_current=0.0,
+        qi_lifetime_total=0.0,
+        qi_last_updated=None,
+        created_at=datetime.now(tz=UTC) - timedelta(days=1),
+        momentum_current=72.0,
+        momentum_cap=100.0,
+        momentum_last_updated=None,
+    )
+    flush_count = 0
+
+    async def fake_get(sect_id_arg, for_update=False):
+        assert sect_id_arg == sect_id
+        return sect
+
+    async def fake_flush() -> None:
+        nonlocal flush_count
+        flush_count += 1
+
+    service = SectActionService(
+        sect_repository=SimpleNamespace(get=fake_get, flush=fake_flush),
+    )
+    preview_started_at = datetime.now(tz=UTC)
+    preview = asyncio.run(
+        service.preview_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.TRAIN_DISCIPLE,
+            sect_size=5,
+            efficiency_bonus=0.35,
+        )
+    )
+    assert flush_count == 0
+    assert sect.momentum_current == 72.0
+    assert preview["cost"] == 10.0
+    assert preview["momentum_after"] == 62.0
+    assert preview["can_execute"] is True
+    assert preview["timing_era"] == "early_sect"
+    assert preview_started_at + timedelta(minutes=15) <= preview["estimated_return_at"]
+
+    committed = asyncio.run(
+        service.execute_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.TRAIN_DISCIPLE,
+            sect_size=5,
+            efficiency_bonus=0.35,
+        )
+    )
+    assert committed["cost"] == preview["cost"]
+    assert committed["timing_era"] == preview["timing_era"]
+    assert preview["estimated_return_at"] <= committed["expected_return_at"]
+    assert committed["expected_return_at"] <= preview["estimated_return_at"] + timedelta(seconds=2)
+    assert flush_count == 1
+
+
+def test_sect_action_preview_reports_insufficient_momentum_without_projected_balance() -> None:
+    sect_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    async def fake_get(sect_id_arg, for_update=False):
+        return SimpleNamespace(
+            id=sect_id,
+            player_id=player_id,
+            created_at=None,
+            momentum_current=5.0,
+        )
+
+    service = SectActionService(
+        sect_repository=SimpleNamespace(get=fake_get, flush=lambda: None),
+    )
+    preview = asyncio.run(
+        service.preview_action(
+            player_id=player_id,
+            sect_id=sect_id,
+            action=MomentumAction.EXPEDITION,
+        )
+    )
+
+    assert preview["can_execute"] is False
+    assert preview["blocking_reason"] == "Insufficient Momentum."
+    assert preview["momentum_after"] is None
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        MomentumAction.ELITE_TRAINING,
+        MomentumAction.MAJOR_EXPEDITION,
+        MomentumAction.SECT_PROJECT,
+    ],
+)
+def test_reserved_momentum_actions_are_not_previewable_or_executable(action: MomentumAction) -> None:
+    sect_id = uuid.uuid4()
+    player_id = uuid.uuid4()
+    sect = SimpleNamespace(
+        id=sect_id,
+        player_id=player_id,
+        name="Reserved Action Sect",
+        tier=SectTier.MORTAL,
+        qi_current=0.0,
+        qi_lifetime_total=0.0,
+        qi_last_updated=None,
+        created_at=None,
+        momentum_current=100.0,
+        momentum_cap=100.0,
+        momentum_last_updated=None,
+    )
+    flush_count = 0
+
+    async def fake_get(sect_id_arg, for_update=False):
+        assert sect_id_arg == sect_id
+        return sect
+
+    async def fake_flush() -> None:
+        nonlocal flush_count
+        flush_count += 1
+
+    service = SectActionService(
+        sect_repository=SimpleNamespace(get=fake_get, flush=fake_flush),
+    )
+
+    with pytest.raises(DomainError, match="Unsupported sect action"):
+        asyncio.run(
+            service.preview_action(
+                player_id=player_id,
+                sect_id=sect_id,
+                action=action,
+            )
+        )
+    with pytest.raises(DomainError, match="Unsupported sect action"):
+        asyncio.run(
+            service.execute_action(
+                player_id=player_id,
+                sect_id=sect_id,
+                action=action,
+            )
+        )
+
+    assert sect.momentum_current == 100.0
+    assert flush_count == 0
 
 
 def test_sect_action_service_replays_same_idempotency_key_without_double_spend() -> None:
