@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { getAgentProfileViewModel, getPeopleRosterViewModel } from "../../components/agents/people-view-model";
+import { getArchiveDossierAvailability } from "../../components/archive/archive-view-model";
+import { getFoundingRecapViewModel } from "../../components/dashboard/today-view-model";
 import { getDiplomacyViewModel } from "../../components/diplomacy/diplomacy-view-model";
+import { getWorldFeedEmptyState } from "../../components/diplomacy/diplomacy-view-model";
 import { getSectEvolutionViewModel } from "../../components/sect-evolution/sect-evolution-view-model";
 import type { Agent, Event, RegionalLandmarkInfluence, RelationshipHistoryEntry, SectEvolution, WorldFeedItem } from "../../lib/types";
 
@@ -90,6 +93,23 @@ test("Identity selector requires canonical discovery support and preserves conte
   expect(model.identitySummary?.memory_interpretation).toEqual(evolution.identity_summary.memory_interpretation);
 });
 
+test("Today founding recap preserves canonical counts, input ordering, and latest question", () => {
+  const foundingEvents: Event[] = [
+    { id: "founding-old", event_type: "teaching", severity: 0.2, occurred_at: "2026-10-01T08:00:00Z", context: { system: "founding_era", resolution_mode: "immediate", future_hook: "Older question." }, participants: [{ agent_id: "jun", role: "witness" }, { agent_id: "mei", role: "student" }] },
+    { id: "founding-new", event_type: "teaching", severity: 0.4, occurred_at: "2026-10-02T08:00:00Z", context: { system: "founding_era", resolution_mode: "immediate", future_hook: "Latest question." }, participants: [{ agent_id: "jun", role: "student" }] },
+    { id: "unrelated", event_type: "training", severity: 0.1, occurred_at: "2026-10-03T08:00:00Z", context: {}, participants: [] },
+  ];
+  const model = getFoundingRecapViewModel({ agents, events: foundingEvents, relationships });
+
+  expect(model.completedFoundingActions).toBe(2);
+  expect(model.latestCanonicalEvent?.id).toBe("unrelated");
+  expect(model.foundingEvents.map((event) => event.id)).toEqual(["founding-old", "founding-new"]);
+  expect(model.foundingPeople.map((agent) => agent.id)).toEqual(["mei", "jun"]);
+  expect(model.foundingRelationshipChanges.map((entry) => entry.id)).toEqual(["bond-new"]);
+  expect(model.foundingRelationshipChanges[0]).toMatchObject({ sourceName: "Jun Wei", targetName: "Mei" });
+  expect(model.latestFoundingQuestion).toBe("Latest question.");
+});
+
 test("Diplomacy selector filters landmarks by region and feed by category", () => {
   const landmarks: RegionalLandmarkInfluence[] = [
     { landmark_id: "north-pass", landmark_name: "North Pass", region_name: "Northern Reach", dominant_affinity: "sword", status: "contested", sect_influence_shares: [], prestige_gravity: 10 },
@@ -108,4 +128,16 @@ test("Diplomacy selector filters landmarks by region and feed by category", () =
   const filtered = getDiplomacyViewModel({ landmarks, worldFeed, selectedRegion: "Northern Reach", feedFilter: "rival_move" });
   expect(filtered.filteredLandmarks.map((landmark) => landmark.landmark_id)).toEqual(["north-pass"]);
   expect(filtered.filteredWorldFeed.map((item) => item.id)).toEqual(["rival-1"]);
+});
+
+test("Diplomacy feed distinguishes no matches from unavailable stale records", () => {
+  expect(getWorldFeedEmptyState({ itemCount: 0, hasData: true, loading: false, error: true })).toBe("empty");
+  expect(getWorldFeedEmptyState({ itemCount: 0, hasData: false, loading: false, error: true })).toBe("unavailable");
+  expect(getWorldFeedEmptyState({ itemCount: 0, hasData: false, loading: true, error: false })).toBe("loading");
+});
+
+test("Archive dossier treats cached data as available after a failed refresh", () => {
+  expect(getArchiveDossierAvailability(true, false, true)).toBe("available");
+  expect(getArchiveDossierAvailability(false, false, true)).toBe("unavailable");
+  expect(getArchiveDossierAvailability(false, true, false)).toBe("loading");
 });

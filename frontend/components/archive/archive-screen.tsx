@@ -7,7 +7,9 @@ import { ArchiveChroniclesTab } from "@/components/archive/archive-chronicles-ta
 import { ArchiveDossierTab } from "@/components/archive/archive-dossier-tab";
 import { MemorialHall } from "@/components/archive/memorial-hall";
 import { getArchiveViewModel } from "@/components/archive/archive-view-model";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useEpochSummary, useEvents, usePlayer, usePublicSectDossier, useSnapshots } from "@/lib/hooks";
+import { useOnlineStatus } from "@/lib/use-online-status";
 import type { SeasonalRealmSnapshot } from "@/lib/types";
 
 type ArchiveTab = "chronicles" | "dossier" | "ancestors";
@@ -21,6 +23,7 @@ export function ArchiveScreen() {
   const dossierQuery = usePublicSectDossier(sect?.id);
   const eventsQuery = useEvents(sect?.id);
   const agentsQuery = useAgents(sect?.id);
+  const isOnline = useOnlineStatus();
   const [activeTab, setActiveTab] = useState<ArchiveTab>("chronicles");
   const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
   const [seasonFilter, setSeasonFilter] = useState("all");
@@ -112,16 +115,16 @@ export function ArchiveScreen() {
         </div>
 
         {(snapshotsQuery.isError || epochQuery.isError || dossierQuery.isError || eventsQuery.isError || agentsQuery.isError) && (
-          <div role="alert" className="space-y-3 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-            {snapshotsQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive snapshots could not be loaded{snapshots.length ? "; showing the last available records." : "."}</p><button type="button" onClick={() => void snapshotsQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">Retry snapshots</button></div>}
-            {epochQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Epoch summary could not be loaded{epochQuery.data ? "; showing the last available summary." : "."}</p><button type="button" onClick={() => void epochQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">Retry epoch summary</button></div>}
-            {dossierQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Public sect dossier could not be loaded{dossierQuery.data ? "; showing the last available dossier." : "."}</p><button type="button" onClick={() => void dossierQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">Retry dossier</button></div>}
-            {eventsQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive events could not be refreshed{eventsQuery.data?.length ? "; showing the last available events." : "."}</p><button type="button" onClick={() => void eventsQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">Retry events</button></div>}
-            {agentsQuery.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Archive participant names could not be refreshed{agentsQuery.data?.length ? "; showing the last available roster." : "."}</p><button type="button" onClick={() => void agentsQuery.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">Retry roster</button></div>}
+          <div className="space-y-2">
+            {snapshotsQuery.isError && <AsyncStateNotice kind={snapshotsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={snapshotsQuery.data !== undefined ? "Archive snapshot refresh failed; cached results are unchanged." : isOnline ? "Archive snapshots could not be loaded." : "Archive snapshots are not available offline."} onRetry={isOnline ? () => void snapshotsQuery.refetch() : undefined} retryLabel="Retry snapshots" />}
+            {epochQuery.isError && <AsyncStateNotice kind={epochQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={epochQuery.data !== undefined ? "Epoch summary refresh failed; cached results are unchanged." : isOnline ? "Epoch summary could not be loaded." : "Epoch summary is not available offline."} onRetry={isOnline ? () => void epochQuery.refetch() : undefined} retryLabel="Retry epoch summary" />}
+            {dossierQuery.isError && <AsyncStateNotice kind={dossierQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={dossierQuery.data !== undefined ? "Public sect dossier refresh failed; cached results are unchanged." : isOnline ? "Public sect dossier could not be loaded." : "Public sect dossier is not available offline."} onRetry={isOnline ? () => void dossierQuery.refetch() : undefined} retryLabel="Retry dossier" />}
+            {eventsQuery.isError && <AsyncStateNotice kind={eventsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={eventsQuery.data !== undefined ? "Archive event refresh failed; cached results are unchanged." : isOnline ? "Archive events could not be refreshed." : "Archive events are not available offline."} onRetry={isOnline ? () => void eventsQuery.refetch() : undefined} retryLabel="Retry events" />}
+            {agentsQuery.isError && <AsyncStateNotice kind={agentsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={agentsQuery.data !== undefined ? "Archive participant refresh failed; cached results are unchanged." : isOnline ? "Archive participant names could not be refreshed." : "Archive participant names are not available offline."} onRetry={isOnline ? () => void agentsQuery.refetch() : undefined} retryLabel="Retry roster" />}
           </div>
         )}
-        {(snapshotsQuery.isPending && !snapshotsQuery.data || epochQuery.isPending && !epochQuery.data || dossierQuery.isPending && !dossierQuery.data) && (
-          <p role="status" className="text-xs text-[var(--text-secondary)]">Loading archive records…</p>
+        {(snapshotsQuery.isPending && !snapshotsQuery.data || epochQuery.isPending && !epochQuery.data || dossierQuery.isPending && !dossierQuery.data || eventsQuery.isPending && !eventsQuery.data || agentsQuery.isPending && !agentsQuery.data) && (
+          <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading archive records…" : "Archive records may be unavailable offline unless already cached."} />
         )}
 
         {activeTab === "ancestors" ? (
@@ -133,11 +136,13 @@ export function ArchiveScreen() {
             events={eventsQuery.data || []}
             eventsLoading={eventsQuery.isPending}
             eventsError={eventsQuery.isError}
+            eventsHasData={eventsQuery.data !== undefined}
             agents={agentsQuery.data || []}
             epochSummary={epochQuery.data}
             snapshots={snapshots}
             snapshotsLoading={snapshotsQuery.isPending}
             snapshotsError={snapshotsQuery.isError}
+            snapshotsHasData={snapshotsQuery.data !== undefined}
             filteredSnapshots={filteredSnapshots}
             activeSnapshot={activeSnapshot}
             seasonFilter={seasonFilter}

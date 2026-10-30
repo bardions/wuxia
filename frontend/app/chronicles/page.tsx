@@ -21,8 +21,10 @@ import { AppShell } from "@/components/layout/app-shell";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { DailyAnnals } from "@/components/chronicles/daily-annals";
 import { ChronicleNewspaperLayout } from "@/components/chronicles/newspaper-layout";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { estimateReadingTime } from "@/lib/reading-time";
 import { useAgents, useChronicles, useEvents, usePlayer } from "@/lib/hooks";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat("en-US", {
@@ -40,6 +42,7 @@ export default function ChroniclesPage() {
   const chronicles = useChronicles(sect?.id);
   const events = useEvents(sect?.id);
   const agents = useAgents(sect?.id);
+  const isOnline = useOnlineStatus();
 
   const [fontSize, setFontSize] = useState<"normal" | "large">("normal");
   const [layoutMode, setLayoutMode] = useState<"scroll" | "newspaper">("scroll");
@@ -103,13 +106,20 @@ export default function ChroniclesPage() {
         </div>
       }
     >
+      {events.isPending && !events.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading source events…" : "Source events are not available offline."} />}
+      {events.isError && <AsyncStateNotice kind={events.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={events.data !== undefined ? "Source-event refresh failed; cached results are unchanged." : isOnline ? "Source events could not be loaded." : "Source events are not available offline."} onRetry={isOnline ? () => void events.refetch() : undefined} retryLabel="Retry events" />}
       {layoutMode === "newspaper" ? (
         <ChronicleNewspaperLayout
           chronicle={chronicle}
           events={events.data || []}
+          eventsHasData={events.data !== undefined}
+          eventsPending={events.isPending}
+          eventsError={events.isError}
           agents={agents.data || []}
           sect={sect}
           fontSize={fontSize}
+          isOnline={isOnline}
+          onRetryChronicle={() => void chronicles.refetch()}
           chronicleState={chronicle
             ? chronicles.isError ? "stale" : "ready"
             : chronicles.isError ? "error" : chronicles.isPending ? "loading" : "empty"}
@@ -143,17 +153,9 @@ export default function ChroniclesPage() {
             >
                 {chronicles.isError && (
                   <div role="alert" className="mb-5 border-l-2 border-[var(--cinnabar)] pl-4 text-xs text-[var(--text-secondary)]">
-                    <p>Chronicle refresh failed{chronicles.data ? "; showing the last available record." : "."}</p>
-                    <button type="button" onClick={() => void chronicles.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                    <p>{chronicles.data !== undefined ? "Chronicle refresh failed; cached results are unchanged." : "Chronicle refresh failed."}</p>
+                    <button type="button" onClick={() => void chronicles.refetch()} disabled={!isOnline} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)] disabled:opacity-50">
                       <RefreshCw className="h-4 w-4" /> Retry
-                    </button>
-                  </div>
-                )}
-                {events.isError && (
-                  <div role="alert" className="mb-5 border-l-2 border-[var(--cinnabar)] pl-4 text-xs text-[var(--text-secondary)]">
-                    <p>Source events could not be refreshed{events.data?.length ? "; available event facts remain shown." : "."}</p>
-                    <button type="button" onClick={() => void events.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
-                      <RefreshCw className="h-4 w-4" /> Retry events
                     </button>
                   </div>
                 )}
@@ -174,7 +176,7 @@ export default function ChroniclesPage() {
                 <div role="alert" className="space-y-3 py-8 text-center text-xs text-[var(--text-secondary)]">
                   <p className="font-serif text-base text-[var(--text-primary)]">The chronicle could not be loaded.</p>
                   <p>This read failure does not establish that no chronicle exists.</p>
-                  <button type="button" onClick={() => void chronicles.refetch()} className="mx-auto inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                  <button type="button" onClick={() => void chronicles.refetch()} disabled={!isOnline} className="mx-auto inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)] disabled:opacity-50">
                     <RefreshCw className="h-4 w-4" /> Retry
                   </button>
                 </div>
@@ -190,14 +192,20 @@ export default function ChroniclesPage() {
                     />
                   ))}
                 </div>
+              ) : events.isPending && !events.data ? (
+                null
+              ) : events.isError && events.data === undefined ? (
+                <p role="status" className="space-y-2 py-8 text-center text-xs text-[var(--text-secondary)]">Source event state is unavailable; no conclusion can be drawn about whether events exist.</p>
+              ) : events.isError && events.data?.length === 0 ? (
+                <p role="status" className="space-y-2 py-8 text-center text-xs text-[var(--text-secondary)]">The cached event result is empty; current event state could not be refreshed.</p>
               ) : (
                 <div className="space-y-4 py-8 text-center text-xs text-[var(--text-secondary)]">
                   <Sparkles className="mx-auto h-6 w-6 text-[var(--gold)]" />
                   <p className="font-serif text-base text-[var(--text-primary)]">
-                    {events.data?.length ? "The events are recorded; the chronicle prose is still being prepared." : "No canonical events have entered the chronicle yet."}
+                    {events.data?.length ? "The events are recorded; the chronicle prose is still being prepared." : events.data !== undefined ? "No canonical events have entered the chronicle yet." : "Source event state is unavailable."}
                   </p>
                   <p className="max-w-md mx-auto text-xs leading-relaxed text-[var(--text-muted)]">
-                    {events.data?.length ? "The event record is authoritative. Narrative prose will appear when generation completes." : "The archive will begin when the first canonical event is recorded."}
+                    {events.data?.length ? "The event record is authoritative. Narrative prose will appear when generation completes." : events.data !== undefined ? "The archive will begin when the first canonical event is recorded." : "No conclusion can be drawn from an unavailable event read."}
                   </p>
                 </div>
               )}
@@ -316,7 +324,7 @@ export default function ChroniclesPage() {
               ) : events.isError && !events.data?.length ? (
                 <div role="alert" className="text-xs text-[var(--text-muted)]">
                   <p>Source events could not be loaded.</p>
-                  <button type="button" onClick={() => void events.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
+                  <button type="button" onClick={() => void events.refetch()} disabled={!isOnline} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)] disabled:opacity-50">
                     <RefreshCw className="h-4 w-4" /> Retry events
                   </button>
                 </div>

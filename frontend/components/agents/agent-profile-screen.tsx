@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { StoryStatus } from "@/components/chronicles/story-status";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { AgentMemories } from "@/components/agents/agent-memories";
@@ -33,6 +34,7 @@ import { AgentEventTimeline, AgentRelationships } from "@/components/agents/agen
 import { getAgentProfileViewModel, type ProfileMilestoneViewModel } from "@/components/agents/people-view-model";
 import { evaluateMilestones, getSectDay } from "@/lib/early-game";
 import { deriveAgentVignette } from "@/lib/agent-identity";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -216,6 +218,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const sect = player.data?.sects[0];
   const agentsQuery = useAgents(sect?.id);
   const eventsQuery = useEvents(sect?.id);
+  const isOnline = useOnlineStatus();
   const relationshipsQuery = useRelationshipHistory(sect?.id);
   const sectDay = getSectDay(sect);
 
@@ -298,18 +301,9 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </header>
 
           <CharacterVignetteCard agent={agent} />
-          {eventsQuery.isPending && !eventsQuery.data && (
-            <p role="status" className="text-sm text-[var(--text-secondary)]">Loading recorded deeds…</p>
-          )}
-          {eventsQuery.isError && (
-            <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-              <p>Event history could not be refreshed. Available recorded deeds are preserved below.</p>
-              <button type="button" onClick={() => void eventsQuery.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
-                <RefreshCw className="h-4 w-4" /> Retry
-              </button>
-            </div>
-          )}
-          {(!eventsQuery.isError || events.length > 0) && !eventsQuery.isPending && (
+          {eventsQuery.isPending && !eventsQuery.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading recorded deeds…" : "Recorded deeds are not available offline."} />}
+          {eventsQuery.isError && <AsyncStateNotice kind={eventsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={eventsQuery.data !== undefined ? "Event history could not be refreshed. Available recorded deeds are preserved below." : isOnline ? "Event history could not be loaded." : "Recorded deeds are not available offline."} onRetry={isOnline ? () => void eventsQuery.refetch() : undefined} />}
+          {eventsQuery.data !== undefined && !eventsQuery.isPending && (
             <>
               <MilestoneSummary agent={agent} summary={profile.milestone} />
               <AgentEventTimeline events={events} />
@@ -328,7 +322,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
             <div className="space-y-2">
               {eventsQuery.isPending && !eventsQuery.data ? (
                 <p role="status" className="text-xs text-[var(--text-secondary)]">Loading event context…</p>
-              ) : eventsQuery.isError && !events.length ? (
+              ) : eventsQuery.isError && eventsQuery.data === undefined ? (
                 <p className="text-xs text-[var(--text-secondary)]">Event context is unavailable until the record can be read.</p>
               ) : events.length ? (
                 <>

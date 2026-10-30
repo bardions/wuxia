@@ -1,4 +1,4 @@
-import type { Agent } from "@/lib/types";
+import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { dedupeRelationshipHistory, deriveAgentRole, deriveRelationshipMeaning } from "@/lib/agent-identity";
 
 export type TodayEventLike = {
@@ -34,6 +34,19 @@ export type TodayViewModel = {
   foundingChapter: number;
 };
 
+export type FoundingRecapViewModel = {
+  completedFoundingActions: number;
+  latestCanonicalEvent?: Event;
+  foundingEvents: Event[];
+  foundingPeople: Agent[];
+  foundingRelationshipChanges: (RelationshipHistoryEntry & {
+    sourceName: string;
+    targetName: string;
+    meaning: ReturnType<typeof deriveRelationshipMeaning>;
+  })[];
+  latestFoundingQuestion?: string;
+};
+
 export const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -62,6 +75,51 @@ export function eventResponseOptions(event: { context?: Record<string, unknown> 
         }]
       : [];
   });
+}
+
+export function getFoundingRecapViewModel({
+  agents,
+  events,
+  relationships,
+}: {
+  agents: Agent[];
+  events: Event[];
+  relationships: RelationshipHistoryEntry[];
+}): FoundingRecapViewModel {
+  const completedFoundingActions = events.filter(
+    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate",
+  ).length;
+  const latestCanonicalEvent = [...events].sort(
+    (left, right) => new Date(right.occurred_at).getTime() - new Date(left.occurred_at).getTime(),
+  )[0];
+  const foundingEvents = events.filter((event) => event.context?.system === "founding_era");
+  const foundingParticipantIds = new Set(
+    foundingEvents.flatMap((event) => event.participants?.map((participant) => participant.agent_id) || []),
+  );
+  const foundingPeople = agents.filter((agent) => foundingParticipantIds.has(agent.id));
+  const foundingRelationshipChanges = dedupeRelationshipHistory(relationships)
+    .filter((entry) => foundingParticipantIds.has(entry.source_agent_id) && foundingParticipantIds.has(entry.target_agent_id))
+    .slice(0, 2)
+    .map((entry) => ({
+      ...entry,
+      sourceName: agents.find((agent) => agent.id === entry.source_agent_id)?.name || "A cultivator",
+      targetName: agents.find((agent) => agent.id === entry.target_agent_id)?.name || "another cultivator",
+      meaning: deriveRelationshipMeaning(entry),
+    }));
+  const latestFoundingQuestion = [...foundingEvents]
+    .filter((event) => event.context?.resolution_mode === "immediate")
+    .sort((left, right) => new Date(right.occurred_at).getTime() - new Date(left.occurred_at).getTime())
+    .map((event) => eventText(event, "future_hook"))
+    .find((question): question is string => Boolean(question));
+
+  return {
+    completedFoundingActions,
+    latestCanonicalEvent,
+    foundingEvents,
+    foundingPeople,
+    foundingRelationshipChanges,
+    latestFoundingQuestion,
+  };
 }
 
 export function getTodayViewModel({

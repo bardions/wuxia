@@ -12,6 +12,7 @@ import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { StoryStatus } from "@/components/chronicles/story-status";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import {
   useAgents,
   useActiveSectActions,
@@ -27,6 +28,7 @@ import {
   useSectCulture,
   useSectEvolution,
 } from "@/lib/hooks";
+import { useOnlineStatus } from "@/lib/use-online-status";
 import type { Agent, Chronicle, SectActionResult } from "@/lib/types";
 import { canReveal, getSectDay } from "@/lib/early-game";
 import { dedupeRelationshipHistory, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
@@ -41,16 +43,22 @@ import {
 function Situation({
   viewModel,
   chronicle,
+  chronicleHasData,
   chronicleLoading,
   chronicleError,
+  onRetryChronicle,
+  isOnline,
   result,
   agents,
   sect,
 }: {
   viewModel: TodayViewModel;
   chronicle?: Chronicle;
+  chronicleHasData: boolean;
   chronicleLoading: boolean;
   chronicleError: boolean;
+  onRetryChronicle: () => void;
+  isOnline: boolean;
   result?: SectActionResult;
   agents: Agent[];
   sect?: { name?: string };
@@ -66,6 +74,7 @@ function Situation({
 
   return (
     <ChronicleSection eyebrow="The Situation Now" title="What happened today?">
+      {chronicleError && <AsyncStateNotice kind={chronicleHasData ? "stale" : isOnline ? "error" : "offline"} message={chronicleHasData ? "Chronicle refresh failed; keeping the cached response." : isOnline ? "Chronicle prose could not be loaded." : "Chronicle prose is not available offline."} onRetry={isOnline ? onRetryChronicle : undefined} retryLabel="Retry Chronicle" />}
       <article className="border-l-2 border-[var(--gold)] pl-5 sm:pl-7">
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <StoryStatus label={result ? "Choice recorded" : viewModel.responseOptions.length ? "Response needed" : "Account recorded"} tone={result ? "positive" : "neutral"} />
@@ -133,12 +142,14 @@ export function ArrivalLetter({
   sectName,
   agents,
   onEnter,
+  isOnline,
   pending,
   error,
 }: {
   sectName?: string;
   agents: Agent[];
   onEnter: () => void;
+  isOnline: boolean;
   pending: boolean;
   error: string;
 }) {
@@ -184,8 +195,9 @@ export function ArrivalLetter({
       <div className="mt-7 flex flex-col gap-4 border-t border-[var(--border-subtle)] pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-xl text-sm leading-6 text-[var(--text-muted)]">The first situation is waiting for your attention. Today, you will listen before you lead.</p>
         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          {error && <p role="alert" className="max-w-sm text-xs text-[var(--cinnabar)]">{error}</p>}
-          <button type="button" onClick={onEnter} disabled={pending} className="min-h-11 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c] disabled:cursor-not-allowed disabled:opacity-60">
+          {error && <AsyncStateNotice kind="error" message={error} />}
+          {!isOnline && <AsyncStateNotice kind="offline" message="Arrival cannot be recorded offline. Reconnect before entering Today." />}
+          <button type="button" onClick={onEnter} disabled={pending || !isOnline} aria-busy={pending || undefined} className="min-h-11 rounded-md bg-[var(--gold)] px-5 text-sm font-semibold text-[var(--background)] hover:bg-[#e5ae6c] disabled:cursor-not-allowed disabled:opacity-60">
             {pending ? "Recording arrival…" : error ? "Retry arrival completion" : "Enter Today"}
           </button>
         </div>
@@ -223,6 +235,7 @@ export function Response({
   responseOptions,
   mutationPending,
   mutationError,
+  isOnline,
   onCommit,
 }: {
   viewModel: TodayViewModel;
@@ -233,12 +246,14 @@ export function Response({
   responseOptions: { kind: string; label: string; description: string }[];
   mutationPending: boolean;
   mutationError?: string;
+  isOnline: boolean;
   onCommit: () => void;
 }) {
   const canRespond = Boolean(chosenAgent);
 
   return (
     <div className="space-y-5">
+      {!isOnline && <AsyncStateNotice kind="offline" message="Today responses cannot be recorded offline. Reconnect before submitting." />}
       <div>
         <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
           {responseOptions.length ? "Who will you stand with?" : "Select Disciple to Train"}
@@ -310,7 +325,7 @@ export function Response({
         <button
           type="button"
           onClick={onCommit}
-          disabled={!canRespond || mutationPending}
+          disabled={!isOnline || !canRespond || mutationPending}
           className="min-h-11 rounded-lg bg-[var(--jade)] px-6 text-xs font-bold text-white shadow-lg hover:bg-[#5f8f80] active:scale-95 disabled:opacity-50 transition-all"
         >
           {mutationPending
@@ -514,19 +529,24 @@ export function TodayContainer({
   sect,
   agents,
   chronicle,
+  chronicleHasData,
   events,
   arrivalLetterCompletedAt,
   chronicleLoading,
   chronicleError,
+  onRetryChronicle,
 }: {
   sect: NonNullable<ReturnType<typeof usePlayer>["data"]>["sects"][number] | undefined;
   agents: Agent[];
   chronicle?: Chronicle;
+  chronicleHasData: boolean;
   events: { id: string; event_type: string; occurred_at: string; context?: Record<string, unknown>; participants?: { agent_id: string; role: string }[] }[];
   arrivalLetterCompletedAt?: string | null;
   chronicleLoading: boolean;
   chronicleError: boolean;
+  onRetryChronicle: () => void;
 }) {
+  const isOnline = useOnlineStatus();
   const [arrivalError, setArrivalError] = React.useState("");
   const [arrivalCompletionConfirmed, setArrivalCompletionConfirmed] = React.useState(false);
   const [chosenAgent, setChosenAgent] = React.useState<Agent | undefined>(
@@ -546,6 +566,7 @@ export function TodayContainer({
   const arrivalComplete = Boolean(arrivalLetterCompletedAt || arrivalCompletionConfirmed);
 
   function enterToday() {
+    if (!isOnline) return;
     setArrivalError("");
     arrivalIdempotencyKey.current ||= globalThis.crypto?.randomUUID?.() || `${Date.now()}-arrival-letter`;
     arrivalMutation.mutate(arrivalIdempotencyKey.current, {
@@ -558,6 +579,7 @@ export function TodayContainer({
   }
 
   function supportChosenAgent() {
+    if (!isOnline) return;
     if (!arrivalComplete) return;
     if (!chosenAgent) return;
     setError("");
@@ -584,7 +606,7 @@ export function TodayContainer({
     return (
       <AppShell headerTitle={sect?.name || "The Founding Chapter"} headerSubtitle="Today">
         <div className="mx-auto max-w-4xl">
-          <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} pending={arrivalMutation.isPending} error={arrivalError} />
+          <ArrivalLetter sectName={sect?.name} agents={agents} onEnter={enterToday} isOnline={isOnline} pending={arrivalMutation.isPending} error={arrivalError} />
         </div>
       </AppShell>
     );
@@ -609,7 +631,7 @@ export function TodayContainer({
         <CultureVoiceNote sectId={sect?.id} />
         <PendingSectActions sectId={sect?.id} />
 
-        <Situation viewModel={viewModel} chronicle={chronicle} chronicleLoading={chronicleLoading} chronicleError={chronicleError} result={result} agents={agents} sect={sect} />
+          <Situation viewModel={viewModel} chronicle={chronicle} chronicleHasData={chronicleHasData} chronicleLoading={chronicleLoading} chronicleError={chronicleError} onRetryChronicle={onRetryChronicle} isOnline={isOnline} result={result} agents={agents} sect={sect} />
         <PeoplePresent peopleToday={viewModel.peopleToday} hasCanonicalPeople={viewModel.hasCanonicalPeople} />
 
         <ChronicleSection id="today-response" eyebrow={responseOptions.length ? "Your response" : "One Decision"} title={result ? "The consequence is recorded" : responseOptions.length ? "A moment between people" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
@@ -639,6 +661,7 @@ export function TodayContainer({
               responseOptions={responseOptions}
               mutationPending={mutation.isPending}
               mutationError={error}
+              isOnline={isOnline}
               onCommit={supportChosenAgent}
             />
           )}
@@ -694,22 +717,18 @@ export function TodayContainer({
 
 export function PendingSectActions({ sectId }: { sectId?: string }) {
   const actions = useActiveSectActions(sectId);
+  const isOnline = useOnlineStatus();
 
-  if (actions.isLoading && !actions.data) {
-    return <p role="status" className="text-sm text-[var(--text-secondary)]">Loading scheduled sect actions…</p>;
+  if (actions.isPending && !actions.data) {
+    return <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading scheduled sect actions…" : "Scheduled sect actions may be unavailable offline unless already cached."} />;
   }
-  if (actions.isError && !actions.data) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--text-secondary)]">
-        <span>Scheduled sect actions could not be loaded.</span>
-        <button type="button" onClick={() => void actions.refetch()} className="min-h-11 text-[var(--jade)] underline">Retry</button>
-      </div>
-    );
-  }
+  const errorNotice = actions.isError ? <AsyncStateNotice kind={actions.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={actions.data !== undefined ? "Scheduled action refresh failed; cached results are unchanged." : isOnline ? "Scheduled sect actions could not be loaded." : "Scheduled sect actions are not available offline."} onRetry={isOnline ? () => void actions.refetch() : undefined} retryLabel="Retry scheduled actions" /> : null;
   const pending = actions.data ?? [];
-  if (!pending.length) return null;
+  if (!pending.length) return errorNotice;
 
   return (
+    <>
+    {errorNotice}
     <section aria-labelledby="pending-sect-actions" className="border-y border-[var(--border-subtle)] py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="pending-sect-actions" className="font-serif text-lg font-semibold text-[var(--text-primary)]">Sect actions in progress</h2>
@@ -732,6 +751,7 @@ export function PendingSectActions({ sectId }: { sectId?: string }) {
         ))}
       </ul>
     </section>
+    </>
   );
 }
 

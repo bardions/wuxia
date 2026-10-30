@@ -24,10 +24,12 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { CultureVoiceNote, PendingSectActions, TodayContainer } from "@/components/dashboard/today-container";
+import { FoundingRecapPanel } from "@/components/dashboard/founding-recap-panel";
 import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { StoryStatus } from "@/components/chronicles/story-status";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { estimateReadingTime } from "@/lib/reading-time";
 import {
   useAgents,
@@ -41,8 +43,8 @@ import {
 } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
 import { canReveal, getSectDay } from "@/lib/early-game";
-import { dedupeRelationshipHistory, deriveRelationshipMeaning } from "@/lib/agent-identity";
-import { deriveKeyRole, eventText, titleCase } from "@/components/dashboard/today-view-model";
+import { deriveKeyRole, getFoundingRecapViewModel, titleCase } from "@/components/dashboard/today-view-model";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(new Date(value));
@@ -64,6 +66,7 @@ function getReputationTier(prestige: number, tier: string): { title: string; sub
 }
 
 export function DashboardScreen() {
+  const isOnline = useOnlineStatus();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const chronicles = useChronicles(sect?.id);
@@ -75,146 +78,53 @@ export function DashboardScreen() {
   const sectDay = getSectDay(sect);
   const evolution = useSectEvolution(canReveal(sectDay, 20) ? sect?.id : undefined);
 
-  const completedFoundingActions = (events.data || []).filter(
-    (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
-  ).length;
-  const latestCanonicalEvent = [...(events.data || [])].sort(
-    (left, right) => new Date(right.occurred_at).getTime() - new Date(left.occurred_at).getTime(),
-  )[0];
-  const foundingEvents = (events.data || []).filter((event) => event.context?.system === "founding_era");
-  const foundingParticipantIds = new Set(
-    foundingEvents.flatMap((event) => event.participants?.map((participant) => participant.agent_id) || []),
-  );
-  const foundingPeople = (agents.data || []).filter((agent) => foundingParticipantIds.has(agent.id));
-  const foundingRelationshipChanges = dedupeRelationshipHistory(relationships.data || [])
-    .filter((entry) => foundingParticipantIds.has(entry.source_agent_id) && foundingParticipantIds.has(entry.target_agent_id))
-    .slice(0, 2)
-    .map((entry) => ({
-      ...entry,
-      sourceName: agents.data?.find((agent) => agent.id === entry.source_agent_id)?.name || "A cultivator",
-      targetName: agents.data?.find((agent) => agent.id === entry.target_agent_id)?.name || "another cultivator",
-      meaning: deriveRelationshipMeaning(entry),
-    }));
-  const latestFoundingQuestion = [...foundingEvents]
-    .filter((event) => event.context?.resolution_mode === "immediate")
-    .sort((left, right) => new Date(right.occurred_at).getTime() - new Date(left.occurred_at).getTime())
-    .map((event) => eventText(event, "future_hook"))
-    .find((question): question is string => Boolean(question));
-
+  const foundingRecap = getFoundingRecapViewModel({
+    agents: agents.data || [],
+    events: events.data || [],
+    relationships: relationships.data || [],
+  });
+  const { completedFoundingActions, latestCanonicalEvent } = foundingRecap;
   if (sectDay < 20 && completedFoundingActions < 6) {
-    return <TodayContainer sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError && !chronicles.data} />;
+    return <TodayContainer sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} chronicleHasData={chronicles.data !== undefined} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError} onRetryChronicle={() => void chronicles.refetch()} />;
   }
-
   const chronicle = chronicles.data?.[0];
   const chronicleRecordedAt = chronicle?.generated_at || latestCanonicalEvent?.occurred_at;
   const allAgents = agents.data || [];
   const unreadCount =
     notificationSummary.data?.unread_count ??
-    notifications.data?.filter((n) => n.unread).length ??
+    notifications.data?.filter((notification) => notification.unread).length ??
     0;
-
   const rawPrestige = (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 45;
   const reputation = getReputationTier(rawPrestige, sect?.tier || "mortal");
-
-  const momentumPercentage =
-    sect && sect.momentum_cap > 0
-      ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
-      : 0;
-
+  const momentumPercentage = sect && sect.momentum_cap > 0
+    ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
+    : 0;
   const sectIdentityName =
     evolution.data?.identity_summary?.identity_name ||
     evolution.data?.identity_summary?.composite_identity ||
     sect?.identity_summary?.identity_name;
-
-  const masterAgent = allAgents.find((a) => deriveKeyRole(a).isMaster) || allAgents[0];
-  const elderAgents = allAgents.filter((a) => deriveKeyRole(a).isElder && a.id !== masterAgent?.id);
-  const keyDisciples = allAgents.filter((a) => !deriveKeyRole(a).isElder).slice(0, 3);
+  const masterAgent = allAgents.find((agent) => deriveKeyRole(agent).isMaster) || allAgents[0];
+  const elderAgents = allAgents.filter((agent) => deriveKeyRole(agent).isElder && agent.id !== masterAgent?.id);
+  const keyDisciples = allAgents.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3);
 
   return (
-    <AppShell
-      headerTitle={sect?.name || "The Living Sect"}
-      headerSubtitle="Morning Dispatch"
-    >
-      {/* 1. Interactive New Player Guidance Banner */}
-      <NewPlayerGuide
-        sectName={sect?.name}
-        hasChronicle={Boolean(chronicle)}
-        momentumPercent={momentumPercentage}
-      />
+    <AppShell headerTitle={sect?.name || "The Living Sect"} headerSubtitle="Morning Dispatch">
+      <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)} momentumPercent={momentumPercentage} />
       <CultureVoiceNote sectId={sect?.id} />
       <PendingSectActions sectId={sect?.id} />
-
       {completedFoundingActions >= 6 && (
-        <section aria-label="Founding record summary" className="mb-8 border-y border-[var(--border-strong)] bg-[var(--surface)] px-4 py-5 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">The founding chapter closes</p>
-              <h1 className="mt-1 font-serif text-xl font-bold text-[var(--text-primary)]">What these people carried forward</h1>
-            </div>
-            <StoryStatus label={`${completedFoundingActions} responses recorded`} tone="positive" />
-          </div>
-
-          <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-            <div>
-              <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--text-muted)]">People in this history</p>
-              {agents.isPending && !agents.data ? (
-                <p role="status" className="mt-2 text-xs text-[var(--text-secondary)]">Loading founding participants…</p>
-              ) : agents.isError && !agents.data ? (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">Founding participants could not be refreshed.</p>
-              ) : foundingPeople.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {foundingPeople.map((agent) => (
-                    <Link
-                      key={agent.id}
-                      href={`/agents/${agent.id}`}
-                      className="inline-flex min-h-9 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--jade)]"
-                    >
-                      {agent.name}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">No founding participant links are available in this record.</p>
-              )}
-            </div>
-
-            <div>
-              <p className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--text-muted)]">Relationships remembered</p>
-              {relationships.isPending && !relationships.data ? (
-                <p role="status" className="mt-2 text-xs text-[var(--text-secondary)]">Loading relationship history…</p>
-              ) : relationships.isError && !relationships.data ? (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">Relationship history could not be refreshed.</p>
-              ) : foundingRelationshipChanges.length > 0 ? (
-                <div className="mt-2 space-y-2">
-                  {foundingRelationshipChanges.map((entry) => (
-                    <div key={entry.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                      <StoryStatus
-                        label={entry.meaning.directionLabel}
-                        tone={entry.meaning.directionTone === "negative" ? "caution" : entry.meaning.directionTone}
-                      />
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {entry.sourceName} · {titleCase(entry.old_type)} to {titleCase(entry.new_type)} · {entry.targetName}
-                      </span>
-                      {entry.relationship_event_id && (
-                        <Link href={`/story-chains/${entry.relationship_event_id}`} className="inline-flex min-h-9 items-center text-[var(--jade)] hover:underline">
-                          Source
-                          <ChevronRight className="ml-0.5 h-3 w-3" />
-                        </Link>
-                      )}
-                      {entry.story_hook && <p className="basis-full leading-relaxed text-[var(--text-secondary)]">{entry.story_hook}</p>}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">No founding relationship changes are recorded.</p>
-              )}
-            </div>
-          </div>
-
-          <p className="mt-4 border-l-2 border-[var(--gold)] pl-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-            {latestFoundingQuestion || "No unresolved founding question is recorded."}
-          </p>
-        </section>
+        <FoundingRecapPanel
+          recap={foundingRecap}
+          agentsLoading={agents.isPending}
+          agentsError={agents.isError}
+          agentsHasData={agents.data !== undefined}
+          onRetryAgents={() => void agents.refetch()}
+          relationshipsLoading={relationships.isPending}
+          relationshipsError={relationships.isError}
+          relationshipsHasData={relationships.data !== undefined}
+          onRetryRelationships={() => void relationships.refetch()}
+          isOnline={isOnline}
+        />
       )}
 
       {unreadCount > 0 && (
@@ -268,6 +178,8 @@ export function DashboardScreen() {
 
           {/* Chronicle Story Narrative */}
           <div className="space-y-4">
+            {chronicles.isPending && !chronicles.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading Chronicle record…" : "Chronicle records may be unavailable offline unless already cached."} />}
+            {chronicles.isError && <AsyncStateNotice kind={chronicles.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={chronicles.data !== undefined ? "Chronicle refresh failed; cached results are unchanged." : isOnline ? "Chronicle prose could not be loaded." : "Chronicle prose is not available offline."} onRetry={isOnline ? () => void chronicles.refetch() : undefined} retryLabel="Retry Chronicle" />}
             <h1 className="font-serif text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl text-[var(--text-primary)]">
               {chronicle ? "What Moved the Sect in the Living Mountains" : chronicles.isPending && !chronicles.data ? "Loading Chronicle record" : chronicles.isError && !chronicles.data ? "Chronicle unavailable" : "No Chronicle prose recorded"}
             </h1>
@@ -371,83 +283,43 @@ export function DashboardScreen() {
             </section>
           )}
 
-          {/* Active Mandate Cards */}
           {process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {/* Opportunity 1: Ancient Ruins Expedition */}
-            <div className="flex flex-col justify-between rounded-xl border-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-5 transition-all hover:border-[var(--jade)] shadow-sm">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">
-                    Field Records
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--cinnabar)]">
-                      <Clock className="h-2.5 w-2.5" />
-                      Sect expeditions
-                    </span>
-                    <Compass className="h-4 w-4 text-[var(--cinnabar)]" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col justify-between rounded-xl border-2 border-[var(--jade)] bg-[rgba(118,170,152,0.08)] p-5 transition-all hover:border-[var(--jade)] shadow-sm">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--cinnabar)]">Field Records</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--cinnabar)]"><Clock className="h-2.5 w-2.5" />Sect expeditions</span>
+                      <Compass className="h-4 w-4 text-[var(--cinnabar)]" />
+                    </div>
                   </div>
+                  <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">Historical Sites</h4>
+                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Review recorded sites and send a selected disciple roster to expedition-ready ruins. Complete a sect expedition from Decisions to survey new ground.</p>
                 </div>
-                <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">
-                  Historical Sites
-                </h4>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Review recorded sites and send a selected disciple roster to expedition-ready ruins. Complete a sect expedition from Decisions to survey new ground.
-                </p>
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                  <span className="text-[10px] font-mono text-[var(--text-muted)]">Owner-visible records</span>
+                  <Link href="/historical-sites" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#5f8f80]"><span>Review sites</span><ChevronRight className="h-3 w-3" /></Link>
+                </div>
               </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
-                <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                  Owner-visible records
-                </span>
-                <Link
-                  href="/historical-sites"
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#5f8f80]"
-                >
-                  <span>Review sites</span>
-                  <ChevronRight className="h-3 w-3" />
-                </Link>
+              <div className="hidden flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-all hover:border-[var(--border-strong)] shadow-sm sm:flex">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">Martial Guidance</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]"><Clock className="h-2.5 w-2.5" />Next Dawn Return</span>
+                      <Swords className="h-4 w-4 text-[var(--gold)]" />
+                    </div>
+                  </div>
+                  <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">Inner Hall Forms</h4>
+                  <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Direct the disciples toward intensive blade sparring or contemplative scripture research to shape emerging masteries.</p>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
+                  <span className="text-[10px] font-mono text-[var(--text-muted)]">Expected: Tomorrow 06:00</span>
+                  <Link href="/decisions" className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"><span>Inspect this option</span><ChevronRight className="h-3 w-3" /></Link>
+                </div>
               </div>
             </div>
-
-            {/* Opportunity 2: Martial Lineage Practice */}
-            <div className="hidden flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-all hover:border-[var(--border-strong)] shadow-sm sm:flex">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--gold)]">
-                    Martial Guidance
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.08)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]">
-                      <Clock className="h-2.5 w-2.5" />
-                      Next Dawn Return
-                    </span>
-                    <Swords className="h-4 w-4 text-[var(--gold)]" />
-                  </div>
-                </div>
-                <h4 className="font-serif text-base font-bold text-[var(--text-primary)]">
-                  Inner Hall Forms
-                </h4>
-                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  Direct the disciples toward intensive blade sparring or contemplative scripture research to shape emerging masteries.
-                </p>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
-                <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                  Expected: Tomorrow 06:00
-                </span>
-                <Link
-                  href="/decisions"
-                  className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline"
-                >
-                  <span>Inspect this option</span>
-                  <ChevronRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </div>
-          </div>
           )}
 
           {/* Bottom Section: Living Continuity & Sect Memory */}

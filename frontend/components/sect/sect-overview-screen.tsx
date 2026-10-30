@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { deriveAgentRole } from "@/lib/agent-identity";
 import {
   mutationMessage,
@@ -35,11 +36,13 @@ import {
   useSectEvolution,
   useUpdateSectName,
 } from "@/lib/hooks";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export function SectOverviewScreen() {
+  const isOnline = useOnlineStatus();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const evolution = useSectEvolution(sect?.id);
@@ -84,6 +87,10 @@ export function SectOverviewScreen() {
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline) {
+      setNameError("Sect names cannot be changed offline. Reconnect before saving.");
+      return;
+    }
     const clean = newSectName.trim();
     if (!clean || clean.length < 2 || clean.length > 120) {
       setNameError("Sect name must be between 2 and 120 characters.");
@@ -144,14 +151,14 @@ export function SectOverviewScreen() {
   return (
     <AppShell headerTitle={sect?.name || "Your Sect"} headerSubtitle="Traditions & Legacy">
       {(evolution.isError || dossier.isError || agents.isError) && (
-        <div role="alert" className="mb-6 space-y-3 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-          {evolution.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect evolution could not be loaded.</p><button type="button" onClick={() => void evolution.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry evolution</button></div>}
-          {dossier.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect dossier could not be loaded.</p><button type="button" onClick={() => void dossier.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry dossier</button></div>}
-          {agents.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>People records could not be loaded.</p><button type="button" onClick={() => void agents.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry people</button></div>}
+        <div className="mb-6 space-y-2">
+          {evolution.isError && <AsyncStateNotice kind={evolution.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={evolution.data !== undefined ? "Sect evolution refresh failed; cached results are unchanged." : isOnline ? "Sect evolution could not be loaded." : "Sect evolution is not available offline."} onRetry={isOnline ? () => void evolution.refetch() : undefined} retryLabel="Retry evolution" />}
+          {dossier.isError && <AsyncStateNotice kind={dossier.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={dossier.data !== undefined ? "Sect-dossier refresh failed; cached results are unchanged." : isOnline ? "Sect dossier could not be loaded." : "Sect dossier is not available offline."} onRetry={isOnline ? () => void dossier.refetch() : undefined} retryLabel="Retry dossier" />}
+          {agents.isError && <AsyncStateNotice kind={agents.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={agents.data !== undefined ? "People-record refresh failed; cached results are unchanged." : isOnline ? "People records could not be loaded." : "People records are not available offline."} onRetry={isOnline ? () => void agents.refetch() : undefined} retryLabel="Retry people" />}
         </div>
       )}
       {(evolution.isPending && !evolution.data || dossier.isPending && !dossier.data || agents.isPending && !agents.data) && (
-        <p role="status" className="mb-6 text-xs text-[var(--text-secondary)]">Loading sect records…</p>
+        <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading sect records…" : "Sect records may be unavailable offline unless already cached."} />
       )}
       <section className="mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-6 shadow-md">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -377,6 +384,7 @@ export function SectOverviewScreen() {
             </div>
 
             <form onSubmit={handleSaveName} className="mt-5 space-y-4">
+              {!isOnline && <AsyncStateNotice kind="offline" message="Sect names cannot be changed offline. Reconnect before saving." />}
               <div>
                 <label className="block text-xs font-medium text-[var(--text-secondary)]">
                   Sect Name
@@ -414,10 +422,10 @@ export function SectOverviewScreen() {
                 </button>
                 <button
                   type="submit"
-                  disabled={updateNameMutation.isPending || !newSectName.trim()}
+                  disabled={!isOnline || updateNameMutation.isPending || !newSectName.trim()}
                   className="h-10 flex-1 rounded-md bg-[var(--jade-deep)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 transition-all"
                 >
-                  {updateNameMutation.isPending ? "Naming..." : "Save Name"}
+                  {updateNameMutation.isPending ? "Naming..." : !isOnline ? "Unavailable offline" : "Save Name"}
                 </button>
               </div>
             </form>

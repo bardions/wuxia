@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Compass, LoaderCircle, MapPin, Send } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import {
   useAgents,
   useHistoricalExpeditions,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/hooks";
 import { recordHistoricalExpeditionResultViewed } from "@/lib/api";
 import { EventSourceLink } from "@/components/events/consequence-timeline";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const blockerCopy: Record<string, string> = {
   site_resolution_profile_missing: "This site has no expedition profile yet.",
@@ -29,6 +31,7 @@ export function HistoricalSitesScreen() {
   const sites = useHistoricalSites(sect?.id);
   const expeditions = useHistoricalExpeditions(sect?.id);
   const submit = useSubmitHistoricalExpedition(sect?.id);
+  const isOnline = useOnlineStatus();
   const [siteId, setSiteId] = useState("");
   const [leaderId, setLeaderId] = useState("");
   const [memberIds, setMemberIds] = useState<string[]>([]);
@@ -59,6 +62,7 @@ export function HistoricalSitesScreen() {
       ["declining", "ruined"].includes(selectedSite.lifecycle_state) &&
       chosenLeader &&
       roster.length > 0 &&
+      isOnline &&
       !submit.isPending,
   );
 
@@ -83,8 +87,9 @@ export function HistoricalSitesScreen() {
     <AppShell headerTitle="Historical Sites" headerSubtitle="Field records and expeditions">
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-6 sm:px-6">
         {!sect && <p className="text-sm text-[var(--text-secondary)]">Create a sect to view its site records.</p>}
-        {sites.isLoading && <p className="text-sm text-[var(--text-secondary)]">Loading site records...</p>}
-        {sites.isError && <p role="alert" className="text-sm text-[var(--cinnabar)]">Site records could not be loaded. Refresh to retry.</p>}
+        {sect && !sites.data && sites.isPending && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading site records…" : "Site records are not cached for offline use."} />}
+        {sites.isError && <AsyncStateNotice kind={sites.data ? "stale" : isOnline ? "error" : "offline"} message={sites.data ? "Site-record refresh failed; cached results are unchanged." : isOnline ? "Site records could not be loaded." : "Site records are not cached for offline use."} onRetry={isOnline ? () => void sites.refetch() : undefined} retryLabel="Retry site records" />}
+        {sect && !sites.data && !sites.isPending && !sites.isError && !isOnline && <AsyncStateNotice kind="offline" message="Site records are not cached for offline use." />}
         {sect && sites.data && sites.data.length === 0 && (
           <section className="border-y border-[var(--border-subtle)] py-8">
             <div className="flex items-center gap-3">
@@ -130,6 +135,7 @@ export function HistoricalSitesScreen() {
 
             <section aria-labelledby="expedition-heading" className="border-t border-[var(--border-subtle)] pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
               <h2 id="expedition-heading" className="font-serif text-xl text-[var(--text-primary)]">Send an Expedition</h2>
+              {!isOnline && <AsyncStateNotice kind="offline" message="Expeditions are online-only. Reconnect before submitting." />}
               {selectedSite && !["declining", "ruined"].includes(selectedSite.lifecycle_state) && (
                 <p className="mt-3 text-sm text-[var(--text-secondary)]">This site is recorded, but its current state is not expedition-ready.</p>
               )}
@@ -171,7 +177,7 @@ export function HistoricalSitesScreen() {
                   {submit.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
                   Submit expedition
                 </button>
-                {submit.error && <p role="alert" className="text-sm text-[var(--cinnabar)]">{submit.error.message}</p>}
+                {submit.error && <AsyncStateNotice kind="error" message={submit.error.message} />}
                 {submit.data && <p role="status" className="text-sm text-[var(--jade)]">Expedition submitted. Its result will appear below.</p>}
               </div>
             </section>
@@ -180,8 +186,10 @@ export function HistoricalSitesScreen() {
 
         <section aria-labelledby="expedition-history-heading" className="border-t border-[var(--border-subtle)] pt-5">
           <h2 id="expedition-history-heading" className="font-serif text-xl text-[var(--text-primary)]">Expedition Records</h2>
-          {expeditions.isError && <p role="alert" className="mt-3 text-sm text-[var(--cinnabar)]">Expedition records could not be loaded.</p>}
-          {sortedExpeditions.length === 0 && !expeditions.isLoading && !expeditions.isError && <p className="mt-3 text-sm text-[var(--text-secondary)]">No expedition submissions yet.</p>}
+          {sect && !expeditions.data && expeditions.isPending && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading expedition records…" : "Expedition records are not cached for offline use."} />}
+          {expeditions.isError && <AsyncStateNotice kind={expeditions.data ? "stale" : isOnline ? "error" : "offline"} message={expeditions.data ? "Expedition-record refresh failed; cached results are unchanged." : isOnline ? "Expedition records could not be loaded." : "Expedition records are not cached for offline use."} onRetry={isOnline ? () => void expeditions.refetch() : undefined} retryLabel="Retry expedition records" />}
+          {sect && !expeditions.data && !expeditions.isPending && !expeditions.isError && !isOnline && <AsyncStateNotice kind="offline" message="Expedition records are not cached for offline use." />}
+          {expeditions.data?.length === 0 && !expeditions.isError && <p className="mt-3 text-sm text-[var(--text-secondary)]">No expedition submissions yet.</p>}
           <ul className="mt-3 divide-y divide-[var(--border-subtle)]">
             {sortedExpeditions.map((expedition) => {
               const site = sites.data?.find((item) => item.id === expedition.site_id);

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronRight, Compass, Crown, Handshake, Landmark, Scroll, Sparkles, Swords, Trophy } from "lucide-react";
+import { getArchiveDossierAvailability } from "@/components/archive/archive-view-model";
 import type { PublicSectDossier } from "@/lib/types";
 
 const titleCase = (value: string) =>
@@ -18,7 +19,9 @@ export function ArchiveDossierTab({
   isPending: boolean;
   isError: boolean;
 }) {
-  const metric = (value?: number) => isError || isPending ? "—" : value ?? 0;
+  const dossierAvailability = getArchiveDossierAvailability(Boolean(dossier), isPending, isError);
+  const unavailable = dossierAvailability === "unavailable" || dossierAvailability === "loading";
+  const metric = (value?: number) => unavailable ? "—" : value ?? 0;
 
   return (
     <div className="space-y-8">
@@ -45,9 +48,9 @@ export function ArchiveDossierTab({
           </div>
           <div className="min-w-[200px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-5 text-center">
             <span className="block text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">Accumulated Prestige</span>
-            <p className="mt-1 font-mono text-3xl font-bold text-[var(--gold)]">{isError || isPending ? "—" : Math.round(dossier?.accumulated_prestige || 0)}</p>
+            <p className="mt-1 font-mono text-3xl font-bold text-[var(--gold)]">{unavailable ? "—" : Math.round(dossier?.accumulated_prestige || 0)}</p>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              {isError ? "Dossier unavailable" : isPending ? "Loading dossier…" : `${titleCase(dossier?.tier || sectTier || "Mortal")} Tier Footprint`}
+              {unavailable && isError ? "Dossier unavailable" : unavailable && isPending ? "Loading dossier…" : `${titleCase(dossier?.tier || sectTier || "Mortal")} Tier Footprint`}
             </p>
           </div>
         </div>
@@ -77,7 +80,7 @@ export function ArchiveDossierTab({
           <span className="text-[11px] font-mono text-[var(--text-muted)]">{dossier?.legacy_milestones?.length || 0} Milestones</span>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {isError || isPending ? (
+          {unavailable ? (
             <p className="text-xs text-[var(--text-muted)]">{isError ? "Historical milestones are unavailable." : "Loading historical milestones…"}</p>
           ) : (dossier?.legacy_milestones || []).map((milestone, index) => (
             <div key={index} className="flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
@@ -112,9 +115,11 @@ export function ArchiveDossierTab({
               </article>
             ))}
           </div>
+        ) : unavailable ? (
+          <p className="text-xs text-[var(--text-muted)]">{isError ? "Historical recall references are unavailable." : "Loading historical recall references…"}</p>
         ) : (
           <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">
-            The sect is still in its founding era. As seasons advance, multi-session turning points will be recorded here.
+            No long-horizon recall references are recorded.
           </div>
         )}
       </section>

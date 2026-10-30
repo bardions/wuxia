@@ -1,7 +1,7 @@
 # Frontend Evolution Implementation Plan
 
 **Date:** 2026-10-28
-**Status:** F01-F13 implemented and validated locally through 2026-10-29; F14-F20 remain proposed backlog items.
+**Status:** F01-F16 implemented and validated locally through 2026-10-30; F17-F20 remain proposed backlog items.
 **Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
 
 ## 1. Purpose and Guardrails
@@ -193,10 +193,10 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 | F11 | Add runtime Zod validation at high-use API boundaries. | DONE 2026-10-29 | M | Low | High |
 | F12 | Extract People/Profile/Identity selectors and domain components. | DONE 2026-10-29 | L | Medium | High |
 | F13 | Split Archive/Diplomacy into feature modules without route/API changes. | DONE 2026-10-29 | No route, API, query, filter, or mutation-contract changes. | Archive Chronicle, Dossier, and Memorial views are extracted; Diplomacy query/mutation orchestration remains in the route while treaty, rival, feed, landmark, and proposal presentation is modularized. Route tests, typecheck, production build, and responsive screenshot parity pass. |
-| F14 | Standardize async/loading/empty/error/retry/offline states. | P1 | M | Low | High |
-| F15 | Add route-guard matrix and guest-safe behavior tests. | P1 | S | Low | Medium |
-| F16 | Add 390/768/1280 screenshot, keyboard, and reduced-motion gates. | P1 | M | Low | High |
-| F17 | Migrate one route at a time with screenshot/behavior parity and rollback. | P1 | L | Medium | High |
+| F14 | Standardize async/loading/empty/error/retry/offline states. | DONE 2026-10-30 | No route, API, query-key, or cache-policy changes; offline writes are blocked and never queued. | Added shared async notices and online status; migrated Archive, Diplomacy, Dashboard, Decisions, Notifications, Historical Sites, Today, Profile, Memories, Daily Annals, Sect Overview/Evolution, and Story Threads. Cached data and empty results remain distinct from read failures. Route/offline tests, typecheck, production build, and 390/768/1280 visual gates pass. |
+| F15 | Add route-guard matrix and guest-safe behavior tests. | DONE 2026-10-30 | Middleware and tests share the route-access matrix; no API/auth contract changes. | Guest redirects cover the root and all authenticated route prefixes, including nested examples; Login, Register, Forgot Password, and Session Expired remain guest-accessible. Login return targets are restricted to same-origin paths. Route suite, typecheck, and production build pass. |
+| F16 | Add 390/768/1280 screenshot, keyboard, and reduced-motion gates. | DONE 2026-10-30 | Existing responsive baselines retained; reduced motion is explicitly asserted and suppresses continuous animation/transitions. | 39 route screenshots pass at 390/768/1280; reduced-motion behavior passes; keyboard tests activate Archive tabs and the treaty dialog, trap/restore focus, and dismiss with Escape. Typecheck and production build pass. |
+| F17 | Migrate one route at a time with screenshot/behavior parity and rollback. | IN PROGRESS 2026-10-30 | Pilot keeps the existing route, API, query, and mutation contracts unchanged; DashboardScreen remains the rollback boundary. | Today/Arrival founding recap derivation is isolated in a pure selector and its presentation is extracted to FoundingRecapPanel. Selector parity, Chapter 6 recap integration, typecheck, production build, and all 44 visual/keyboard/reduced-motion gates pass, including the recap-visible state at 390/768/1280. Continue route-by-route and retain each prior presentation until its parity gate passes. |
 | F18 | Publish Figma handoff map: tokens, components, routes, API facts, unsupported states. | P1 | S | Low | High |
 | F19 | Move shareable tabs/filters to URL state where useful. | P2 | S | Low | Medium |
 | F20 | Remove only confirmed-unused legacy components/helpers. | P2 | S | Low | Low |

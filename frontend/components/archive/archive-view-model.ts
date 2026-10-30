@@ -1,5 +1,16 @@
 import type { Event, SeasonalRealmSnapshot } from "@/lib/types";
 
+export function getArchiveDossierAvailability(
+  hasDossier: boolean,
+  isPending: boolean,
+  isError: boolean,
+): "available" | "loading" | "unavailable" | "empty" {
+  if (hasDossier) return "available";
+  if (isError) return "unavailable";
+  if (isPending) return "loading";
+  return "empty";
+}
+
 export function getArchiveViewModel({
   snapshots,
   selectedSnapshotId,

@@ -4,8 +4,10 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, CircleHelp, Compass, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useChronicles, useEventConsequences, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import { ConsequenceTimeline } from "@/components/events/consequence-timeline";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -29,6 +31,7 @@ export function StoryChainsIndexScreen() {
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const events = useEvents(sect?.id);
+  const isOnline = useOnlineStatus();
   const relationships = useRelationshipHistory(sect?.id);
   const chronicles = useChronicles(sect?.id);
 
@@ -72,38 +75,16 @@ export function StoryChainsIndexScreen() {
         </p>
       </header>
 
-      {events.isLoading && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="h-36 animate-pulse rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)]" />
-          <div className="h-36 animate-pulse rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)]" />
-        </div>
-      )}
+      {events.isPending && !events.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading story threads…" : "Story threads are not available offline."} />}
+      {events.isError && <AsyncStateNotice kind={events.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={events.data !== undefined ? "Story-thread refresh failed; cached results are unchanged." : isOnline ? "Story threads could not be loaded." : "Story threads are not available offline."} onRetry={isOnline ? () => void events.refetch() : undefined} />}
 
-      {events.isError && (
-        <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-5 text-sm text-[var(--text-secondary)]">
-          <p>Story thread refresh failed{events.data ? "; showing the last available event list." : "."}</p>
-          <button type="button" onClick={() => void events.refetch()} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
-            <RefreshCw className="h-4 w-4" /> Retry
-          </button>
-        </div>
-      )}
-
-      {!events.isLoading && !events.isError && !chains.length && (
+      {events.data !== undefined && !chains.length && (
         <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
           <CircleHelp className="mx-auto h-6 w-6 text-[var(--gold)]" />
           <p className="mt-3 font-serif text-lg font-semibold">No recorded events to follow</p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Character consequences appear here after a canonical event has been recorded.
           </p>
-        </div>
-      )}
-
-      {events.isError && (
-        <div role="alert" className="rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-5 text-sm text-[var(--text-secondary)]">
-          <p>Story threads could not be loaded. No conclusion can be drawn from this read failure.</p>
-          <button type="button" onClick={() => void events.refetch()} className="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
-            <RefreshCw className="h-4 w-4" /> Retry
-          </button>
         </div>
       )}
 

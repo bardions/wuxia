@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,6 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { LandmarkHeatmap } from "@/components/diplomacy/landmark-heatmap";
+import { getWorldFeedEmptyState } from "@/components/diplomacy/diplomacy-view-model";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import type { Event, RegionalLandmarkInfluence, RivalSectRelation, Treaty, WorldFeedItem } from "@/lib/types";
 
 const kindLabel = (kind: string) => kind.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -39,8 +42,9 @@ function dispositionBadge(disposition: string): { label: string; text: string; b
   }
 }
 
-export function TreatiesPanel({ treaties, loading, error, events }: {
+export function TreatiesPanel({ treaties, hasData, loading, error, events }: {
   treaties: Treaty[];
+  hasData: boolean;
   loading: boolean;
   error: boolean;
   events: Event[];
@@ -50,7 +54,7 @@ export function TreatiesPanel({ treaties, loading, error, events }: {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {loading ? (
           <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">Loading diplomatic contracts...</div>
-        ) : error && treaties.length === 0 ? (
+        ) : error && !hasData ? (
           <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Treaty state is unavailable until treaty records can be read.</div>
         ) : treaties.length === 0 ? (
           <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No active or past treaties. Use the button above to propose a pact.</div>
@@ -110,8 +114,9 @@ export function TreatiesPanel({ treaties, loading, error, events }: {
   );
 }
 
-export function RivalsPanel({ rivals, loading, error, onPropose }: {
+export function RivalsPanel({ rivals, hasData, loading, error, onPropose }: {
   rivals: RivalSectRelation[];
+  hasData: boolean;
   loading: boolean;
   error: boolean;
   onPropose: (rival: RivalSectRelation) => void;
@@ -124,7 +129,7 @@ export function RivalsPanel({ rivals, loading, error, onPropose }: {
       </div>
       <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {loading ? <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">Gathering intelligence on provincial sects...</div>
-          : error && rivals.length === 0 ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Rival records are unavailable until they can be read.</div>
+          : error && !hasData ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Rival records are unavailable until they can be read.</div>
             : rivals.length === 0 ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No recognized rival sects documented yet.</div>
               : rivals.map((rival) => {
                 const badge = dispositionBadge(rival.disposition);
@@ -164,13 +169,16 @@ const feedFilters = [
   { id: "rumor", label: "Tensions & Rumors" },
 ];
 
-export function WorldFeedPanel({ items, loading, error, filter, onFilterChange }: {
+export function WorldFeedPanel({ items, hasData, loading, error, filter, onFilterChange }: {
   items: WorldFeedItem[];
+  hasData: boolean;
   loading: boolean;
   error: boolean;
   filter: string;
   onFilterChange: (filter: string) => void;
 }) {
+  const emptyState = getWorldFeedEmptyState({ itemCount: items.length, hasData, loading, error });
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-[rgba(142,110,210,0.3)] bg-[linear-gradient(135deg,rgba(24,20,32,0.95),rgba(20,24,28,0.95))] p-5 shadow-sm">
@@ -182,9 +190,9 @@ export function WorldFeedPanel({ items, loading, error, filter, onFilterChange }
         {feedFilters.map((item) => <button type="button" key={item.id} onClick={() => onFilterChange(item.id)} className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${filter === item.id ? "border-[#a686e0] bg-[rgba(142,110,210,0.2)] font-medium text-[#d4c2fa]" : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"}`}>{item.label}</button>)}
       </div>
       <div className="space-y-4">
-        {loading ? <div className="py-12 text-center text-xs text-[var(--text-muted)]">Monitoring realm movements and discovery dispatches...</div>
-          : error && items.length === 0 ? <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">The discovery feed is unavailable until it can be read.</div>
-            : items.length === 0 ? <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No dispatches found matching this filter.</div>
+        {emptyState === "loading" ? <div className="py-12 text-center text-xs text-[var(--text-muted)]">Monitoring realm movements and discovery dispatches...</div>
+          : emptyState === "unavailable" ? <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">The discovery feed is unavailable until it can be read.</div>
+            : emptyState === "empty" ? <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No dispatches found matching this filter.</div>
               : items.map((item) => {
                 const typeLabel = item.feed_type === "discovery" ? "Discovery" : item.feed_type === "rival_move" ? "Rival Maneuver" : item.feed_type === "landmark_contest" ? "Landmark Contest" : item.feed_type === "treaty_update" ? "Treaty Accord" : "Provincial Rumor";
                 const tagColor = item.feed_type === "discovery" ? "text-[var(--gold)] border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.1)]" : item.feed_type === "rival_move" ? "text-[var(--cinnabar)] border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.1)]" : item.feed_type === "treaty_update" ? "text-[var(--jade)] border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.1)]" : "text-[#b89eed] border-[rgba(142,110,210,0.3)] bg-[rgba(142,110,210,0.1)]";
@@ -209,6 +217,7 @@ export function LandmarksPanel({
   landmarks,
   distinctRegions,
   filteredLandmarks,
+  hasData,
   loading,
   error,
   viewMode,
@@ -223,6 +232,7 @@ export function LandmarksPanel({
   landmarks: RegionalLandmarkInfluence[];
   distinctRegions: string[];
   filteredLandmarks: RegionalLandmarkInfluence[];
+  hasData: boolean;
   loading: boolean;
   error: boolean;
   viewMode: "map" | "grid";
@@ -256,7 +266,7 @@ export function LandmarksPanel({
           )}
           <div className="grid gap-6 lg:grid-cols-3">
             {loading ? <div className="col-span-full py-12 text-center text-xs text-[var(--text-muted)]">Analyzing provincial landmarks...</div>
-              : error && landmarks.length === 0 ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Landmark records are unavailable until they can be read.</div>
+              : error && !hasData ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">Landmark records are unavailable until they can be read.</div>
                 : filteredLandmarks.length === 0 ? <div className="col-span-full rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No regional landmarks found for this filter.</div>
                   : filteredLandmarks.map((landmark) => {
                     const selected = selectedLandmark?.landmark_id === landmark.landmark_id;
@@ -294,6 +304,7 @@ export function TreatyProposalDialog({
   kind,
   targetSectName,
   targetSectId,
+  isOnline,
   durationDays,
   sharedMastery,
   success,
@@ -310,6 +321,7 @@ export function TreatyProposalDialog({
   kind: string;
   targetSectName: string;
   targetSectId: string;
+  isOnline: boolean;
   durationDays: number;
   sharedMastery: string;
   success: string | null;
@@ -322,20 +334,65 @@ export function TreatyProposalDialog({
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open || !dialogRef.current) return;
+    const dialog = dialogRef.current;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusableSelector = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+    const getFocusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
+      .filter((element) => element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== "hidden");
+    (getFocusable()[0] || dialog).focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = getFocusable();
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg space-y-5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-6 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3"><div className="flex items-center gap-2"><FileSignature className="h-5 w-5 text-[var(--gold)]" /><h3 className="font-serif text-base font-semibold text-[var(--text-primary)]">Draft Diplomatic Treaty</h3></div><button type="button" onClick={onClose} aria-label="Close treaty proposal" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]"><X className="h-5 w-5" /></button></div>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="treaty-proposal-title" tabIndex={-1} className="w-full max-w-lg space-y-5 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-6 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3"><div className="flex items-center gap-2"><FileSignature className="h-5 w-5 text-[var(--gold)]" /><h3 id="treaty-proposal-title" className="font-serif text-base font-semibold text-[var(--text-primary)]">Draft Diplomatic Treaty</h3></div><button type="button" onClick={onClose} aria-label="Close treaty proposal" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]"><X className="h-5 w-5" /></button></div>
         {success && <div className="flex items-center gap-2 rounded-lg border border-[var(--jade)] bg-[rgba(118,170,152,0.2)] p-3 text-xs font-medium text-[var(--jade)]"><CheckCircle2 className="h-4 w-4 shrink-0" /><span>{success}</span></div>}
         {error && <p role="alert" className="rounded-lg border border-[var(--cinnabar)] bg-[rgba(145,69,63,0.12)] p-3 text-xs text-[var(--cinnabar)]">Treaty proposal could not be saved. {error} Retry to send this same proposal safely.</p>}
+        {!isOnline && <div className="mb-4"><AsyncStateNotice kind="offline" message="Treaty proposals cannot be sent offline. Reconnect before dispatching this pact." /></div>}
         <div className="space-y-4 text-xs">
           <div><label className="mb-1 block font-medium text-[var(--text-secondary)]">Target Rival Sect</label><select value={targetSectId} onChange={(event) => onTargetChange(event.target.value, event.target.selectedOptions[0]?.textContent?.split(" (")[0] || targetSectName)} className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)]"><option value="rival-1">Azure Crane Pavilion (Scholarly / Commercial)</option><option value="rival-2">Iron Lotus Sect (Martial / Defensive)</option><option value="rival-3">Viper Nest Pavilion (Shadow / Cunning)</option></select></div>
           <div><label className="mb-1 block font-medium text-[var(--text-secondary)]">Treaty Form</label><div className="grid grid-cols-2 gap-2">{[{ kind: "trade_agreement", label: "Trade Agreement", desc: "+15% commerce yield" }, { kind: "non_aggression_pact", label: "Non-Aggression Pact", desc: "Halts hostility growth" }, { kind: "research_union", label: "Research Union", desc: "Shared affinity synthesis" }, { kind: "defensive_alliance", label: "Defensive Alliance", desc: "Mutual defense & war support" }].map((item) => <button type="button" key={item.kind} onClick={() => onKindChange(item.kind)} className={`rounded-lg border p-3 text-left transition-all ${kind === item.kind ? "border-[var(--jade)] bg-[rgba(118,170,152,0.15)] ring-1 ring-[var(--jade)]" : "border-[var(--border-subtle)] bg-[var(--surface-raised)] hover:border-[var(--border-strong)]"}`}><p className="font-medium text-[var(--text-primary)]">{item.label}</p><p className="mt-0.5 text-[10px] text-[var(--text-muted)]">{item.desc}</p></button>)}</div></div>
           <div><div className="mb-1 flex justify-between font-medium text-[var(--text-secondary)]"><span>Duration</span><span className="font-mono text-[var(--gold)]">{durationDays} Days</span></div><input type="range" min="15" max="60" step="15" value={durationDays} onChange={(event) => onDurationChange(Number(event.target.value))} className="w-full accent-[var(--jade)]" /><div className="flex justify-between text-[10px] text-[var(--text-muted)]"><span>15 Days</span><span>30 Days</span><span>45 Days</span><span>60 Days</span></div></div>
           {kind === "research_union" && <div><label className="mb-1 block font-medium text-[var(--text-secondary)]">Joint Research Field</label><select value={sharedMastery} onChange={(event) => onMasteryChange(event.target.value)} className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--jade)] capitalize"><option value="scholar">Scholar &amp; Scripture Archives</option><option value="alchemy">Alchemy &amp; Pill Forging</option><option value="formation">Array Formations</option><option value="sword">Sword Dao Techniques</option></select></div>}
         </div>
-        <div className="flex items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4"><button type="button" onClick={onClose} className="rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-raised)]">Cancel</button><button type="button" disabled={pending} onClick={onSubmit} className="rounded-lg bg-[var(--jade)] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#5f8f80] active:scale-95 disabled:opacity-50">{pending ? "Submitting..." : "Seal & Dispatch Treaty"}</button></div>
+        <div className="flex items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4"><button type="button" onClick={onClose} className="rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-raised)]">Cancel</button><button type="button" disabled={pending || !isOnline} onClick={onSubmit} className="rounded-lg bg-[var(--jade)] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#5f8f80] active:scale-95 disabled:opacity-50">{pending ? "Submitting..." : !isOnline ? "Unavailable offline" : "Seal & Dispatch Treaty"}</button></div>
       </div>
     </div>
   );

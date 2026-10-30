@@ -7,6 +7,7 @@ import { authErrorMessage } from "@/lib/auth/auth-errors";
 import { validateEmail, validatePassword } from "@/lib/auth/auth-schema";
 import { getCsrfToken } from "@/lib/csrf";
 import { purgeUserDataCache } from "@/lib/purge-user-cache";
+import { getSafeReturnPath } from "@/lib/auth/return-path";
 
 export function LoginForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -36,7 +37,8 @@ export function LoginForm() {
       });
       if (!response.ok) { setServerError(authErrorMessage(response.status)); return; }
       await purgeUserDataCache();
-      window.location.href = new URLSearchParams(window.location.search).get("next") || "/";
+      const next = new URLSearchParams(window.location.search).get("next");
+      window.location.href = getSafeReturnPath(next, window.location.origin);
     } catch { setServerError("The gate cannot be reached right now. Check your connection and try again."); }
     finally { setPending(false); }
   }

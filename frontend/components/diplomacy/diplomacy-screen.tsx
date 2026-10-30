@@ -6,10 +6,10 @@ import {
   Handshake,
   Landmark,
   Plus,
-  RefreshCw,
   Swords,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import {
   LandmarksPanel,
   RivalsPanel,
@@ -29,6 +29,7 @@ import {
   useWorldFeed,
 } from "@/lib/hooks";
 import type { RegionalLandmarkInfluence, RivalSectRelation } from "@/lib/types";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 type Tab = "treaties" | "rivals" | "world_feed" | "landmarks";
 
@@ -48,6 +49,7 @@ export function DiplomacyScreen() {
   const worldFeedQuery = useWorldFeed(sect?.id);
   const eventsQuery = useEvents(sect?.id);
   const proposeMutation = useProposeTreaty();
+  const isOnline = useOnlineStatus();
 
   const treaties = treatiesQuery.data || [];
   const landmarks = landmarksQuery.data || [];
@@ -84,7 +86,7 @@ export function DiplomacyScreen() {
   };
 
   const handlePropose = async () => {
-    if (!sect) return;
+    if (!sect || !isOnline) return;
     const sharedMasteryValue = treatyKind === "research_union" ? sharedMastery : undefined;
     const fingerprint = JSON.stringify({
       sectId: sect.id,
@@ -122,11 +124,11 @@ export function DiplomacyScreen() {
   };
 
   const queryErrors = [
-    { query: treatiesQuery, label: "Treaty records", message: `Treaty records could not be refreshed${treaties.length ? "; showing the last available records." : "."}`, retry: "Retry treaties" },
-    { query: landmarksQuery, label: "Landmark records", message: `Landmark records could not be refreshed${landmarks.length ? "; showing the last available records." : "."}`, retry: "Retry landmarks" },
-    { query: rivalsQuery, label: "Rival sect records", message: `Rival sect records could not be refreshed${rivals.length ? "; showing the last available records." : "."}`, retry: "Retry rivals" },
-    { query: worldFeedQuery, label: "Realm discovery feed", message: `Realm discovery feed could not be refreshed${worldFeed.length ? "; showing the last available feed." : "."}`, retry: "Retry feed" },
-    { query: eventsQuery, label: "Source event chronicles", message: `Source event chronicles could not be refreshed${events.length ? "; available canonical event facts remain shown." : "."}`, retry: "Retry events" },
+    { query: treatiesQuery, label: "Treaty records", hasData: treatiesQuery.data !== undefined, retry: "Retry treaties", unavailable: "Treaty records could not be refreshed.", stale: "Treaty refresh failed; cached results are unchanged." },
+    { query: landmarksQuery, label: "Landmark records", hasData: landmarksQuery.data !== undefined, retry: "Retry landmarks", unavailable: "Landmark records could not be refreshed.", stale: "Landmark refresh failed; cached results are unchanged." },
+    { query: rivalsQuery, label: "Rival sect records", hasData: rivalsQuery.data !== undefined, retry: "Retry rivals", unavailable: "Rival sect records could not be refreshed.", stale: "Rival sect refresh failed; cached results are unchanged." },
+    { query: worldFeedQuery, label: "Realm discovery feed", hasData: worldFeedQuery.data !== undefined, retry: "Retry feed", unavailable: "Realm discovery feed could not be refreshed.", stale: "World feed refresh failed; cached results are unchanged." },
+    { query: eventsQuery, label: "Source event chronicles", hasData: eventsQuery.data !== undefined, retry: "Retry events", unavailable: "Source event chronicles could not be refreshed.", stale: "Source event refresh failed; cached results are unchanged." },
   ];
 
   return (
@@ -136,12 +138,9 @@ export function DiplomacyScreen() {
     >
       <div className="mx-auto max-w-6xl space-y-6">
         {queryErrors.some(({ query }) => query.isError) && (
-          <div role="alert" className="space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-            {queryErrors.map(({ query, label, message, retry }) => query.isError && (
-              <div key={label} className="flex flex-wrap items-center justify-between gap-2">
-                <p>{message}</p>
-                <button type="button" onClick={() => void query.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> {retry}</button>
-              </div>
+          <div className="space-y-2">
+            {queryErrors.map(({ query, label, hasData, unavailable, stale, retry }) => query.isError && (
+              <AsyncStateNotice key={label} kind={hasData ? "stale" : isOnline ? "error" : "offline"} message={hasData ? stale : isOnline ? unavailable : `${label} are not available offline.`} onRetry={isOnline ? () => void query.refetch() : undefined} retryLabel={retry} />
             ))}
           </div>
         )}
@@ -156,16 +155,17 @@ export function DiplomacyScreen() {
           <button type="button" onClick={() => setIsProposeOpen(true)} className="flex items-center justify-center gap-2 rounded-lg bg-[var(--jade)] px-4 py-2.5 text-xs font-semibold text-white shadow-md transition-all hover:bg-[#5f8f80] active:scale-95"><Plus className="h-4 w-4" /><span>Propose Diplomatic Treaty</span></button>
         </div>
 
-        {activeTab === "treaties" && <TreatiesPanel treaties={treaties} loading={treatiesQuery.isPending} error={treatiesQuery.isError} events={events} />}
-        {activeTab === "rivals" && <RivalsPanel rivals={rivals} loading={rivalsQuery.isPending} error={rivalsQuery.isError} onPropose={openProposalForRival} />}
-        {activeTab === "world_feed" && <WorldFeedPanel items={viewModel.filteredWorldFeed} loading={worldFeedQuery.isPending} error={worldFeedQuery.isError} filter={feedFilter} onFilterChange={setFeedFilter} />}
-        {activeTab === "landmarks" && <LandmarksPanel landmarks={landmarks} distinctRegions={viewModel.distinctRegions} filteredLandmarks={viewModel.filteredLandmarks} loading={landmarksQuery.isPending} error={landmarksQuery.isError} viewMode={landmarkViewMode} onViewModeChange={setLandmarkViewMode} selectedRegion={selectedRegion} onRegionChange={setSelectedRegion} selectedLandmark={selectedLandmark} onSelectLandmark={setSelectedLandmark} events={events} sectName={sect?.name} />}
+        {activeTab === "treaties" && <TreatiesPanel treaties={treaties} hasData={treatiesQuery.data !== undefined} loading={treatiesQuery.isPending} error={treatiesQuery.isError} events={events} />}
+        {activeTab === "rivals" && <RivalsPanel rivals={rivals} hasData={rivalsQuery.data !== undefined} loading={rivalsQuery.isPending} error={rivalsQuery.isError} onPropose={openProposalForRival} />}
+        {activeTab === "world_feed" && <WorldFeedPanel items={viewModel.filteredWorldFeed} hasData={worldFeedQuery.data !== undefined} loading={worldFeedQuery.isPending} error={worldFeedQuery.isError} filter={feedFilter} onFilterChange={setFeedFilter} />}
+        {activeTab === "landmarks" && <LandmarksPanel landmarks={landmarks} distinctRegions={viewModel.distinctRegions} filteredLandmarks={viewModel.filteredLandmarks} hasData={landmarksQuery.data !== undefined} loading={landmarksQuery.isPending} error={landmarksQuery.isError} viewMode={landmarkViewMode} onViewModeChange={setLandmarkViewMode} selectedRegion={selectedRegion} onRegionChange={setSelectedRegion} selectedLandmark={selectedLandmark} onSelectLandmark={setSelectedLandmark} events={events} sectName={sect?.name} />}
 
         <TreatyProposalDialog
           open={isProposeOpen}
           kind={treatyKind}
           targetSectName={targetSectName}
           targetSectId={targetSectId}
+          isOnline={isOnline}
           durationDays={durationDays}
           sharedMastery={sharedMastery}
           success={proposalSuccess}

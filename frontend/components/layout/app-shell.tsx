@@ -26,28 +26,7 @@ import {
   getRealmNavigationItems,
 } from "@/components/layout/app-shell-navigation";
 import { getAppShellPolicy, isAppShellRouteActive } from "@/components/layout/app-shell-policy";
-
-function useIsOffline() {
-  const [isOffline, setIsOffline] = useState(false);
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    setIsOffline(!window.navigator.onLine);
-
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
-  }, []);
-
-  return isOffline;
-}
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -140,7 +119,7 @@ export function AppShell({
     </section>
   ) : children;
 
-  const isOffline = useIsOffline();
+  const isOffline = !useOnlineStatus();
 
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--text-primary)]">
@@ -153,7 +132,7 @@ export function AppShell({
         >
           <Sparkles className="h-3.5 w-3.5 animate-pulse" />
           <span className="font-serif italic font-medium">
-            Reading from Ancestral Memory — You are offline. Cached chronicles and dossiers remain available for reflection.
+            Offline. Previously cached records may be available; uncached records and changes require a connection.
           </span>
         </div>
       )}

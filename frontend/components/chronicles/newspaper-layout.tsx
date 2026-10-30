@@ -23,11 +23,17 @@ import {
 } from "lucide-react";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import type { Agent, Chronicle, Event, Sect } from "@/lib/types";
 
 interface NewspaperLayoutProps {
   chronicle?: Chronicle | null;
   events?: Event[];
+  eventsHasData: boolean;
+  eventsPending: boolean;
+  eventsError: boolean;
+  isOnline: boolean;
+  onRetryChronicle: () => void;
   agents?: Agent[];
   sect?: Sect | null;
   fontSize?: "normal" | "large";
@@ -47,6 +53,11 @@ function formatDate(value?: string) {
 export function ChronicleNewspaperLayout({
   chronicle,
   events = [],
+  eventsHasData,
+  eventsPending,
+  eventsError,
+  isOnline,
+  onRetryChronicle,
   agents = [],
   sect,
   fontSize = "normal",
@@ -122,10 +133,13 @@ export function ChronicleNewspaperLayout({
             </p>
           </ChronicleSection>
 
-          {chronicleState === "stale" && (
-            <p role="alert" className="border-l-2 border-[var(--cinnabar)] pl-3 text-xs text-[var(--text-secondary)]">
-              Chronicle refresh failed; showing the last available record.
-            </p>
+          {(chronicleState === "stale" || chronicleState === "error") && (
+            <AsyncStateNotice
+              kind={chronicleState === "stale" ? "stale" : isOnline ? "error" : "offline"}
+              message={chronicleState === "stale" ? "Chronicle refresh failed; cached results are unchanged." : isOnline ? "Chronicle prose could not be loaded." : "Chronicle prose is not available offline."}
+              onRetry={isOnline ? onRetryChronicle : undefined}
+              retryLabel="Retry Chronicle"
+            />
           )}
 
           {!hasNarrative && (
@@ -300,10 +314,18 @@ export function ChronicleNewspaperLayout({
                     </p>
                   </div>
                 ))
-              ) : (
+              ) : eventsPending && !eventsHasData ? (
+                <p role="status" className="text-xs text-[var(--text-muted)]">Loading source events…</p>
+              ) : eventsError && !eventsHasData ? (
+                <p role="status" className="text-xs text-[var(--text-muted)]">Source event state is unavailable; no conclusion can be drawn about whether events exist.</p>
+              ) : eventsError && events.length === 0 ? (
+                <p role="status" className="text-xs text-[var(--text-muted)]">The cached event result is empty; current event state could not be refreshed.</p>
+              ) : eventsHasData && events.length === 0 ? (
                 <p className="text-xs text-[var(--text-muted)] italic">
                   No canonical events are recorded for this dispatch.
                 </p>
+              ) : (
+                <p role="status" className="text-xs text-[var(--text-muted)]">Source event state is unavailable.</p>
               )}
             </div>
           </div>

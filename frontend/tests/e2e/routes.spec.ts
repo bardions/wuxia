@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
+import { guestAccessibleRouteMatrix, routeGuardMatrix } from "../../lib/route-access";
+import { getSafeReturnPath } from "../../lib/auth/return-path";
 
 const localOrigins = [
   "http://127.0.0.1:3000",
@@ -64,6 +66,33 @@ test.describe("Alpha route smoke", () => {
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
+  });
+
+  test("guest route-guard matrix redirects all authenticated route examples", async ({ page }) => {
+    for (const group of routeGuardMatrix) {
+      for (const routePath of group.paths) {
+        await page.goto(routePath);
+        const redirectedUrl = new URL(page.url());
+        expect(redirectedUrl.pathname, routePath).toBe("/login");
+        expect(redirectedUrl.searchParams.get("next"), routePath).toBe(routePath);
+      }
+    }
+  });
+
+  test("guest route-guard matrix leaves public auth routes accessible", async ({ page }) => {
+    for (const route of guestAccessibleRouteMatrix) {
+      await page.goto(route.path);
+      await expect(page.getByRole("heading", { name: route.heading })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(route.path);
+    }
+  });
+
+  test("login return targets stay on the same origin", () => {
+    const origin = "https://chronicles.example";
+    expect(getSafeReturnPath("/notifications?page=2#unread", origin)).toBe("/notifications?page=2#unread");
+    expect(getSafeReturnPath("https://attacker.example/collect", origin)).toBe("/");
+    expect(getSafeReturnPath("//attacker.example/collect", origin)).toBe("/");
+    expect(getSafeReturnPath("/\\attacker.example/collect", origin)).toBe("/");
   });
 
   test("malformed player payload reaches the route error state instead of appearing sectless", async ({ page, context }) => {
@@ -140,7 +169,7 @@ test.describe("Alpha route smoke", () => {
           timing_era: "early_sect",
           submitted_at: "2026-10-22T08:00:00Z",
           expected_return_at: "2026-10-23T12:30:00Z",
-          completed_at: null,
+              completed_at: null,
           consequence: "The scouting party is still away.",
         }]),
       });
@@ -462,6 +491,83 @@ test.describe("Alpha route smoke", () => {
     }
   });
 
+  test("Dashboard reports refresh failure without replacing cached empty participants", async ({ page, context }) => {
+    await page.clock.install();
+    await seedSession(page, context, 20);
+    let agentRequests = 0;
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      agentRequests += 1;
+      if (agentRequests > 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(Array.from({ length: 6 }, (_, index) => ({
+          id: `founding-response-${index}`,
+          sect_id: "sect-1",
+          event_type: "teaching_exchange",
+          severity: 0.3,
+          occurred_at: `2026-09-${String(index + 1).padStart(2, "0")}T08:00:00Z`,
+          context: { system: "founding_era", resolution_mode: "immediate" },
+          participants: [{ agent_id: "founder", role: "disciple" }],
+        }))),
+      });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    let actionRequests = 0;
+    await page.route("**/api/backend/api/v1/sect-actions/active**", async (route) => {
+      actionRequests += 1;
+      if (actionRequests > 1) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/");
+    await expect(page.getByText("No founding participant links are available in this record.")).toBeVisible();
+    await page.clock.fastForward(31_000);
+    await context.setOffline(true);
+    await context.setOffline(false);
+
+    await expect(page.getByText("Founding participant refresh failed; cached results are unchanged.")).toBeVisible();
+    await expect(page.getByText("No founding participant links are available in this record.")).toBeVisible();
+    await expect(page.getByText("Scheduled action refresh failed; cached results are unchanged.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sect actions in progress" })).toHaveCount(0);
+    expect(agentRequests).toBeGreaterThan(1);
+    expect(actionRequests).toBeGreaterThan(1);
+  });
+
+  test("early Today can retry a failed Chronicle read", async ({ page, context }) => {
+    await seedSession(page, context, 1);
+    let chronicleRequests = 0;
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      chronicleRequests += 1;
+      if (chronicleRequests < 3) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{ id: "chronicle-early-retry", sect_id: "sect-1", event_id: "event-early-retry", narrative: "The recovered Chronicle records the first lesson.", generated_at: "2026-09-01T08:00:00Z" }]),
+      });
+    });
+
+    await page.goto("/");
+    await expect(page.getByRole("alert").filter({ hasText: "Chronicle prose could not be loaded." })).toBeVisible();
+    await page.getByRole("button", { name: "Retry Chronicle" }).click();
+    await expect(page.getByText("The recovered Chronicle records the first lesson.").first()).toBeVisible();
+    expect(chronicleRequests).toBe(3);
+  });
+
   test("server decision previews control cost, availability, and estimates", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let canExecute = true;
@@ -517,6 +623,11 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Estimated Return if committed", { exact: true })).toBeVisible();
     await expect(page.locator('time[datetime="2099-06-16T12:30:00Z"]')).toBeVisible();
     await expect(page.getByText("Server-recorded training action")).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText("Decisions are read-only offline. Reconnect before confirming or retrying an action.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unavailable offline" })).toBeDisabled();
+    expect(submittedBody).toBeUndefined();
+    await context.setOffline(false);
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await expect(page.getByText("Decision recorded.")).toBeVisible();
     expect(previewBodies[0]).toEqual({ action: "train_disciple" });
@@ -884,6 +995,11 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/");
     await expect(page.getByText("Arrival Letter")).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText("Arrival cannot be recorded offline. Reconnect before entering Today.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enter Today" })).toBeDisabled();
+    expect(completionAttempts).toBe(0);
+    await context.setOffline(false);
     await page.getByRole("button", { name: "Enter Today" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "arrival completion failed" })).toBeVisible();
     await expect(page.getByText("Arrival Letter")).toBeVisible();
@@ -1414,6 +1530,11 @@ test.describe("Alpha route smoke", () => {
     expect(nameInputFocus.outline).not.toBe("none");
     expect(nameInputFocus.width).toBeGreaterThanOrEqual(2);
     await nameInput.fill("Cloud Peak Reframed");
+    await context.setOffline(true);
+    await expect(page.getByText("Sect names cannot be changed offline. Reconnect before saving.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unavailable offline" })).toBeDisabled();
+    expect(renameAttempts).toBe(0);
+    await context.setOffline(false);
     const saveButton = page.getByRole("button", { name: "Save Name" });
     await saveButton.click();
     await expect(page.getByRole("alert").filter({ hasText: "rename write failed" })).toBeVisible();
@@ -1428,6 +1549,40 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("heading", { name: "Cloud Peak Reframed" })).toBeVisible();
     expect(renameAttempts).toBe(2);
     expect(renamePayloads).toEqual(["Cloud Peak Reframed", "Cloud Peak Reframed"]);
+  });
+
+  test("Reading Room does not claim an empty event record after a failed read", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let allowEvents = false;
+    await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      if (!allowEvents) {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "temporarily unavailable" }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{ id: "reader-event-recovered", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.3, occurred_at: "2026-09-08T00:00:00Z", context: {}, participants: [] }]),
+      });
+    });
+
+    await page.goto("/chronicles");
+    await expect(page.getByRole("alert").filter({ hasText: "Source events could not be loaded." }).first()).toBeVisible();
+    await expect(page.getByText("No canonical events have entered the chronicle yet.")).toHaveCount(0);
+    await page.locator('button[title="Regional Annal Newspaper View"]').click();
+    await expect(page.getByText("Source event state is unavailable; no conclusion can be drawn about whether events exist.")).toBeVisible();
+    await expect(page.getByText("No canonical events are recorded for this dispatch.")).toHaveCount(0);
+
+    await context.setOffline(true);
+    await expect(page.getByRole("button", { name: "Retry events" })).toHaveCount(0);
+    allowEvents = true;
+    await context.setOffline(false);
+    const retryEventsButton = page.getByRole("button", { name: "Retry events" });
+    if (await retryEventsButton.count()) await retryEventsButton.click();
+    await expect(page.getByText("teaching exchange", { exact: true })).toBeVisible();
   });
 
   test("Today and Chronicle empty states stay factual without canonical records", async ({ page, context }) => {
@@ -1765,6 +1920,11 @@ test.describe("Alpha route smoke", () => {
     await page.getByRole("button", { name: /Select this disciple|Choose this person/ }).first().click();
     await page.getByRole("button", { name: /Ask what they saw/ }).click();
     await expect(page.getByRole("button", { name: /Respond to Mei/ })).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText("Today responses cannot be recorded offline. Reconnect before submitting.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Respond to Mei/ })).toBeDisabled();
+    expect(actionAttempts).toBe(0);
+    await context.setOffline(false);
     await page.getByRole("button", { name: /Respond to Mei/ }).click();
     await expect(page.getByRole("alert").filter({ hasText: "founding write failed" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Respond to Mei/ })).toBeEnabled();
@@ -2703,7 +2863,7 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.goto("/agents/agent-profile-retry");
-    await expect(page.getByText("Event history could not be refreshed.")).toBeVisible();
+    await expect(page.getByText("Event history could not be loaded.")).toBeVisible();
     await expect(page.getByText("No milestone is recorded yet")).toHaveCount(0);
     await expect(page.getByText("No event naming this person as a participant is available in this record.")).toHaveCount(0);
 
@@ -3184,6 +3344,29 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("link", { name: /Duel thread/i })).toBeVisible();
   });
 
+  test("Annals does not claim tournament outcomes when no tournament events are recorded", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "snapshot-empty-tournament", year: 1, season: "spring", sect_records: [], landmark_influence_maps: [], major_milestone_headlines: [], realm_chronicle: "A quiet spring record.", created_at: "2026-09-01T00:00:00Z" }]) });
+    });
+    await page.route("**/api/backend/api/v1/archive/epoch-summary", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ start_year: 1, end_year: 1, total_snapshots: 1, dominant_realm_sects: [], total_tournaments_held: 0, total_ruins_conquered: 0, epoch_narrative: "A quiet epoch record." }) });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/public-dossier", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sect_id: "sect-1" }) });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/archive");
+    await expect(page.getByText("No tournament records are available in this archive view.")).toBeVisible();
+    await expect(page.getByText(/Tournament laurels throughout this season were contested/i)).toHaveCount(0);
+  });
+
   test("Notifications read failure is distinct from quiet inbox and acknowledgement still works after recovery", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let allowReads = false;
@@ -3346,6 +3529,11 @@ test.describe("Alpha route smoke", () => {
     expect(targetSelectFocus.visible).toBe(true);
     expect(targetSelectFocus.outline).not.toBe("none");
     expect(targetSelectFocus.width).toBeGreaterThanOrEqual(2);
+    await context.setOffline(true);
+    await expect(page.getByText("Treaty proposals cannot be sent offline. Reconnect before dispatching this pact.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unavailable offline" })).toBeDisabled();
+    expect(proposal).toBeUndefined();
+    await context.setOffline(false);
     await page.getByRole("button", { name: "Seal & Dispatch Treaty" }).click();
 
     await expect(page.getByText("Server-confirmed proposal record.")).toBeVisible();
@@ -3509,6 +3697,11 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/notifications");
     const notice = page.getByRole("article").filter({ hasText: "Retry this acknowledgement" });
+    await context.setOffline(true);
+    await expect(page.getByText("Notification updates are unavailable offline.")).toBeVisible();
+    await expect(notice.getByRole("button", { name: "Acknowledge" })).toBeDisabled();
+    expect(acknowledgeAttempts).toBe(0);
+    await context.setOffline(false);
     await notice.getByRole("button", { name: "Acknowledge" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "acknowledgement write failed" })).toBeVisible();
     await notice.getByRole("button", { name: "Acknowledge" }).click();

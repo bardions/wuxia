@@ -18,9 +18,11 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { mutationMessage, useAgents, useExecuteSectAction, usePlayer, useSectActionPreview } from "@/lib/hooks";
 import type { SectActionPreview, SectActionResult } from "@/lib/types";
 import { EventSourceLink } from "@/components/events/consequence-timeline";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const decisions = [
   {
@@ -175,6 +177,7 @@ function formatReturnTiming(expectedReturnAt?: string): {
 
 function DecisionSheet({
   decision,
+  isOnline,
   pending,
   result,
   preview,
@@ -193,6 +196,7 @@ function DecisionSheet({
   onPreviewRetry,
 }: {
   decision: Decision;
+  isOnline: boolean;
   pending: boolean;
   result?: SectActionResult;
   preview?: SectActionPreview;
@@ -247,13 +251,14 @@ function DecisionSheet({
           </button>
         </div>
 
+        {!isOnline && <div className="mt-4"><AsyncStateNotice kind="offline" message="Decisions are read-only offline. Reconnect before confirming or retrying an action." /></div>}
         {previewLoading && !preview && (
           <p role="status" className="mt-4 text-xs text-[var(--text-secondary)]">Loading server preview…</p>
         )}
         {previewError && (
           <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--cinnabar)]">
             <span>Decision preview could not be loaded.</span>
-            <button type="button" onClick={onPreviewRetry} className="min-h-11 font-semibold text-[var(--jade)] underline">Retry preview</button>
+            <button type="button" onClick={onPreviewRetry} disabled={!isOnline} className="min-h-11 font-semibold text-[var(--jade)] underline disabled:opacity-50">Retry preview</button>
           </div>
         )}
         {preview && !result && !preview.can_execute && (
@@ -295,7 +300,7 @@ function DecisionSheet({
                 ) : (
                   <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[10px] text-[var(--text-muted)]">Preview estimate expired; refresh before committing.</p>
-                    <button type="button" onClick={onPreviewRetry} disabled={previewLoading} className="min-h-10 text-[10px] font-semibold text-[var(--jade)] underline disabled:opacity-60">
+                    <button type="button" onClick={onPreviewRetry} disabled={previewLoading || !isOnline} className="min-h-10 text-[10px] font-semibold text-[var(--jade)] underline disabled:opacity-60">
                       Refresh preview
                     </button>
                   </div>
@@ -439,6 +444,7 @@ function DecisionSheet({
               type="button"
               onClick={error ? onRetry : onConfirm}
               disabled={
+                !isOnline ||
                 pending ||
                 !previewReady ||
                 previewExpired ||
@@ -448,7 +454,9 @@ function DecisionSheet({
             >
               {pending
                 ? "Recording..."
-                : previewLoading
+                : !isOnline
+                  ? "Unavailable offline"
+                  : previewLoading
                   ? "Refreshing preview..."
                   : previewError
                     ? "Preview unavailable"
@@ -466,6 +474,7 @@ function DecisionSheet({
 }
 
 export function DailyDecisionsScreen() {
+  const isOnline = useOnlineStatus();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const [selected, setSelected] = useState<Decision | null>(null);
@@ -482,6 +491,7 @@ export function DailyDecisionsScreen() {
     globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
 
   const commitDecision = (decision: Decision) => {
+    if (!isOnline) return;
     if (!previewQuery.data?.can_execute || !previewQuery.isSuccess || previewQuery.isFetching) return;
     const nextKey = requestKey || makeRequestKey(decision);
     setRequestKey(nextKey);
@@ -586,6 +596,7 @@ export function DailyDecisionsScreen() {
       {selected && (
         <DecisionSheet
           decision={selected}
+          isOnline={isOnline}
           pending={mutation.isPending}
           result={result}
           preview={previewQuery.data}

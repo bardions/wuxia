@@ -48,6 +48,27 @@ const event = {
   },
 };
 
+const foundingRecapEvents = [
+  event,
+  ...Array.from({ length: 5 }, (_, index) => ({
+    id: `99999999-9999-4999-8999-${String(index + 1).padStart(12, "0")}`,
+    sect_id: sectId,
+    event_type: "teaching_exchange",
+    severity: 0.3,
+    occurred_at: `2026-10-${String(index + 22).padStart(2, "0")}T09:00:00Z`,
+    participants: [
+      { agent_id: agentIds[(index + 1) % agentIds.length], role: "target" },
+      { agent_id: agentIds[0], role: "witness" },
+    ],
+    context: {
+      system: "founding_era",
+      chapter: index + 2,
+      resolution_mode: "immediate",
+      future_hook: index === 4 ? "Will the circle carry its first lesson outward?" : undefined,
+    },
+  })),
+];
+
 const relationship = {
   id: "relationship-1",
   sect_id: sectId,
@@ -153,6 +174,7 @@ const site = {
 const screens = [
   { id: "arrival", path: "/", arrival: true, heading: "Your sect has a roof, a gate, and five names." },
   { id: "today-returning", path: "/", arrival: false, heading: "What Moved the Sect in the Living Mountains" },
+  { id: "today-founding-recap", path: "/", arrival: false, heading: "What these people carried forward" },
   { id: "chronicle", path: "/chronicles", arrival: false, heading: "What the Day Gathered" },
   { id: "people", path: "/agents", arrival: false, heading: "People of the Sect" },
   { id: "profile", path: `/agents/${agentIds[1]}`, arrival: false, heading: "Mei of the Reed Hall" },
@@ -176,7 +198,7 @@ function response(body: unknown, status = 200) {
   return { status, contentType: "application/json", body: JSON.stringify(body) };
 }
 
-async function installStableSession(page: import("@playwright/test").Page, arrival: boolean) {
+async function installStableSession(page: import("@playwright/test").Page, arrival: boolean, foundingRecap = false) {
   await page.context().addCookies(origins.flatMap((url) => [
     { name: "wuxia_access_token", value: "visual-test-token", url },
     { name: "wuxia_csrf_token", value: "visual-test-csrf", url },
@@ -238,7 +260,7 @@ async function installStableSession(page: import("@playwright/test").Page, arriv
         created_at: event.occurred_at,
       }]));
     } else if (path.endsWith("/api/v1/events")) {
-      await route.fulfill(response([event]));
+      await route.fulfill(response(foundingRecap ? foundingRecapEvents : [event]));
     } else if (path.endsWith("/api/v1/chronicle")) {
       await route.fulfill(response([chronicle]));
     } else if (path.endsWith("/api/v1/daily-chronicles")) {
@@ -295,13 +317,14 @@ for (const screen of screens) {
   for (const viewport of viewports) {
     test(`${screen.id} renders consistently at ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await installStableSession(page, screen.arrival);
+      await installStableSession(page, screen.arrival, screen.id === "today-founding-recap");
       await page.goto(screen.path);
       await expect(page.getByRole("main")).toHaveCount(1);
       const readiness = screen.id === "diplomacy"
         ? page.getByRole("button", { name: /Treaties/ })
         : page.getByRole("heading", { name: screen.heading }).first();
       await expect(readiness).toBeVisible();
+      expect(await page.evaluate(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
       if (screen.id === "archive") {
         await expect(page.getByText("A Young Record", { exact: true })).toBeVisible();
       }
@@ -311,3 +334,67 @@ for (const screen of screens) {
     });
   }
 }
+
+test("reduced motion suppresses continuous animation and transitions", async ({ page }) => {
+  await installStableSession(page, false);
+  await page.goto("/notifications");
+  const pulse = page.locator(".animate-ping").first();
+  const transition = page.locator(".transition-colors").first();
+  await expect(pulse).toHaveCount(1);
+  await expect(transition).toHaveCount(1);
+
+  const motionStyles = await page.evaluate(() => {
+    const pulseElement = document.querySelector(".animate-ping");
+    const transitionElement = document.querySelector(".transition-colors");
+    if (!pulseElement || !transitionElement) return null;
+    const pulseStyle = window.getComputedStyle(pulseElement);
+    const transitionStyle = window.getComputedStyle(transitionElement);
+    return {
+      reduceRequested: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      animationDuration: pulseStyle.animationDuration,
+      animationIterationCount: pulseStyle.animationIterationCount,
+      transitionDuration: transitionStyle.transitionDuration,
+      scrollBehavior: window.getComputedStyle(document.documentElement).scrollBehavior,
+    };
+  });
+  expect(motionStyles).not.toBeNull();
+  if (!motionStyles) return;
+  const seconds = (value: string) => {
+    const duration = Number.parseFloat(value);
+    return value.endsWith("ms") ? duration / 1000 : duration;
+  };
+  expect(motionStyles.reduceRequested).toBe(true);
+  expect(seconds(motionStyles.animationDuration)).toBeLessThanOrEqual(0.00001);
+  expect(motionStyles.animationIterationCount).toBe("1");
+  expect(seconds(motionStyles.transitionDuration)).toBeLessThanOrEqual(0.00001);
+  expect(motionStyles.scrollBehavior).toBe("auto");
+});
+
+test("keyboard activates Archive tabs and opens the treaty proposal dialog", async ({ page }) => {
+  await installStableSession(page, false);
+  await page.goto("/archive");
+  const dossierTab = page.getByRole("button", { name: /Public Sect Dossier & Legacy/ });
+  await dossierTab.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Long-Term Sect Milestones" })).toBeVisible();
+
+  await page.goto("/diplomacy");
+  const proposeButton = page.getByRole("button", { name: "Propose Diplomatic Treaty" });
+  await proposeButton.focus();
+  await page.keyboard.press("Enter");
+  const proposalDialog = page.getByRole("dialog", { name: "Draft Diplomatic Treaty" });
+  await expect(proposalDialog).toBeVisible();
+  const closeDialogButton = proposalDialog.getByRole("button", { name: "Close treaty proposal" });
+  const targetSectSelect = proposalDialog.getByRole("combobox").first();
+  const dispatchButton = proposalDialog.getByRole("button", { name: "Seal & Dispatch Treaty" });
+  await expect(closeDialogButton).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(targetSectSelect).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(closeDialogButton).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dispatchButton).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(proposalDialog).toHaveCount(0);
+  await expect(proposeButton).toBeFocused();
+});

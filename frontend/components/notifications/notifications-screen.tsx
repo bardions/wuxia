@@ -3,8 +3,9 @@
 import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, RefreshCw, X } from "lucide-react";
+import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, X } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -15,6 +16,7 @@ import {
   useSetNotificationState,
 } from "@/lib/hooks";
 import type { Notification } from "@/lib/types";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 const PAGE_SIZE = 25;
 
@@ -22,11 +24,13 @@ function NotificationItem({
   notification,
   onAction,
   pending,
+  disabled,
   deepLinked,
 }: {
   notification: Notification;
   onAction: (eventId: string, action: "acknowledge" | "dismiss") => void;
   pending: boolean;
+  disabled: boolean;
   deepLinked?: boolean;
 }) {
   return (
@@ -66,14 +70,14 @@ function NotificationItem({
               intent="outline"
               size="sm"
               onClick={() => onAction(notification.event_id, "acknowledge")}
-              disabled={pending}
+              disabled={pending || disabled}
             >
               <Check className="h-3.5 w-3.5" />
               {pending ? "Updating..." : "Acknowledge"}
             </Button>
             <IconButton
               onClick={() => onAction(notification.event_id, "dismiss")}
-              disabled={pending}
+              disabled={pending || disabled}
               label="Dismiss notification"
               tooltip="Dismiss notification"
               intent="outline"
@@ -88,6 +92,7 @@ function NotificationItem({
 }
 
 export function NotificationsScreen() {
+  const isOnline = useOnlineStatus();
   const searchParams = useSearchParams();
   const [page, setPage] = useState(1);
   const [includeDismissed, setIncludeDismissed] = useState(false);
@@ -105,6 +110,7 @@ export function NotificationsScreen() {
   const featuredNotification = items.find((notification) => notification.unread) || items[0];
 
   const runBatchAction = (action: "acknowledge" | "dismiss") => {
+    if (!isOnline) return;
     const eventIds = items.map((notification) => notification.event_id);
     if (!eventIds.length) return;
     const actionKey = `${action}:${[...eventIds].sort().join(",")}`;
@@ -117,6 +123,7 @@ export function NotificationsScreen() {
   };
 
   const runNotificationAction = (eventId: string, action: "acknowledge" | "dismiss") => {
+    if (!isOnline) return;
     const actionKey = `${eventId}:${action}`;
     const idempotencyKey = notificationActionKeys.current.get(actionKey) || crypto.randomUUID();
     notificationActionKeys.current.set(actionKey, idempotencyKey);
@@ -151,14 +158,12 @@ export function NotificationsScreen() {
       </header>
 
       {(notifications.isError || summary.isError) && (
-        <div role="alert" className="mb-6 space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-          {notifications.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Notifications could not be loaded{notifications.data?.length ? "; showing the last available page." : "."}</p><button type="button" onClick={() => void notifications.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry notifications</button></div>}
-          {summary.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Unread count could not be refreshed{summary.data ? "; showing the last available count." : "."}</p><button type="button" onClick={() => void summary.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry unread count</button></div>}
+        <div className="mb-6 space-y-2">
+          {notifications.isError && <AsyncStateNotice kind={notifications.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={notifications.data !== undefined ? "Notification refresh failed; cached results are unchanged." : isOnline ? "Notifications could not be loaded." : "Notifications are not available offline."} onRetry={isOnline ? () => void notifications.refetch() : undefined} retryLabel="Retry notifications" />}
+          {summary.isError && <AsyncStateNotice kind={summary.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={summary.data !== undefined ? "Unread-count refresh failed; cached results are unchanged." : isOnline ? "Unread count could not be refreshed." : "Unread count is not available offline."} onRetry={isOnline ? () => void summary.refetch() : undefined} retryLabel="Retry unread count" />}
         </div>
       )}
-      {((notifications.isPending && !notifications.data) || (summary.isPending && !summary.data)) && (
-        <p role="status" className="mb-4 text-xs text-[var(--text-secondary)]">Loading notification records…</p>
-      )}
+      {!isOnline && <AsyncStateNotice kind="offline" message="Notification updates are unavailable offline." />}
 
       {featuredNotification && (
         <section className="mb-6 rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(29,25,19,0.96),rgba(18,22,24,0.96))] p-5 shadow-sm">
@@ -192,7 +197,7 @@ export function NotificationsScreen() {
             intent="outline"
             size="sm"
             onClick={() => runBatchAction("acknowledge")}
-            disabled={isPending || !items.length}
+            disabled={!isOnline || isPending || !items.length}
           >
             <Check className="h-3.5 w-3.5" />
             {batchMutation.isPending ? "Updating..." : `Acknowledge Page (${unreadOnPage})`}
@@ -201,7 +206,7 @@ export function NotificationsScreen() {
             intent="outline"
             size="sm"
             onClick={() => runBatchAction("dismiss")}
-            disabled={isPending || !items.length}
+            disabled={!isOnline || isPending || !items.length}
           >
             <EyeOff className="h-3.5 w-3.5" />
             Dismiss Page
@@ -239,14 +244,15 @@ export function NotificationsScreen() {
 
       <div className="space-y-4">
         {notifications.isPending && !notifications.data ? (
-          <div role="status" className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-secondary)]">Loading notifications…</div>
-        ) : notifications.isError && !notifications.data?.length ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-secondary)]">The inbox is unavailable until notifications can be read.</div>
+          <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading notifications…" : "Notifications are not available offline."} />
+        ) : notifications.isError && notifications.data === undefined ? (
+          null
         ) : items.length ? (
           items.map((notification) => (
             <NotificationItem
               notification={notification}
               pending={isPending}
+              disabled={!isOnline}
               deepLinked={Boolean(deepLinkedEventId && deepLinkedEventId === notification.event_id)}
               onAction={runNotificationAction}
               key={notification.event_id}

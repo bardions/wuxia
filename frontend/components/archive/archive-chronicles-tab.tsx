@@ -14,6 +14,8 @@ export function ArchiveChroniclesTab({
   snapshots,
   snapshotsLoading,
   snapshotsError,
+  snapshotsHasData,
+  eventsHasData,
   filteredSnapshots,
   activeSnapshot,
   seasonFilter,
@@ -33,6 +35,8 @@ export function ArchiveChroniclesTab({
   snapshots: SeasonalRealmSnapshot[];
   snapshotsLoading: boolean;
   snapshotsError: boolean;
+  snapshotsHasData: boolean;
+  eventsHasData: boolean;
   filteredSnapshots: SeasonalRealmSnapshot[];
   activeSnapshot: SeasonalRealmSnapshot | null;
   seasonFilter: string;
@@ -47,7 +51,7 @@ export function ArchiveChroniclesTab({
   return (
     <div className="space-y-8">
       {eventsLoading && <p role="status" className="text-xs text-[var(--text-secondary)]">Loading canonical archive events…</p>}
-      {eventsError && !events.length ? (
+      {eventsError && !eventsHasData ? (
         <p className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-sm text-[var(--text-muted)]">The timeline is unavailable until canonical events can be read.</p>
       ) : !eventsLoading ? (
         <ArchiveMilestoneTimeline events={events} agents={agents} />
@@ -103,7 +107,7 @@ export function ArchiveChroniclesTab({
         <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar">
           {snapshotsLoading ? (
             <div className="py-6 text-xs text-[var(--text-muted)]">Loading historical chronicles...</div>
-          ) : snapshotsError && snapshots.length === 0 ? (
+          ) : snapshotsError && !snapshotsHasData ? (
             <div role="alert" className="py-6 text-xs text-[var(--text-muted)]">Snapshot state is unavailable until the archive can be read.</div>
           ) : filteredSnapshots.length === 0 ? (
             <div className="py-6 text-xs italic text-[var(--text-muted)]">No snapshots for selected filter.</div>
@@ -246,7 +250,7 @@ function TournamentAnnals({ events }: { events: Event[] }) {
           <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
           <div>
             <p className="font-serif font-semibold text-[var(--text-primary)]">Grand Martial Circuit</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed">Tournament laurels throughout this season were contested under regional rules, shaping prestige gravity across all competing halls.</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed">No tournament records are available in this archive view.</p>
           </div>
         </div>
       )}

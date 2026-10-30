@@ -17,9 +17,11 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { getSectEvolutionViewModel } from "@/components/sect-evolution/sect-evolution-view-model";
 import { DiscoveryCard, EvidenceSourceList, MemoryInterpretationSection } from "@/components/sect-evolution/evolution-evidence";
 import { useAgents, useEvents, usePlayer, useSectEvolution } from "@/lib/hooks";
+import { useOnlineStatus } from "@/lib/use-online-status";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -52,6 +54,7 @@ function getMasteryColor(kind: string): { text: string; bg: string; border: stri
 }
 
 export function SectEvolutionScreen() {
+  const isOnline = useOnlineStatus();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const evolution = useSectEvolution(sect?.id);
@@ -95,14 +98,14 @@ export function SectEvolutionScreen() {
       </header>
 
       {(evolution.isError || events.isError || agents.isError) && (
-        <div role="alert" className="mb-6 space-y-2 rounded-xl border border-[var(--cinnabar)] bg-[var(--surface)] p-4 text-xs text-[var(--text-secondary)]">
-          {evolution.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Sect evolution data could not be loaded.</p><button type="button" onClick={() => void evolution.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry evolution</button></div>}
-          {events.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>Discovery events could not be refreshed{events.data?.length ? "; available discoveries remain shown." : "."}</p><button type="button" onClick={() => void events.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry events</button></div>}
-          {agents.isError && <div className="flex flex-wrap items-center justify-between gap-2"><p>People records could not be refreshed{agents.data?.length ? "; available names remain shown." : "."}</p><button type="button" onClick={() => void agents.refetch()} className="inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]"><RefreshCw className="h-4 w-4" /> Retry people</button></div>}
+        <div className="mb-6 space-y-2">
+          {evolution.isError && <AsyncStateNotice kind={evolution.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={evolution.data !== undefined ? "Sect evolution refresh failed; cached results are unchanged." : isOnline ? "Sect evolution data could not be loaded." : "Sect evolution data is not available offline."} onRetry={isOnline ? () => void evolution.refetch() : undefined} retryLabel="Retry evolution" />}
+          {events.isError && <AsyncStateNotice kind={events.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={events.data !== undefined ? "Discovery event refresh failed; cached results are unchanged." : isOnline ? "Discovery events could not be refreshed." : "Discovery events are not available offline."} onRetry={isOnline ? () => void events.refetch() : undefined} retryLabel="Retry events" />}
+          {agents.isError && <AsyncStateNotice kind={agents.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={agents.data !== undefined ? "People-record refresh failed; cached results are unchanged." : isOnline ? "People records could not be refreshed." : "People records are not available offline."} onRetry={isOnline ? () => void agents.refetch() : undefined} retryLabel="Retry people" />}
         </div>
       )}
       {(evolution.isPending && !evolution.data || events.isPending && !events.data || agents.isPending && !agents.data) && (
-        <p role="status" className="mb-6 text-xs text-[var(--text-secondary)]">Loading evolution records…</p>
+        <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading evolution records…" : "Evolution records may be unavailable offline unless already cached."} />
       )}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">

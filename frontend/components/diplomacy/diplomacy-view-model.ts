@@ -21,3 +21,20 @@ export function getDiplomacyViewModel({
 
   return { distinctRegions, filteredLandmarks, filteredWorldFeed };
 }
+
+export function getWorldFeedEmptyState({
+  itemCount,
+  hasData,
+  loading,
+  error,
+}: {
+  itemCount: number;
+  hasData: boolean;
+  loading: boolean;
+  error: boolean;
+}): "loading" | "unavailable" | "empty" | null {
+  if (loading) return "loading";
+  if (error && !hasData) return "unavailable";
+  if (itemCount === 0) return "empty";
+  return null;
+}
