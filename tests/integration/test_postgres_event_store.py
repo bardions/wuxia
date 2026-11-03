@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -23,7 +23,6 @@ from wuxia.domain.event_sourcing.store import OptimisticConcurrencyError
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
-
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -45,17 +44,25 @@ async def integration_engine():
 
 @pytest_asyncio.fixture
 async def session_factory(integration_engine):
-    factory = async_sessionmaker(bind=integration_engine, class_=AsyncSession, expire_on_commit=False)
+    factory = async_sessionmaker(
+        bind=integration_engine, class_=AsyncSession, expire_on_commit=False
+    )
     return factory
 
 
-def _meta(stream_id: uuid.UUID, actor_id: uuid.UUID, sect_id: uuid.UUID, *, event_id: uuid.UUID | None = None) -> EventMetadata:
+def _meta(
+    stream_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    sect_id: uuid.UUID,
+    *,
+    event_id: uuid.UUID | None = None,
+) -> EventMetadata:
     return EventMetadata(
         event_id=event_id or uuid.uuid4(),
         stream_id=stream_id,
         actor_id=actor_id,
         sect_id=sect_id,
-        occurred_at=datetime.now(tz=timezone.utc),
+        occurred_at=datetime.now(tz=UTC),
     )
 
 
@@ -101,7 +108,9 @@ async def test_outbox_dead_letter_and_requeue(session_factory) -> None:
     await outbox.enqueue(event)
 
     pending = await outbox.fetch_pending(limit=100)
-    row = next((candidate for candidate in pending if candidate.event_id == event.meta.event_id), None)
+    row = next(
+        (candidate for candidate in pending if candidate.event_id == event.meta.event_id), None
+    )
     assert row is not None
 
     for _ in range(0, 10):
@@ -137,7 +146,9 @@ async def test_outbox_lease_claim_and_stale_reclaim(session_factory) -> None:
         lease_seconds=120,
         limit=10,
     )
-    row = next((candidate for candidate in claimed if candidate.event_id == event.meta.event_id), None)
+    row = next(
+        (candidate for candidate in claimed if candidate.event_id == event.meta.event_id), None
+    )
     assert row is not None
     assert row.status == "processing"
     assert row.leased_by == "worker-a"
@@ -154,14 +165,16 @@ async def test_outbox_lease_claim_and_stale_reclaim(session_factory) -> None:
     async with session_factory() as session:
         persisted = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == row.id))
         assert persisted is not None
-        persisted.lease_expires_at = datetime.now(tz=timezone.utc) - timedelta(seconds=5)
+        persisted.lease_expires_at = datetime.now(tz=UTC) - timedelta(seconds=5)
         await session.commit()
 
     reclaimed = await outbox.requeue_stale_processing(older_than_seconds=300)
     assert reclaimed >= 1
 
     async with session_factory() as session:
-        reclaimed_row = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == row.id))
+        reclaimed_row = await session.scalar(
+            select(EventOutboxORM).where(EventOutboxORM.id == row.id)
+        )
         assert reclaimed_row is not None
         assert reclaimed_row.status == "failed"
         assert reclaimed_row.leased_by is None
@@ -174,14 +187,19 @@ async def test_outbox_lease_claim_and_stale_reclaim(session_factory) -> None:
         lease_seconds=120,
         limit=200,
     )
-    reclaimed_event = next((candidate for candidate in reclaimed_claim if candidate.event_id == event.meta.event_id), None)
+    reclaimed_event = next(
+        (candidate for candidate in reclaimed_claim if candidate.event_id == event.meta.event_id),
+        None,
+    )
     assert reclaimed_event is not None
     assert reclaimed_event.leased_by == "worker-c"
 
 
 @pytest.mark.asyncio
-async def test_readyz_reports_outbox_dead_letter_reason_with_postgres(session_factory, monkeypatch) -> None:
-    now = datetime.now(tz=timezone.utc)
+async def test_readyz_reports_outbox_dead_letter_reason_with_postgres(
+    session_factory, monkeypatch
+) -> None:
+    now = datetime.now(tz=UTC)
     stale_created_at = now - timedelta(minutes=8)
 
     seeded_row = EventOutboxORM(
@@ -205,17 +223,24 @@ async def test_readyz_reports_outbox_dead_letter_reason_with_postgres(session_fa
 
     monkeypatch.setattr(main_module, "AsyncSessionLocal", session_factory)
 
-    async with AsyncClient(transport=ASGITransport(app=main_module.app), base_url="http://test") as client:
+    async with AsyncClient(
+        transport=ASGITransport(app=main_module.app), base_url="http://test"
+    ) as client:
         response = await client.get("/readyz")
 
     assert response.status_code == 503
     payload = response.json()
     assert payload["status"] == "not_ready"
     assert payload["checks"]["outbox"]["ok"] is False
-    assert payload["checks"]["outbox"]["detail"] == "dead_letter_count_exceeded: observed=1 threshold=0"
+    assert (
+        payload["checks"]["outbox"]["detail"]
+        == "dead_letter_count_exceeded: observed=1 threshold=0"
+    )
 
     async with session_factory() as session:
-        persisted = await session.scalar(select(EventOutboxORM).where(EventOutboxORM.id == seeded_row.id))
+        persisted = await session.scalar(
+            select(EventOutboxORM).where(EventOutboxORM.id == seeded_row.id)
+        )
         if persisted is not None:
             await session.delete(persisted)
             await session.commit()

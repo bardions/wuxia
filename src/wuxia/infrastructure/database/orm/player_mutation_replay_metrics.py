@@ -1,4 +1,5 @@
 """Bounded operational metrics for player mutation replay behavior."""
+
 from __future__ import annotations
 
 import uuid
@@ -18,4 +19,6 @@ class PlayerMutationReplayMetricORM(Base):
     operation: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )

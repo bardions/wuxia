@@ -1,23 +1,23 @@
 """Building ORM model."""
+
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, Float, Boolean, ForeignKey, Enum as PgEnum
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
-from wuxia.infrastructure.database.base import Base
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from wuxia.domain.sect.models import BuildingType
+from wuxia.infrastructure.database.base import Base
 
 
 class BuildingORM(Base):
     __tablename__ = "buildings"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"),
-        nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     building_type: Mapped[BuildingType] = mapped_column(

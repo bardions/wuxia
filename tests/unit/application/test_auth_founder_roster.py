@@ -1,5 +1,5 @@
-from datetime import UTC, datetime
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
@@ -42,7 +42,9 @@ async def test_founder_roster_is_seeded_varied_and_idempotent() -> None:
     same_seed_composition = service._compose_founder_roster(sect_id, generation_version=1)
     different_seed_composition = service._compose_founder_roster(uuid.uuid4(), generation_version=1)
     assert first_composition == same_seed_composition
-    assert [entry[0] for entry in first_composition] != [entry[0] for entry in different_seed_composition]
+    assert [entry[0] for entry in first_composition] != [
+        entry[0] for entry in different_seed_composition
+    ]
 
     await service._provision_founder_roster(
         sect_id=sect_id, created_at=created_at, generation_version=1
@@ -75,7 +77,9 @@ async def test_founder_roster_is_seeded_varied_and_idempotent() -> None:
     assert session.added[2].traits[0]["opening_tension"]
     assert session.added[2].traits[0]["opening_question"]
     assert len({agent.traits[0]["temperament"] for agent in session.added[2:]}) == 3
-    assert all(agent.traits[0]["ambition"] and agent.traits[0]["behavior_cue"] for agent in session.added)
+    assert all(
+        agent.traits[0]["ambition"] and agent.traits[0]["behavior_cue"] for agent in session.added
+    )
 
 
 def test_founder_cast_sampling_preserves_quality_and_varies_across_seeds() -> None:
@@ -96,7 +100,9 @@ def test_founder_cast_sampling_preserves_quality_and_varies_across_seeds() -> No
         assert all(profile.get("cast_seed") == str(uuid.UUID(int=seed)) for profile in traits)
         assert all(profile.get("dilemma") and profile.get("fear") for profile in traits)
         assert all(profile.get("ambition") and profile.get("behavior_cue") for profile in traits)
-        assert all(profile.get("relationship_stake") and profile.get("opening_line") for profile in traits)
+        assert all(
+            profile.get("relationship_stake") and profile.get("opening_line") for profile in traits
+        )
         assert len({traits[index]["temperament"] for index in range(2, 5)}) == 3
 
         scene = str(traits[2]["opening_scene"]).format(

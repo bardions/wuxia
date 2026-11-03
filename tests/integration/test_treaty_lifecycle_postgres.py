@@ -103,24 +103,32 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
     await session.flush()
     assert treaty.status == TreatyStatus.FULFILLED.value
     events = (
-        await session.execute(
-            select(EventORM).where(
-                EventORM.context["system"].as_string() == "diplomacy",
-                EventORM.context["transition"].as_string() == "treaty_fulfilled",
-                EventORM.context["treaty_id"].as_string() == str(treaty_id),
+        (
+            await session.execute(
+                select(EventORM).where(
+                    EventORM.context["system"].as_string() == "diplomacy",
+                    EventORM.context["transition"].as_string() == "treaty_fulfilled",
+                    EventORM.context["treaty_id"].as_string() == str(treaty_id),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(events) == 2
     assert {event.sect_id for event in events} == {initiator.id, target.id}
     assert all(event.context["counterpart_sect_id"] for event in events)
     outbox = (
-        await session.execute(
-            select(EventOutboxORM).where(
-                EventOutboxORM.idempotency_key.like(f"treaty-fulfilled:{treaty_id}:%")
+        (
+            await session.execute(
+                select(EventOutboxORM).where(
+                    EventOutboxORM.idempotency_key.like(f"treaty-fulfilled:{treaty_id}:%")
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert len(outbox) == 2
 
     await session.rollback()
@@ -131,9 +139,14 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
         assert replay_count == 1
         await replay_session.commit()
         assert await fulfill_due_treaties(replay_session, now=now) == 0
-        assert await replay_session.scalar(
-            select(func.count()).select_from(EventORM).where(
-                EventORM.context["transition"].as_string() == "treaty_fulfilled",
-                EventORM.context["treaty_id"].as_string() == str(treaty_id),
+        assert (
+            await replay_session.scalar(
+                select(func.count())
+                .select_from(EventORM)
+                .where(
+                    EventORM.context["transition"].as_string() == "treaty_fulfilled",
+                    EventORM.context["treaty_id"].as_string() == str(treaty_id),
+                )
             )
-        ) == 2
+            == 2
+        )

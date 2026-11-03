@@ -1,8 +1,8 @@
 """
 Unit tests for deterministic tournament bracket resolution and disciple circuits (ALPHA-23).
 """
+
 import uuid
-import pytest
 
 from wuxia.domain.cultivation import CultivationRealmTier
 from wuxia.domain.tournaments import (
@@ -17,7 +17,9 @@ from wuxia.domain.tournaments import (
 )
 
 
-def _participant(name: str, sect: str, power: float, eloquence: float = 50.0, morale: float = 0.0) -> TournamentParticipant:
+def _participant(
+    name: str, sect: str, power: float, eloquence: float = 50.0, morale: float = 0.0
+) -> TournamentParticipant:
     return TournamentParticipant(
         sect_id=uuid.uuid4(),
         sect_name=sect,

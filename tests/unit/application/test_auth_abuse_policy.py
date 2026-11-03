@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from wuxia.application.auth_service import AuthService
@@ -50,7 +50,7 @@ def test_lockout_seconds_start_at_threshold() -> None:
 
 def test_failed_login_resets_when_outside_failure_window() -> None:
     service = AuthService(_SessionNoop())  # type: ignore[arg-type]
-    old_failure = datetime.now(tz=timezone.utc) - timedelta(
+    old_failure = datetime.now(tz=UTC) - timedelta(
         seconds=settings.auth_login_failure_window_seconds + 10,
     )
     user = SimpleNamespace(
@@ -61,7 +61,7 @@ def test_failed_login_resets_when_outside_failure_window() -> None:
 
     lockout_seconds = service._record_failed_login_attempt(
         user=user,  # type: ignore[arg-type]
-        now=datetime.now(tz=timezone.utc),
+        now=datetime.now(tz=UTC),
     )
 
     assert user.failed_login_attempts == 1

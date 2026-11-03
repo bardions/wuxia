@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import uuid
-from types import SimpleNamespace
 
 from wuxia.application.engagement_telemetry import record_engagement_event
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
@@ -17,7 +16,9 @@ class _Session:
 
 def test_engagement_event_is_opt_in(monkeypatch) -> None:
     session = _Session()
-    monkeypatch.setattr("wuxia.application.engagement_telemetry.settings.enable_server_telemetry", False)
+    monkeypatch.setattr(
+        "wuxia.application.engagement_telemetry.settings.enable_server_telemetry", False
+    )
 
     record_engagement_event(
         session=session,  # type: ignore[arg-type]
@@ -32,7 +33,9 @@ def test_engagement_event_is_opt_in(monkeypatch) -> None:
 def test_engagement_event_stores_only_supplied_aggregate_metadata(monkeypatch) -> None:
     session = _Session()
     player_id, sect_id = uuid.uuid4(), uuid.uuid4()
-    monkeypatch.setattr("wuxia.application.engagement_telemetry.settings.enable_server_telemetry", True)
+    monkeypatch.setattr(
+        "wuxia.application.engagement_telemetry.settings.enable_server_telemetry", True
+    )
 
     record_engagement_event(
         session=session,  # type: ignore[arg-type]

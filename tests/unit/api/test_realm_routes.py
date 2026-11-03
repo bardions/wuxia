@@ -133,13 +133,22 @@ async def test_realm_reads_return_owned_treaties_and_archive_rows() -> None:
     )
 
     async def principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     def auth_override() -> _AuthService:
         return _AuthService(sect_id)
 
     async def session_override() -> _Session:
-        return _Session({"treaties": [treaty_row], "landmarks": [landmark], "influence": [], "snapshots": [snapshot]})
+        return _Session(
+            {
+                "treaties": [treaty_row],
+                "landmarks": [landmark],
+                "influence": [],
+                "snapshots": [snapshot],
+            }
+        )
 
     app.dependency_overrides[dependencies.get_current_principal] = principal_override
     app.dependency_overrides[dependencies.get_auth_service] = auth_override
@@ -170,7 +179,9 @@ async def test_treaty_proposal_rejects_insufficient_trust_and_requires_key() -> 
     relation = SimpleNamespace(trust_score=0)
 
     async def principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     def auth_override() -> _AuthService:
         return _AuthService(sect_id)
@@ -185,12 +196,20 @@ async def test_treaty_proposal_rejects_insufficient_trust_and_requires_key() -> 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             missing_key = await client.post(
                 "/api/v1/diplomacy/treaties/propose",
-                json={"initiator_sect_id": str(sect_id), "target_sect_id": str(target_id), "kind": "trade_agreement"},
+                json={
+                    "initiator_sect_id": str(sect_id),
+                    "target_sect_id": str(target_id),
+                    "kind": "trade_agreement",
+                },
             )
             rejected = await client.post(
                 "/api/v1/diplomacy/treaties/propose",
                 headers={"Idempotency-Key": "trust-test"},
-                json={"initiator_sect_id": str(sect_id), "target_sect_id": str(target_id), "kind": "trade_agreement"},
+                json={
+                    "initiator_sect_id": str(sect_id),
+                    "target_sect_id": str(target_id),
+                    "kind": "trade_agreement",
+                },
             )
         assert missing_key.status_code == 400
         assert rejected.status_code == 409
@@ -208,7 +227,9 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
     session = _MutationSession(initiator, target, relation=relation)
 
     async def principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     def auth_override() -> _AuthService:
         return _AuthService(sect_id)
@@ -220,14 +241,26 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
     app.dependency_overrides[dependencies.get_auth_service] = auth_override
     app.dependency_overrides[dependencies.get_session] = session_override
     try:
-        payload = {"initiator_sect_id": str(sect_id), "target_sect_id": str(target_id), "kind": "trade_agreement"}
+        payload = {
+            "initiator_sect_id": str(sect_id),
+            "target_sect_id": str(target_id),
+            "kind": "trade_agreement",
+        }
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            first = await client.post("/api/v1/diplomacy/treaties/propose", headers={"Idempotency-Key": "same-key"}, json=payload)
+            first = await client.post(
+                "/api/v1/diplomacy/treaties/propose",
+                headers={"Idempotency-Key": "same-key"},
+                json=payload,
+            )
             treaty = next(obj for obj in session.added if obj.__class__.__name__ == "TreatyORM")
             first_payload = first.json()
             session.existing = treaty
             # Simulate the client losing the first response after the write committed.
-            replay = await client.post("/api/v1/diplomacy/treaties/propose", headers={"Idempotency-Key": "same-key"}, json=payload)
+            replay = await client.post(
+                "/api/v1/diplomacy/treaties/propose",
+                headers={"Idempotency-Key": "same-key"},
+                json=payload,
+            )
             conflict = await client.post(
                 "/api/v1/diplomacy/treaties/propose",
                 headers={"Idempotency-Key": "same-key"},
@@ -239,7 +272,9 @@ async def test_treaty_proposal_emits_event_and_outbox_and_replays(monkeypatch) -
         assert replay.json() == first_payload
         assert len([obj for obj in session.added if obj.__class__.__name__ == "TreatyORM"]) == 1
         assert len([obj for obj in session.added if obj.__class__.__name__ == "EventORM"]) == 1
-        assert len([obj for obj in session.added if obj.__class__.__name__ == "EventOutboxORM"]) == 1
+        assert (
+            len([obj for obj in session.added if obj.__class__.__name__ == "EventOutboxORM"]) == 1
+        )
     finally:
         app.dependency_overrides.clear()
 
@@ -272,7 +307,9 @@ async def test_realm_rivals_and_world_feed_endpoints() -> None:
     )
 
     async def principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     def auth_override() -> _AuthService:
         return _AuthService(sect_id)

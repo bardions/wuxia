@@ -4,10 +4,11 @@ Domain model for Realm Discovery and Sect Recognition State Machine (Living Real
 Progression States:
   UNKNOWN -> RUMOR -> RECOGNITION -> DISCOVERY -> CONTACT -> RELATIONSHIP
 """
+
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
@@ -92,8 +93,10 @@ def advance_discovery_dossier(
     new_visibility = min(100.0, max(0.0, current.visibility_score + signal_strength))
     new_stage = derive_recognition_stage(
         visibility_score=new_visibility,
-        has_contact_event=is_contact_event or RECOGNITION_ORDER[current.stage] >= RECOGNITION_ORDER[SectRecognitionStage.CONTACT],
-        has_active_relation=is_relation_active or current.stage == SectRecognitionStage.RELATIONSHIP,
+        has_contact_event=is_contact_event
+        or RECOGNITION_ORDER[current.stage] >= RECOGNITION_ORDER[SectRecognitionStage.CONTACT],
+        has_active_relation=is_relation_active
+        or current.stage == SectRecognitionStage.RELATIONSHIP,
     )
 
     merged_traditions = set(current.known_traditions)

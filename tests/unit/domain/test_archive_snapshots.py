@@ -1,10 +1,9 @@
 """
 Unit tests for Historical Archive & Seasonal Realm Snapshotting (ALPHA-25).
 """
+
 import uuid
 from datetime import UTC, datetime
-
-import pytest
 
 from wuxia.domain.archive import (
     HistoricalEpochSummary,
@@ -18,7 +17,9 @@ from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
 from wuxia.domain.sect.models import SectTier
 
 
-def _sample_sect_record(name: str, prestige: float, tourneys: int = 1, ruins: int = 2) -> SectHistoricalRecord:
+def _sample_sect_record(
+    name: str, prestige: float, tourneys: int = 1, ruins: int = 2
+) -> SectHistoricalRecord:
     return SectHistoricalRecord(
         sect_id=uuid.uuid4(),
         sect_name=name,
@@ -97,5 +98,5 @@ def test_summarize_historical_epoch_multi_year():
     assert epoch.total_snapshots == 2
     assert "Cloud Peak Sect" in epoch.dominant_realm_sects
     assert epoch.total_tournaments_held == 10  # (3+2)*2
-    assert epoch.total_ruins_conquered == 16   # (5+3)*2
+    assert epoch.total_ruins_conquered == 16  # (5+3)*2
     assert "Years 1 to 2" in epoch.epoch_narrative

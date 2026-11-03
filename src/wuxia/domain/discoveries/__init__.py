@@ -1,16 +1,5 @@
 """Deterministic discovery lifecycle and evidence contracts."""
 
-from wuxia.domain.discoveries.lifecycle import (
-    DiscoveryFragment,
-    DiscoveryLifecycle,
-    DiscoveryLifecycleRejection,
-    DiscoveryLifecycleState,
-    DiscoveryTransition,
-    LostDiscovery,
-    RecoveryEvidence,
-    RecoveryEvidenceKind,
-    fragment_digest,
-)
 from wuxia.domain.discoveries.contests import (
     CandidateScore,
     ContestOutcome,
@@ -35,6 +24,17 @@ from wuxia.domain.discoveries.legendary import (
     LegendaryPolarity,
     LegendaryStatus,
     LegendaryTradeoff,
+)
+from wuxia.domain.discoveries.lifecycle import (
+    DiscoveryFragment,
+    DiscoveryLifecycle,
+    DiscoveryLifecycleRejection,
+    DiscoveryLifecycleState,
+    DiscoveryTransition,
+    LostDiscovery,
+    RecoveryEvidence,
+    RecoveryEvidenceKind,
+    fragment_digest,
 )
 
 __all__ = [

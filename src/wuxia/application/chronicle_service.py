@@ -1,6 +1,7 @@
 """Application service for localized daily chronicle generation."""
-from collections.abc import Sequence
+
 import uuid
+from collections.abc import Sequence
 
 from wuxia.application.chronicle_pipeline import (
     ChronicleBudget,
@@ -24,7 +25,12 @@ from wuxia.infrastructure.ai.storyteller import (
 class ChronicleService:
     """Orchestrates style-aware, localized chronicle generation for one sect-day."""
 
-    def __init__(self, *, default_style: ChronicleStyle = ChronicleStyle.CLASSICAL, default_locale: str = "en-US") -> None:
+    def __init__(
+        self,
+        *,
+        default_style: ChronicleStyle = ChronicleStyle.CLASSICAL,
+        default_locale: str = "en-US",
+    ) -> None:
         self._default_style = default_style
         self._default_locale = default_locale
         self._pipeline = ChroniclePipeline(

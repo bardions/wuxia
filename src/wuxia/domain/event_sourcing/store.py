@@ -1,4 +1,5 @@
 """Event storage interfaces and in-memory implementation."""
+
 from abc import ABC, abstractmethod
 from collections import defaultdict
 
@@ -17,8 +18,7 @@ class IEventStore(ABC):
     """Append-only event store contract."""
 
     @abstractmethod
-    async def append(self, event: WorldEvent, *, expected_version: int | None = None) -> None:
-        ...
+    async def append(self, event: WorldEvent, *, expected_version: int | None = None) -> None: ...
 
     @abstractmethod
     async def append_many(
@@ -26,16 +26,13 @@ class IEventStore(ABC):
         events: list[WorldEvent],
         *,
         expected_version: int | None = None,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
-    async def read_stream(self, stream_id: str) -> list[WorldEvent]:
-        ...
+    async def read_stream(self, stream_id: str) -> list[WorldEvent]: ...
 
     @abstractmethod
-    async def read_since_global_position(self, after_position: int) -> list[WorldEvent]:
-        ...
+    async def read_since_global_position(self, after_position: int) -> list[WorldEvent]: ...
 
 
 class InMemoryEventStore(IEventStore):

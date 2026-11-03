@@ -6,19 +6,17 @@ Validates:
 - Deterministic event generation and outbox lag under cohort scaling.
 - Failure isolation and execution latency boundaries.
 """
+
 from __future__ import annotations
 
 import time
 import uuid
 from datetime import UTC, datetime
-from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
-from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
 from wuxia.domain.sect.models import SectTier
-from wuxia.domain.sect.npc_cycles import NpcDecisionKind, derive_npc_daily_decision
+from wuxia.domain.sect.npc_cycles import derive_npc_daily_decision
 from wuxia.domain.sect.rival_sects import RivalSect
 
 
@@ -40,7 +38,7 @@ def _generate_synthetic_cohort(size: int) -> tuple[list[RivalSect], list[uuid.UU
         rival_sects.append(
             RivalSect(
                 id=uuid.uuid4(),
-                name=f"Rival Sect {i+1} of the Nine Peaks",
+                name=f"Rival Sect {i + 1} of the Nine Peaks",
                 tier=SectTier.EARTH if i % 2 == 0 else SectTier.MORTAL,
                 doctrine=doctrines[i % len(doctrines)],
                 aggression=0.3 + (i % 7) * 0.1,
@@ -79,7 +77,9 @@ def test_npc_decision_generation_scaling_throughput(cohort_size: int) -> None:
 
     assert total_decisions > 0
     # Strict determinism: Replaying the first decision with identical inputs yields exact match
-    replay_check = derive_npc_daily_decision(rival_sect=rival_sects[0], simulation_day=simulation_day)
+    replay_check = derive_npc_daily_decision(
+        rival_sect=rival_sects[0], simulation_day=simulation_day
+    )
     assert replay_check == decisions[0]
 
     # Performance boundary: In pure Python, generating 500+ decisions should complete in under 50ms

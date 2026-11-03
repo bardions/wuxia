@@ -1,4 +1,5 @@
 """Materialize clean treaty fulfillment as canonical per-signatory events."""
+
 from __future__ import annotations
 
 import uuid
@@ -17,7 +18,6 @@ from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.realm_history import TreatyORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
-
 
 TREATY_FULFILLMENT_NAMESPACE = uuid.UUID("9e8d5be8-aea0-4cd1-a624-30bb8e7e8a20")
 
@@ -51,14 +51,21 @@ async def fulfill_due_treaties(
         return 0
     effective_now = now or datetime.now(UTC)
     rows = (
-        await session.execute(
-            select(TreatyORM)
-            .where(TreatyORM.status == TreatyStatus.ACTIVE.value, TreatyORM.expires_at <= effective_now)
-            .order_by(TreatyORM.expires_at.asc(), TreatyORM.id.asc())
-            .with_for_update(skip_locked=True)
-            .limit(limit)
+        (
+            await session.execute(
+                select(TreatyORM)
+                .where(
+                    TreatyORM.status == TreatyStatus.ACTIVE.value,
+                    TreatyORM.expires_at <= effective_now,
+                )
+                .order_by(TreatyORM.expires_at.asc(), TreatyORM.id.asc())
+                .with_for_update(skip_locked=True)
+                .limit(limit)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     fulfilled_count = 0
     for row in rows:

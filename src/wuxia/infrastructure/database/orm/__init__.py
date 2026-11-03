@@ -78,13 +78,13 @@ from wuxia.infrastructure.database.orm.stories import (
     StoryORM,  # must precede EventORM (deferred FK)
 )
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
+from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.database.orm.world_history import (
     FutureGenerationImpactORM,
     WorldHistoryEvidenceORM,
     WorldHistoryLegacyORM,
 )
-from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 
 __all__ = [
     "HistoricalSiteORM",

@@ -36,9 +36,36 @@ class _MetricsServiceStub:
         assert start_date == date(2026, 9, 2)
         assert end_date == date(2026, 9, 4)
         return [
-            type("Point", (), {"metric_date": date(2026, 9, 2), "discoveries": 3, "drifts": 1, "composite_reveals": 2})(),
-            type("Point", (), {"metric_date": date(2026, 9, 3), "discoveries": 1, "drifts": 0, "composite_reveals": 1})(),
-            type("Point", (), {"metric_date": date(2026, 9, 4), "discoveries": 0, "drifts": 2, "composite_reveals": 0})(),
+            type(
+                "Point",
+                (),
+                {
+                    "metric_date": date(2026, 9, 2),
+                    "discoveries": 3,
+                    "drifts": 1,
+                    "composite_reveals": 2,
+                },
+            )(),
+            type(
+                "Point",
+                (),
+                {
+                    "metric_date": date(2026, 9, 3),
+                    "discoveries": 1,
+                    "drifts": 0,
+                    "composite_reveals": 1,
+                },
+            )(),
+            type(
+                "Point",
+                (),
+                {
+                    "metric_date": date(2026, 9, 4),
+                    "discoveries": 0,
+                    "drifts": 2,
+                    "composite_reveals": 0,
+                },
+            )(),
         ]
 
     async def sect_evolution_by_sect(self, *, start_date: date, end_date: date, limit: int):
@@ -74,7 +101,9 @@ class _MetricsServiceStub:
             )(),
         ]
 
-    async def sect_evolution_dashboard_summary(self, *, start_date: date, end_date: date, limit: int):
+    async def sect_evolution_dashboard_summary(
+        self, *, start_date: date, end_date: date, limit: int
+    ):
         assert start_date == date(2026, 9, 2)
         assert end_date == date(2026, 9, 4)
         assert limit == 2
@@ -105,7 +134,13 @@ class _MetricsServiceStub:
                         "unique_ip_hashes": 6,
                     },
                 )(),
-                "top_rising_sects": self.sect_evolution_by_sect(start_date=start_date, end_date=end_date, limit=10).__await__().__next__() if False else [
+                "top_rising_sects": self.sect_evolution_by_sect(
+                    start_date=start_date, end_date=end_date, limit=10
+                )
+                .__await__()
+                .__next__()
+                if False
+                else [
                     type(
                         "SectSummary",
                         (),
@@ -271,7 +306,9 @@ async def test_admin_sect_evolution_trend_endpoint_returns_time_buckets() -> Non
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/admin/events/metrics/sect-evolution-trend?start_date=2026-09-02&end_date=2026-09-04")
+            response = await client.get(
+                "/api/v1/admin/events/metrics/sect-evolution-trend?start_date=2026-09-02&end_date=2026-09-04"
+            )
         assert response.status_code == 200
         body = response.json()
         assert len(body) == 3
@@ -304,7 +341,9 @@ async def test_admin_sect_evolution_trend_endpoint_rejects_invalid_date_range() 
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/admin/events/metrics/sect-evolution-trend?start_date=2026-09-05&end_date=2026-09-04")
+            response = await client.get(
+                "/api/v1/admin/events/metrics/sect-evolution-trend?start_date=2026-09-05&end_date=2026-09-04"
+            )
         assert response.status_code == 400
         body = response.json()
         assert body["error"]["code"] == "INVALID_DATE_RANGE"
@@ -334,7 +373,9 @@ async def test_admin_sect_evolution_by_sect_endpoint_returns_comparison_rows() -
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/admin/events/metrics/sect-evolution-by-sect?start_date=2026-09-02&end_date=2026-09-04&limit=10")
+            response = await client.get(
+                "/api/v1/admin/events/metrics/sect-evolution-by-sect?start_date=2026-09-02&end_date=2026-09-04&limit=10"
+            )
         assert response.status_code == 200
         body = response.json()
         assert len(body) == 2
@@ -368,7 +409,9 @@ async def test_admin_sect_evolution_dashboard_endpoint_returns_ranked_summary() 
 
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            response = await client.get("/api/v1/admin/events/metrics/sect-evolution-dashboard?start_date=2026-09-02&end_date=2026-09-04&limit=2")
+            response = await client.get(
+                "/api/v1/admin/events/metrics/sect-evolution-dashboard?start_date=2026-09-02&end_date=2026-09-04&limit=2"
+            )
         assert response.status_code == 200
         body = response.json()
         assert body["total_sects"] == 2
@@ -444,4 +487,3 @@ async def test_admin_operational_dashboard_endpoint_returns_threshold_alert_view
         assert body["alerts"][1]["code"] == "CHRONICLE_FAILURE_RATE"
     finally:
         app.dependency_overrides.clear()
-

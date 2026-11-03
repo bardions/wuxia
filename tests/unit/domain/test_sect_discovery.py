@@ -1,10 +1,9 @@
 """
 Unit tests for Realm Discovery and Sect Recognition State Machine (ALPHA-21).
 """
+
 import uuid
 from datetime import UTC, datetime
-
-import pytest
 
 from wuxia.domain.sect.discovery import (
     SectDiscoveryDossier,
@@ -19,8 +18,14 @@ def test_derive_recognition_stage_thresholds():
     assert derive_recognition_stage(visibility_score=15.0) == SectRecognitionStage.RUMOR
     assert derive_recognition_stage(visibility_score=45.0) == SectRecognitionStage.RECOGNITION
     assert derive_recognition_stage(visibility_score=75.0) == SectRecognitionStage.DISCOVERY
-    assert derive_recognition_stage(visibility_score=20.0, has_contact_event=True) == SectRecognitionStage.CONTACT
-    assert derive_recognition_stage(visibility_score=20.0, has_active_relation=True) == SectRecognitionStage.RELATIONSHIP
+    assert (
+        derive_recognition_stage(visibility_score=20.0, has_contact_event=True)
+        == SectRecognitionStage.CONTACT
+    )
+    assert (
+        derive_recognition_stage(visibility_score=20.0, has_active_relation=True)
+        == SectRecognitionStage.RELATIONSHIP
+    )
 
 
 def test_advance_discovery_dossier_lifecycle():

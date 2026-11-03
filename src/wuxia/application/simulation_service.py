@@ -1157,10 +1157,7 @@ class DailySimulationWorker:
             return f"{discovery.tradition_name} crystallized from sustained school history."
         if discovery.discovery_type == "school" and discovery.school_name is not None:
             hall_name = discovery.hall_name or discovery.hall_key or "hall"
-            return (
-                f"{discovery.school_name} emerged from sustained "
-                f"{hall_name} history."
-            )
+            return f"{discovery.school_name} emerged from sustained {hall_name} history."
         if discovery.discovery_type == "hall" and discovery.hall_name is not None:
             milestone = discovery.milestone_event or "recorded achievement"
             return f"{discovery.hall_name} discovered through {milestone}."

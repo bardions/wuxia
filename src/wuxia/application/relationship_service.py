@@ -1,4 +1,5 @@
 """Application service for production relationship updates and story opportunity emission."""
+
 from __future__ import annotations
 
 import uuid
@@ -89,7 +90,9 @@ class RelationshipService:
         if target_agent_id is not None:
             stmt = stmt.where(RelationshipChangeORM.target_agent_id == target_agent_id)
 
-        stmt = stmt.order_by(RelationshipChangeORM.occurred_at.desc(), RelationshipChangeORM.id.desc())
+        stmt = stmt.order_by(
+            RelationshipChangeORM.occurred_at.desc(), RelationshipChangeORM.id.desc()
+        )
         stmt = stmt.offset(offset).limit(limit)
 
         result = await self._session.execute(stmt)

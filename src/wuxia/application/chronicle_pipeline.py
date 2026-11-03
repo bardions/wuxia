@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Sequence
 
 from wuxia.domain.chronicle import FactSet, MemoryFactRecord, enforce_grounding
 from wuxia.domain.culture.voice import VoiceDirective
@@ -26,7 +26,6 @@ from wuxia.infrastructure.ai.storyteller import (
     StorytellerError,
     generate_daily_chronicle,
 )
-
 
 _logger = logging.getLogger(__name__)
 
@@ -228,9 +227,7 @@ class ChroniclePipeline:
         )
         selected = self._fit_budget(prioritized)
         selected_participant_ids = {
-            participant.agent_id
-            for item in selected
-            for participant in item.event.participants
+            participant.agent_id for item in selected for participant in item.event.participants
         }
         selected_memories = self._select_memories(
             candidate_memories,
@@ -464,11 +461,11 @@ class ChroniclePipeline:
         if not events or self.budget.max_memories <= 0:
             return []
         event_by_id = {event.id: event for event in events}
-        participants = agent_ids if agent_ids is not None else {
-            participant.agent_id
-            for event in events
-            for participant in event.participants
-        }
+        participants = (
+            agent_ids
+            if agent_ids is not None
+            else {participant.agent_id for event in events for participant in event.participants}
+        )
         candidates = [
             memory
             for memory in self._normalize_memories(memories)
@@ -539,17 +536,18 @@ class ChroniclePipeline:
                     participant.agent_id for participant in item.event.participants
                 } - selected_participants
                 coverage_bonus = (
-                    (3.0 if item.event.event_type not in selected_types else 0.0)
-                    + min(3, len(new_participants)) * 2.0
+                    3.0 if item.event.event_type not in selected_types else 0.0
+                ) + min(3, len(new_participants)) * 2.0
+                fitting.append(
+                    (
+                        item.score + coverage_bonus,
+                        item.score,
+                        item.event.occurred_at,
+                        str(item.event.id),
+                        item,
+                        fact_size,
+                    )
                 )
-                fitting.append((
-                    item.score + coverage_bonus,
-                    item.score,
-                    item.event.occurred_at,
-                    str(item.event.id),
-                    item,
-                    fact_size,
-                ))
             if not fitting:
                 if not selected and remaining:
                     item = min(
@@ -561,14 +559,21 @@ class ChroniclePipeline:
                             str(candidate.event.id),
                         ),
                     )
-                    selected.append(replace(
-                        item,
-                        reasons=(*item.reasons, "single_event_preserved_over_budget"),
-                    ))
+                    selected.append(
+                        replace(
+                            item,
+                            reasons=(*item.reasons, "single_event_preserved_over_budget"),
+                        )
+                    )
                 break
-            fitting.sort(key=lambda candidate: (
-                -candidate[0], -candidate[1], candidate[2], candidate[3],
-            ))
+            fitting.sort(
+                key=lambda candidate: (
+                    -candidate[0],
+                    -candidate[1],
+                    candidate[2],
+                    candidate[3],
+                )
+            )
             _, _, _, _, chosen, fact_size = fitting[0]
             coverage_bonus = max(
                 0.0,
@@ -637,20 +642,18 @@ class ChroniclePipeline:
             if not summary:
                 continue
             summary = self._truncate_words(summary, 24)
-            summary = (
-                summary.replace("|", "/")
-                .replace("<", "(")
-                .replace(">", ")")
-            )
+            summary = summary.replace("|", "/").replace("<", "(").replace(">", ")")
             if len(summary) > 200:
                 summary = summary[:197].rsplit(" ", 1)[0] + "..."
-            facts.append(MemoryFactRecord(
-                memory_id=memory.memory_id,
-                agent_id=memory.agent_id,
-                agent_name=agent_name,
-                source_event_id=memory.event_id,
-                summary=summary,
-            ))
+            facts.append(
+                MemoryFactRecord(
+                    memory_id=memory.memory_id,
+                    agent_id=memory.agent_id,
+                    agent_name=agent_name,
+                    source_event_id=memory.event_id,
+                    summary=summary,
+                )
+            )
         return facts
 
     def _render_fallback_daily(
@@ -713,7 +716,10 @@ class ChroniclePipeline:
         sect_evolution: SectEvolutionSignal | None = None,
         regional_influence: Sequence[RegionalInfluenceMap] | None = None,
     ) -> tuple[str, str, str, str, str, str]:
-        """Derive deterministic structured facts and forward-looking anticipation hooks for the day."""
+        (
+            'Derive deterministic structured facts and forward-looking an'
+            'ticipation hooks for the day.'
+        )
         primary_event = events[0] if events else None
         ctx = (
             primary_event.context
@@ -742,7 +748,9 @@ class ChroniclePipeline:
         elif isinstance(ctx.get("consequence"), str) and ctx.get("consequence"):
             what_changed = str(ctx.get("consequence"))
         elif primary_event is not None:
-            what_changed = f"A {primary_event.event_type.value.replace('_', ' ')} event was recorded."
+            what_changed = (
+                f"A {primary_event.event_type.value.replace('_', ' ')} event was recorded."
+            )
         else:
             what_changed = "No event was recorded for this day."
 
@@ -1347,7 +1355,7 @@ class ChroniclePipeline:
                     score=int(getattr(relationship, "score", 0)),
                     relationship_type=str(getattr(relationship, "relationship_type", "neutral")),
                     previous_type=(
-                        str(getattr(relationship, "previous_type"))
+                        str(relationship.previous_type)
                         if getattr(relationship, "previous_type", None) is not None
                         else None
                     ),

@@ -1,17 +1,18 @@
 """
 Expeditions and Ancient Ruins domain module (Living Realm Phase 7 / ALPHA-22).
 """
+
 from __future__ import annotations
 
 from wuxia.domain.expeditions.ruins import (
-    ExpeditionOutcome,
-    ExpeditionSectProfile,
     CombatantProfile,
-    MasteryProfile,
-    MentorshipProfile,
+    ExpeditionOutcome,
     ExpeditionResolution,
+    ExpeditionSectProfile,
     ExpeditionStrategy,
     KnowledgeArtifact,
+    MasteryProfile,
+    MentorshipProfile,
     RuinDangerTier,
     RuinSpec,
     RuinStage,

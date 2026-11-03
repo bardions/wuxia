@@ -1,4 +1,5 @@
 """Unit tests for deterministic rival sect event generation."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -7,10 +8,10 @@ from wuxia.domain.sect.rival_sects import (
     AgentInteractionType,
     FeudResolution,
     InterSectRelation,
+    RecruitmentTier,
     RivalSect,
     RivalSectDisposition,
     RivalSectEventType,
-    RecruitmentTier,
     create_feud_resolution_daily_event,
     create_feud_resolution_event,
     derive_disposition,
@@ -81,7 +82,9 @@ def test_generate_daily_rival_events_covers_all_interaction_lanes():
     assert RivalSectEventType.TRADE in kinds
     assert RivalSectEventType.ESPIONAGE in kinds
     assert RivalSectEventType.COMPETITION in kinds
-    competition = next(event for event in events if event.event_type is RivalSectEventType.COMPETITION)
+    competition = next(
+        event for event in events if event.event_type is RivalSectEventType.COMPETITION
+    )
     assert competition.payload["recruitment_tier"] in {tier.value for tier in RecruitmentTier}
     assert 1.0 <= competition.payload["prestige_multiplier"] <= 1.5
 
@@ -105,7 +108,9 @@ def test_generate_agent_interactions_maps_event_type_to_agent_task():
 
 
 def test_generate_daily_rival_events_creates_retaliation_after_espionage_pressure():
-    relation = _relation(relation_score=-32, trust_score=8, espionage_pressure=0.85, competition_focus=0.9)
+    relation = _relation(
+        relation_score=-32, trust_score=8, espionage_pressure=0.85, competition_focus=0.9
+    )
     rival = _rival(cunning=0.9, martial_pressure=0.8)
 
     events = generate_daily_rival_events(
@@ -121,7 +126,9 @@ def test_generate_daily_rival_events_creates_retaliation_after_espionage_pressur
 
 
 def test_generate_daily_rival_events_creates_public_feud_after_retaliation_pressure():
-    relation = _relation(relation_score=-58, trust_score=-12, espionage_pressure=0.88, competition_focus=0.95)
+    relation = _relation(
+        relation_score=-58, trust_score=-12, espionage_pressure=0.88, competition_focus=0.95
+    )
     rival = _rival(cunning=0.9, martial_pressure=0.85)
 
     events = generate_daily_rival_events(
@@ -136,7 +143,9 @@ def test_generate_daily_rival_events_creates_public_feud_after_retaliation_press
 
 
 def test_generate_daily_rival_events_creates_sect_conflict_after_feud_pressure():
-    relation = _relation(relation_score=-75, trust_score=-25, espionage_pressure=0.95, competition_focus=0.98)
+    relation = _relation(
+        relation_score=-75, trust_score=-25, espionage_pressure=0.95, competition_focus=0.98
+    )
     rival = _rival(cunning=0.95, martial_pressure=0.92)
 
     events = generate_daily_rival_events(

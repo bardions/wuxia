@@ -1,4 +1,5 @@
 """Repository ports for FastAPI application services."""
+
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
@@ -16,7 +17,9 @@ from wuxia.infrastructure.database.orm.stories import StoryORM
 
 
 class PlayerRepository(Protocol):
-    async def get(self, *, player_id: uuid.UUID | None, username: str | None) -> PlayerORM | None: ...
+    async def get(
+        self, *, player_id: uuid.UUID | None, username: str | None
+    ) -> PlayerORM | None: ...
 
 
 class AgentRepository(Protocol):
@@ -110,7 +113,9 @@ class QiAllocationRepository(Protocol):
 
 
 class SectActionIdempotencyRepository(Protocol):
-    async def list_active(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> Sequence[SectActionIdempotencyORM]: ...
+    async def list_active(
+        self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> Sequence[SectActionIdempotencyORM]: ...
 
     async def complete_due(self, *, now: datetime, limit: int) -> int: ...
 

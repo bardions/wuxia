@@ -128,7 +128,7 @@ export function AppShell({
         <div
           role="status"
           aria-live="polite"
-          className="sticky top-0 z-50 flex items-center justify-center gap-2 border-b border-[var(--gold)] bg-[linear-gradient(90deg,rgba(28,24,18,0.98),rgba(36,28,16,0.98))] px-4 py-1.5 text-center text-xs text-[var(--gold)] backdrop-blur-md"
+          className="ink-surface sticky top-0 z-50 flex items-center justify-center gap-2 border-b border-[var(--gold)] bg-[linear-gradient(90deg,rgba(28,24,18,0.98),rgba(36,28,16,0.98))] px-4 py-1.5 text-center text-xs text-[var(--gold)] backdrop-blur-md"
         >
           <Sparkles className="h-3.5 w-3.5 animate-pulse" />
           <span className="font-serif italic font-medium">

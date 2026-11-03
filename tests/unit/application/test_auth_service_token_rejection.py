@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -37,7 +37,7 @@ class _AuthSessionStub:
 
 @pytest.mark.asyncio
 async def test_authenticate_access_token_rejects_inactive_user() -> None:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     user_id = uuid.uuid4()
     player_id = uuid.uuid4()
     session_id = uuid.uuid4()
@@ -65,7 +65,7 @@ async def test_authenticate_access_token_rejects_inactive_user() -> None:
 
 @pytest.mark.asyncio
 async def test_authenticate_access_token_rejects_revoked_family() -> None:
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     user_id = uuid.uuid4()
     player_id = uuid.uuid4()
     session_id = uuid.uuid4()

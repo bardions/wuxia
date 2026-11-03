@@ -18,6 +18,7 @@ Each candidate ActionType accumulates a score from four independent signals:
 The candidate with the highest total score becomes the Decision.
 Tie-breaking is deterministic (ActionType enum order).
 """
+
 import random
 import uuid
 from dataclasses import dataclass
@@ -44,56 +45,56 @@ from wuxia.domain.agents.perception import StimulusType
 
 # How strongly each stimulus pushes toward an action
 _STIMULUS_ACTION: dict[tuple[StimulusType, ActionType], float] = {
-    (StimulusType.SECT_QI_LOW,          ActionType.MEDITATE):          1.5,
-    (StimulusType.SECT_QI_ABUNDANT,     ActionType.SEEK_BREAKTHROUGH):  1.2,
-    (StimulusType.SECT_QI_ABUNDANT,     ActionType.TRAIN):              0.8,
-    (StimulusType.BREAKTHROUGH_READY,   ActionType.SEEK_BREAKTHROUGH):  2.0,
-    (StimulusType.SKILL_MASTERY_CLOSE,  ActionType.TRAIN):              2.0,
-    (StimulusType.RIVAL_PRESENT,        ActionType.CHALLENGE):          1.8,
-    (StimulusType.RIVAL_PRESENT,        ActionType.FORGE_ALLIANCE):    -0.5,  # rivals don't ally
-    (StimulusType.AGENT_THREATENED,     ActionType.FORGE_ALLIANCE):     1.0,
-    (StimulusType.RECENT_BETRAYAL,      ActionType.CHALLENGE):          1.5,
-    (StimulusType.RECENT_ALLIANCE,      ActionType.FORGE_ALLIANCE):     1.2,
-    (StimulusType.RECENT_ALLIANCE,      ActionType.MENTOR):             0.8,
-    (StimulusType.BUILDING_AVAILABLE,   ActionType.TRAIN):              1.0,
-    (StimulusType.BUILDING_AVAILABLE,   ActionType.MEDITATE):           0.6,
-    (StimulusType.GOAL_URGENT,          ActionType.SEEK_BREAKTHROUGH):  1.0,
+    (StimulusType.SECT_QI_LOW, ActionType.MEDITATE): 1.5,
+    (StimulusType.SECT_QI_ABUNDANT, ActionType.SEEK_BREAKTHROUGH): 1.2,
+    (StimulusType.SECT_QI_ABUNDANT, ActionType.TRAIN): 0.8,
+    (StimulusType.BREAKTHROUGH_READY, ActionType.SEEK_BREAKTHROUGH): 2.0,
+    (StimulusType.SKILL_MASTERY_CLOSE, ActionType.TRAIN): 2.0,
+    (StimulusType.RIVAL_PRESENT, ActionType.CHALLENGE): 1.8,
+    (StimulusType.RIVAL_PRESENT, ActionType.FORGE_ALLIANCE): -0.5,  # rivals don't ally
+    (StimulusType.AGENT_THREATENED, ActionType.FORGE_ALLIANCE): 1.0,
+    (StimulusType.RECENT_BETRAYAL, ActionType.CHALLENGE): 1.5,
+    (StimulusType.RECENT_ALLIANCE, ActionType.FORGE_ALLIANCE): 1.2,
+    (StimulusType.RECENT_ALLIANCE, ActionType.MENTOR): 0.8,
+    (StimulusType.BUILDING_AVAILABLE, ActionType.TRAIN): 1.0,
+    (StimulusType.BUILDING_AVAILABLE, ActionType.MEDITATE): 0.6,
+    (StimulusType.GOAL_URGENT, ActionType.SEEK_BREAKTHROUGH): 1.0,
 }
 
 # How strongly each goal type drives each action
 _GOAL_ACTION: dict[tuple[GoalType, ActionType], float] = {
     (GoalType.ADVANCE_CULTIVATION, ActionType.SEEK_BREAKTHROUGH): 3.0,
-    (GoalType.ADVANCE_CULTIVATION, ActionType.MEDITATE):           1.0,
-    (GoalType.MASTER_SKILL,        ActionType.TRAIN):              3.0,
-    (GoalType.BUILD_ALLIANCE,      ActionType.FORGE_ALLIANCE):     3.0,
-    (GoalType.BUILD_ALLIANCE,      ActionType.MENTOR):             1.5,
-    (GoalType.ELIMINATE_RIVAL,     ActionType.CHALLENGE):          3.0,
-    (GoalType.ACCUMULATE_QI,       ActionType.MEDITATE):           2.5,
-    (GoalType.PROTECT_DISCIPLE,    ActionType.FORGE_ALLIANCE):     1.5,
-    (GoalType.PROTECT_DISCIPLE,    ActionType.PATROL):             2.0,
-    (GoalType.SEIZE_POWER,         ActionType.CHALLENGE):          2.5,
-    (GoalType.SEIZE_POWER,         ActionType.SEEK_BREAKTHROUGH):  1.5,
+    (GoalType.ADVANCE_CULTIVATION, ActionType.MEDITATE): 1.0,
+    (GoalType.MASTER_SKILL, ActionType.TRAIN): 3.0,
+    (GoalType.BUILD_ALLIANCE, ActionType.FORGE_ALLIANCE): 3.0,
+    (GoalType.BUILD_ALLIANCE, ActionType.MENTOR): 1.5,
+    (GoalType.ELIMINATE_RIVAL, ActionType.CHALLENGE): 3.0,
+    (GoalType.ACCUMULATE_QI, ActionType.MEDITATE): 2.5,
+    (GoalType.PROTECT_DISCIPLE, ActionType.FORGE_ALLIANCE): 1.5,
+    (GoalType.PROTECT_DISCIPLE, ActionType.PATROL): 2.0,
+    (GoalType.SEIZE_POWER, ActionType.CHALLENGE): 2.5,
+    (GoalType.SEIZE_POWER, ActionType.SEEK_BREAKTHROUGH): 1.5,
 }
 
 # How strongly each trait pushes each action (multiplied by trait value)
 _TRAIT_ACTION: dict[tuple[str, ActionType], float] = {
-    ("aggression",  ActionType.CHALLENGE):          2.0,
-    ("aggression",  ActionType.FORGE_ALLIANCE):    -1.0,
-    ("ambition",    ActionType.SEEK_BREAKTHROUGH):  2.0,
-    ("ambition",    ActionType.MEDITATE):           0.5,
-    ("loyalty",     ActionType.FORGE_ALLIANCE):     1.5,
-    ("loyalty",     ActionType.BETRAY):            -3.0,
-    ("caution",     ActionType.REST):               1.0,
-    ("caution",     ActionType.CHALLENGE):         -1.5,
-    ("diligence",   ActionType.TRAIN):              2.0,
-    ("diligence",   ActionType.REST):              -1.0,
-    ("cunning",     ActionType.BETRAY):             1.5,
-    ("cunning",     ActionType.FORGE_ALLIANCE):     0.5,
+    ("aggression", ActionType.CHALLENGE): 2.0,
+    ("aggression", ActionType.FORGE_ALLIANCE): -1.0,
+    ("ambition", ActionType.SEEK_BREAKTHROUGH): 2.0,
+    ("ambition", ActionType.MEDITATE): 0.5,
+    ("loyalty", ActionType.FORGE_ALLIANCE): 1.5,
+    ("loyalty", ActionType.BETRAY): -3.0,
+    ("caution", ActionType.REST): 1.0,
+    ("caution", ActionType.CHALLENGE): -1.5,
+    ("diligence", ActionType.TRAIN): 2.0,
+    ("diligence", ActionType.REST): -1.0,
+    ("cunning", ActionType.BETRAY): 1.5,
+    ("cunning", ActionType.FORGE_ALLIANCE): 0.5,
 }
 
 # How memories push actions (multiplied by emotional_weight)
 _MEMORY_ACTION: dict[tuple[MemoryType, ActionType], float] = {
-    (MemoryType.TRAUMA, ActionType.CHALLENGE): -1.0,   # past trauma makes agents wary
+    (MemoryType.TRAUMA, ActionType.CHALLENGE): -1.0,  # past trauma makes agents wary
     (MemoryType.TRAUMA, ActionType.REST): 0.8,
     (MemoryType.GRUDGE, ActionType.CHALLENGE): 2.0,
     (MemoryType.GRUDGE, ActionType.FORGE_ALLIANCE): -1.5,
@@ -105,7 +106,7 @@ _MEMORY_ACTION: dict[tuple[MemoryType, ActionType], float] = {
     (MemoryType.BOND, ActionType.FORGE_ALLIANCE): 1.5,
     (MemoryType.FRIENDSHIP, ActionType.FORGE_ALLIANCE): 1.7,
     (MemoryType.BOND, ActionType.MENTOR): 1.0,
-    (MemoryType.OATH, ActionType.SEEK_BREAKTHROUGH): 1.5,   # oaths drive ambition
+    (MemoryType.OATH, ActionType.SEEK_BREAKTHROUGH): 1.5,  # oaths drive ambition
     (MemoryType.REVELATION, ActionType.TRAIN): 1.0,
     (MemoryType.TRAINING, ActionType.TRAIN): 1.1,
     (MemoryType.DEFEAT, ActionType.REST): 0.9,
@@ -125,9 +126,11 @@ _RECALL_PRESSURE: dict[MemoryType, float] = {
 # Candidate action builders
 # ---------------------------------------------------------------------------
 
+
 def _best_rival(agent: Agent) -> uuid.UUID | None:
     enemies = [
-        r for r in agent.relationships
+        r
+        for r in agent.relationships
         if r.relationship_type in (RelationshipType.RIVAL, RelationshipType.ENEMY)
     ]
     return min(enemies, key=lambda r: r.score).target_agent_id if enemies else None
@@ -135,7 +138,8 @@ def _best_rival(agent: Agent) -> uuid.UUID | None:
 
 def _best_ally_candidate(agent: Agent) -> uuid.UUID | None:
     neutrals = [
-        r for r in agent.relationships
+        r
+        for r in agent.relationships
         if r.relationship_type == RelationshipType.NEUTRAL and r.score >= 0
     ]
     return max(neutrals, key=lambda r: r.score).target_agent_id if neutrals else None
@@ -151,8 +155,12 @@ def _best_skill_to_train(agent: Agent) -> uuid.UUID | None:
 # Core scoring
 # ---------------------------------------------------------------------------
 
+
 def _goal_conflict_penalty(agent: Agent, action_type: ActionType) -> float:
-    """Reduce action scores when a high-severity conflict makes the current action internally inconsistent."""
+    (
+        'Reduce action scores when a high-severity conflict makes the'
+        ' current action internally inconsistent.'
+    )
     conflicts = GoalEngine().detect_conflicts(agent)
     if not conflicts:
         return 0.0
@@ -229,11 +237,13 @@ def _score_action(
 # Decision
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class Decision:
     """The output of decide() — a scored action ready to execute."""
-    action:     Action
-    all_scores: dict[ActionType, float]   # for logging / transparency
+
+    action: Action
+    all_scores: dict[ActionType, float]  # for logging / transparency
 
 
 def decide(
@@ -284,9 +294,7 @@ def decide(
     )
 
 
-def _build_action(
-    action_type: ActionType, agent: Agent, score: float
-) -> Action | None:
+def _build_action(action_type: ActionType, agent: Agent, score: float) -> Action | None:
     """
     Attempt to construct an Action.  Returns None if prerequisites are unmet.
     (e.g. CHALLENGE needs a rival; TRAIN needs a skill.)

@@ -27,14 +27,16 @@ class MomentumAction(StrEnum):
     SECT_PROJECT = "sect_project"
 
 
-EXECUTABLE_MOMENTUM_ACTIONS = frozenset({
-    MomentumAction.TRAIN_DISCIPLE,
-    MomentumAction.EXPEDITION,
-    MomentumAction.SPLIT_EXPEDITION,
-    MomentumAction.GROUPED_EXPEDITION,
-    MomentumAction.PRESTIGE_CONTEST,
-    MomentumAction.RESEARCH,
-})
+EXECUTABLE_MOMENTUM_ACTIONS = frozenset(
+    {
+        MomentumAction.TRAIN_DISCIPLE,
+        MomentumAction.EXPEDITION,
+        MomentumAction.SPLIT_EXPEDITION,
+        MomentumAction.GROUPED_EXPEDITION,
+        MomentumAction.PRESTIGE_CONTEST,
+        MomentumAction.RESEARCH,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -47,11 +49,11 @@ class MomentumBudget:
     def __post_init__(self) -> None:
         self.current = clamp_momentum(self.current)
 
-    def spend(self, amount: float) -> "MomentumBudget":
+    def spend(self, amount: float) -> MomentumBudget:
         remaining = clamp_momentum(self.current - amount)
         return MomentumBudget(current=remaining, cap=self.cap)
 
-    def add(self, amount: float) -> "MomentumBudget":
+    def add(self, amount: float) -> MomentumBudget:
         next_value = clamp_momentum(self.current + amount)
         return MomentumBudget(current=next_value, cap=self.cap)
 
@@ -137,13 +139,27 @@ def momentum_action_costs() -> dict[str, float]:
     """Return the default alpha costs for the canonical action families."""
 
     return {
-        MomentumAction.TRAIN_DISCIPLE.value: calculate_momentum_cost(action=MomentumAction.TRAIN_DISCIPLE),
+        MomentumAction.TRAIN_DISCIPLE.value: calculate_momentum_cost(
+            action=MomentumAction.TRAIN_DISCIPLE
+        ),
         MomentumAction.EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.EXPEDITION),
-        MomentumAction.SPLIT_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.SPLIT_EXPEDITION),
-        MomentumAction.GROUPED_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.GROUPED_EXPEDITION),
-        MomentumAction.PRESTIGE_CONTEST.value: calculate_momentum_cost(action=MomentumAction.PRESTIGE_CONTEST),
+        MomentumAction.SPLIT_EXPEDITION.value: calculate_momentum_cost(
+            action=MomentumAction.SPLIT_EXPEDITION
+        ),
+        MomentumAction.GROUPED_EXPEDITION.value: calculate_momentum_cost(
+            action=MomentumAction.GROUPED_EXPEDITION
+        ),
+        MomentumAction.PRESTIGE_CONTEST.value: calculate_momentum_cost(
+            action=MomentumAction.PRESTIGE_CONTEST
+        ),
         MomentumAction.RESEARCH.value: calculate_momentum_cost(action=MomentumAction.RESEARCH),
-        MomentumAction.ELITE_TRAINING.value: calculate_momentum_cost(action=MomentumAction.ELITE_TRAINING),
-        MomentumAction.MAJOR_EXPEDITION.value: calculate_momentum_cost(action=MomentumAction.MAJOR_EXPEDITION),
-        MomentumAction.SECT_PROJECT.value: calculate_momentum_cost(action=MomentumAction.SECT_PROJECT),
+        MomentumAction.ELITE_TRAINING.value: calculate_momentum_cost(
+            action=MomentumAction.ELITE_TRAINING
+        ),
+        MomentumAction.MAJOR_EXPEDITION.value: calculate_momentum_cost(
+            action=MomentumAction.MAJOR_EXPEDITION
+        ),
+        MomentumAction.SECT_PROJECT.value: calculate_momentum_cost(
+            action=MomentumAction.SECT_PROJECT
+        ),
     }

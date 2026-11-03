@@ -1,4 +1,5 @@
 """Deterministic NPC sect decision-cycle foundation."""
+
 from __future__ import annotations
 
 import hashlib
@@ -31,12 +32,20 @@ def derive_npc_daily_decision(
 ) -> NpcDecision:
     """Derive one replay-stable NPC action from canonical traits and simulation time."""
     signals = {
-        NpcDecisionKind.DIPLOMACY.value: max(0.0, rival_sect.commerce * 0.7 + (1.0 - rival_sect.aggression) * 0.3),
-        NpcDecisionKind.TRADE.value: max(0.0, rival_sect.commerce * 0.8 + rival_sect.qi_reserve / 10000.0),
-        NpcDecisionKind.ESPIONAGE.value: max(0.0, rival_sect.cunning * 0.75 + rival_sect.aggression * 0.25),
-        NpcDecisionKind.COMPETITION.value: max(0.0, rival_sect.martial_pressure * 0.75 + rival_sect.aggression * 0.25),
+        NpcDecisionKind.DIPLOMACY.value: max(
+            0.0, rival_sect.commerce * 0.7 + (1.0 - rival_sect.aggression) * 0.3
+        ),
+        NpcDecisionKind.TRADE.value: max(
+            0.0, rival_sect.commerce * 0.8 + rival_sect.qi_reserve / 10000.0
+        ),
+        NpcDecisionKind.ESPIONAGE.value: max(
+            0.0, rival_sect.cunning * 0.75 + rival_sect.aggression * 0.25
+        ),
+        NpcDecisionKind.COMPETITION.value: max(
+            0.0, rival_sect.martial_pressure * 0.75 + rival_sect.aggression * 0.25
+        ),
     }
-    digest = hashlib.sha256(f"{rival_sect.id}:{simulation_day}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{rival_sect.id}:{simulation_day}".encode()).digest()
     rotation = int.from_bytes(digest[:4], "big") % len(signals)
     ranked = sorted(signals.items(), key=lambda item: (-item[1], item[0]))
     selected_key, selected_score = ranked[rotation % len(ranked)]

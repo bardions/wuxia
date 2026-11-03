@@ -7,14 +7,14 @@ Features:
 - Dynamic upset detection and narrative generation.
 - Scaled prestige distributions and relationship/memory consequence generation.
 """
+
 from __future__ import annotations
 
-import math
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 
-from wuxia.domain.cultivation import CultivationRealmTier, calculate_combat_power
+from wuxia.domain.cultivation import CultivationRealmTier
 
 
 class TournamentFormat(StrEnum):
@@ -92,26 +92,55 @@ def resolve_tournament_match(
     roll_b = max(-0.05, min(0.05, float(seeded_roll_b)))
 
     if tournament_format == TournamentFormat.MARTIAL_CIRCUIT:
-        score_a = participant_a.base_combat_power * (1.0 + participant_a.morale_bonus) * (1.0 + roll_a)
-        score_b = participant_b.base_combat_power * (1.0 + participant_b.morale_bonus) * (1.0 + roll_b)
+        score_a = (
+            participant_a.base_combat_power * (1.0 + participant_a.morale_bonus) * (1.0 + roll_a)
+        )
+        score_b = (
+            participant_b.base_combat_power * (1.0 + participant_b.morale_bonus) * (1.0 + roll_b)
+        )
         action_verb = "struck with decisive martial intent against"
     else:
-        score_a = participant_a.debate_eloquence * (1.0 + participant_a.morale_bonus * 0.5) * (1.0 + roll_a)
-        score_b = participant_b.debate_eloquence * (1.0 + participant_b.morale_bonus * 0.5) * (1.0 + roll_b)
+        score_a = (
+            participant_a.debate_eloquence
+            * (1.0 + participant_a.morale_bonus * 0.5)
+            * (1.0 + roll_a)
+        )
+        score_b = (
+            participant_b.debate_eloquence
+            * (1.0 + participant_b.morale_bonus * 0.5)
+            * (1.0 + roll_b)
+        )
         action_verb = "out-argued the doctrinal premises of"
 
     if score_a >= score_b:
         winner = participant_a
         loser = participant_b
-        # An upset occurs if participant A had substantially lower base strength (>15% lower) but won due to roll/morale
-        base_a = participant_a.base_combat_power if tournament_format == TournamentFormat.MARTIAL_CIRCUIT else participant_a.debate_eloquence
-        base_b = participant_b.base_combat_power if tournament_format == TournamentFormat.MARTIAL_CIRCUIT else participant_b.debate_eloquence
+        # An upset occurs if participant A had substantially lower base strength (>15% lower) but
+        # won due to roll/morale
+        base_a = (
+            participant_a.base_combat_power
+            if tournament_format == TournamentFormat.MARTIAL_CIRCUIT
+            else participant_a.debate_eloquence
+        )
+        base_b = (
+            participant_b.base_combat_power
+            if tournament_format == TournamentFormat.MARTIAL_CIRCUIT
+            else participant_b.debate_eloquence
+        )
         is_upset = base_a < base_b * 0.85
     else:
         winner = participant_b
         loser = participant_a
-        base_a = participant_a.base_combat_power if tournament_format == TournamentFormat.MARTIAL_CIRCUIT else participant_a.debate_eloquence
-        base_b = participant_b.base_combat_power if tournament_format == TournamentFormat.MARTIAL_CIRCUIT else participant_b.debate_eloquence
+        base_a = (
+            participant_a.base_combat_power
+            if tournament_format == TournamentFormat.MARTIAL_CIRCUIT
+            else participant_a.debate_eloquence
+        )
+        base_b = (
+            participant_b.base_combat_power
+            if tournament_format == TournamentFormat.MARTIAL_CIRCUIT
+            else participant_b.debate_eloquence
+        )
         is_upset = base_b < base_a * 0.85
 
     round_title = round_kind.value.replace("_", " ").title()
@@ -155,7 +184,9 @@ def resolve_tournament_bracket(
     tid = tournament_id or uuid.uuid4()
     count = len(participants)
     if count not in (2, 4, 8):
-        raise ValueError(f"Tournament bracket requires exactly 2, 4, or 8 participants, got {count}.")
+        raise ValueError(
+            f"Tournament bracket requires exactly 2, 4, or 8 participants, got {count}."
+        )
 
     seed_values = seeds or [0.0] * (count * 2)
     current_tier = participants[:]
@@ -168,7 +199,11 @@ def resolve_tournament_bracket(
         else (
             [TournamentRoundKind.SEMI_FINAL, TournamentRoundKind.FINAL]
             if count == 4
-            else [TournamentRoundKind.QUARTER_FINAL, TournamentRoundKind.SEMI_FINAL, TournamentRoundKind.FINAL]
+            else [
+                TournamentRoundKind.QUARTER_FINAL,
+                TournamentRoundKind.SEMI_FINAL,
+                TournamentRoundKind.FINAL,
+            ]
         )
     )
 
@@ -202,7 +237,11 @@ def resolve_tournament_bracket(
     runner_up = final_match.loser
 
     # Prestige scaling by scope
-    scope_mult = 1.0 if scope == TournamentScope.LOCAL else (2.5 if scope == TournamentScope.REGIONAL else 6.0)
+    scope_mult = (
+        1.0
+        if scope == TournamentScope.LOCAL
+        else (2.5 if scope == TournamentScope.REGIONAL else 6.0)
+    )
     prestige_gains: dict[uuid.UUID, float] = {
         champion.sect_id: round(150.0 * scope_mult, 2),
         runner_up.sect_id: round(75.0 * scope_mult, 2),

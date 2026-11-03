@@ -286,8 +286,12 @@ class FactSet:
             ),
             relationships=tuple(relationship_facts),
             memories=tuple(
-                memory for memory in memories
-                if memory.memory_id and memory.agent_id and memory.source_event_id and memory.summary
+                memory
+                for memory in memories
+                if memory.memory_id
+                and memory.agent_id
+                and memory.source_event_id
+                and memory.summary
             ),
             allowed_terms=frozenset(_fold(t) for t in (*DEFAULT_TITLES, *allowed_terms)),
             vocabulary=frozenset(words),
@@ -423,19 +427,21 @@ class ChronicleGroundingValidator:
 
         folded_sentence = _fold(" ".join(sentence.split())).strip('"“” ')
         for memory in facts.memories:
-            exact_recollection = _fold(
-                f"{memory.agent_name} remembers: {memory.summary}"
-            ).strip('"“” ')
+            exact_recollection = _fold(f"{memory.agent_name} remembers: {memory.summary}").strip(
+                '"“” '
+            )
             if folded_sentence.rstrip(".!?…") == exact_recollection.rstrip(".!?…"):
                 return []
         lowered_sentence = _fold(sentence)
         if re.search(r"\b(?:remember(?:s|ed)?|recall(?:s|ed)?)\b", lowered_sentence):
-            return [GroundingViolation(
-                ViolationKind.UNKNOWN_MEMORY,
-                sentence,
-                sentence,
-                "memory claims must exactly match a selected, attributed memory fact",
-            )]
+            return [
+                GroundingViolation(
+                    ViolationKind.UNKNOWN_MEMORY,
+                    sentence,
+                    sentence,
+                    "memory claims must exactly match a selected, attributed memory fact",
+                )
+            ]
 
         def add(kind: ViolationKind, text: str, detail: str) -> None:
             found.append(GroundingViolation(kind, text, sentence, detail))

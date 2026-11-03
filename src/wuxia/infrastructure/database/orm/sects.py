@@ -1,23 +1,23 @@
 """Sect ORM model — Qi embedded directly (no separate pool table)."""
+
 import uuid
 from datetime import datetime
-from sqlalchemy import DateTime, String, Float, ForeignKey, Enum as PgEnum, JSON
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
-from wuxia.infrastructure.database.base import Base
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
+from wuxia.infrastructure.database.base import Base
 
 
 class SectORM(Base):
     __tablename__ = "sects"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     player_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("players.id", ondelete="CASCADE"),
-        nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     tier: Mapped[SectTier] = mapped_column(
@@ -35,7 +35,9 @@ class SectORM(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     momentum_current: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     momentum_cap: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
-    momentum_last_updated: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    momentum_last_updated: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     specialization: Mapped[SectSpecialization] = mapped_column(
         PgEnum(
             SectSpecialization,

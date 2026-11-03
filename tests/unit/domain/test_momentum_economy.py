@@ -8,7 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from wuxia.application.backend_services import SectActionService
-from wuxia.core.exceptions import DomainError, InsufficientMomentumError, RequestIdempotencyConflictError
+from wuxia.core.exceptions import (
+    DomainError,
+    InsufficientMomentumError,
+    RequestIdempotencyConflictError,
+)
 from wuxia.domain.momentum.models import (
     MomentumAction,
     calculate_daily_momentum,
@@ -19,7 +23,9 @@ from wuxia.domain.sect.models import SectTier
 
 
 def test_daily_momentum_generation_caps_at_100_percent() -> None:
-    generated = calculate_daily_momentum(activity_value=1000.0, activity_weight=2.0, sect_efficiency=0.0)
+    generated = calculate_daily_momentum(
+        activity_value=1000.0, activity_weight=2.0, sect_efficiency=0.0
+    )
     assert 0.0 <= generated <= 100.0
     assert generated == 100.0
 
@@ -62,6 +68,7 @@ def test_clamp_momentum_prevents_inflation() -> None:
 def test_sect_action_service_spends_momentum_without_touching_qi() -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
+
     async def fake_get(sect_id_arg, for_update=False):
         return SimpleNamespace(
             id=sect_id,
@@ -105,6 +112,7 @@ def test_sect_action_service_spends_momentum_without_touching_qi() -> None:
 def test_sect_action_service_rejects_underfunded_momentum() -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
+
     async def fake_get(sect_id_arg, for_update=False):
         return SimpleNamespace(
             id=sect_id,
@@ -207,6 +215,7 @@ def test_sect_action_preview_is_read_only_and_matches_server_owned_commit_quote(
 def test_sect_action_preview_reports_insufficient_momentum_without_projected_balance() -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
+
     async def fake_get(sect_id_arg, for_update=False):
         return SimpleNamespace(
             id=sect_id,
@@ -239,7 +248,9 @@ def test_sect_action_preview_reports_insufficient_momentum_without_projected_bal
         MomentumAction.SECT_PROJECT,
     ],
 )
-def test_reserved_momentum_actions_are_not_previewable_or_executable(action: MomentumAction) -> None:
+def test_reserved_momentum_actions_are_not_previewable_or_executable(
+    action: MomentumAction,
+) -> None:
     sect_id = uuid.uuid4()
     player_id = uuid.uuid4()
     sect = SimpleNamespace(
@@ -335,10 +346,20 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             return elder
 
     class _EventRepo:
-        async def list(self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int):
+        async def list(
+            self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int
+        ):
             return existing_events
 
-        async def create_training_event(self, *, sect_id: uuid.UUID, agent_id: uuid.UUID, context: dict, severity: float, occurred_at):
+        async def create_training_event(
+            self,
+            *,
+            sect_id: uuid.UUID,
+            agent_id: uuid.UUID,
+            context: dict,
+            severity: float,
+            occurred_at,
+        ):
             event_contexts.append(context)
             return SimpleNamespace(id=training_event_id)
 
@@ -517,16 +538,78 @@ def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload(
 @pytest.mark.parametrize(
     ("completed_actions", "response_kind", "expected_consequence", "expected_hook"),
     [
-        (0, "stay_with_them", "You stayed beside Mei after the exchange.", "The next gathering will show whether Mei trusts the elder enough to speak again."),
-        (0, "ask_what_they_saw", "You asked the elder what concerned him.", "Will Mei feel heard after Elder Ren explains his concern?"),
-        (0, "invite_them_to_speak", "You invited Mei to answer before the circle.", "Will the other disciples support Mei's account?"),
-        (3, "stay_with_them", "Mei returned from the valley with valuable spirit materials and a clear chart of neighboring boundaries.", ""),
-        (4, "stay_with_them", "You heard Mei privately before the circle decided how to present itself beyond the gate.", "Will Mei still want to speak when the first visitors arrive?"),
-        (4, "ask_what_they_saw", "The elder explained his concern, and Mei heard why he hesitated to choose one speaker.", "Will the elder make room for Mei's account before the gate opens?"),
-        (4, "invite_them_to_speak", "Mei answered before the circle, and the founding members listened before deciding how to open the gate.", "Whose voice will represent the sect when the wider realm answers?"),
-        (5, "stay_with_them", "The founding charter of Replay Sect has been officially sealed!", "Which person from the founding circle will you trust to meet the first visitor?"),
-        (5, "ask_what_they_saw", "The sacred oath of brotherhood is sworn!", "What will the circle choose to carry beyond the mountain gate?"),
-        (5, "invite_them_to_speak", "The great bell of dawn resounds across the mountain valleys!", "Whose voice will represent the sect when the wider realm answers?"),
+        (
+            0,
+            "stay_with_them",
+            "You stayed beside Mei after the exchange.",
+            "The next gathering will show whether Mei trusts the elder enough to speak again.",
+        ),
+        (
+            0,
+            "ask_what_they_saw",
+            "You asked the elder what concerned him.",
+            "Will Mei feel heard after Elder Ren explains his concern?",
+        ),
+        (
+            0,
+            "invite_them_to_speak",
+            "You invited Mei to answer before the circle.",
+            "Will the other disciples support Mei's account?",
+        ),
+        (
+            3,
+            "stay_with_them",
+            (
+                'Mei returned from the valley with valuable spirit materials '
+                'and a clear chart of neighboring boundaries.'
+            ),
+            "",
+        ),
+        (
+            4,
+            "stay_with_them",
+            (
+                'You heard Mei privately before the circle decided how to pre'
+                'sent itself beyond the gate.'
+            ),
+            "Will Mei still want to speak when the first visitors arrive?",
+        ),
+        (
+            4,
+            "ask_what_they_saw",
+            (
+                'The elder explained his concern, and Mei heard why he hesita'
+                'ted to choose one speaker.'
+            ),
+            "Will the elder make room for Mei's account before the gate opens?",
+        ),
+        (
+            4,
+            "invite_them_to_speak",
+            (
+                'Mei answered before the circle, and the founding members lis'
+                'tened before deciding how to open the gate.'
+            ),
+            "Whose voice will represent the sect when the wider realm answers?",
+        ),
+        (
+            5,
+            "stay_with_them",
+            "The founding charter of Replay Sect has been officially sealed!",
+            "Which person from the founding circle will you trust to meet the first visitor?",
+        ),
+        (
+            5,
+            "ask_what_they_saw",
+            "The sacred oath of brotherhood is sworn!",
+            "What will the circle choose to carry beyond the mountain gate?",
+        ),
+        (
+            5,
+            "invite_them_to_speak",
+            "The great bell of dawn resounds across the mountain valleys!",
+            "Whose voice will represent the sect when the wider realm answers?",
+        ),
     ],
 )
 def test_sect_action_service_writes_deterministic_reaction_fields(
@@ -576,10 +659,20 @@ def test_sect_action_service_writes_deterministic_reaction_fields(
             return elder
 
     class _EventRepo:
-        async def list(self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int):
+        async def list(
+            self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int
+        ):
             return existing_events
 
-        async def create_training_event(self, *, sect_id: uuid.UUID, agent_id: uuid.UUID, context: dict, severity: float, occurred_at):
+        async def create_training_event(
+            self,
+            *,
+            sect_id: uuid.UUID,
+            agent_id: uuid.UUID,
+            context: dict,
+            severity: float,
+            occurred_at,
+        ):
             created_context.update(context)
             return SimpleNamespace(id=uuid.uuid4())
 

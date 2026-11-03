@@ -3,6 +3,7 @@
 Transforms one triggering event into scheduled follow-up beats so events
 influence future events instead of remaining isolated.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -162,7 +163,9 @@ def _as_int(value: object) -> int:
         return 0
 
 
-def _normalize_specialization(specialization: SectSpecialization | str | None) -> SectSpecialization | None:
+def _normalize_specialization(
+    specialization: SectSpecialization | str | None,
+) -> SectSpecialization | None:
     if specialization is None:
         return None
     if isinstance(specialization, SectSpecialization):

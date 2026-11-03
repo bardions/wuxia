@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -18,7 +18,7 @@ from wuxia.infrastructure.ai.storyteller import ChronicleResult, ChronicleStyle
 def _event(*, event_type: EventType, severity: float, minutes: int) -> Event:
     event_id = uuid.uuid4()
     agent_id = uuid.uuid4()
-    occurred_at = datetime(2026, 9, 2, 9, 0, tzinfo=timezone.utc) + timedelta(minutes=minutes)
+    occurred_at = datetime(2026, 9, 2, 9, 0, tzinfo=UTC) + timedelta(minutes=minutes)
     return Event(
         id=event_id,
         sect_id=uuid.uuid4(),
@@ -49,7 +49,9 @@ def _sect_evolution_discovery_event(*, summary: str, stage: str, minutes: int) -
     return event
 
 
-def _sect_evolution_drift_event(*, summary: str, stage: str, prior_stage: str, minutes: int) -> Event:
+def _sect_evolution_drift_event(
+    *, summary: str, stage: str, prior_stage: str, minutes: int
+) -> Event:
     event = _event(event_type=EventType.DISCOVERY, severity=0.45, minutes=minutes)
     event.context = {
         "system": "sect_evolution",
@@ -64,7 +66,9 @@ def _sect_evolution_drift_event(*, summary: str, stage: str, prior_stage: str, m
     return event
 
 
-def _memory(*, agent_id: uuid.UUID, event_id: uuid.UUID, importance: float, emotion: float) -> MemorySignal:
+def _memory(
+    *, agent_id: uuid.UUID, event_id: uuid.UUID, importance: float, emotion: float
+) -> MemorySignal:
     return MemorySignal(
         agent_id=agent_id,
         event_id=event_id,
@@ -75,7 +79,9 @@ def _memory(*, agent_id: uuid.UUID, event_id: uuid.UUID, importance: float, emot
     )
 
 
-def _relationship(*, target_agent_id: uuid.UUID, event_id: uuid.UUID, score: int) -> RelationshipSignal:
+def _relationship(
+    *, target_agent_id: uuid.UUID, event_id: uuid.UUID, score: int
+) -> RelationshipSignal:
     return RelationshipSignal(
         agent_id=target_agent_id,
         target_agent_id=target_agent_id,
@@ -91,12 +97,20 @@ async def test_pipeline_fallback_and_budgets() -> None:
     first = _event(event_type=EventType.BREAKTHROUGH, severity=0.9, minutes=0)
     second = _event(event_type=EventType.TRAINING, severity=0.2, minutes=5)
 
-    memories = [_memory(agent_id=first.participants[0].agent_id, event_id=first.id, importance=0.9, emotion=0.8)]
-    relationships = [_relationship(target_agent_id=first.participants[0].agent_id, event_id=first.id, score=80)]
+    memories = [
+        _memory(
+            agent_id=first.participants[0].agent_id, event_id=first.id, importance=0.9, emotion=0.8
+        )
+    ]
+    relationships = [
+        _relationship(target_agent_id=first.participants[0].agent_id, event_id=first.id, score=80)
+    ]
     names = {first.participants[0].agent_id: "Lin Mei", second.participants[0].agent_id: "Han Zhen"}
 
     pipeline = ChroniclePipeline(
-        budget=ChronicleBudget(max_events=2, max_daily_words=70, max_journal_entries=2, max_journal_words=25)
+        budget=ChronicleBudget(
+            max_events=2, max_daily_words=70, max_journal_entries=2, max_journal_words=25
+        )
     )
     result = await pipeline.generate(
         events=[second, first],
@@ -178,7 +192,9 @@ async def test_pipeline_calls_storyteller_once_for_high_value_day(monkeypatch) -
 
 
 @pytest.mark.asyncio
-async def test_first_founding_scene_and_response_qualify_for_one_daily_chronicle_call(monkeypatch) -> None:
+async def test_first_founding_scene_and_response_qualify_for_one_daily_chronicle_call(
+    monkeypatch,
+) -> None:
     opening_scene = _event(event_type=EventType.RITUAL, severity=0.2, minutes=0)
     opening_scene.context = {
         "system": "founding_era",
@@ -272,15 +288,27 @@ async def test_event_budget_preserves_type_and_cast_coverage_deterministically()
     first = _event(event_type=EventType.TRAINING, severity=0.9, minutes=0)
     repeated = _event(event_type=EventType.TRAINING, severity=0.88, minutes=1)
     distinct = _event(event_type=EventType.DISCOVERY, severity=0.85, minutes=2)
-    repeated.participants = [EventParticipant(first.id, first.participants[0].agent_id, EventParticipantRole.INITIATOR)]
-    distinct.participants = [EventParticipant(distinct.id, uuid.UUID(int=700), EventParticipantRole.WITNESS)]
+    repeated.participants = [
+        EventParticipant(first.id, first.participants[0].agent_id, EventParticipantRole.INITIATOR)
+    ]
+    distinct.participants = [
+        EventParticipant(distinct.id, uuid.UUID(int=700), EventParticipantRole.WITNESS)
+    ]
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_fact_chars=9999))
 
     first_result = await pipeline.generate(
-        events=[first, repeated, distinct], memories=[], relationships=[], agent_names={}, allow_llm=False,
+        events=[first, repeated, distinct],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
     )
     replay_result = await pipeline.generate(
-        events=[distinct, repeated, first], memories=[], relationships=[], agent_names={}, allow_llm=False,
+        events=[distinct, repeated, first],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
     )
 
     assert first_result.selected_event_ids == replay_result.selected_event_ids
@@ -295,19 +323,31 @@ async def test_event_linked_memory_and_relationship_change_raise_that_events_pri
     routine = _event(event_type=EventType.TRAINING, severity=0.5, minutes=1)
     participant_id = remembered.participants[0].agent_id
     memory = MemorySignal(
-        agent_id=participant_id, event_id=remembered.id, summary="This lesson changed how Lin listens.",
-        importance=1.0, emotional_weight=0.9, memory_type="friendship",
-        memory_id=uuid.UUID(int=805), created_at=datetime(2026, 10, 1, tzinfo=UTC),
+        agent_id=participant_id,
+        event_id=remembered.id,
+        summary="This lesson changed how Lin listens.",
+        importance=1.0,
+        emotional_weight=0.9,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=805),
+        created_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     relationship = RelationshipSignal(
-        agent_id=participant_id, target_agent_id=uuid.UUID(int=806), score=32,
-        relationship_type="friend", previous_type="neutral", last_event_id=remembered.id,
+        agent_id=participant_id,
+        target_agent_id=uuid.UUID(int=806),
+        score=32,
+        relationship_type="friend",
+        previous_type="neutral",
+        last_event_id=remembered.id,
     )
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1))
 
     result = await pipeline.generate(
-        events=[routine, remembered], memories=[memory], relationships=[relationship],
-        agent_names={}, allow_llm=False,
+        events=[routine, remembered],
+        memories=[memory],
+        relationships=[relationship],
+        agent_names={},
+        allow_llm=False,
     )
 
     assert result.selected_event_ids == (remembered.id,)
@@ -324,7 +364,11 @@ async def test_budget_skips_oversized_top_fact_and_keeps_later_compact_event() -
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_fact_chars=140))
 
     result = await pipeline.generate(
-        events=[oversized, compact], memories=[], relationships=[], agent_names={}, allow_llm=False,
+        events=[oversized, compact],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
     )
 
     assert compact.id in result.selected_event_ids
@@ -337,31 +381,65 @@ async def test_memory_shortlist_is_bounded_event_linked_and_independent_of_input
     first_agent, second_agent = event.participants[0].agent_id, uuid.UUID(int=701)
     event.participants.append(EventParticipant(event.id, second_agent, EventParticipantRole.TARGET))
     selected_memory = MemorySignal(
-        agent_id=first_agent, event_id=event.id, summary="The shared lesson stayed with Lin.",
-        importance=0.3, emotional_weight=0.2, memory_type="training",
-        memory_id=uuid.UUID(int=810), created_at=datetime(2026, 10, 1, tzinfo=UTC),
+        agent_id=first_agent,
+        event_id=event.id,
+        summary="The shared lesson stayed with Lin.",
+        importance=0.3,
+        emotional_weight=0.2,
+        memory_type="training",
+        memory_id=uuid.UUID(int=810),
+        created_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     linked_second = MemorySignal(
-        agent_id=second_agent, event_id=event.id, summary="Mei remembered being heard.",
-        importance=0.7, emotional_weight=0.8, memory_type="friendship",
-        memory_id=uuid.UUID(int=811), created_at=datetime(2026, 10, 1, tzinfo=UTC),
+        agent_id=second_agent,
+        event_id=event.id,
+        summary="Mei remembered being heard.",
+        importance=0.7,
+        emotional_weight=0.8,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=811),
+        created_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
     unrelated_important = MemorySignal(
-        agent_id=first_agent, event_id=uuid.UUID(int=999), summary="A much older and stronger memory.",
-        importance=1.0, emotional_weight=1.0, memory_type="triumph",
-        memory_id=uuid.UUID(int=812), created_at=datetime(2026, 10, 2, tzinfo=UTC),
+        agent_id=first_agent,
+        event_id=uuid.UUID(int=999),
+        summary="A much older and stronger memory.",
+        importance=1.0,
+        emotional_weight=1.0,
+        memory_type="triumph",
+        memory_id=uuid.UUID(int=812),
+        created_at=datetime(2026, 10, 2, tzinfo=UTC),
     )
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(
-        max_events=1, max_memories=2, max_memories_per_agent=1,
-        max_journal_entries=2,
-    ))
-    args = dict(events=[event], relationships=[], agent_names={first_agent: "Lin", second_agent: "Mei"}, allow_llm=False)
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1,
+            max_memories=2,
+            max_memories_per_agent=1,
+            max_journal_entries=2,
+        )
+    )
+    args = dict(
+        events=[event],
+        relationships=[],
+        agent_names={first_agent: "Lin", second_agent: "Mei"},
+        allow_llm=False,
+    )
 
-    result = await pipeline.generate(memories=[selected_memory, linked_second, unrelated_important], **args)
-    replay = await pipeline.generate(memories=[unrelated_important, linked_second, selected_memory], **args)
+    result = await pipeline.generate(
+        memories=[selected_memory, linked_second, unrelated_important], **args
+    )
+    replay = await pipeline.generate(
+        memories=[unrelated_important, linked_second, selected_memory], **args
+    )
 
-    assert result.selected_memory_ids == replay.selected_memory_ids == (uuid.UUID(int=811), uuid.UUID(int=810))
-    assert all("A much older and stronger memory" not in entry.text for entry in result.journal_entries)
+    assert (
+        result.selected_memory_ids
+        == replay.selected_memory_ids
+        == (uuid.UUID(int=811), uuid.UUID(int=810))
+    )
+    assert all(
+        "A much older and stronger memory" not in entry.text for entry in result.journal_entries
+    )
     assert {entry.agent_id for entry in result.journal_entries} == {first_agent, second_agent}
 
 
@@ -370,13 +448,21 @@ async def test_memory_without_source_event_is_not_selected_as_chronicle_evidence
     event = _event(event_type=EventType.TRAINING, severity=0.6, minutes=0)
     participant_id = event.participants[0].agent_id
     orphaned_memory = MemorySignal(
-        agent_id=participant_id, event_id=None,
+        agent_id=participant_id,
+        event_id=None,
         summary="A source-less memory must not be attributed to this event.",
-        importance=1.0, emotional_weight=1.0, memory_type="friendship",
-        memory_id=uuid.UUID(int=813), created_at=datetime(2026, 10, 2, tzinfo=UTC),
+        importance=1.0,
+        emotional_weight=1.0,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=813),
+        created_at=datetime(2026, 10, 2, tzinfo=UTC),
     )
     result = await ChroniclePipeline(budget=ChronicleBudget(max_events=1)).generate(
-        events=[event], memories=[orphaned_memory], relationships=[], agent_names={}, allow_llm=False,
+        events=[event],
+        memories=[orphaned_memory],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
     )
 
     assert result.selected_memory_ids == ()
@@ -388,13 +474,21 @@ async def test_journal_omits_bond_state_from_an_unselected_historical_event() ->
     event = _event(event_type=EventType.TRAINING, severity=0.6, minutes=0)
     agent_id = event.participants[0].agent_id
     unrelated = RelationshipSignal(
-        agent_id=agent_id, target_agent_id=uuid.UUID(int=702), score=88,
-        relationship_type="trusted_companion", previous_type="friend",
+        agent_id=agent_id,
+        target_agent_id=uuid.UUID(int=702),
+        score=88,
+        relationship_type="trusted_companion",
+        previous_type="friend",
         last_event_id=uuid.UUID(int=998),
     )
-    result = await ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_journal_entries=1)).generate(
-        events=[event], memories=[], relationships=[unrelated],
-        agent_names={agent_id: "Lin Mei", unrelated.target_agent_id: "Han Zhen"}, allow_llm=False,
+    result = await ChroniclePipeline(
+        budget=ChronicleBudget(max_events=1, max_journal_entries=1)
+    ).generate(
+        events=[event],
+        memories=[],
+        relationships=[unrelated],
+        agent_names={agent_id: "Lin Mei", unrelated.target_agent_id: "Han Zhen"},
+        allow_llm=False,
     )
 
     assert result.journal_entries
@@ -407,7 +501,11 @@ async def test_sparse_day_does_not_receive_invented_turning_point_or_tomorrow_pr
     event = _event(event_type=EventType.TRAINING, severity=0.35, minutes=0)
     event.participants = []
     result = await ChroniclePipeline(budget=ChronicleBudget(max_events=1)).generate(
-        events=[event], memories=[], relationships=[], agent_names={}, allow_llm=False,
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=False,
     )
 
     assert result.what_changed == "A training event was recorded."
@@ -430,15 +528,24 @@ async def test_duplicate_chronicle_paragraphs_are_removed_after_grounding(monkey
 
     async def duplicate_story(request):
         return ChronicleResult(
-            narrative=f"{repeated}\n\n{repeated}", prompt_tokens=1,
-            completion_tokens=1, model_deployment="test", style=ChronicleStyle.CLASSICAL,
-            locale="en-US", event_ids=[event.id],
+            narrative=f"{repeated}\n\n{repeated}",
+            prompt_tokens=1,
+            completion_tokens=1,
+            model_deployment="test",
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+            event_ids=[event.id],
         )
 
-    monkeypatch.setattr("wuxia.application.chronicle_pipeline.generate_daily_chronicle", duplicate_story)
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_pipeline.generate_daily_chronicle", duplicate_story
+    )
     result = await ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0)).generate(
-        events=[event], memories=[], relationships=[],
-        agent_names={agent_id: "Lin Mei", target_id: "Han Zhen"}, allow_llm=True,
+        events=[event],
+        memories=[],
+        relationships=[],
+        agent_names={agent_id: "Lin Mei", target_id: "Han Zhen"},
+        allow_llm=True,
     )
 
     assert result.daily_chronicle.count(repeated) == 1
@@ -498,7 +605,10 @@ async def test_fallback_keeps_future_pressure_only_when_the_event_records_it() -
     )
 
     assert "Lin Mei crossed the threshold." in result.daily_chronicle
-    assert "Unresolved pressure: Elder Ren will ask for a demonstration tomorrow." in result.daily_chronicle
+    assert (
+        "Unresolved pressure: Elder Ren will ask for a demonstration tomorrow."
+        in result.daily_chronicle
+    )
 
 
 @pytest.mark.asyncio
@@ -547,7 +657,11 @@ async def test_story_chain_generation_accepts_specialization_bias() -> None:
 @pytest.mark.asyncio
 async def test_pipeline_frames_strong_composite_identity_as_emerging() -> None:
     event = _event(event_type=EventType.DIPLOMACY, severity=0.5, minutes=0)
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40
+        )
+    )
 
     result = await pipeline.generate(
         events=[event],
@@ -570,7 +684,11 @@ async def test_pipeline_frames_strong_composite_identity_as_emerging() -> None:
 @pytest.mark.asyncio
 async def test_pipeline_names_discovered_composite_identity_in_chronicle() -> None:
     event = _event(event_type=EventType.DISCOVERY, severity=0.7, minutes=0)
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50
+        )
+    )
 
     result = await pipeline.generate(
         events=[event],
@@ -600,10 +718,17 @@ async def test_pipeline_narrates_feud_resolution_and_agent_journal() -> None:
         "rival_sect_name": "Iron Lotus Sect",
         "prestige_gain": 24.5,
         "recruit_tier": "renowned",
-        "summary": "The feud with Iron Lotus Sect concluded with a public win, cementing the sect's martial authority.",
+        "summary": (
+            'The feud with Iron Lotus Sect concluded with a public win, c'
+            "ementing the sect's martial authority."
+        ),
     }
 
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40
+        )
+    )
     agent_id = feud_event.participants[0].agent_id
 
     result = await pipeline.generate(
@@ -617,7 +742,10 @@ async def test_pipeline_narrates_feud_resolution_and_agent_journal() -> None:
     assert "iron lotus sect" in result.daily_chronicle.lower()
     assert "public win" in result.daily_chronicle.lower()
     assert result.journal_entries
-    assert "celebrated the sect's decisive victory over iron lotus sect" in result.journal_entries[0].text.lower()
+    assert (
+        "celebrated the sect's decisive victory over iron lotus sect"
+        in result.journal_entries[0].text.lower()
+    )
 
 
 @pytest.mark.asyncio
@@ -626,7 +754,11 @@ async def test_pipeline_narrates_regional_influence_dominance() -> None:
 
     sect_id = uuid.uuid4()
     event = _event(event_type=EventType.TRAINING, severity=0.3, minutes=0)
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=2, max_daily_words=120, max_journal_entries=1, max_journal_words=40
+        )
+    )
 
     landmark = RegionalInfluenceMap(
         landmark_id=uuid.uuid4(),
@@ -662,12 +794,19 @@ async def test_pipeline_prioritizes_canonical_sect_evolution_discovery_events() 
         minutes=0,
     )
 
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=2, max_daily_words=140, max_journal_entries=1, max_journal_words=50))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=2, max_daily_words=140, max_journal_entries=1, max_journal_words=50
+        )
+    )
     result = await pipeline.generate(
         events=[generic_conflict, discovery],
         memories=[],
         relationships=[],
-        agent_names={discovery.participants[0].agent_id: "Lin Mei", generic_conflict.participants[0].agent_id: "Han Zhen"},
+        agent_names={
+            discovery.participants[0].agent_id: "Lin Mei",
+            generic_conflict.participants[0].agent_id: "Han Zhen",
+        },
         allow_llm=False,
         sect_evolution=SectEvolutionSignal(
             dominant_masteries=(SectMasteryKind.SCHOLAR, SectMasteryKind.DIPLOMACY),
@@ -677,7 +816,10 @@ async def test_pipeline_prioritizes_canonical_sect_evolution_discovery_events() 
     )
 
     assert result.selected_event_ids[0] == discovery.id
-    assert any("sect_evolution_discovery_bonus=18.00" in reason for reason in result.scoring_trace[0].reasons)
+    assert any(
+        "sect_evolution_discovery_bonus=18.00" in reason
+        for reason in result.scoring_trace[0].reasons
+    )
     assert "sect identity recognized as imperial advisors" in result.daily_chronicle.lower()
     assert result.journal_entries
     assert "publicly named imperial advisors" in result.journal_entries[0].text.lower()
@@ -691,7 +833,11 @@ async def test_pipeline_distinguishes_drift_events_in_journal_text() -> None:
         prior_stage="discovered",
         minutes=0,
     )
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=60))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=60
+        )
+    )
 
     result = await pipeline.generate(
         events=[drift],
@@ -725,7 +871,11 @@ async def test_pipeline_surfaces_mastery_path_discovery_moments() -> None:
     path_event.context["composite_identity"] = None
     path_event.context["dominant_masteries"] = ["sword"]
 
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=50
+        )
+    )
     result = await pipeline.generate(
         events=[path_event],
         memories=[],
@@ -747,7 +897,11 @@ async def test_pipeline_surfaces_mastery_path_discovery_moments() -> None:
 @pytest.mark.asyncio
 async def test_pipeline_falls_back_when_llm_response_is_malformed(monkeypatch) -> None:
     event = _event(event_type=EventType.BREAKTHROUGH, severity=0.8, minutes=0)
-    pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40))
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(
+            max_events=1, max_daily_words=120, max_journal_entries=1, max_journal_words=40
+        )
+    )
 
     async def boom(*args, **kwargs):
         raise IndexError("Azure response had no completion choices")
@@ -773,7 +927,10 @@ async def test_pipeline_derives_daily_anticipation_hooks_and_future_pressure() -
     event.context = {
         "what_changed": "Lin Mei shattered the third meridian block.",
         "why_it_matters": "Her spear art now resonates with true spiritual force.",
-        "future_hook": "The Crimson Valley disciples will demand a formal demonstration at sunrise.",
+        "future_hook": (
+            'The Crimson Valley disciples will demand a formal demonstrat'
+            'ion at sunrise.'
+        ),
         "next_question": "Will Lin Mei reveal her breakthrough to Elder Ren before dawn?",
     }
     pipeline = ChroniclePipeline(budget=ChronicleBudget(max_events=1, max_daily_words=150))
@@ -789,6 +946,12 @@ async def test_pipeline_derives_daily_anticipation_hooks_and_future_pressure() -
     assert result.what_changed == "Lin Mei shattered the third meridian block."
     assert "Lin Mei" in (result.who_changed or "")
     assert result.why_it_matters == "Her spear art now resonates with true spiritual force."
-    assert result.future_pressure == "The Crimson Valley disciples will demand a formal demonstration at sunrise."
-    assert result.unresolved_question == "Will Lin Mei reveal her breakthrough to Elder Ren before dawn?"
+    assert (
+        result.future_pressure
+        == "The Crimson Valley disciples will demand a formal demonstration at sunrise."
+    )
+    assert (
+        result.unresolved_question
+        == "Will Lin Mei reveal her breakthrough to Elder Ren before dawn?"
+    )
     assert "Crimson Valley" in result.daily_chronicle

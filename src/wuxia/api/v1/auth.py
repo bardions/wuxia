@@ -1,4 +1,5 @@
 """Authentication endpoints."""
+
 from __future__ import annotations
 
 import uuid
@@ -6,8 +7,8 @@ import uuid
 from fastapi import APIRouter, Request, status
 from pydantic import BaseModel, Field
 
-from wuxia.application.auth_service import AuthRequestMetadata
 from wuxia.api.dependencies import AuthSvc
+from wuxia.application.auth_service import AuthRequestMetadata
 from wuxia.core.api_errors import ApiError
 from wuxia.core.security import hash_request_fingerprint
 
@@ -47,7 +48,9 @@ def _request_ip(request: Request) -> str:
 
 
 def _build_auth_request_metadata(request: Request) -> AuthRequestMetadata:
-    request_id = getattr(request.state, "request_id", request.headers.get("x-request-id", str(uuid.uuid4())))
+    request_id = getattr(
+        request.state, "request_id", request.headers.get("x-request-id", str(uuid.uuid4()))
+    )
     ip_hash = hash_request_fingerprint(_request_ip(request), purpose="auth_ip")
     user_agent_hash = hash_request_fingerprint(
         request.headers.get("user-agent", "unknown"),
@@ -61,7 +64,9 @@ def _build_auth_request_metadata(request: Request) -> AuthRequestMetadata:
 
 
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
-async def register(payload: RegisterRequest, service: AuthSvc, request: Request) -> AuthTokenResponse:
+async def register(
+    payload: RegisterRequest, service: AuthSvc, request: Request
+) -> AuthTokenResponse:
     metadata = _build_auth_request_metadata(request)
     try:
         tokens = await service.register(
@@ -82,7 +87,9 @@ async def register(payload: RegisterRequest, service: AuthSvc, request: Request)
 async def login(payload: LoginRequest, service: AuthSvc, request: Request) -> AuthTokenResponse:
     metadata = _build_auth_request_metadata(request)
     try:
-        tokens = await service.login(email=payload.email, password=payload.password, metadata=metadata)
+        tokens = await service.login(
+            email=payload.email, password=payload.password, metadata=metadata
+        )
     except ApiError:
         await service.persist_security_side_effects()
         raise

@@ -15,7 +15,6 @@ import wuxia.main as main_module
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
-
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
 pytestmark = pytest.mark.skipif(
@@ -51,7 +50,9 @@ async def registration_session_factory():
 
 
 @pytest.mark.asyncio
-async def test_registration_persists_exact_founding_roster(registration_session_factory, monkeypatch) -> None:
+async def test_registration_persists_exact_founding_roster(
+    registration_session_factory, monkeypatch
+) -> None:
     monkeypatch.setattr(session_module, "AsyncSessionLocal", registration_session_factory)
     monkeypatch.setattr(main_module, "AsyncSessionLocal", registration_session_factory)
 
@@ -77,9 +78,7 @@ async def test_registration_persists_exact_founding_roster(registration_session_
         assert sect is not None
         agents = (
             await session.scalars(
-                select(AgentORM)
-                .where(AgentORM.sect_id == sect.id)
-                .order_by(AgentORM.name.asc())
+                select(AgentORM).where(AgentORM.sect_id == sect.id).order_by(AgentORM.name.asc())
             )
         ).all()
 
@@ -88,5 +87,8 @@ async def test_registration_persists_exact_founding_roster(registration_session_
     roles = sorted(agent.traits[0]["role"] for agent in agents)
     assert roles == ["disciple"] * 3 + ["founding_elder", "sect_master"]
     assert sorted(agent.traits[0]["founding_order"] for agent in agents) == [0, 1, 2, 3, 4]
-    assert all(agent.identity and agent.identity["display_forms"]["formal"] == agent.name for agent in agents)
+    assert all(
+        agent.identity and agent.identity["display_forms"]["formal"] == agent.name
+        for agent in agents
+    )
     assert all(agent.sect_id == sect.id for agent in agents)

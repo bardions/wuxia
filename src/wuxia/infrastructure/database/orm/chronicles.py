@@ -1,4 +1,5 @@
 """Daily chronicle and agent journal ORM models."""
+
 from __future__ import annotations
 
 import uuid
@@ -38,9 +39,11 @@ class DailyChronicleORM(Base):
     completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     model_deployment: Mapped[str | None] = mapped_column(String(120), nullable=True)
     generation_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="llm")
-    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
 
-    journals: Mapped[list["AgentJournalORM"]] = relationship(
+    journals: Mapped[list[AgentJournalORM]] = relationship(
         "AgentJournalORM", back_populates="chronicle", cascade="all, delete-orphan"
     )
 
@@ -81,6 +84,10 @@ class AgentJournalORM(Base):
     )
     entry_text: Mapped[str] = mapped_column(Text, nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
 
-    chronicle: Mapped[DailyChronicleORM] = relationship("DailyChronicleORM", back_populates="journals")
+    chronicle: Mapped[DailyChronicleORM] = relationship(
+        "DailyChronicleORM", back_populates="journals"
+    )

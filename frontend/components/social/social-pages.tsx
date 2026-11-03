@@ -202,7 +202,7 @@ function GossipCard({ item }: { item: GroundedGossipItem }) {
     tension: { label: "Tension", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.1)]", border: "border-[rgba(194,59,34,0.3)]" },
     admiration: { label: "Admiration", text: "text-[var(--jade)]", bg: "bg-[rgba(118,170,152,0.15)]", border: "border-[rgba(118,170,152,0.3)]" },
     suspicion: { label: "Suspicion", text: "text-[var(--gold)]", bg: "bg-[rgba(217,160,91,0.15)]", border: "border-[rgba(217,160,91,0.3)]" },
-    rumor: { label: "Overheard Whispers", text: "text-[#8bb0c2]", bg: "bg-[rgba(112,151,168,0.15)]", border: "border-[rgba(112,151,168,0.3)]" },
+    rumor: { label: "Overheard Whispers", text: "text-[var(--mist)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" },
     faction_conflict: { label: "Faction Friction", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.15)]", border: "border-[rgba(194,59,34,0.4)]" },
   };
 

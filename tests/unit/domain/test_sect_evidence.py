@@ -78,9 +78,7 @@ def test_equal_capability_scores_do_not_collapse_distinct_histories() -> None:
     assert final_capabilities_a == final_capabilities_b
 
     legacy = evaluate_memory_interpretation(living_legacy_history(), evaluated_at=WHEN)
-    open_knowledge = evaluate_memory_interpretation(
-        open_knowledge_history(), evaluated_at=WHEN
-    )
+    open_knowledge = evaluate_memory_interpretation(open_knowledge_history(), evaluated_at=WHEN)
 
     assert legacy.status is InterpretationStatus.SINGLE
     assert legacy.selected_key == "living_legacy"
@@ -118,9 +116,17 @@ def test_partial_profile_counts_only_initiated_committed_research_evidence():
     assert metric.value == 2
     assert metric.unit == "committed_research_events"
     assert [source.source_id for source in metric.sources] == [first.event_id, second.event_id]
-    assert all(source.profile_field == "research_profile.investigations_completed" for source in metric.sources)
+    assert all(
+        source.profile_field == "research_profile.investigations_completed"
+        for source in metric.sources
+    )
     assert "relationship_profile.internal_conflict" in profile.unavailable_fields
-    assert profile.to_dict() == build_sect_evolution_profile(sect_id, (first, second, target_only, other_knowledge)).to_dict()
+    assert (
+        profile.to_dict()
+        == build_sect_evolution_profile(
+            sect_id, (first, second, target_only, other_knowledge)
+        ).to_dict()
+    )
 
 
 def test_empty_profile_has_no_generated_wall_clock_timestamp():
@@ -170,7 +176,9 @@ def test_profile_counts_only_allowlisted_nondrift_sect_discovery_transitions():
     )
     candidates = (
         valid,
-        replace(valid, event_id=uuid.UUID(int=703), discovery_type="composite", stage="established"),
+        replace(
+            valid, event_id=uuid.UUID(int=703), discovery_type="composite", stage="established"
+        ),
         replace(valid, event_id=uuid.UUID(int=704), discovery_type="mastery_drift", is_drift=True),
         replace(valid, event_id=uuid.UUID(int=705), discovery_type="arrival", is_drift=False),
         replace(valid, event_id=uuid.UUID(int=706), stage="latent"),
@@ -181,13 +189,18 @@ def test_profile_counts_only_allowlisted_nondrift_sect_discovery_transitions():
     profile = build_sect_evolution_profile(sect_id, (), sect_discoveries=candidates)
     metric = profile.discovery_profile["discoveries_made"]
     assert metric.value == 2
-    assert [source.source_id for source in metric.sources] == [str(valid.event_id), str(uuid.UUID(int=703))]
+    assert [source.source_id for source in metric.sources] == [
+        str(valid.event_id),
+        str(uuid.UUID(int=703)),
+    ]
     assert all(source.source_type == "sect_evolution_discovery" for source in metric.sources)
     assert all(source.source_event_id == str(source_event_id) for source in metric.sources)
     assert metric.breakdown == {"composite.established": 1, "hall.discovered": 1}
     assert metric.sources[0].attributes == {"discovery_type": "hall", "stage": "discovered"}
     assert "discovery_profile.rediscoveries" in profile.unavailable_fields
-    assert profile == build_sect_evolution_profile(sect_id, (), sect_discoveries=reversed(candidates))
+    assert profile == build_sect_evolution_profile(
+        sect_id, (), sect_discoveries=reversed(candidates)
+    )
 
 
 def test_discovery_profile_is_bounded_to_latest_256_sources():

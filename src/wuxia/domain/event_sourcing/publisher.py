@@ -1,4 +1,5 @@
 """Event publishing interfaces and in-process bus."""
+
 from abc import ABC, abstractmethod
 from collections import defaultdict
 
@@ -9,12 +10,10 @@ class IEventPublisher(ABC):
     """Publishes events to handlers/subscribers."""
 
     @abstractmethod
-    async def publish(self, event: WorldEvent) -> None:
-        ...
+    async def publish(self, event: WorldEvent) -> None: ...
 
     @abstractmethod
-    async def publish_many(self, events: list[WorldEvent]) -> None:
-        ...
+    async def publish_many(self, events: list[WorldEvent]) -> None: ...
 
 
 class InProcessEventBus(IEventPublisher):

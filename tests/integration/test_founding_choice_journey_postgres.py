@@ -128,9 +128,7 @@ async def test_a_founding_choice_can_be_found_again_through_every_read(session_f
 
         stories = (await client.get(f"/api/v1/chronicle?sect_id={sect_id}", headers=auth)).json()
         relationship_story = next(
-            story
-            for story in stories
-            if story["event_id"] == result["relationship_event_id"]
+            story for story in stories if story["event_id"] == result["relationship_event_id"]
         )
         names = {a["id"]: a["name"] for a in agents}
         narrative = relationship_story["narrative"]

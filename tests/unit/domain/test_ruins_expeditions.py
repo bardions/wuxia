@@ -1,6 +1,7 @@
 """
 Unit tests for Ancient Ruins lifecycle and deterministic expedition outcome evaluation (ALPHA-22).
 """
+
 import uuid
 from datetime import UTC, datetime
 
@@ -105,13 +106,15 @@ def test_resolution_replay_has_stable_ids_and_explainable_inputs():
     sect_id = uuid.uuid4()
     leader_id = uuid.uuid4()
     submission_id = uuid.uuid4()
-    roster = (CombatantProfile(
-        agent_id=leader_id,
-        name="Lan",
-        cultivation_stage="foundation",
-        combat_power=500.0,
-        power_sources=({"source": "cultivation_stage", "value": "foundation"},),
-    ),)
+    roster = (
+        CombatantProfile(
+            agent_id=leader_id,
+            name="Lan",
+            cultivation_stage="foundation",
+            combat_power=500.0,
+            power_sources=({"source": "cultivation_stage", "value": "foundation"},),
+        ),
+    )
     inputs = {
         "submission_id": submission_id,
         "sect": ExpeditionSectProfile(sect_id, "Azure Sect", "balanced"),

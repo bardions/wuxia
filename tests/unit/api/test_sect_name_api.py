@@ -1,4 +1,5 @@
 """Tests for sect naming and renaming API."""
+
 from __future__ import annotations
 
 import uuid

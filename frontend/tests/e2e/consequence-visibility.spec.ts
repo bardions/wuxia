@@ -10,10 +10,10 @@ const agents = [
 ];
 const record = {
   event, linked_events: [], truncated: false,
-  relationships: [{ id: "r1", source_agent_id: "lin", target_agent_id: "elder", relationship_event_id: event.id, interaction_kind: "shared_training", score_before: 12, score_after: 20, delta: 8, old_type: "neutral", new_type: "friend", story_hook: "Mutual growth.", occurred_at: event.occurred_at }],
-  memories: [{ id: "m1", agent_id: "lin", summary: "I trained alongside Elder Shen.", memory_type: "training", source_event_id: event.id, event_id: "different-legacy-id", created_at: event.occurred_at }],
+  relationships: [{ id: "r1", sect_id: "sect-1", source_agent_id: "lin", target_agent_id: "elder", relationship_event_id: event.id, interaction_kind: "shared_training", score_before: 12, score_after: 20, delta: 8, old_type: "neutral", new_type: "friend", story_hook: "Mutual growth.", occurred_at: event.occurred_at }],
+  memories: [{ id: "m1", agent_id: "lin", summary: "I trained alongside Elder Shen.", memory_type: "training", importance: 0.6, emotional_weight: 0.4, source_event_id: event.id, event_id: "different-legacy-id", created_at: event.occurred_at }],
   chronicles: [],
-  daily_chronicles: [{ chronicle: { id: "daily-1", sect_id: "sect-1", simulation_date: "2026-10-19", narrative: "The sect trained together.", generation_mode: "deterministic", used_fallback: true, generated_at: event.occurred_at }, source_event_ids: [event.id] }],
+  daily_chronicles: [{ chronicle: { id: "daily-1", sect_id: "sect-1", simulation_date: "2026-10-19", narrative: "The sect trained together.", generation_mode: "deterministic", used_fallback: true, generated_at: event.occurred_at, journals: [] }, source_event_ids: [event.id] }],
   journals: [{ agent_id: "lin", agent_name: "Lin Mei", linked_event_id: event.id, text: "We practised together." }],
 };
 

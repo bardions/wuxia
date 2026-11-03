@@ -21,6 +21,7 @@ Use this index as the fastest entrypoint for engineers and AI tools.
 - People Before Sect Playtest #3 protocol and capture sheet: `docs/architecture/people-before-sect-playtest-protocol.md`
 - Frontend functional prototype brief for product/UI design handoff: `docs/architecture/frontend-functional-prototype-brief.md`
 - Figma AI V2 brief (approved parchment-first visual direction, mobile PWA screens, and November 2026 frontend migration target): `docs/design/figma-ai-brief.md`
+- Frontend handoff map (runtime token, component, route, API, and unsupported-state mapping): `docs/design/frontend-handoff-map.md`
 - Frontend evolution implementation roadmap, backlog, and F01 session/cache isolation plan: `docs/architecture/frontend-evolution-implementation-plan.md`
 - AI ops & SRE workflow surfaces: `.github/agents/wuxia-ops.agent.md`, `.github/skills/wuxia-ops/SKILL.md`
 - AI post-alpha shared-world skill: `.github/skills/post-alpha-shared-world/SKILL.md`

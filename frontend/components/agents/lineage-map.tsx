@@ -58,7 +58,7 @@ function getTraditionColor(tradition: string): { bg: string; text: string; borde
     case "Alchemy Lineage":
       return { bg: "bg-[rgba(217,160,91,0.15)]", text: "text-[var(--gold)]", border: "border-[rgba(217,160,91,0.3)]" };
     case "Shadow Lineage":
-      return { bg: "bg-[rgba(112,151,168,0.15)]", text: "text-[#8bb0c2]", border: "border-[rgba(112,151,168,0.3)]" };
+      return { bg: "bg-[var(--surface-selected)]", text: "text-[var(--mist)]", border: "border-[var(--border-strong)]" };
     default:
       return { bg: "bg-[var(--surface-selected)]", text: "text-[var(--text-primary)]", border: "border-[var(--border-strong)]" };
   }
@@ -343,7 +343,7 @@ function NodeCard({
         isSelected
           ? "border-[var(--gold)] bg-[var(--surface-raised)] ring-2 ring-[var(--gold)] shadow-lg"
           : isMaster
-          ? "border-[rgba(217,160,91,0.4)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(28,24,18,0.9))] shadow-md hover:border-[var(--gold)]"
+          ? "ink-surface border-[rgba(217,160,91,0.4)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(28,24,18,0.9))] shadow-md hover:border-[var(--gold)]"
           : isElder
           ? "border-[rgba(118,170,152,0.4)] bg-[var(--surface)] hover:border-[var(--jade)]"
           : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--border-strong)]"

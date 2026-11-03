@@ -1,8 +1,11 @@
 """Unit tests for Agent aggregate root."""
+
 import uuid
-import pytest
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
+from wuxia.core.exceptions import DomainError
 from wuxia.domain.agents.models import (
     Agent,
     CultivationStage,
@@ -12,17 +15,13 @@ from wuxia.domain.agents.models import (
     RelationshipType,
     SkillCategory,
     SkillDefinition,
-    Trait,
 )
 from wuxia.domain.agents.services import (
-    create_memory_from_event,
     grant_skill,
-    initialise_relationship,
     train_skill,
 )
 from wuxia.domain.agents.skill_catalog import INITIAL_SKILLS, SKILL_MUTATIONS
 from wuxia.domain.agents.skill_progression import xp_required_for_level
-from wuxia.core.exceptions import DomainError
 
 
 def _agent() -> Agent:
@@ -45,6 +44,7 @@ def _skill_def(name: str = "Iron Fist") -> SkillDefinition:
 
 
 # --- Memory ------------------------------------------------------------------
+
 
 def test_remember_appends_memory():
     agent = _agent()
@@ -107,33 +107,43 @@ def test_strongest_memories_returns_sorted():
     agent = _agent()
     now = datetime.now(UTC)
     for i, importance in enumerate([0.1, 0.9, 0.8, 0.5]):
-        agent.remember(Memory(
-            id=uuid.uuid4(),
-            memory_type=MemoryType.REVELATION,
-            summary="Event.",
-            importance=importance,
-            emotional_weight=0.0,
-            created_at=now,
-        ))
+        agent.remember(
+            Memory(
+                id=uuid.uuid4(),
+                memory_type=MemoryType.REVELATION,
+                summary="Event.",
+                importance=importance,
+                emotional_weight=0.0,
+                created_at=now,
+            )
+        )
     top2 = agent.strongest_memories(n=2)
     assert top2[0].importance >= top2[1].importance
 
 
 # --- Relationships -----------------------------------------------------------
 
+
 def test_set_relationship_upserts():
     agent = _agent()
     target = uuid.uuid4()
     rel1 = Relationship(
-        id=uuid.uuid4(), target_agent_id=target,
+        id=uuid.uuid4(),
+        target_agent_id=target,
         relationship_type=RelationshipType.NEUTRAL,
-        score=0, previous_type=None, last_event_id=None, updated_at=datetime.now(UTC),
+        score=0,
+        previous_type=None,
+        last_event_id=None,
+        updated_at=datetime.now(UTC),
     )
     rel2 = Relationship(
-        id=uuid.uuid4(), target_agent_id=target,
+        id=uuid.uuid4(),
+        target_agent_id=target,
         relationship_type=RelationshipType.FRIEND,
-        score=40, previous_type=RelationshipType.NEUTRAL,
-        last_event_id=None, updated_at=datetime.now(UTC),
+        score=40,
+        previous_type=RelationshipType.NEUTRAL,
+        last_event_id=None,
+        updated_at=datetime.now(UTC),
     )
     agent.set_relationship(rel1)
     agent.set_relationship(rel2)
@@ -142,6 +152,7 @@ def test_set_relationship_upserts():
 
 
 # --- Skills ------------------------------------------------------------------
+
 
 def test_learn_skill_adds_skill():
     agent = _agent()
@@ -189,6 +200,7 @@ def test_train_skill_increases_level_and_unlocks_mutation():
 
 # --- Cultivation stage -------------------------------------------------------
 
+
 def test_advance_stage_progresses():
     agent = _agent()
     assert agent.cultivation_stage == CultivationStage.QI_CONDENSATION
@@ -198,7 +210,7 @@ def test_advance_stage_progresses():
 
 def test_advance_stage_raises_at_max():
     agent = _agent()
-    for _ in range(6):    # QI_CONDENSATION → ... → MAHAYANA
+    for _ in range(6):  # QI_CONDENSATION → ... → MAHAYANA
         agent.advance_stage()
     with pytest.raises(DomainError):
         agent.advance_stage()

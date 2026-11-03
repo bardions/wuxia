@@ -4,14 +4,15 @@ Unit tests for the agent simulation loop.
 All tests are pure domain — no database, no I/O, no mocks beyond
 the two infrastructure ports (IPerceptionSource, IActionSink).
 """
+
 import random
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
 import pytest
 
-from wuxia.domain.agents.actions import Action, ActionResult, ActionType, rest
+from wuxia.domain.agents.actions import Action, ActionResult, ActionType
 from wuxia.domain.agents.decision import decide
 from wuxia.domain.agents.evaluation import evaluate
 from wuxia.domain.agents.interfaces import IActionSink, IPerceptionSource
@@ -30,21 +31,18 @@ from wuxia.domain.agents.models import (
     Trait,
 )
 from wuxia.domain.agents.perception import (
-    AgentSnapshot,
-    EventSummary,
     Perception,
     SectSnapshot,
     Stimulus,
     StimulusType,
 )
 from wuxia.domain.agents.simulation import AgentSimulator
-from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 def _agent(
     traits: list[Trait] | None = None,
@@ -100,6 +98,7 @@ def _skill(name: str = "Iron Fist") -> AgentSkill:
 # evaluate() — phase 2
 # ---------------------------------------------------------------------------
 
+
 class TestEvaluate:
     def test_empty_stimuli_produces_zero_levels(self):
         agent = _agent()
@@ -123,8 +122,9 @@ class TestEvaluate:
         base_ev = evaluate(base_agent, _perception(base_agent, stimuli))
         aggr_ev = evaluate(aggressive_agent, _perception(aggressive_agent, stimuli))
 
-        assert aggr_ev.salience_of(StimulusType.RIVAL_PRESENT) > \
-               base_ev.salience_of(StimulusType.RIVAL_PRESENT)
+        assert aggr_ev.salience_of(StimulusType.RIVAL_PRESENT) > base_ev.salience_of(
+            StimulusType.RIVAL_PRESENT
+        )
 
     def test_ambition_goal_amplifies_breakthrough_stimulus(self):
         goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ADVANCE_CULTIVATION, priority=1.0)
@@ -154,6 +154,7 @@ class TestEvaluate:
 # ---------------------------------------------------------------------------
 # decide() — phase 3
 # ---------------------------------------------------------------------------
+
 
 class TestDecide:
     def test_breakthrough_stimulus_drives_breakthrough_action(self):
@@ -261,7 +262,9 @@ class TestDecide:
         ]
 
         base_ev = evaluate(base_agent, _perception(base_agent, base_stimuli))
-        conflicted_ev = evaluate(conflicted_agent, _perception(conflicted_agent, conflicted_stimuli))
+        conflicted_ev = evaluate(
+            conflicted_agent, _perception(conflicted_agent, conflicted_stimuli)
+        )
 
         base_decision = decide(base_agent, base_ev, noise=0.0)
         conflicted_decision = decide(conflicted_agent, conflicted_ev, noise=0.0)
@@ -299,12 +302,13 @@ class TestDecide:
             d = decide(agent, ev, noise=2.0, rng=rng)
             actions.add(d.action.action_type)
 
-        assert len(actions) > 1   # noise should produce variety
+        assert len(actions) > 1  # noise should produce variety
 
 
 # ---------------------------------------------------------------------------
 # AgentSimulator — full loop
 # ---------------------------------------------------------------------------
+
 
 class TestAgentSimulator:
     @pytest.mark.asyncio
@@ -317,9 +321,13 @@ class TestAgentSimulator:
         actions = []
         for _attempt in range(2):
             sink = AsyncMock(spec=IActionSink)
-            sink.emit.return_value = ActionResult(action_id=action_id, event_id=action_id, success=True)
+            sink.emit.return_value = ActionResult(
+                action_id=action_id, event_id=action_id, success=True
+            )
             result = await AgentSimulator(source, sink, rng=random.Random(71)).tick(
-                agent, tick_at=tick_at, action_id=action_id,
+                agent,
+                tick_at=tick_at,
+                action_id=action_id,
             )
             assert result.tick_at == tick_at
             assert result.decision.action.decided_at == tick_at
@@ -336,7 +344,9 @@ class TestAgentSimulator:
         sink.emit.side_effect = RuntimeError("partial write")
         with pytest.raises(RuntimeError, match="partial write"):
             await AgentSimulator(source, sink, noise=0).tick(
-                agent, tick_at=datetime(2026, 10, 19, tzinfo=UTC), action_id=uuid.uuid4(),
+                agent,
+                tick_at=datetime(2026, 10, 19, tzinfo=UTC),
+                action_id=uuid.uuid4(),
             )
         sink.emit.assert_awaited_once()
 
@@ -373,6 +383,7 @@ class TestAgentSimulator:
         mock_source.build_perception.return_value = self._make_perception(agent)
 
         call_count = 0
+
         async def emit_side_effect(action: Action) -> ActionResult:
             nonlocal call_count
             call_count += 1
@@ -392,7 +403,7 @@ class TestAgentSimulator:
         result = await simulator.tick(agent)
 
         assert result.result.success is True
-        assert call_count == 2   # first call failed; second was REST fallback
+        assert call_count == 2  # first call failed; second was REST fallback
 
     @pytest.mark.asyncio
     async def test_perception_source_called_with_correct_ids(self):
@@ -409,6 +420,4 @@ class TestAgentSimulator:
         simulator = AgentSimulator(mock_source, mock_sink, noise=0.0)
         await simulator.tick(agent)
 
-        mock_source.build_perception.assert_awaited_once_with(
-            str(agent.id), str(agent.sect_id)
-        )
+        mock_source.build_perception.assert_awaited_once_with(str(agent.id), str(agent.sect_id))

@@ -1,4 +1,5 @@
 """API v1 router — aggregates all v1 resource routers."""
+
 from fastapi import APIRouter
 
 from wuxia.api.v1 import admin_events, auth, realm, sects, simulation

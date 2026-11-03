@@ -1,4 +1,5 @@
 """Player engagement telemetry events for retention metrics."""
+
 from __future__ import annotations
 
 import uuid
@@ -23,4 +24,6 @@ class PlayerEngagementEventORM(Base):
     )
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     payload: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )

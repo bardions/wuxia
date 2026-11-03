@@ -1,23 +1,23 @@
 """Agent ORM model."""
+
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Float, ForeignKey, JSON, Enum as PgEnum, DateTime
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
-from wuxia.infrastructure.database.base import Base
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from wuxia.domain.agents.models import CultivationStage
+from wuxia.infrastructure.database.base import Base
 
 
 class AgentORM(Base):
     __tablename__ = "agents"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"),
-        nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     cultivation_stage: Mapped[CultivationStage] = mapped_column(

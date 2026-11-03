@@ -20,8 +20,8 @@ export function getArchiveViewModel({
   selectedSnapshotId: string | null;
   seasonFilter: string;
 }) {
-  const activeSnapshot = snapshots.find((snapshot) => snapshot.id === selectedSnapshotId) || snapshots[0] || null;
   const filteredSnapshots = snapshots.filter((snapshot) => seasonFilter === "all" || snapshot.season === seasonFilter);
+  const activeSnapshot = filteredSnapshots.find((snapshot) => snapshot.id === selectedSnapshotId) || filteredSnapshots[0] || null;
   return { activeSnapshot, filteredSnapshots };
 }
 

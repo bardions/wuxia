@@ -1,6 +1,7 @@
 """
 Inter-Sect Diplomacy, Treaties, Pacts, and Regional Influence Engine (Living Realm Phase 9 / ALPHA-24).
 """
+
 from __future__ import annotations
 
 from wuxia.domain.diplomacy.treaties import (

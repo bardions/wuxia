@@ -79,7 +79,9 @@ def _clear_overrides() -> None:
 
 
 @pytest.mark.asyncio
-async def test_admin_operational_dashboard_rejects_missing_bearer_token(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_admin_operational_dashboard_rejects_missing_bearer_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
     app.dependency_overrides[dependencies.get_auth_service] = lambda: _NoopAuthService()
     app.dependency_overrides[dependencies.get_metrics_service] = lambda: _MetricsStub()
@@ -96,7 +98,9 @@ async def test_admin_operational_dashboard_rejects_missing_bearer_token(monkeypa
 
 
 @pytest.mark.asyncio
-async def test_admin_operational_dashboard_rejects_missing_admin_key(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_admin_operational_dashboard_rejects_missing_admin_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
 
     async def _principal_override() -> Principal:
@@ -121,7 +125,9 @@ async def test_admin_operational_dashboard_rejects_missing_admin_key(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_admin_operational_dashboard_rejects_incorrect_admin_key(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_admin_operational_dashboard_rejects_incorrect_admin_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
 
     async def _principal_override() -> Principal:
@@ -147,7 +153,9 @@ async def test_admin_operational_dashboard_rejects_incorrect_admin_key(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_admin_operational_dashboard_allows_approved_principal(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_admin_operational_dashboard_allows_approved_principal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
 
     async def _principal_override() -> Principal:
@@ -174,7 +182,9 @@ async def test_admin_operational_dashboard_allows_approved_principal(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_admin_seed_sects_rejects_missing_bearer_token(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_admin_seed_sects_rejects_missing_bearer_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
     app.dependency_overrides[dependencies.get_auth_service] = lambda: _NoopAuthService()
 

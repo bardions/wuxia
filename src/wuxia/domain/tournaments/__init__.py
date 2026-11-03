@@ -1,6 +1,7 @@
 """
 Story-driven Sect Tournaments & Deterministic Bracket Resolution (Living Realm Phase 8 / ALPHA-23).
 """
+
 from __future__ import annotations
 
 from wuxia.domain.tournaments.bracket import (

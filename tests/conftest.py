@@ -1,18 +1,18 @@
 """
 Shared test fixtures for Chronicles of the Unknown test suite.
 """
-import pytest
+
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from httpx import AsyncClient, ASGITransport
 
-from wuxia.main import app
-from wuxia.infrastructure.database.base import Base
 import wuxia.infrastructure.database.orm  # noqa: F401 — register all ORM models
+from wuxia.infrastructure.database.base import Base
+from wuxia.main import app
 
 TEST_DATABASE_URL = "postgresql+asyncpg://wuxia_test:wuxia_test@localhost/wuxia_test"
 
@@ -38,7 +38,5 @@ async def session(engine):
 
 @pytest_asyncio.fixture
 async def client():
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac

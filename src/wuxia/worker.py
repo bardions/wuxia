@@ -1,4 +1,5 @@
 """Worker process entrypoint for closed-alpha execution plane."""
+
 from __future__ import annotations
 
 import asyncio

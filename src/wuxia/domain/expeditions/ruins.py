@@ -4,6 +4,7 @@ Ancient Ruins lifecycle and deterministic expedition outcome resolution (ALPHA-2
 Ruin Lifecycle:
   DISCOVERED -> INVESTIGATING -> PREPARED -> EXPEDITION -> RESOLVED -> EXHAUSTED
 """
+
 from __future__ import annotations
 
 import uuid
@@ -165,7 +166,9 @@ def evaluate_expedition_outcome(
     bounded_roll = max(-0.05, min(0.05, seeded_roll))
     roll_mult = 1.0 + bounded_roll
 
-    effective_power = team_combat_power * strategy_power_mult * mentor_mult * mastery_mult * prep_mult * roll_mult
+    effective_power = (
+        team_combat_power * strategy_power_mult * mentor_mult * mastery_mult * prep_mult * roll_mult
+    )
     power_ratio = effective_power / req_power
     success = power_ratio >= 0.90
 
@@ -176,9 +179,13 @@ def evaluate_expedition_outcome(
     injuries: list[str] = []
 
     if success:
-        base_prestige = 30.0 if ruin.danger_tier == RuinDangerTier.MORTAL else (
-            120.0 if ruin.danger_tier == RuinDangerTier.EARTH else (
-                500.0 if ruin.danger_tier == RuinDangerTier.SKY else 2000.0
+        base_prestige = (
+            30.0
+            if ruin.danger_tier == RuinDangerTier.MORTAL
+            else (
+                120.0
+                if ruin.danger_tier == RuinDangerTier.EARTH
+                else (500.0 if ruin.danger_tier == RuinDangerTier.SKY else 2000.0)
             )
         )
         prestige_gain = round(base_prestige * min(2.0, max(0.8, power_ratio)), 2)
@@ -186,7 +193,11 @@ def evaluate_expedition_outcome(
 
         # Artifact recovery based on strategy
         if ruin.artifacts:
-            take_count = len(ruin.artifacts) if strategy == ExpeditionStrategy.SPLIT else max(1, len(ruin.artifacts) // 2)
+            take_count = (
+                len(ruin.artifacts)
+                if strategy == ExpeditionStrategy.SPLIT
+                else max(1, len(ruin.artifacts) // 2)
+            )
             artifacts_won = list(ruin.artifacts[:take_count])
             for art in artifacts_won:
                 prestige_gain += art.prestige_value
@@ -208,7 +219,9 @@ def evaluate_expedition_outcome(
             if power_ratio < 0.6:
                 injuries.append("Severe spiritual trauma requiring hall convalescence.")
         elif strategy == ExpeditionStrategy.GROUPED and mentor_present:
-            injuries.append("The mentor absorbed the ruin's defensive shockwave; disciples escaped unharmed.")
+            injuries.append(
+                "The mentor absorbed the ruin's defensive shockwave; disciples escaped unharmed."
+            )
         else:
             injuries.append("Disciples were forced to retreat under heavy spiritual suppression.")
 
@@ -252,8 +265,10 @@ def resolve_expedition(
         raise ValueError("expedition roster must be unique and contain its leader")
     if set(mastery.matched_agent_ids) - set(roster_by_id):
         raise ValueError("mastery profile references an agent outside the selected roster")
-    if any(mentor not in roster_by_id or disciple not in roster_by_id
-           for mentor, disciple in mentorship.mentor_disciple_pairs):
+    if any(
+        mentor not in roster_by_id or disciple not in roster_by_id
+        for mentor, disciple in mentorship.mentor_disciple_pairs
+    ):
         raise ValueError("mentorship profile references an agent outside the selected roster")
 
     team_power = sum(member.combat_power for member in roster)

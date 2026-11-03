@@ -25,7 +25,7 @@ export function ArchiveDossierTab({
 
   return (
     <div className="space-y-8">
-      <div className="relative overflow-hidden rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-lg sm:p-8">
+      <div className="ink-surface relative overflow-hidden rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-lg sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -140,7 +140,7 @@ function DossierMetric({
   tone: "jade" | "gold" | "cinnabar" | "mist";
   className?: string;
 }) {
-  const toneClass = tone === "jade" ? "text-[var(--jade)]" : tone === "gold" ? "text-[var(--gold)]" : tone === "cinnabar" ? "text-[var(--cinnabar)]" : "text-[#8bb0c2]";
+  const toneClass = tone === "jade" ? "text-[var(--jade)]" : tone === "gold" ? "text-[var(--gold)]" : tone === "cinnabar" ? "text-[var(--cinnabar)]" : "text-[var(--mist)]";
   return (
     <div className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-4 ${className}`}>
       <Icon className={`mx-auto mb-1 h-5 w-5 ${toneClass}`} />

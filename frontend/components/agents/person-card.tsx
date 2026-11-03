@@ -21,7 +21,7 @@ export function PersonCard({ model }: { model: PersonCardModel }) {
     : undefined;
 
   return (
-    <article className={`group flex flex-col justify-between rounded-xl border p-5 transition-all ${
+    <article className={`${leader ? "ink-surface" : ""} group flex flex-col justify-between rounded-xl border p-5 transition-all ${
       leader
         ? "border-[rgba(217,160,91,0.4)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(28,24,18,0.9))] shadow-md hover:border-[var(--gold)] hover:bg-[var(--surface-raised)]"
         : "border-[var(--border-subtle)] bg-[var(--surface)] hover:border-[var(--jade)] hover:bg-[var(--surface-raised)]"

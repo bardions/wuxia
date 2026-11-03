@@ -1,6 +1,7 @@
 """
 Unit tests for ArchiveService seasonal snapshot materialization.
 """
+
 import uuid
 from datetime import UTC, datetime
 from typing import Any

@@ -1,4 +1,5 @@
 """Current lifecycle projection for canonical sect discoveries."""
+
 import uuid
 from datetime import datetime
 
@@ -15,7 +16,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from wuxia.infrastructure.database.base import Base
 
-_STATES = "'unknown', 'hypothesis', 'discovery', 'tradition', 'legacy', 'lost', 'fragmented', 'rediscovered'"
+_STATES = (
+    "'unknown', 'hypothesis', 'discovery', 'tradition', 'legacy',"
+    " 'lost', 'fragmented', 'rediscovered'"
+)
 
 
 class LostDiscoveryORM(Base):
@@ -32,10 +36,14 @@ class LostDiscoveryORM(Base):
     )
     discovery_key: Mapped[str] = mapped_column(String(160), nullable=False)
     discovery_kind: Mapped[str] = mapped_column(String(64), nullable=False)
-    source_event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    source_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False, index=True
+    )
     lifecycle_state: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    last_transition_event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    last_transition_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
@@ -53,9 +61,14 @@ class DiscoveryTransitionORM(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     discovery_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lost_discoveries.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("lost_discoveries.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    source_event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    source_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False, index=True
+    )
     from_state: Mapped[str] = mapped_column(String(16), nullable=False)
     to_state: Mapped[str] = mapped_column(String(16), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -74,9 +87,14 @@ class DiscoveryFragmentORM(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     discovery_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lost_discoveries.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("lost_discoveries.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    source_event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    source_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False, index=True
+    )
     fragment_key: Mapped[str] = mapped_column(String(160), nullable=False)
     fragment_kind: Mapped[str] = mapped_column(String(64), nullable=False)
     content_digest: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -87,7 +105,10 @@ class RecoveryEvidenceORM(Base):
     __tablename__ = "discovery_recovery_evidence"
     __table_args__ = (
         UniqueConstraint(
-            "discovery_id", "source_event_id", "fragment_id", "evidence_kind",
+            "discovery_id",
+            "source_event_id",
+            "fragment_id",
+            "evidence_kind",
             name="uq_discovery_recovery_evidence_replay",
         ),
         CheckConstraint(
@@ -98,11 +119,19 @@ class RecoveryEvidenceORM(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     discovery_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("lost_discoveries.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("lost_discoveries.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    source_event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    source_event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False, index=True
+    )
     fragment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("discovery_fragments.id", ondelete="RESTRICT"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("discovery_fragments.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
     )
     evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

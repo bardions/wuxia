@@ -1,4 +1,5 @@
 """Event-hook mapping for production memory capture."""
+
 from __future__ import annotations
 
 import uuid
@@ -195,9 +196,7 @@ def _parse_uuid(value: object) -> uuid.UUID | None:
         return None
 
 
-def _classify_category(
-    *, kind: RelationshipInteractionKind | None, delta: int
-) -> MemoryCategory:
+def _classify_category(*, kind: RelationshipInteractionKind | None, delta: int) -> MemoryCategory:
     betrayal_kinds = {
         RelationshipInteractionKind.BROKEN_PROMISE,
         RelationshipInteractionKind.SECRET_BETRAYAL,
@@ -223,7 +222,9 @@ def _emotional_weight(*, category: MemoryCategory, delta: int) -> float:
     return max(-1.0, round(base - magnitude_bonus, 3))
 
 
-def _normalize_specialization(specialization: SectSpecialization | str | None) -> SectSpecialization | None:
+def _normalize_specialization(
+    specialization: SectSpecialization | str | None,
+) -> SectSpecialization | None:
     if specialization is None:
         return None
     if isinstance(specialization, SectSpecialization):
@@ -256,9 +257,15 @@ def _apply_specialization_importance_bias(
         RelationshipInteractionKind.HUMILIATION,
     }:
         return min(1.0, importance + 0.08)
-    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+    if (
+        specialization == SectSpecialization.DIPLOMATIC
+        and kind == RelationshipInteractionKind.PUBLIC_PRAISE
+    ):
         return min(1.0, importance + 0.06)
-    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+    if (
+        specialization == SectSpecialization.SCHOLAR
+        and kind == RelationshipInteractionKind.SHARED_TRAINING
+    ):
         return min(1.0, importance + 0.06)
     return importance
 
@@ -285,9 +292,15 @@ def _apply_specialization_severity_bias(
         RelationshipInteractionKind.HUMILIATION,
     }:
         return min(1.0, severity + 0.12)
-    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+    if (
+        specialization == SectSpecialization.DIPLOMATIC
+        and kind == RelationshipInteractionKind.PUBLIC_PRAISE
+    ):
         return min(1.0, severity + 0.08)
-    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+    if (
+        specialization == SectSpecialization.SCHOLAR
+        and kind == RelationshipInteractionKind.SHARED_TRAINING
+    ):
         return min(1.0, severity + 0.08)
     return severity
 
@@ -314,9 +327,15 @@ def _apply_specialization_emotion_bias(
         RelationshipInteractionKind.HUMILIATION,
     }:
         return max(-1.0, emotional_weight - 0.08)
-    if specialization == SectSpecialization.DIPLOMATIC and kind == RelationshipInteractionKind.PUBLIC_PRAISE:
+    if (
+        specialization == SectSpecialization.DIPLOMATIC
+        and kind == RelationshipInteractionKind.PUBLIC_PRAISE
+    ):
         return min(1.0, emotional_weight + 0.06)
-    if specialization == SectSpecialization.SCHOLAR and kind == RelationshipInteractionKind.SHARED_TRAINING:
+    if (
+        specialization == SectSpecialization.SCHOLAR
+        and kind == RelationshipInteractionKind.SHARED_TRAINING
+    ):
         return min(1.0, emotional_weight + 0.06)
     return emotional_weight
 

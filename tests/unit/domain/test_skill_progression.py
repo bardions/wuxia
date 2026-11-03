@@ -1,4 +1,5 @@
 """Unit tests for skill progression rules."""
+
 import uuid
 from datetime import UTC, datetime
 

@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from wuxia.domain.agents.goal_engine import GoalConflict, GoalEngine, GoalProgressContext
+from wuxia.domain.agents.goal_engine import GoalEngine, GoalProgressContext
 from wuxia.domain.agents.models import Agent, CultivationStage, Goal, GoalCategory, GoalType
 
 
@@ -140,7 +140,9 @@ def test_goal_engine_evolves_category_goals_and_detects_conflict() -> None:
     result = GoalEngine().advance_goal(
         agent,
         power_goal,
-        context=GoalProgressContext(power_progress=0.9, recognition_progress=0.6, conflict_tension=0.85),
+        context=GoalProgressContext(
+            power_progress=0.9, recognition_progress=0.6, conflict_tension=0.85
+        ),
         now=datetime.now(UTC),
     )
     conflicts = GoalEngine().detect_conflicts(agent)

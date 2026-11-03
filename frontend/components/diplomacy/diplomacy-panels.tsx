@@ -36,7 +36,7 @@ function dispositionBadge(disposition: string): { label: string; text: string; b
   switch (disposition.toLowerCase()) {
     case "allied": return { label: "Allied", text: "text-[var(--jade)]", bg: "bg-[rgba(118,170,152,0.15)]", border: "border-[rgba(118,170,152,0.4)]" };
     case "neutral": return { label: "Neutral Accord", text: "text-[var(--gold)]", bg: "bg-[rgba(217,160,91,0.15)]", border: "border-[rgba(217,160,91,0.4)]" };
-    case "competitive": return { label: "Wary Rival", text: "text-[#d89050]", bg: "bg-[rgba(216,144,80,0.15)]", border: "border-[rgba(216,144,80,0.4)]" };
+    case "competitive": return { label: "Wary Rival", text: "text-[var(--cinnabar)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" };
     case "hostile": return { label: "Open Feud", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.15)]", border: "border-[rgba(194,59,34,0.4)]" };
     default: return { label: disposition, text: "text-[var(--text-secondary)]", bg: "bg-[var(--surface-raised)]", border: "border-[var(--border-strong)]" };
   }
@@ -123,7 +123,7 @@ export function RivalsPanel({ rivals, hasData, loading, error, onPropose }: {
 }) {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 shadow-sm">
+      <div className="ink-surface rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 shadow-sm">
         <div className="flex items-center gap-2 text-[var(--gold)]"><Shield className="h-4 w-4" /><h3 className="font-serif text-sm font-bold uppercase tracking-wider">Provincial Recognition &amp; Rival Balance</h3></div>
         <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">The Nine Provinces are populated by established sects with distinct doctrines, regional commerce ambitions, and martial vigilance. Their dispositions evolve directly from daily encounters, trade pacts, and border friction.</p>
       </div>
@@ -181,13 +181,13 @@ export function WorldFeedPanel({ items, hasData, loading, error, filter, onFilte
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-[rgba(142,110,210,0.3)] bg-[linear-gradient(135deg,rgba(24,20,32,0.95),rgba(20,24,28,0.95))] p-5 shadow-sm">
-        <div className="flex items-center gap-2 text-[#c3aef5]"><Compass className="h-4 w-4" /><h3 className="font-serif text-sm font-bold uppercase tracking-wider">Living Realm Discovery &amp; World Pressure Feed</h3></div>
+      <div className="ink-surface rounded-2xl border border-[rgba(142,110,210,0.3)] bg-[linear-gradient(135deg,rgba(24,20,32,0.95),rgba(20,24,28,0.95))] p-5 shadow-sm">
+        <div className="flex items-center gap-2 text-[var(--mist)]"><Compass className="h-4 w-4" /><h3 className="font-serif text-sm font-bold uppercase tracking-wider">Living Realm Discovery &amp; World Pressure Feed</h3></div>
         <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">Discoveries, boundary tensions, and rival incursions that create responsive opportunities for your sect. Every dispatch links directly to canonical world state.</p>
       </div>
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-        <span className="mr-1 flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"><Radio className="h-3.5 w-3.5 text-[#b89eed]" />Filter:</span>
-        {feedFilters.map((item) => <button type="button" key={item.id} onClick={() => onFilterChange(item.id)} className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${filter === item.id ? "border-[#a686e0] bg-[rgba(142,110,210,0.2)] font-medium text-[#d4c2fa]" : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"}`}>{item.label}</button>)}
+        <span className="mr-1 flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"><Radio className="h-3.5 w-3.5 text-[var(--mist)]" />Filter:</span>
+        {feedFilters.map((item) => <button type="button" key={item.id} onClick={() => onFilterChange(item.id)} className={`min-h-8 shrink-0 rounded-full border px-3 text-xs transition-all ${filter === item.id ? "border-[var(--mist)] bg-[var(--surface-selected)] font-medium text-[var(--mist)]" : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]"}`}>{item.label}</button>)}
       </div>
       <div className="space-y-4">
         {emptyState === "loading" ? <div className="py-12 text-center text-xs text-[var(--text-muted)]">Monitoring realm movements and discovery dispatches...</div>
@@ -195,7 +195,7 @@ export function WorldFeedPanel({ items, hasData, loading, error, filter, onFilte
             : emptyState === "empty" ? <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-12 text-center text-xs text-[var(--text-muted)]">No dispatches found matching this filter.</div>
               : items.map((item) => {
                 const typeLabel = item.feed_type === "discovery" ? "Discovery" : item.feed_type === "rival_move" ? "Rival Maneuver" : item.feed_type === "landmark_contest" ? "Landmark Contest" : item.feed_type === "treaty_update" ? "Treaty Accord" : "Provincial Rumor";
-                const tagColor = item.feed_type === "discovery" ? "text-[var(--gold)] border-[rgba(217,160,91,0.3)] bg-[rgba(217,160,91,0.1)]" : item.feed_type === "rival_move" ? "text-[var(--cinnabar)] border-[rgba(194,59,34,0.3)] bg-[rgba(194,59,34,0.1)]" : item.feed_type === "treaty_update" ? "text-[var(--jade)] border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.1)]" : "text-[#b89eed] border-[rgba(142,110,210,0.3)] bg-[rgba(142,110,210,0.1)]";
+                const tagColor = item.feed_type === "discovery" ? "text-[var(--gold)] border-[var(--border-strong)] bg-[var(--surface-selected)]" : item.feed_type === "rival_move" ? "text-[var(--cinnabar)] border-[var(--border-strong)] bg-[var(--surface-selected)]" : item.feed_type === "treaty_update" ? "text-[var(--jade)] border-[var(--border-strong)] bg-[var(--surface-selected)]" : "text-[var(--mist)] border-[var(--border-strong)] bg-[var(--surface-selected)]";
                 return (
                   <article key={item.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm transition-all hover:border-[var(--border-strong)]">
                     <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><span className={`rounded-full border px-2.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${tagColor}`}>{typeLabel}</span><span className="text-[10px] font-mono text-[var(--text-muted)]">Provenance: {item.provenance_system}</span></div><time className="text-[11px] font-mono text-[var(--text-muted)]">{new Date(item.occurred_at).toLocaleDateString()}</time></div>

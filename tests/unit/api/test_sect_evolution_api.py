@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from wuxia.api import dependencies
 import wuxia.api.v1.sects as sects_api
+from wuxia.api import dependencies
 from wuxia.api.schemas import build_sect_evolution_read, build_sect_identity_summary
 from wuxia.application.auth_service import Principal
 from wuxia.domain.agents.models import RelationshipType
@@ -22,7 +22,9 @@ class _AuthServiceNoop:
 
 
 class _SessionStub:
-    def __init__(self, sect: SimpleNamespace | None, discovery_events: list[SimpleNamespace] | None = None) -> None:
+    def __init__(
+        self, sect: SimpleNamespace | None, discovery_events: list[SimpleNamespace] | None = None
+    ) -> None:
         self._sect = sect
         self._discovery_events = discovery_events or []
 
@@ -49,7 +51,7 @@ class _SessionStub:
 async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    reinforced_at = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    reinforced_at = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     sect = SimpleNamespace(
         id=sect_id,
         evolution_mastery_states={
@@ -175,17 +177,20 @@ async def test_get_sect_evolution_returns_mastery_snapshot() -> None:
             "living_legacy",
             "open_knowledge",
         ]
-        assert memory["candidates"][1]["contradicting_event_ids"] == [
-            str(uuid.UUID(int=101))
-        ]
+        assert memory["candidates"][1]["contradicting_event_ids"] == [str(uuid.UUID(int=101))]
         assert body["identity_trend"]["direction"] == "revealed"
         assert body["identity_trend"]["source"] == "event"
-        assert body["identity_trend"]["headline"] == "Sect identity recognized as Imperial Advisors."
+        assert (
+            body["identity_trend"]["headline"] == "Sect identity recognized as Imperial Advisors."
+        )
         assert body["mastery_states"][0]["kind"] == "scholar"
         assert body["mastery_states"][0]["evolution_tier"] == "school"
         assert body["mastery_states"][1]["kind"] == "diplomacy"
         assert len(body["recent_discoveries"]) == 2
-        assert body["recent_discoveries"][0]["summary"] == "Sect identity recognized as Imperial Advisors."
+        assert (
+            body["recent_discoveries"][0]["summary"]
+            == "Sect identity recognized as Imperial Advisors."
+        )
         assert body["recent_discoveries"][0]["composite_identity"] == "Imperial Advisors"
         assert body["recent_discoveries"][0]["mastery_tier"] == "tradition"
         assert body["recent_discoveries"][1]["is_drift"] is True
@@ -343,10 +348,38 @@ async def test_confirmed_mentorship_requires_reciprocal_event_backed_rows() -> N
     mentor_relationship_id = uuid.UUID(int=884)
     occurred_at = datetime(2026, 10, 14, tzinfo=UTC)
     rows = [
-        (mentor_relationship_id, mentor_id, disciple_id, RelationshipType.MENTOR, event_id, occurred_at),
-        (uuid.UUID(int=885), disciple_id, mentor_id, RelationshipType.DISCIPLE, event_id, occurred_at),
-        (uuid.UUID(int=886), mentor_id, uuid.UUID(int=887), RelationshipType.MENTOR, event_id, occurred_at),
-        (uuid.UUID(int=888), uuid.UUID(int=889), uuid.UUID(int=890), RelationshipType.MENTOR, None, occurred_at),
+        (
+            mentor_relationship_id,
+            mentor_id,
+            disciple_id,
+            RelationshipType.MENTOR,
+            event_id,
+            occurred_at,
+        ),
+        (
+            uuid.UUID(int=885),
+            disciple_id,
+            mentor_id,
+            RelationshipType.DISCIPLE,
+            event_id,
+            occurred_at,
+        ),
+        (
+            uuid.UUID(int=886),
+            mentor_id,
+            uuid.UUID(int=887),
+            RelationshipType.MENTOR,
+            event_id,
+            occurred_at,
+        ),
+        (
+            uuid.UUID(int=888),
+            uuid.UUID(int=889),
+            uuid.UUID(int=890),
+            RelationshipType.MENTOR,
+            None,
+            occurred_at,
+        ),
     ]
 
     class _Rows:
@@ -492,7 +525,13 @@ def test_interpretation_read_builder_filters_unknown_keys_and_bounds_provenance(
                         "score": 3,
                         "supporting_event_ids": [*event_ids, "not-a-uuid"],
                         "supporting_character_ids": character_ids,
-                        "evidence_kinds": ["loss", "memory", "knowledge", "preservation", "unknown"],
+                        "evidence_kinds": [
+                            "loss",
+                            "memory",
+                            "knowledge",
+                            "preservation",
+                            "unknown",
+                        ],
                     },
                 ],
                 "evaluated_at": "2026-10-12T12:00:00+00:00",
@@ -519,7 +558,7 @@ def test_interpretation_read_builder_filters_unknown_keys_and_bounds_provenance(
 async def test_get_sect_identity_history_returns_canonical_timeline() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     sect = SimpleNamespace(id=sect_id)
     discovery_event = SimpleNamespace(
         id=uuid.uuid4(),
@@ -584,7 +623,7 @@ async def test_get_sect_identity_history_returns_canonical_timeline() -> None:
 async def test_public_sect_dossier_aggregates_legacy_and_recall_references() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     sect = SimpleNamespace(
         id=sect_id,
         name="Cloud Peak Sect",
@@ -604,7 +643,10 @@ async def test_public_sect_dossier_aggregates_legacy_and_recall_references() -> 
             id=uuid.uuid4(),
             event_type="discovery",
             occurred_at=now,
-            context={"summary": "The scripture hall was discovered.", "consequence": "Scholarship now guides the sect."},
+            context={
+                "summary": "The scripture hall was discovered.",
+                "consequence": "Scholarship now guides the sect.",
+            },
         ),
         SimpleNamespace(
             id=uuid.uuid4(),

@@ -5,10 +5,10 @@ from wuxia.domain.chronicle.grounding import (
     EntityFact,
     EntityKind,
     FactSet,
-    MemoryFactRecord,
     GroundingReport,
     GroundingResult,
     GroundingViolation,
+    MemoryFactRecord,
     ViolationKind,
     enforce_grounding,
 )

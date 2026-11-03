@@ -2,6 +2,7 @@
 
 The producer is explicit; no schedule invokes it. Profiles are source facts, never prose-derived.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -122,7 +123,10 @@ class SiteResolutionProfile:
             raise ValueError("base required power must be finite and positive")
         if self.discovered_at.tzinfo is None:
             raise ValueError("site discovered_at must be timezone-aware")
-        if not isfinite(self.investigation_progress) or not 0.0 <= self.investigation_progress <= 100.0:
+        if (
+            not isfinite(self.investigation_progress)
+            or not 0.0 <= self.investigation_progress <= 100.0
+        ):
             raise ValueError("investigation progress must be between 0 and 100")
         if self.schema_version != 1:
             raise ValueError("unsupported site resolution profile version")

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -72,7 +72,7 @@ class _RelationshipServiceStub:
                 "score": 26,
                 "previous_type": RelationshipType.NEUTRAL,
                 "last_event_id": uuid.uuid4(),
-                "updated_at": datetime.now(tz=__import__('datetime').timezone.utc),
+                "updated_at": datetime.now(tz=__import__("datetime").timezone.utc),
             },
         )()
 
@@ -103,15 +103,16 @@ class _RelationshipServiceStub:
                     "old_type": RelationshipType.NEUTRAL,
                     "new_type": RelationshipType.FRIEND,
                     "story_hook": "bond shifted from neutral to friend",
-                    "occurred_at": datetime.now(tz=__import__('datetime').timezone.utc),
+                    "occurred_at": datetime.now(tz=__import__("datetime").timezone.utc),
                 },
             )()
         ]
 
 
 @pytest.mark.asyncio
-async def test_relationship_interaction_endpoint_is_authenticated_and_returns_opportunities(
-) -> None:
+async def test_relationship_interaction_endpoint_is_authenticated_and_returns_opportunities() -> (
+    None
+):
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     source_agent_id = uuid.uuid4()
@@ -157,7 +158,9 @@ async def test_relationship_interaction_endpoint_is_authenticated_and_returns_op
 
 
 @pytest.mark.asyncio
-async def test_relationship_read_and_history_endpoints_are_scoped_to_sect_and_agent_ownership() -> None:
+async def test_relationship_read_and_history_endpoints_are_scoped_to_sect_and_agent_ownership() -> (
+    None
+):
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     source_agent_id = uuid.uuid4()

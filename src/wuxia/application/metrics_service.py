@@ -1,8 +1,9 @@
 """Daily operational and product metrics service."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,16 +13,15 @@ from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.auth import AuthAuditEventORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
-from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
-from wuxia.infrastructure.database.orm.world_events import WorldEventORM
-from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 
 
 @dataclass(frozen=True)
@@ -262,7 +262,9 @@ class MetricsService:
                     "latest_event_at": occurred_at,
                 },
             )
-            if bucket["latest_event_at"] is None or (occurred_at is not None and occurred_at > bucket["latest_event_at"]):
+            if bucket["latest_event_at"] is None or (
+                occurred_at is not None and occurred_at > bucket["latest_event_at"]
+            ):
                 bucket["latest_event_at"] = occurred_at
             is_drift = isinstance(context, dict) and bool(context.get("is_drift", False))
             discovery_type = context.get("discovery_type") if isinstance(context, dict) else None
@@ -359,14 +361,18 @@ class MetricsService:
             QiAllocationORM.allocated_at < end_naive,
         )
         union_sects = activity_sects.union(event_sects, run_sects, allocation_sects).subquery()
-        daily_active_sects = await self._session.scalar(select(func.count()).select_from(union_sects))
+        daily_active_sects = await self._session.scalar(
+            select(func.count()).select_from(union_sects)
+        )
 
         runs_attempted = await self._session.scalar(
             select(func.count())
             .select_from(DailySimulationRunORM)
             .where(
                 DailySimulationRunORM.simulation_date == metric_date,
-                DailySimulationRunORM.status.in_(["chronicle_pending", "completed", "failed", "dead_letter"]),
+                DailySimulationRunORM.status.in_(
+                    ["chronicle_pending", "completed", "failed", "dead_letter"]
+                ),
             )
         )
         runs_success = await self._session.scalar(
@@ -608,7 +614,9 @@ class MetricsService:
             .where(
                 PlayerEngagementEventORM.created_at >= start_dt,
                 PlayerEngagementEventORM.created_at < end_dt,
-                PlayerEngagementEventORM.event_type.in_(["notification_acknowledge", "notification_dismiss"]),
+                PlayerEngagementEventORM.event_type.in_(
+                    ["notification_acknowledge", "notification_dismiss"]
+                ),
             )
         )
         notification_interaction_rate = (
@@ -641,25 +649,35 @@ class MetricsService:
                 PlayerORM.last_active_at < yesterday_end,
             )
         )
-        daily_return_rate = round((float(returning_players or 0) / float(yesterday_active_players or 0)), 4) if (yesterday_active_players or 0) else 0.0
+        daily_return_rate = (
+            round((float(returning_players or 0) / float(yesterday_active_players or 0)), 4)
+            if (yesterday_active_players or 0)
+            else 0.0
+        )
 
-        cohort_players = select(PlayerEngagementEventORM.player_id).where(
-            PlayerEngagementEventORM.created_at >= start_dt,
-            PlayerEngagementEventORM.created_at < end_dt,
-        ).distinct().subquery()
+        cohort_players = (
+            select(PlayerEngagementEventORM.player_id)
+            .where(
+                PlayerEngagementEventORM.created_at >= start_dt,
+                PlayerEngagementEventORM.created_at < end_dt,
+            )
+            .distinct()
+            .subquery()
+        )
 
         async def _cohort_return_rate(days: int) -> float:
             window_start = end_dt + timedelta(days=days - 1)
             window_end = end_dt + timedelta(days=days)
             returned = await self._session.scalar(
-                select(func.count(func.distinct(PlayerEngagementEventORM.player_id)))
-                .where(
+                select(func.count(func.distinct(PlayerEngagementEventORM.player_id))).where(
                     PlayerEngagementEventORM.player_id.in_(select(cohort_players.c.player_id)),
                     PlayerEngagementEventORM.created_at >= window_start,
                     PlayerEngagementEventORM.created_at < window_end,
                 )
             )
-            cohort_size = await self._session.scalar(select(func.count()).select_from(cohort_players))
+            cohort_size = await self._session.scalar(
+                select(func.count()).select_from(cohort_players)
+            )
             return round(float(returned or 0) / float(cohort_size or 0), 4) if cohort_size else 0.0
 
         d1_return_rate = await _cohort_return_rate(1)
@@ -719,8 +737,12 @@ class MetricsService:
         if chronicles_today:
             total_cost = 0.0
             for prompt_tokens, completion_tokens in chronicles_today:
-                prompt_cost = (float(prompt_tokens or 0) / 1000.0) * settings.ai_prompt_cost_per_1k_tokens_usd
-                completion_cost = (float(completion_tokens or 0) / 1000.0) * settings.ai_completion_cost_per_1k_tokens_usd
+                prompt_cost = (
+                    float(prompt_tokens or 0) / 1000.0
+                ) * settings.ai_prompt_cost_per_1k_tokens_usd
+                completion_cost = (
+                    float(completion_tokens or 0) / 1000.0
+                ) * settings.ai_completion_cost_per_1k_tokens_usd
                 total_cost += prompt_cost + completion_cost
             ai_cost_per_chronicle = round(total_cost / len(chronicles_today), 6)
 
@@ -802,8 +824,7 @@ class MetricsService:
 
         counts = {event_type: int(count or 0) for event_type, count in counts_rows}
         unique_ip_hashes = await self._session.scalar(
-            select(func.count(func.distinct(AuthAuditEventORM.ip_hash)))
-            .where(
+            select(func.count(func.distinct(AuthAuditEventORM.ip_hash))).where(
                 AuthAuditEventORM.occurred_at >= start_dt,
                 AuthAuditEventORM.occurred_at < end_dt,
                 AuthAuditEventORM.event_type.in_(event_types),
@@ -816,10 +837,7 @@ class MetricsService:
         refresh_rate_limited = int(counts.get("refresh_rate_limited", 0))
         logout_rate_limited = int(counts.get("logout_rate_limited", 0))
         total_rate_limited = (
-            register_rate_limited
-            + login_rate_limited
-            + refresh_rate_limited
-            + logout_rate_limited
+            register_rate_limited + login_rate_limited + refresh_rate_limited + logout_rate_limited
         )
 
         return AuthAbuseCounters(
@@ -879,8 +897,7 @@ class MetricsService:
         daily = await self.daily_metrics(metric_date=metric_date)
         status_rows = (
             await self._session.execute(
-                select(EventOutboxORM.status, func.count())
-                .group_by(EventOutboxORM.status)
+                select(EventOutboxORM.status, func.count()).group_by(EventOutboxORM.status)
             )
         ).all()
         status_counts = {str(status): int(count or 0) for status, count in status_rows}
@@ -888,7 +905,7 @@ class MetricsService:
         oldest_pending_created_at = await self._session.scalar(
             select(func.min(EventOutboxORM.created_at)).where(EventOutboxORM.status == "pending")
         )
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         pending_age_seconds = 0
         if oldest_pending_created_at is not None:
             pending_age_seconds = int(max((now - oldest_pending_created_at).total_seconds(), 0))
@@ -919,7 +936,9 @@ class MetricsService:
         avg_latency = round(float(avg_latency_seconds or 0.0), 2)
         p95_latency = round(float(p95_latency_seconds or 0.0), 2)
         has_chronicle_attempts = int(daily.chronicle_attempts) > 0
-        failure_rate = round(1.0 - float(daily.chronicle_success_rate), 4) if has_chronicle_attempts else 0.0
+        failure_rate = (
+            round(1.0 - float(daily.chronicle_success_rate), 4) if has_chronicle_attempts else 0.0
+        )
 
         alerts = (
             OperationalAlert(
@@ -941,7 +960,8 @@ class MetricsService:
             OperationalAlert(
                 code="OUTBOX_DEAD_LETTER",
                 severity="critical",
-                triggered=int(status_counts.get("dead_letter", 0)) > thresholds.outbox_dead_letter_messages,
+                triggered=int(status_counts.get("dead_letter", 0))
+                > thresholds.outbox_dead_letter_messages,
                 value=float(status_counts.get("dead_letter", 0)),
                 threshold=float(thresholds.outbox_dead_letter_messages),
                 message="Dead-letter outbox messages exceeded threshold.",
@@ -949,7 +969,8 @@ class MetricsService:
             OperationalAlert(
                 code="CHRONICLE_FAILURE_RATE",
                 severity="warning",
-                triggered=has_chronicle_attempts and (failure_rate > thresholds.max_chronicle_failure_rate),
+                triggered=has_chronicle_attempts
+                and (failure_rate > thresholds.max_chronicle_failure_rate),
                 value=float(failure_rate),
                 threshold=float(thresholds.max_chronicle_failure_rate),
                 message="Chronicle failure rate exceeded threshold.",
@@ -973,7 +994,8 @@ class MetricsService:
             OperationalAlert(
                 code="NOTIFICATION_INTERACTION_RATE",
                 severity="warning",
-                triggered=float(daily.notification_interaction_rate) < thresholds.min_notification_interaction_rate,
+                triggered=float(daily.notification_interaction_rate)
+                < thresholds.min_notification_interaction_rate,
                 value=float(daily.notification_interaction_rate),
                 threshold=float(thresholds.min_notification_interaction_rate),
                 message="Notification interaction rate dropped below threshold.",
@@ -1020,7 +1042,9 @@ class MetricsService:
             chronicle_open_rate=float(daily.chronicle_open_rate),
             notification_interaction_rate=float(daily.notification_interaction_rate),
             decision_completed_players=int(getattr(daily, "decision_completed_players", 0)),
-            return_after_consequence_players=int(getattr(daily, "return_after_consequence_players", 0)),
+            return_after_consequence_players=int(
+                getattr(daily, "return_after_consequence_players", 0)
+            ),
             registration_players=int(daily.registration_players),
             onboarding_completed_players=int(daily.onboarding_completed_players),
             daily_runs_enqueued_players=int(daily.daily_runs_enqueued_players),
@@ -1038,9 +1062,7 @@ class MetricsService:
             action_to_chronicle_open_rate=float(daily.action_to_chronicle_open_rate),
             site_to_expedition_rate=float(daily.site_to_expedition_rate),
             expedition_to_result_rate=float(daily.expedition_to_result_rate),
-            avg_time_to_first_chronicle_seconds=float(
-                daily.avg_time_to_first_chronicle_seconds
-            ),
+            avg_time_to_first_chronicle_seconds=float(daily.avg_time_to_first_chronicle_seconds),
             daily_return_rate=float(daily.daily_return_rate),
             d1_return_rate=float(daily.d1_return_rate),
             d7_return_rate=float(daily.d7_return_rate),
@@ -1051,7 +1073,7 @@ class MetricsService:
 
 
 def _day_bounds_utc(metric_date: date) -> tuple[datetime, datetime]:
-    start = datetime.combine(metric_date, time.min, tzinfo=timezone.utc)
+    start = datetime.combine(metric_date, time.min, tzinfo=UTC)
     end = start + timedelta(days=1)
     return start, end
 

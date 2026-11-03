@@ -1,9 +1,10 @@
 """Unit tests for Activity domain service."""
+
 import uuid
 from datetime import UTC, datetime
 
 from wuxia.domain.activity.models import Activity, ActivityType
-from wuxia.domain.activity.services import calculate_raw_qi, apply_qi
+from wuxia.domain.activity.services import apply_qi, calculate_raw_qi
 
 
 def test_calculate_raw_qi_steps():

@@ -8,6 +8,7 @@ Covers:
   - Explicit MENTOR/DISCIPLE assignment and dissolution
   - process_event() integration
 """
+
 import uuid
 from datetime import UTC, datetime
 
@@ -36,10 +37,10 @@ from wuxia.domain.agents.relationship_triggers import (
 )
 from wuxia.domain.events.models import Event, EventParticipantRole, EventType
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _agent(name: str = "Wei Xiu") -> Agent:
     return Agent(
@@ -91,6 +92,7 @@ def _event(
 # Rules — derive_type
 # ---------------------------------------------------------------------------
 
+
 class TestDeriveType:
     def test_score_below_enemy_threshold_gives_enemy(self):
         assert derive_type(-100, RelationshipType.NEUTRAL) == RelationshipType.ENEMY
@@ -108,7 +110,10 @@ class TestDeriveType:
         assert derive_type(40, RelationshipType.NEUTRAL) == RelationshipType.FRIEND
 
     def test_score_in_trusted_companion_range(self):
-        assert derive_type(TRUSTED_COMPANION_THRESHOLD, RelationshipType.NEUTRAL) == RelationshipType.TRUSTED_COMPANION
+        assert (
+            derive_type(TRUSTED_COMPANION_THRESHOLD, RelationshipType.NEUTRAL)
+            == RelationshipType.TRUSTED_COMPANION
+        )
         assert derive_type(100, RelationshipType.NEUTRAL) == RelationshipType.TRUSTED_COMPANION
 
     def test_mentor_preserved_above_dissolve_threshold(self):
@@ -125,20 +130,23 @@ class TestDeriveType:
     def test_disciple_preserved_above_dissolve_threshold(self):
         assert derive_type(0, RelationshipType.DISCIPLE) == RelationshipType.DISCIPLE
 
-    @pytest.mark.parametrize("score,expected", [
-        (-100, RelationshipType.ENEMY),
-        (-70,  RelationshipType.ENEMY),
-        (-60,  RelationshipType.ENEMY),
-        (-40,  RelationshipType.RIVAL),
-        (-20,  RelationshipType.RIVAL),
-        (-19,  RelationshipType.NEUTRAL),
-        (0,    RelationshipType.NEUTRAL),
-        (19,   RelationshipType.NEUTRAL),
-        (20,   RelationshipType.FRIEND),
-        (59,   RelationshipType.FRIEND),
-        (60,   RelationshipType.TRUSTED_COMPANION),
-        (100,  RelationshipType.TRUSTED_COMPANION),
-    ])
+    @pytest.mark.parametrize(
+        "score,expected",
+        [
+            (-100, RelationshipType.ENEMY),
+            (-70, RelationshipType.ENEMY),
+            (-60, RelationshipType.ENEMY),
+            (-40, RelationshipType.RIVAL),
+            (-20, RelationshipType.RIVAL),
+            (-19, RelationshipType.NEUTRAL),
+            (0, RelationshipType.NEUTRAL),
+            (19, RelationshipType.NEUTRAL),
+            (20, RelationshipType.FRIEND),
+            (59, RelationshipType.FRIEND),
+            (60, RelationshipType.TRUSTED_COMPANION),
+            (100, RelationshipType.TRUSTED_COMPANION),
+        ],
+    )
     def test_full_score_range(self, score: int, expected: RelationshipType):
         assert derive_type(score, RelationshipType.NEUTRAL) == expected
 
@@ -146,6 +154,7 @@ class TestDeriveType:
 # ---------------------------------------------------------------------------
 # Rules — helpers
 # ---------------------------------------------------------------------------
+
 
 class TestRuleHelpers:
     def test_score_for_type_returns_sensible_value(self):
@@ -171,6 +180,7 @@ class TestRuleHelpers:
 # Relationship.apply_delta
 # ---------------------------------------------------------------------------
 
+
 class TestApplyDelta:
     def test_positive_delta_increases_score(self):
         target = uuid.uuid4()
@@ -192,8 +202,8 @@ class TestApplyDelta:
 
     def test_returns_true_on_type_transition(self):
         target = uuid.uuid4()
-        rel = _relationship(target, score=18)          # just below FRIEND threshold
-        transitioned = rel.apply_delta(+5)             # pushes to +23 → FRIEND
+        rel = _relationship(target, score=18)  # just below FRIEND threshold
+        transitioned = rel.apply_delta(+5)  # pushes to +23 → FRIEND
         assert transitioned is True
         assert rel.relationship_type == RelationshipType.FRIEND
         assert rel.previous_type == RelationshipType.NEUTRAL
@@ -217,20 +227,24 @@ class TestApplyDelta:
 # process_event integration
 # ---------------------------------------------------------------------------
 
+
 class TestProcessEvent:
     def test_betrayal_creates_large_negative_delta(self):
         sect_id = uuid.uuid4()
         traitor = _agent("Traitor")
-        victim  = _agent("Victim")
+        victim = _agent("Victim")
 
         # Pre-seed neutral relationship so we can observe the change
         initialise_relationship(traitor, victim.id)
-        initialise_relationship(victim,  traitor.id)
+        initialise_relationship(victim, traitor.id)
 
         evt = _event(
-            sect_id, EventType.BETRAYAL,
-            traitor, EventParticipantRole.INITIATOR,
-            victim,  EventParticipantRole.TARGET,
+            sect_id,
+            EventType.BETRAYAL,
+            traitor,
+            EventParticipantRole.INITIATOR,
+            victim,
+            EventParticipantRole.TARGET,
         )
 
         transitions = process_event(evt, [traitor, victim])
@@ -250,9 +264,12 @@ class TestProcessEvent:
         initialise_relationship(a2, a1.id)
 
         evt = _event(
-            sect_id, EventType.ALLIANCE,
-            a1, EventParticipantRole.INITIATOR,
-            a2, EventParticipantRole.WITNESS,
+            sect_id,
+            EventType.ALLIANCE,
+            a1,
+            EventParticipantRole.INITIATOR,
+            a2,
+            EventParticipantRole.WITNESS,
         )
         process_event(evt, [a1, a2])
 
@@ -266,12 +283,15 @@ class TestProcessEvent:
         # Start near FRIEND threshold
         initialise_relationship(a, b.id)
         initialise_relationship(b, a.id)
-        a.relationship_with(b.id).score = 18   # one good event away from FRIEND
+        a.relationship_with(b.id).score = 18  # one good event away from FRIEND
 
         evt = _event(
-            sect_id, EventType.ALLIANCE,
-            a, EventParticipantRole.INITIATOR,
-            b, EventParticipantRole.WITNESS,
+            sect_id,
+            EventType.ALLIANCE,
+            a,
+            EventParticipantRole.INITIATOR,
+            b,
+            EventParticipantRole.WITNESS,
         )
         transitions = process_event(evt, [a, b])
 
@@ -283,9 +303,12 @@ class TestProcessEvent:
         sect_id = uuid.uuid4()
         a = _agent("Known Agent")
         evt = _event(
-            sect_id, EventType.TRAINING,
-            a, EventParticipantRole.INITIATOR,
-            _agent("Ghost"), EventParticipantRole.TARGET,
+            sect_id,
+            EventType.TRAINING,
+            a,
+            EventParticipantRole.INITIATOR,
+            _agent("Ghost"),
+            EventParticipantRole.TARGET,
         )
         # Only pass one agent — the other is missing
         # Should not raise; just skip the missing participant
@@ -297,11 +320,12 @@ class TestProcessEvent:
 # MENTOR / DISCIPLE assignment
 # ---------------------------------------------------------------------------
 
+
 class TestMentorAssignment:
     def test_assign_mentor_sets_both_roles(self):
-        mentor  = _agent("Master Xu")
+        mentor = _agent("Master Xu")
         disciple = _agent("Young Fang")
-        initialise_relationship(mentor,  disciple.id)
+        initialise_relationship(mentor, disciple.id)
         initialise_relationship(disciple, mentor.id)
 
         m_rel, d_rel = assign_mentor(mentor, disciple)
@@ -311,18 +335,19 @@ class TestMentorAssignment:
 
     def test_assign_mentor_fails_on_negative_relationship(self):
         from wuxia.core.exceptions import DomainError
-        mentor   = _agent("Bitter Elder")
+
+        mentor = _agent("Bitter Elder")
         disciple = _agent("Reckless Youth")
         rel = initialise_relationship(mentor, disciple.id)
-        rel.score = -10   # hostile ground
+        rel.score = -10  # hostile ground
 
         with pytest.raises(DomainError, match="negative"):
             assign_mentor(mentor, disciple)
 
     def test_mentor_bond_dissolves_on_extreme_betrayal(self):
-        mentor   = _agent("Fallen Master")
+        mentor = _agent("Fallen Master")
         disciple = _agent("Loyal Disciple")
-        initialise_relationship(mentor,  disciple.id)
+        initialise_relationship(mentor, disciple.id)
         mentor_rel = mentor.relationship_with(disciple.id)
         mentor_rel.relationship_type = RelationshipType.MENTOR
         mentor_rel.score = 60

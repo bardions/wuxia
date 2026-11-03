@@ -1,4 +1,5 @@
 """Activity domain — player actions that convert real-world effort into raw Qi."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -17,6 +18,6 @@ class Activity:
     player_id: uuid.UUID
     sect_id: uuid.UUID
     activity_type: ActivityType
-    magnitude: float          # e.g. step count, minutes, reps
+    magnitude: float  # e.g. step count, minutes, reps
     recorded_at: datetime
     raw_qi: float = field(default=0.0)

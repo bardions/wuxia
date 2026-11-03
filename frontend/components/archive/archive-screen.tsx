@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Crown, History, Mountain } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { ArchiveChroniclesTab } from "@/components/archive/archive-chronicles-tab";
@@ -10,11 +11,15 @@ import { getArchiveViewModel } from "@/components/archive/archive-view-model";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useEpochSummary, useEvents, usePlayer, usePublicSectDossier, useSnapshots } from "@/lib/hooks";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import { createSearchStateHref } from "@/lib/url-search-state";
 import type { SeasonalRealmSnapshot } from "@/lib/types";
 
 type ArchiveTab = "chronicles" | "dossier" | "ancestors";
+const archiveSeasons = ["spring", "summer", "autumn", "winter"];
 
 export function ArchiveScreen() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const player = usePlayer();
   const sect = player.data?.sects[0];
   const snapshotsQuery = useSnapshots();
@@ -24,12 +29,20 @@ export function ArchiveScreen() {
   const eventsQuery = useEvents(sect?.id);
   const agentsQuery = useAgents(sect?.id);
   const isOnline = useOnlineStatus();
-  const [activeTab, setActiveTab] = useState<ArchiveTab>("chronicles");
-  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
-  const [seasonFilter, setSeasonFilter] = useState("all");
+  const requestedTab = searchParams.get("tab");
+  const activeTab: ArchiveTab = requestedTab === "dossier" || requestedTab === "ancestors" ? requestedTab : "chronicles";
+  const requestedSeason = searchParams.get("season");
+  const seasonFilter = requestedSeason && archiveSeasons.includes(requestedSeason) ? requestedSeason : "all";
+  const selectedSnapshotId = searchParams.get("snapshot");
   const [copiedEpoch, setCopiedEpoch] = useState(false);
   const [copiedSnapshot, setCopiedSnapshot] = useState(false);
   const { activeSnapshot, filteredSnapshots } = getArchiveViewModel({ snapshots, selectedSnapshotId, seasonFilter });
+
+  const updateSearchState = (updates: Record<string, string | null>, navigation: "push" | "replace" = "replace") => {
+    const href = createSearchStateHref(pathname, searchParams, updates);
+    if (navigation === "push") window.history.pushState(null, "", href);
+    else window.history.replaceState(null, "", href);
+  };
 
   const exportEpochText = () => {
     const epoch = epochQuery.data;
@@ -92,24 +105,26 @@ export function ArchiveScreen() {
   };
 
   const handleSelectAncestorEra = (year: number, season?: string) => {
-    setActiveTab("chronicles");
-    if (season) setSeasonFilter(season);
     const snapshot = snapshots.find((item) => item.year === year && (!season || item.season === season))
       || snapshots.find((item) => item.year === year);
-    if (snapshot) setSelectedSnapshotId(snapshot.id);
+    updateSearchState({
+      tab: "chronicles",
+      season: snapshot?.season || season || null,
+      snapshot: snapshot?.id || null,
+    }, "push");
   };
 
   return (
     <AppShell headerTitle="Realm Archive" headerSubtitle="Multi-year seasonal chronicles and historical epoch annals">
       <div className="mx-auto max-w-6xl space-y-8">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-4">
-          <button type="button" onClick={() => setActiveTab("chronicles")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "chronicles" ? "border border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          <button type="button" onClick={() => updateSearchState({ tab: "chronicles" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "chronicles" ? "border border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <History className="h-4 w-4" /><span>Seasonal Chronicles &amp; Epochs</span>
           </button>
-          <button type="button" onClick={() => setActiveTab("dossier")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "dossier" ? "border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] text-[var(--gold)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          <button type="button" onClick={() => updateSearchState({ tab: "dossier" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "dossier" ? "border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] text-[var(--gold)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <Crown className="h-4 w-4" /><span>Public Sect Dossier &amp; Legacy</span>
           </button>
-          <button type="button" onClick={() => setActiveTab("ancestors")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "ancestors" ? "border border-[#a686e0] bg-[rgba(142,110,210,0.15)] text-[#b89eed]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          <button type="button" onClick={() => updateSearchState({ tab: "ancestors" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "ancestors" ? "border border-[var(--mist)] bg-[var(--surface-selected)] text-[var(--mist)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <Mountain className="h-4 w-4" /><span>Memorial Hall of Ancestors</span>
           </button>
         </div>
@@ -148,8 +163,8 @@ export function ArchiveScreen() {
             seasonFilter={seasonFilter}
             copiedEpoch={copiedEpoch}
             copiedSnapshot={copiedSnapshot}
-            onSeasonFilterChange={setSeasonFilter}
-            onSelectSnapshot={setSelectedSnapshotId}
+            onSeasonFilterChange={(season) => updateSearchState({ season: season === "all" ? null : season, snapshot: null })}
+            onSelectSnapshot={(snapshotId) => updateSearchState({ snapshot: snapshotId }, "push")}
             onCopyEpoch={() => void handleCopyEpoch()}
             onCopySnapshot={(snapshot) => void handleCopySnapshot(snapshot)}
             onDownloadSnapshot={handleDownloadSnapshot}

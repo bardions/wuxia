@@ -1,6 +1,7 @@
 """SQLAlchemy declarative base shared by all ORM models."""
-from sqlalchemy.orm import DeclarativeBase
+
 from sqlalchemy import MetaData
+from sqlalchemy.orm import DeclarativeBase
 
 # Explicit naming convention keeps Alembic autogenerate deterministic.
 NAMING_CONVENTION = {

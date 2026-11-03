@@ -1,13 +1,15 @@
 """Evidence-backed, replay-stable lifecycle for discoveries that may be lost."""
+
 from __future__ import annotations
 
 import hashlib
 import json
 import re
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Mapping
+from typing import Any
 
 
 class DiscoveryLifecycleState(StrEnum):
@@ -145,7 +147,9 @@ class DiscoveryLifecycle:
         if to_state not in _ALLOWED_TRANSITIONS[from_state]:
             return DiscoveryLifecycleRejection.INVALID_TRANSITION
         if to_state is DiscoveryLifecycleState.FRAGMENTED:
-            if not fragments or any(fragment.discovery_id != discovery_id for fragment in fragments):
+            if not fragments or any(
+                fragment.discovery_id != discovery_id for fragment in fragments
+            ):
                 return DiscoveryLifecycleRejection.FRAGMENT_REQUIRED
         if to_state is DiscoveryLifecycleState.REDISCOVERED:
             if not recovery_evidence:

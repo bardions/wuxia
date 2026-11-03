@@ -175,7 +175,9 @@ def test_render_alpha_rehearsal_report_fails_when_thresholds_are_breached(tmp_pa
     assert "Worker failures" in report
 
 
-def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempts(tmp_path: Path) -> None:
+def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempts(
+    tmp_path: Path,
+) -> None:
     sample_path = tmp_path / "samples.ndjson"
     report_path = tmp_path / "report.md"
     sample_path.write_text(

@@ -584,7 +584,6 @@ class WorkerPlane:
         except Exception:  # noqa: BLE001
             self._logger.exception("worker failure metric persistence failed")
 
-
     async def run_forever(self, *, stop_event: asyncio.Event) -> None:
         self._logger.info("worker plane started", extra={"worker_id": self._config.worker_id})
         while not stop_event.is_set():

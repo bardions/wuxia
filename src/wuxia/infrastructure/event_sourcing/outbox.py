@@ -1,7 +1,8 @@
 """Outbox publisher primitives for reliable event publishing."""
+
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +33,9 @@ class EventOutbox:
         idempotency_key: str | None = None,
     ) -> None:
         if session is not None:
-            await self._enqueue_with_session(session=session, event=event, idempotency_key=idempotency_key)
+            await self._enqueue_with_session(
+                session=session, event=event, idempotency_key=idempotency_key
+            )
             return
 
         async with self._session_factory() as local_session:
@@ -63,7 +66,7 @@ class EventOutbox:
             raise ValueError("lease_owner must be non-empty")
 
         async with self._session_factory() as session:
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
             lease_expires_at = now + timedelta(seconds=lease_seconds)
             stmt: Select[tuple[EventOutboxORM]] = (
                 select(EventOutboxORM)
@@ -96,7 +99,7 @@ class EventOutbox:
             if row is None:
                 return
             row.status = "published"
-            row.published_at = datetime.now(tz=timezone.utc)
+            row.published_at = datetime.now(tz=UTC)
             row.leased_by = None
             row.lease_expires_at = None
             row.processing_started_at = None
@@ -108,7 +111,7 @@ class EventOutbox:
             row = await session.get(EventOutboxORM, outbox_id)
             if row is None:
                 return
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
             row.retry_count += 1
             row.last_error = error[:500]
             row.leased_by = None
@@ -125,7 +128,7 @@ class EventOutbox:
 
     async def requeue_stale_processing(self, *, older_than_seconds: int = 300) -> int:
         async with self._session_factory() as session:
-            now = datetime.now(tz=timezone.utc)
+            now = datetime.now(tz=UTC)
             cutoff = now - timedelta(seconds=older_than_seconds)
             stmt = select(EventOutboxORM).where(
                 and_(
@@ -160,7 +163,7 @@ class EventOutbox:
             if row is None or row.status != "dead_letter":
                 return False
             row.status = "pending"
-            row.next_retry_at = datetime.now(tz=timezone.utc)
+            row.next_retry_at = datetime.now(tz=UTC)
             row.dead_lettered_at = None
             row.last_error = None
             row.leased_by = None
@@ -172,19 +175,29 @@ class EventOutbox:
     async def health_snapshot(self) -> dict[str, int]:
         async with self._session_factory() as session:
             pending = await session.scalar(
-                select(func.count()).select_from(EventOutboxORM).where(EventOutboxORM.status == "pending")
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "pending")
             )
             processing = await session.scalar(
-                select(func.count()).select_from(EventOutboxORM).where(EventOutboxORM.status == "processing")
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "processing")
             )
             failed = await session.scalar(
-                select(func.count()).select_from(EventOutboxORM).where(EventOutboxORM.status == "failed")
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "failed")
             )
             dead_letter = await session.scalar(
-                select(func.count()).select_from(EventOutboxORM).where(EventOutboxORM.status == "dead_letter")
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "dead_letter")
             )
             published = await session.scalar(
-                select(func.count()).select_from(EventOutboxORM).where(EventOutboxORM.status == "published")
+                select(func.count())
+                .select_from(EventOutboxORM)
+                .where(EventOutboxORM.status == "published")
             )
             return {
                 "pending": int(pending or 0),
@@ -208,7 +221,7 @@ class EventOutbox:
         if existing is not None:
             return
 
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         row = EventOutboxORM(
             event_id=event.meta.event_id,
             kind=event.kind,

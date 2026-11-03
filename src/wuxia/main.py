@@ -1,8 +1,8 @@
+import logging
+import uuid
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-import logging
-import uuid
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -25,7 +25,6 @@ from wuxia.core.logging import configure_logging
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.database.session import AsyncSessionLocal
-
 
 LOGGER = logging.getLogger(__name__)
 
@@ -110,17 +109,21 @@ async def _check_outbox_healthy() -> tuple[bool, str]:
                 .where(EventOutboxORM.status == "dead_letter")
             )
             oldest_pending_created_at = await session.scalar(
-                select(func.min(EventOutboxORM.created_at))
-                .where(EventOutboxORM.status == "pending")
+                select(func.min(EventOutboxORM.created_at)).where(
+                    EventOutboxORM.status == "pending"
+                )
             )
             oldest_unpublished_created_at = await session.scalar(
-                select(func.min(EventOutboxORM.created_at))
-                .where(EventOutboxORM.status.in_(["pending", "processing", "failed"]))
+                select(func.min(EventOutboxORM.created_at)).where(
+                    EventOutboxORM.status.in_(["pending", "processing", "failed"])
+                )
             )
 
         pending_backlog_age_seconds = 0
         if oldest_pending_created_at is not None:
-            pending_backlog_age_seconds = max(0, int((now - oldest_pending_created_at).total_seconds()))
+            pending_backlog_age_seconds = max(
+                0, int((now - oldest_pending_created_at).total_seconds())
+            )
 
         outbox_lag_seconds = 0
         if oldest_unpublished_created_at is not None:
@@ -243,14 +246,19 @@ def create_app() -> FastAPI:
         )
 
     for legacy_path, canonical_path in _legacy_redirects():
+
         @app.get(legacy_path, include_in_schema=False, response_class=RedirectResponse)
-        async def _redirect_legacy_route(*, canonical_path: str = canonical_path) -> RedirectResponse:
+        async def _redirect_legacy_route(
+            *, canonical_path: str = canonical_path
+        ) -> RedirectResponse:
             return RedirectResponse(url=canonical_path, status_code=307)
 
     app.include_router(public.router, prefix="/api/v1")
     app.include_router(v1_router, prefix="/api/v1")
 
-    def _error_payload(request: Request, *, code: str, message: str, status: int, details: dict | None = None) -> dict:
+    def _error_payload(
+        request: Request, *, code: str, message: str, status: int, details: dict | None = None
+    ) -> dict:
         request_id = getattr(request.state, "request_id", "unknown")
         return ApiErrorPayload(
             code=code,

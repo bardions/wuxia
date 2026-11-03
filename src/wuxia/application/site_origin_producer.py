@@ -1,4 +1,5 @@
 """Emit site-origin events only from committed, typed canonical source outcomes."""
+
 from __future__ import annotations
 
 import uuid

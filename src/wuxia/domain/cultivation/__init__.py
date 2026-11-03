@@ -1,6 +1,7 @@
 """
 Cultivation domain models, 26-realm ladder, and deterministic combat power calculations.
 """
+
 from __future__ import annotations
 
 import math
@@ -96,7 +97,10 @@ CULTIVATION_REALM_LADDER: dict[CultivationRealmTier, CultivationRealmSpec] = {
         combat_base_multiplier=5.0,
         combat_base_points=50.0,
         breakthrough_prestige_base=15.0,
-        capabilities_summary="Internal Qi circulation; basic elemental manipulation & martial forms.",
+        capabilities_summary=(
+            'Internal Qi circulation; basic elemental manipulation & mart'
+            'ial forms.'
+        ),
     ),
     CultivationRealmTier.FOUNDATION_ESTABLISHMENT: CultivationRealmSpec(
         tier=CultivationRealmTier.FOUNDATION_ESTABLISHMENT,
@@ -105,7 +109,10 @@ CULTIVATION_REALM_LADDER: dict[CultivationRealmTier, CultivationRealmSpec] = {
         combat_base_multiplier=20.0,
         combat_base_points=200.0,
         breakthrough_prestige_base=40.0,
-        capabilities_summary="Solid spiritual foundation; flight via spiritual weapons; 200-year lifespan.",
+        capabilities_summary=(
+            'Solid spiritual foundation; flight via spiritual weapons; 20'
+            '0-year lifespan.'
+        ),
     ),
     CultivationRealmTier.CORE_FORMATION: CultivationRealmSpec(
         tier=CultivationRealmTier.CORE_FORMATION,
@@ -114,7 +121,10 @@ CULTIVATION_REALM_LADDER: dict[CultivationRealmTier, CultivationRealmSpec] = {
         combat_base_multiplier=80.0,
         combat_base_points=800.0,
         breakthrough_prestige_base=100.0,
-        capabilities_summary="Condenses internal Golden/Elemental Core; can lead expeditions into ruins.",
+        capabilities_summary=(
+            'Condenses internal Golden/Elemental Core; can lead expeditio'
+            'ns into ruins.'
+        ),
     ),
     CultivationRealmTier.GOLDEN_CORE: CultivationRealmSpec(
         tier=CultivationRealmTier.GOLDEN_CORE,
@@ -132,7 +142,10 @@ CULTIVATION_REALM_LADDER: dict[CultivationRealmTier, CultivationRealmSpec] = {
         combat_base_multiplier=320.0,
         combat_base_points=3200.0,
         breakthrough_prestige_base=450.0,
-        capabilities_summary="Soul can survive body destruction; 1,000-year lifespan; creates lineages.",
+        capabilities_summary=(
+            'Soul can survive body destruction; 1,000-year lifespan; crea'
+            'tes lineages.'
+        ),
     ),
     CultivationRealmTier.SOUL_TRANSFORMATION: CultivationRealmSpec(
         tier=CultivationRealmTier.SOUL_TRANSFORMATION,
@@ -360,7 +373,8 @@ def calculate_combat_power(
     attr_sum = sum(max(0.0, float(v)) for v in attrs.values())
     attr_multiplier = 1.0 + (attr_sum / 100.0)
 
-    # Masteries (each point of weapon/element mastery adds a fractional boost, e.g. 0.05 per tier/level)
+    # Masteries (each point of weapon/element mastery adds a fractional boost, e.g. 0.05 per
+    # tier/level)
     m_weapon = max(0.0, float(weapon_mastery_level))
     m_elem = max(0.0, float(element_mastery_level))
     mastery_multiplier = 1.0 + m_weapon + m_elem
@@ -376,7 +390,14 @@ def calculate_combat_power(
     bounded_roll = max(-0.05, min(0.05, float(seeded_roll)))
     roll_multiplier = 1.0 + bounded_roll
 
-    power = base_points * attr_multiplier * mastery_multiplier * trait_multiplier * rel_multiplier * roll_multiplier
+    power = (
+        base_points
+        * attr_multiplier
+        * mastery_multiplier
+        * trait_multiplier
+        * rel_multiplier
+        * roll_multiplier
+    )
 
     return CombatCalculationResult(
         total_power=round(power, 2),

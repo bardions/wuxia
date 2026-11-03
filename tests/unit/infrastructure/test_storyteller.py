@@ -1,4 +1,5 @@
 """Unit tests for the AI storyteller prompt and orchestration logic."""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -6,7 +7,7 @@ import pytest
 
 from wuxia.application.chronicle_service import ChronicleService
 from wuxia.domain.chronicle import MemoryFactRecord
-from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
+from wuxia.domain.events.models import Event, EventParticipantRole, EventType
 from wuxia.infrastructure.ai.storyteller import (
     STATIC_SYSTEM_PROMPT,
     ChronicleRequest,
@@ -112,8 +113,16 @@ def test_build_daily_chronicle_prompt_redacts_missing_names_and_delimiters():
 
 
 def test_build_daily_chronicle_prompt_only_references_supplied_events():
-    included = _event(severity=0.8, offset_minutes=0, context={"summary": "Li Shen defeats Chen Yu in the training yard"})
-    excluded = _event(severity=0.6, offset_minutes=15, context={"summary": "A hidden court scandal is whispered in private"})
+    included = _event(
+        severity=0.8,
+        offset_minutes=0,
+        context={"summary": "Li Shen defeats Chen Yu in the training yard"},
+    )
+    excluded = _event(
+        severity=0.6,
+        offset_minutes=15,
+        context={"summary": "A hidden court scandal is whispered in private"},
+    )
 
     prompt, _ = build_daily_chronicle_prompt(
         ChronicleRequest(
@@ -151,8 +160,10 @@ def test_prompt_includes_selected_source_linked_memory_as_subjective_recollectio
 def test_prompt_sanitizes_memory_recollection_delimiters():
     event = _event(severity=0.7, offset_minutes=0)
     memory = MemoryFactRecord(
-        memory_id=uuid.uuid4(), agent_id=event.participants[0].agent_id,
-        agent_name="Wei Xiu", source_event_id=event.id,
+        memory_id=uuid.uuid4(),
+        agent_id=event.participants[0].agent_id,
+        agent_name="Wei Xiu",
+        source_event_id=event.id,
         summary="Wei Xiu was heard | <before the decision>.",
     )
     prompt, _ = build_daily_chronicle_prompt(

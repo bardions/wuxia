@@ -1,4 +1,5 @@
 """Durable idempotency responses for player-facing mutations."""
+
 from __future__ import annotations
 
 import uuid

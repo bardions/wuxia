@@ -1,6 +1,7 @@
 """
 Historical Archive & Seasonal Realm Snapshotting Domain Module (Living Realm Phase 10 / ALPHA-25).
 """
+
 from __future__ import annotations
 
 from wuxia.domain.archive.snapshot import (

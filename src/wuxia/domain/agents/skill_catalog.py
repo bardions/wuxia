@@ -1,4 +1,5 @@
 """Initial skill catalog for Chronicles of the Unknown."""
+
 import uuid
 
 from wuxia.domain.agents.models import (
@@ -8,7 +9,6 @@ from wuxia.domain.agents.models import (
     SkillModifier,
     SkillMutation,
 )
-
 
 # Stable UUIDs for seed-aligned identity
 IRON_PALM_ID = uuid.UUID("11111111-1111-1111-1111-111111111111")

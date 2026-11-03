@@ -1,4 +1,5 @@
 """Player notification read-state projection for sect evolution events."""
+
 from __future__ import annotations
 
 import uuid
@@ -28,5 +29,5 @@ class PlayerNotificationORM(Base):
     acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    player: Mapped["PlayerORM"] = relationship("PlayerORM")  # noqa: F821
-    event: Mapped["EventORM"] = relationship("EventORM")  # noqa: F821
+    player: Mapped[PlayerORM] = relationship("PlayerORM")  # noqa: F821
+    event: Mapped[EventORM] = relationship("EventORM")  # noqa: F821

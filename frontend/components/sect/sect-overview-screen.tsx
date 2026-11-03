@@ -160,7 +160,7 @@ export function SectOverviewScreen() {
       {(evolution.isPending && !evolution.data || dossier.isPending && !dossier.data || agents.isPending && !agents.data) && (
         <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading sect records…" : "Sect records may be unavailable offline unless already cached."} />
       )}
-      <section className="mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-6 shadow-md">
+      <section className="ink-surface mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-6 shadow-md">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
             <div className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-[var(--gold)] bg-[var(--surface)] text-[var(--gold)] shadow-sm">

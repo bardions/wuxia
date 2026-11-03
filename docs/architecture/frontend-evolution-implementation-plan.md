@@ -1,7 +1,7 @@
 # Frontend Evolution Implementation Plan
 
-**Date:** 2026-10-28
-**Status:** F01-F16 implemented and validated locally through 2026-10-30; F17-F20 remain proposed backlog items.
+**Date:** 2026-10-31
+**Status:** F01-F04 and F07-F16 implemented and validated locally; F05/F06 token migration and F17 route rollout remain in progress; F18-F20 are implemented and validated locally.
 **Scope:** Evolve the existing Next.js frontend toward continuous Figma-to-production iteration without changing product rules, routes, or backend contracts.
 
 ## 1. Purpose and Guardrails
@@ -127,7 +127,7 @@ Do not implement Historical Sites, Expeditions, Discoveries, Rediscovery, or Wor
 | `components/onboarding/new-player-guide.tsx` | Keep, then refine | Keep existing guide state/behavior; make layout and typography token-driven. |
 | `components/operations/operations-screen-fixed.tsx` | Keep, refactor presentation | Admin-only surface; use shared metric/status primitives, preserve BFF authorization. |
 | `components/story-chains/story-chain-screens.tsx` | Refactor | Split index/detail presentation while preserving source event and story-step contracts. |
-| `components/section-page.tsx` | Verify usage; delete only if unused | Search references before removal; do not preserve or expand a generic abstraction without real consumers. |
+| `components/section-page.tsx` | Removed in F20 | Language-server references contained only the definition; source, tests, and docs contained no consumer. |
 | `frontend/app/**/page.tsx` routes | Keep routes; normalize composition | Preserve every route; convert direct Agents/Chronicles/Settings page composition into thin route containers incrementally. |
 
 ## 6. Design System Plan
@@ -184,11 +184,11 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 | F02 | Remove fabricated ETA and future-time fallback. | P0 | S | Low | High |
 | F03 | Remove unsupported Chronicle/treaty narrative fallbacks. | P0 | S | Medium | High |
 | F04 | Reconcile dark/parchment docs and approve one visual source. | P1 | XS | Low | High |
-| F05 | Define complete semantic token set. | P1 | M | Medium | High |
-| F06 | Map Tailwind to tokens; prohibit new raw palette literals. | P1 | M | Medium | High |
+| F05 | Define complete semantic token set. | IN PROGRESS 2026-10-31 | Added CSS roles for colors, ink-panel context, spacing, type, shape, elevation, motion, and focus. | Complete the remaining feature-level role audit and verify contrast in both themes before closing. |
+| F06 | Map Tailwind to tokens; prohibit new raw palette literals. | IN PROGRESS 2026-10-31 | Tailwind color, spacing, type, shape, elevation, and motion aliases now resolve through CSS variables. | Legacy raw alpha colors and ad hoc palette values remain in feature components; finish migration and add enforcement before closing. |
 | F07 | Add accessible CVA primitives and variants. | DONE 2026-10-28 | Existing CSS-variable roles; no route or API changes. | Shared Button/IconButton/Badge variants are used by ThemeToggle, Notifications, and StoryStatus; visual and focused behavior gates pass. |
 | F08 | Separate AppShell data, milestone policy, nav config, and presentation. | DONE 2026-10-28 | No route, API, or query-contract changes. | AppShell query composition, milestone/route policy, and navigation config are extracted into dedicated modules; existing JSX remains the presentation layer. Selector, route-gate, typecheck, build, and visual parity checks pass. |
-| F09 | Extract Arrival/Today view model and presentation. | P1 | L | Medium | High |
+| F09 | Extract Arrival/Today view model and presentation. | DONE 2026-10-31 | Existing route, API, query, and mutation contracts preserved. | TodayContainer and Arrival presentation are separated from DashboardScreen; `getTodayViewModel` derives canonical scene, people, response, and chapter state. Arrival retry, Today behavior, selector parity, and responsive gates pass. |
 | F10 | Use server-owned decision availability/cost/ETA contracts. | DONE 2026-10-28 | M | Medium | High |
 | F11 | Add runtime Zod validation at high-use API boundaries. | DONE 2026-10-29 | M | Low | High |
 | F12 | Extract People/Profile/Identity selectors and domain components. | DONE 2026-10-29 | L | Medium | High |
@@ -197,9 +197,9 @@ A handoff is incomplete without 390/768/1280 frames, interaction transitions, da
 | F15 | Add route-guard matrix and guest-safe behavior tests. | DONE 2026-10-30 | Middleware and tests share the route-access matrix; no API/auth contract changes. | Guest redirects cover the root and all authenticated route prefixes, including nested examples; Login, Register, Forgot Password, and Session Expired remain guest-accessible. Login return targets are restricted to same-origin paths. Route suite, typecheck, and production build pass. |
 | F16 | Add 390/768/1280 screenshot, keyboard, and reduced-motion gates. | DONE 2026-10-30 | Existing responsive baselines retained; reduced motion is explicitly asserted and suppresses continuous animation/transitions. | 39 route screenshots pass at 390/768/1280; reduced-motion behavior passes; keyboard tests activate Archive tabs and the treaty dialog, trap/restore focus, and dismiss with Escape. Typecheck and production build pass. |
 | F17 | Migrate one route at a time with screenshot/behavior parity and rollback. | IN PROGRESS 2026-10-30 | Pilot keeps the existing route, API, query, and mutation contracts unchanged; DashboardScreen remains the rollback boundary. | Today/Arrival founding recap derivation is isolated in a pure selector and its presentation is extracted to FoundingRecapPanel. Selector parity, Chapter 6 recap integration, typecheck, production build, and all 44 visual/keyboard/reduced-motion gates pass, including the recap-visible state at 390/768/1280. Continue route-by-route and retain each prior presentation until its parity gate passes. |
-| F18 | Publish Figma handoff map: tokens, components, routes, API facts, unsupported states. | P1 | S | Low | High |
-| F19 | Move shareable tabs/filters to URL state where useful. | P2 | S | Low | Medium |
-| F20 | Remove only confirmed-unused legacy components/helpers. | P2 | S | Low | Low |
+| F18 | Publish Figma handoff map: tokens, components, routes, API facts, unsupported states. | DONE 2026-10-30 | Documentation-only; no runtime or API contract changes. | Added a code-linked map for the 21 current routes, runtime token/font mapping, shared components, endpoint/mutation facts, route guards, and unsupported/future concepts. Linked from the Figma brief and docs index; route/source coverage reviewed. |
+| F19 | Move shareable tabs/filters to URL state where useful. | DONE 2026-10-30 | Client-only URL state; existing routes, API contracts, and TanStack Query keys remain unchanged. | Archive tab/season/snapshot, Diplomacy tab/region/feed type, and Notifications page/dismissed state now restore from query parameters. Unrelated parameters and the notification event deep link are preserved; transient dialogs stay local. Focused route regressions, typecheck, and production build pass. |
+| F20 | Remove only confirmed-unused legacy components/helpers. | DONE 2026-10-31 | One confirmed-unused presentation component removed; no route, API, or runtime contract changes. | Removed `components/section-page.tsx` after language-server and repository-wide source/test searches found no consumers. Unproven candidates remain untouched. |
 
 ## 11. Quick Wins
 

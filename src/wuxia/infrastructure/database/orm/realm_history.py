@@ -1,4 +1,5 @@
 """ORM models for diplomacy contracts, regional landmarks, and realm snapshots."""
+
 import uuid
 from datetime import datetime
 
@@ -12,7 +13,9 @@ from wuxia.infrastructure.database.base import Base
 class TreatyORM(Base):
     __tablename__ = "treaties"
     __table_args__ = (
-        UniqueConstraint("initiator_sect_id", "idempotency_key", name="uq_treaties_initiator_idempotency"),
+        UniqueConstraint(
+            "initiator_sect_id", "idempotency_key", name="uq_treaties_initiator_idempotency"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -27,7 +30,9 @@ class TreatyORM(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
     shared_mastery: Mapped[str | None] = mapped_column(String(64), nullable=True)
     trade_yield_bonus: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -61,13 +66,19 @@ class RegionalLandmarkInfluenceORM(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     landmark_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("regional_landmarks.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("regional_landmarks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     sect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     snapshot_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("seasonal_realm_snapshots.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("seasonal_realm_snapshots.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     share_percentage: Mapped[float] = mapped_column(Float, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -91,12 +102,17 @@ class SeasonalRealmSnapshotORM(Base):
 class NpcSectDecisionORM(Base):
     __tablename__ = "npc_sect_decisions"
     __table_args__ = (
-        UniqueConstraint("npc_sect_id", "target_sect_id", "simulation_day", name="uq_npc_decision_sect_day"),
+        UniqueConstraint(
+            "npc_sect_id", "target_sect_id", "simulation_day", name="uq_npc_decision_sect_day"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     npc_sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("rival_sects.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("rival_sects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     target_sect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True

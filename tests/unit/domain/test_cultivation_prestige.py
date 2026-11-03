@@ -1,11 +1,9 @@
 """
 Unit tests for cultivation prestige scaling and recruitment tier models (ALPHA-16).
 """
-import pytest
 
 from wuxia.domain.cultivation import CultivationRealmTier
 from wuxia.domain.cultivation.prestige import (
-    RecruitPotentialTier,
     SectRenownTier,
     calculate_breakthrough_prestige_gain,
     calculate_sect_prestige_multiplier,
@@ -43,7 +41,8 @@ def test_calculate_breakthrough_prestige_gain():
 
 
 def test_calculate_sect_prestige_multiplier():
-    # Master = Foundation (Tier 4), 1 Elder = Foundation (Tier 4), 3 Disciples = Qi Condensation (Tier 3)
+    # Master = Foundation (Tier 4), 1 Elder = Foundation (Tier 4), 3 Disciples = Qi Condensation
+    # (Tier 3)
     # Mult = 1.0 + (0.05 * 4) + (0.03 * 4) + (0.01 * 3) = 1.0 + 0.20 + 0.12 + 0.03 = 1.35
     mult = calculate_sect_prestige_multiplier(
         master_realm=CultivationRealmTier.FOUNDATION_ESTABLISHMENT,

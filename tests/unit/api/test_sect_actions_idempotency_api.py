@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -46,7 +46,7 @@ class _SectActionServiceReplayStub:
                 "momentum_after": 70.0,
                 "qi_current": 200.0,
                 "momentum_current": 70.0,
-                "occurred_at": occurred_at or datetime.now(tz=timezone.utc),
+                "occurred_at": occurred_at or datetime.now(tz=UTC),
                 "target_agent_id": target_agent_id,
                 "acting_agent_id": acting_agent_id,
                 "event_id": uuid.uuid4() if target_agent_id else None,
@@ -102,7 +102,12 @@ async def test_sect_action_requires_idempotency_key_header() -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/sect-actions",
-                json={"sect_id": str(sect_id), "action": "train_disciple", "sect_size": 1, "efficiency_bonus": 0},
+                json={
+                    "sect_id": str(sect_id),
+                    "action": "train_disciple",
+                    "sect_size": 1,
+                    "efficiency_bonus": 0,
+                },
             )
 
         assert response.status_code == 422
@@ -164,7 +169,12 @@ async def test_sect_action_accepts_target_agent_and_returns_consequence() -> Non
     service = _SectActionServiceReplayStub()
 
     async def _principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=owner_player_id, session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
 
     app.dependency_overrides[dependencies.get_current_principal] = _principal_override
     app.dependency_overrides[dependencies.get_auth_service] = _AuthServiceNoop
@@ -174,7 +184,11 @@ async def test_sect_action_accepts_target_agent_and_returns_consequence() -> Non
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 "/api/v1/sect-actions",
-                json={"sect_id": str(sect_id), "action": "train_disciple", "target_agent_id": str(target_agent_id)},
+                json={
+                    "sect_id": str(sect_id),
+                    "action": "train_disciple",
+                    "target_agent_id": str(target_agent_id),
+                },
                 headers={"Idempotency-Key": "founding-action-123"},
             )
 

@@ -2997,7 +2997,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Unrelated chronicle text must not appear in this event thread.")).toHaveCount(0);
   });
 
-  test("Memorial Hall ancestor plaque wires to filtered seasonal annals in Archive", async ({ page, context }) => {
+  test("Memorial Hall hides unsupported ancestors and actions in live mode", async ({ page, context }) => {
     await seedSession(page, context, 10);
 
     await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
@@ -3036,24 +3036,12 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/archive");
     await page.getByRole("button", { name: /Memorial Hall of Ancestors/i }).click();
-    await expect(page.getByText("Sanctum of Ancestral Remembrance")).toBeVisible();
-    await expect(page.getByText("Patriarch Shen Feng")).toBeVisible();
-
-    const memorialSearch = page.getByPlaceholder("Search tomb records...");
-    await page.getByRole("button", { name: "Martyrs of the Sect" }).focus();
-    await page.keyboard.press("Tab");
-    await expect(memorialSearch).toBeFocused();
-    const memorialSearchFocus = await memorialSearch.evaluate((input) => {
-      const style = window.getComputedStyle(input);
-      return { visible: input.matches(":focus-visible"), outline: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) };
-    });
-    expect(memorialSearchFocus.visible).toBe(true);
-    expect(memorialSearchFocus.outline).not.toBe("none");
-    expect(memorialSearchFocus.width).toBeGreaterThanOrEqual(2);
-
-    const readAnnalsButton = page.getByRole("button", { name: /Read Year 1 spring Annals/i });
-    await expect(readAnnalsButton).toBeVisible();
-    await readAnnalsButton.click();
+    const memorial = page.getByRole("region", { name: "Memorial records unavailable" });
+    await expect(memorial).toContainText("Canonical memorial records are not available.");
+    await expect(memorial.getByText("Patriarch Shen Feng")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Offer Incense/ })).toHaveCount(0);
+    await expect(page.getByText(/Max Sect Momentum Cap|Breakthrough Resonance/)).toHaveCount(0);
+    await memorial.getByRole("link", { name: "Read seasonal annals" }).click();
 
     // Switches back to Chronicles tab and displays Year 1 Spring Record
     await expect(page.getByRole("heading", { name: "Annals of the Living Realm" })).toBeVisible();
@@ -3829,6 +3817,126 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("Landmark records could not be refreshed.")).toBeVisible();
     await expect(page.getByText("Landmark records are unavailable until they can be read.")).toBeVisible();
     await expect(page.getByText("No regional landmarks found for this filter.")).toHaveCount(0);
+  });
+
+  test("Archive restores tab, season, and snapshot from the URL", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+        { id: "snapshot-spring", year: 1, season: "spring", sect_records: [{ sect_id: "sect-1", sect_name: "Cloud Peak Sect", tier: "mortal", accumulated_prestige: 0, dominant_masteries: [], active_traditions: [], landmarks_controlled: 0, tournaments_won: 0, ruins_conquered: 0, treaties_fulfilled: 0, feuds_won: 0, historical_title: "Spring Record", seasonal_legacy_summary: "Spring continuity." }], landmark_influence_maps: [], major_milestone_headlines: [], realm_chronicle: "The spring chronicle.", created_at: "2026-03-01T00:00:00Z" },
+        { id: "snapshot-summer", year: 2, season: "summer", sect_records: [{ sect_id: "sect-1", sect_name: "Cloud Peak Sect", tier: "mortal", accumulated_prestige: 0, dominant_masteries: [], active_traditions: [], landmarks_controlled: 0, tournaments_won: 0, ruins_conquered: 0, treaties_fulfilled: 0, feuds_won: 0, historical_title: "Summer Record", seasonal_legacy_summary: "Summer continuity." }], landmark_influence_maps: [], major_milestone_headlines: [], realm_chronicle: "The summer chronicle.", created_at: "2026-06-01T00:00:00Z" },
+      ]) });
+    });
+    await page.route("**/api/backend/api/v1/archive/epoch-summary", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ start_year: 1, end_year: 2, total_snapshots: 2, dominant_realm_sects: [], total_tournaments_held: 0, total_ruins_conquered: 0, epoch_narrative: "Two seasons entered the record." }) });
+    });
+    await page.route("**/api/backend/api/v1/sects/sect-1/public-dossier", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sect_id: "sect-1", sect_name: "Cloud Peak Sect", tier: "mortal", historical_title: "A Young Record", world_reputation_summary: "The sect has begun its record." }) });
+    });
+
+    await page.goto("/archive?tab=chronicles&season=summer&snapshot=snapshot-summer&keep=1");
+    await expect(page.getByRole("heading", { name: "Realm Record of Year 2, SUMMER" })).toBeVisible();
+    await expect(page.getByText("Summer continuity.").first()).toBeVisible();
+    await expect(page.getByText("Spring continuity.")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Memorial Hall of Ancestors" }).click();
+    await expect(page.getByRole("heading", { name: "Memorial Hall of Ancestors" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("ancestors");
+    expect(new URL(page.url()).searchParams.get("season")).toBe("summer");
+    expect(new URL(page.url()).searchParams.get("snapshot")).toBe("snapshot-summer");
+    expect(new URL(page.url()).searchParams.get("keep")).toBe("1");
+
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Realm Record of Year 2, SUMMER" })).toBeVisible();
+    await page.getByRole("button", { name: "winter", exact: true }).click();
+    await expect(page.getByText("No snapshots for selected filter.")).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("season")).toBe("winter");
+    expect(new URL(page.url()).searchParams.get("snapshot")).toBeNull();
+
+    await page.goto("/archive?tab=unknown&season=monsoon&snapshot=missing");
+    await expect(page.getByText("Spring continuity.").first()).toBeVisible();
+  });
+
+  test("Diplomacy restores tabs and filters from the URL without refetching", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    let feedReads = 0;
+    await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/rivals**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+    await page.route("**/api/backend/api/v1/diplomacy/landmarks", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+        { landmark_id: "north-pass", landmark_name: "North Pass", region_name: "Northern Reach", dominant_affinity: "sword", status: "contested", sect_influence_shares: [], prestige_gravity: 10 },
+        { landmark_id: "south-lake", landmark_name: "South Lake", region_name: "Southern Reach", dominant_affinity: "water", status: "unclaimed", sect_influence_shares: [], prestige_gravity: 5 },
+      ]) });
+    });
+    await page.route("**/api/backend/api/v1/realm/world-feed**", async (route) => {
+      feedReads += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+        { id: "feed-rival", feed_type: "rival_move", title: "Rival scouts arrived", summary: "Scouts crossed the pass.", provenance_system: "rivalry", occurred_at: "2026-10-01T00:00:00Z" },
+        { id: "feed-discovery", feed_type: "discovery", title: "A hidden manual surfaced", summary: "The manual entered the record.", provenance_system: "exploration", occurred_at: "2026-10-02T00:00:00Z" },
+      ]) });
+    });
+
+    await page.goto("/diplomacy?tab=landmarks&region=Northern%20Reach&keep=1");
+    await page.getByRole("button", { name: "Cards Grid" }).click();
+    await expect(page.getByRole("heading", { name: "North Pass" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "South Lake" })).toHaveCount(0);
+    const initialFeedReads = feedReads;
+
+    await page.getByRole("button", { name: /Realm Discovery Feed/ }).click();
+    await page.getByRole("button", { name: "Rival Moves" }).click();
+    await expect(page.getByText("Rival scouts arrived")).toBeVisible();
+    await expect(page.getByText("A hidden manual surfaced")).toHaveCount(0);
+    const url = new URL(page.url());
+    expect(url.searchParams.get("tab")).toBe("world_feed");
+    expect(url.searchParams.get("region")).toBe("Northern Reach");
+    expect(url.searchParams.get("feedType")).toBe("rival_move");
+    expect(url.searchParams.get("keep")).toBe("1");
+    expect(feedReads).toBe(initialFeedReads);
+
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "North Pass" })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("tab")).toBe("landmarks");
+  });
+
+  test("Notifications restores pagination and dismissed filter while preserving event links", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/notifications**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/summary")) {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ unread_count: 1 }) });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([
+        { event_id: "notice-1", sect_name: "Cloud Peak Sect", occurred_at: "2026-10-01T00:00:00Z", notification_kind: "relationship_change", headline: "A linked notice", summary: "This notice remains tied to its source event.", unread: true },
+      ]) });
+    });
+
+    await page.goto("/notifications?page=3&includeDismissed=1&event=notice-1&keep=1");
+    await expect(page.getByText("Page 3")).toBeVisible();
+    await expect(page.getByText("Showing dismissed")).toBeVisible();
+    await expect(page.locator("#notification-notice-1")).toHaveCount(1);
+    await page.getByRole("button", { name: "Previous" }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("page")).toBe("2");
+    await expect(page.getByText("Page 2")).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByText("Page 3")).toBeVisible();
+    await page.getByRole("button", { name: "Hide dismissed" }).click();
+    await expect(page.getByText("Page 1")).toBeVisible();
+    await expect(page.getByText("Active notices")).toBeVisible();
+    const url = new URL(page.url());
+    expect(url.searchParams.get("page")).toBeNull();
+    expect(url.searchParams.get("includeDismissed")).toBeNull();
+    expect(url.searchParams.get("event")).toBe("notice-1");
+    expect(url.searchParams.get("keep")).toBe("1");
+
+    await page.goto("/notifications?page=0&includeDismissed=maybe");
+    await expect(page.getByText("Page 1")).toBeVisible();
+    await expect(page.getByText("Active notices")).toBeVisible();
   });
 
   test("protected route redirects without a session", async ({ page }) => {

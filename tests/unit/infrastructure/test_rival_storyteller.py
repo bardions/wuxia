@@ -1,4 +1,5 @@
 """Unit tests for rival sect chronicle prompt generation."""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 

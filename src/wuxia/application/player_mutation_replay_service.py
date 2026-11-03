@@ -1,4 +1,5 @@
 """Maintenance and bounded metrics for player mutation replay records."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -6,28 +7,38 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
-from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import PlayerMutationReplayMetricORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
+    PlayerMutationIdempotencyORM,
+)
+from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import (
+    PlayerMutationReplayMetricORM,
+)
 
 
 class PlayerMutationReplayService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def cleanup_expired(self, *, now: datetime | None = None, retention_days: int = 7, batch_size: int = 500) -> int:
+    async def cleanup_expired(
+        self, *, now: datetime | None = None, retention_days: int = 7, batch_size: int = 500
+    ) -> int:
         if retention_days <= 0 or batch_size <= 0:
             raise ValueError("retention_days and batch_size must be positive")
         cutoff = (now or datetime.now(tz=UTC)) - timedelta(days=retention_days)
         total = 0
         while True:
             ids = (
-                await self._session.execute(
-                    select(PlayerMutationIdempotencyORM.id)
-                    .where(PlayerMutationIdempotencyORM.created_at < cutoff)
-                    .order_by(PlayerMutationIdempotencyORM.created_at.asc())
-                    .limit(batch_size)
+                (
+                    await self._session.execute(
+                        select(PlayerMutationIdempotencyORM.id)
+                        .where(PlayerMutationIdempotencyORM.created_at < cutoff)
+                        .order_by(PlayerMutationIdempotencyORM.created_at.asc())
+                        .limit(batch_size)
+                    )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             if not ids:
                 break
             result = await self._session.execute(

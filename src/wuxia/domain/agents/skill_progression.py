@@ -1,4 +1,5 @@
 """Skill progression rules: XP, levels, modifiers, and mutations."""
+
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -8,7 +9,6 @@ from wuxia.domain.agents.models import (
     SkillModifier,
     SkillMutation,
 )
-
 
 BASE_XP_PER_LEVEL = 100
 XP_CURVE_FACTOR = 1.35
@@ -29,7 +29,7 @@ def xp_required_for_level(level: int) -> int:
         return 0
     total = 0.0
     for n in range(1, level):
-        total += BASE_XP_PER_LEVEL * (n ** XP_CURVE_FACTOR)
+        total += BASE_XP_PER_LEVEL * (n**XP_CURVE_FACTOR)
     return int(round(total))
 
 

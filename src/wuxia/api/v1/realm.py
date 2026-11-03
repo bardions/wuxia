@@ -1,9 +1,10 @@
 """Authenticated diplomacy and historical archive read routes."""
+
 from __future__ import annotations
 
-import uuid
 import hashlib
 import json
+import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Header
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
-from wuxia.api.dependencies import AuthSvc, CurrentPrincipal, DB, enforce_sect_ownership
+from wuxia.api.dependencies import DB, AuthSvc, CurrentPrincipal, enforce_sect_ownership
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.diplomacy.treaties import TreatyKind, propose_treaty
 from wuxia.domain.events.models import EventType
@@ -22,12 +23,12 @@ from wuxia.infrastructure.database.orm.realm_history import (
     SeasonalRealmSnapshotORM,
     TreatyORM,
 )
-from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.rival_sects import (
     InterSectRelationORM,
     RivalSectDailyEventORM,
     RivalSectORM,
 )
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 
 router = APIRouter()
@@ -139,7 +140,9 @@ async def list_treaties(
         scope = (TreatyORM.initiator_sect_id == sect_id) | (TreatyORM.target_sect_id == sect_id)
     else:
         owned_ids = select(SectORM.id).where(SectORM.player_id == principal.player_id)
-        scope = (TreatyORM.initiator_sect_id.in_(owned_ids)) | (TreatyORM.target_sect_id.in_(owned_ids))
+        scope = (TreatyORM.initiator_sect_id.in_(owned_ids)) | (
+            TreatyORM.target_sect_id.in_(owned_ids)
+        )
 
     initiator = aliased(SectORM)
     target = aliased(SectORM)
@@ -175,7 +178,9 @@ async def list_treaties(
     ]
 
 
-@router.post("/diplomacy/treaties/propose", response_model=TreatyRead, status_code=201, tags=["diplomacy"])
+@router.post(
+    "/diplomacy/treaties/propose", response_model=TreatyRead, status_code=201, tags=["diplomacy"]
+)
 async def propose_diplomatic_treaty(
     payload: TreatyProposalRequest,
     session: DB,
@@ -184,20 +189,32 @@ async def propose_diplomatic_treaty(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> TreatyRead:
     if not idempotency_key or not idempotency_key.strip():
-        raise ApiError(code="IDEMPOTENCY_KEY_REQUIRED", message="Idempotency-Key is required.", status=400)
+        raise ApiError(
+            code="IDEMPOTENCY_KEY_REQUIRED", message="Idempotency-Key is required.", status=400
+        )
     await enforce_sect_ownership(
         service=auth_service,
         principal=principal,
         sect_id=payload.initiator_sect_id,
     )
     if payload.initiator_sect_id == payload.target_sect_id:
-        raise ApiError(code="TREATY_SELF_TARGET", message="A sect cannot propose a treaty to itself.", status=422)
+        raise ApiError(
+            code="TREATY_SELF_TARGET",
+            message="A sect cannot propose a treaty to itself.",
+            status=422,
+        )
     if payload.duration_days < 1 or payload.duration_days > 365:
-        raise ApiError(code="INVALID_TREATY_DURATION", message="Treaty duration must be between 1 and 365 days.", status=422)
+        raise ApiError(
+            code="INVALID_TREATY_DURATION",
+            message="Treaty duration must be between 1 and 365 days.",
+            status=422,
+        )
 
     target = await session.get(SectORM, payload.target_sect_id)
     if target is None:
-        raise ApiError(code="TARGET_SECT_NOT_FOUND", message="Target sect was not found.", status=404)
+        raise ApiError(
+            code="TARGET_SECT_NOT_FOUND", message="Target sect was not found.", status=404
+        )
     request_body = payload.model_dump(mode="json")
     request_hash = hashlib.sha256(
         json.dumps(request_body, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -210,7 +227,11 @@ async def propose_diplomatic_treaty(
     )
     if existing is not None:
         expected_hash = next(
-            (part.removeprefix("request_hash=") for part in existing.notes.split() if part.startswith("request_hash=")),
+            (
+                part.removeprefix("request_hash=")
+                for part in existing.notes.split()
+                if part.startswith("request_hash=")
+            ),
             None,
         )
         if expected_hash is not None and expected_hash != request_hash:
@@ -280,7 +301,11 @@ async def propose_diplomatic_treaty(
             event_id=event.id,
             kind="diplomacy.treaty_proposed",
             idempotency_key=f"treaty-proposal:{payload.initiator_sect_id}:{idempotency_key}",
-            payload={"treaty_id": str(treaty.id), "event_id": str(event.id), "request_hash": request_hash},
+            payload={
+                "treaty_id": str(treaty.id),
+                "event_id": str(event.id),
+                "request_hash": request_hash,
+            },
             metadata_json={"system": "diplomacy"},
             status="pending",
             created_at=now,
@@ -320,11 +345,23 @@ async def list_landmarks(
     owned_sect_ids = {
         sect_id
         for sect_id in (
-            await session.execute(select(SectORM.id).where(SectORM.player_id == principal.player_id))
-        ).scalars().all()
+            await session.execute(
+                select(SectORM.id).where(SectORM.player_id == principal.player_id)
+            )
+        )
+        .scalars()
+        .all()
         if isinstance(sect_id, uuid.UUID)
     }
-    landmarks = (await session.execute(select(RegionalLandmarkORM).order_by(RegionalLandmarkORM.region_name.asc()))).scalars().all()
+    landmarks = (
+        (
+            await session.execute(
+                select(RegionalLandmarkORM).order_by(RegionalLandmarkORM.region_name.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
     influence_rows = (
         await session.execute(
             select(RegionalLandmarkInfluenceORM, SectORM.name)
@@ -374,12 +411,16 @@ async def list_archive_snapshots(
     if limit < 1 or limit > 100:
         raise ApiError(code="INVALID_LIMIT", message="Limit must be between 1 and 100.", status=422)
     rows = (
-        await session.execute(
-            select(SeasonalRealmSnapshotORM)
-            .order_by(SeasonalRealmSnapshotORM.simulation_day.desc())
-            .limit(limit)
+        (
+            await session.execute(
+                select(SeasonalRealmSnapshotORM)
+                .order_by(SeasonalRealmSnapshotORM.simulation_day.desc())
+                .limit(limit)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [SeasonalSnapshotRead.model_validate(row) for row in rows]
 
 
@@ -389,11 +430,16 @@ async def get_archive_epoch_summary(
     principal: CurrentPrincipal,
 ) -> dict:
     rows = (
-        await session.execute(
-            select(SeasonalRealmSnapshotORM)
-            .order_by(SeasonalRealmSnapshotORM.simulation_day.asc())
+        (
+            await session.execute(
+                select(SeasonalRealmSnapshotORM).order_by(
+                    SeasonalRealmSnapshotORM.simulation_day.asc()
+                )
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not rows:
         return {
             "start_year": 1,
@@ -411,10 +457,14 @@ async def get_archive_epoch_summary(
     for row in rows:
         for record in row.sect_records or []:
             name = str(record.get("sect_name", "Unknown sect"))
-            prestige[name] = max(prestige.get(name, 0.0), float(record.get("accumulated_prestige", 0.0)))
+            prestige[name] = max(
+                prestige.get(name, 0.0), float(record.get("accumulated_prestige", 0.0))
+            )
             tournaments += int(record.get("tournaments_won", 0))
             ruins += int(record.get("ruins_conquered", 0))
-    leaders = [name for name, _ in sorted(prestige.items(), key=lambda item: item[1], reverse=True)[:3]]
+    leaders = [
+        name for name, _ in sorted(prestige.items(), key=lambda item: item[1], reverse=True)[:3]
+    ]
     return {
         "start_year": rows[0].year,
         "end_year": rows[-1].year,
@@ -445,7 +495,11 @@ async def list_rivals(
             select(SectORM.id).where(SectORM.player_id == principal.player_id).limit(1)
         )
 
-    rival_rows = (await session.execute(select(RivalSectORM).order_by(RivalSectORM.name.asc()))).scalars().all()
+    rival_rows = (
+        (await session.execute(select(RivalSectORM).order_by(RivalSectORM.name.asc())))
+        .scalars()
+        .all()
+    )
 
     if not rival_rows:
         return [
@@ -462,7 +516,10 @@ async def list_rivals(
                 competition_focus=0.4,
                 martial_pressure=0.3,
                 latest_event_headline="Envoys dispatched along the river route",
-                latest_event_summary="The Pavilion seeks stable trade accords to protect its trade barges.",
+                latest_event_summary=(
+                    'The Pavilion seeks stable trade accords to protect its trade'
+                    ' barges.'
+                ),
             ),
             RivalSectRelationRead(
                 rival_id=uuid.UUID("00000000-0000-0000-0000-000000000002"),
@@ -477,7 +534,10 @@ async def list_rivals(
                 competition_focus=0.8,
                 martial_pressure=0.75,
                 latest_event_headline="Patrols fortified at Whispering Gorge",
-                latest_event_summary="Iron Lotus disciples monitor frontier passes with sharpened spears.",
+                latest_event_summary=(
+                    'Iron Lotus disciples monitor frontier passes with sharpened '
+                    'spears.'
+                ),
             ),
             RivalSectRelationRead(
                 rival_id=uuid.UUID("00000000-0000-0000-0000-000000000003"),
@@ -492,7 +552,10 @@ async def list_rivals(
                 competition_focus=0.9,
                 martial_pressure=0.85,
                 latest_event_headline="Hostile scouts sighted near ancient boundary stones",
-                latest_event_summary="Disciples report clashes over territory bordering the northern passes.",
+                latest_event_summary=(
+                    'Disciples report clashes over territory bordering the northe'
+                    'rn passes.'
+                ),
             ),
         ]
 
@@ -518,7 +581,11 @@ async def list_rivals(
             )
         ).scalar_one_or_none()
 
-        disposition = rel.disposition.value if hasattr(getattr(rel, "disposition", None), "value") else str(getattr(rel, "disposition", "neutral"))
+        disposition = (
+            rel.disposition.value
+            if hasattr(getattr(rel, "disposition", None), "value")
+            else str(getattr(rel, "disposition", "neutral"))
+        )
         relation_score = getattr(rel, "relation_score", 0)
         trust_score = getattr(rel, "trust_score", 0)
         trade_openness = getattr(rel, "trade_openness", getattr(rival, "commerce", 0.5))
@@ -581,7 +648,9 @@ async def list_world_feed(
             or ctx.get("system") == "sect_evolution"
             or "discovery" in evt.event_type
         )
-        title = str(ctx.get("headline") or ctx.get("summary") or f"Provincial Event: {evt.event_type}")
+        title = str(
+            ctx.get("headline") or ctx.get("summary") or f"Provincial Event: {evt.event_type}"
+        )
         summary = str(
             ctx.get("scene")
             or ctx.get("consequence")
@@ -621,8 +690,10 @@ async def list_world_feed(
         )
 
     treaties = (
-        await session.execute(select(TreatyORM).order_by(TreatyORM.proposed_at.desc()).limit(5))
-    ).scalars().all()
+        (await session.execute(select(TreatyORM).order_by(TreatyORM.proposed_at.desc()).limit(5)))
+        .scalars()
+        .all()
+    )
     for tr in treaties:
         feed.append(
             WorldFeedItemRead(

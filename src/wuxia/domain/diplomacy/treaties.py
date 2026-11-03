@@ -6,10 +6,11 @@ Treaty Lifecycle:
                      -> BREACHED  (on covert/hostile aggression)
                      -> EXPIRED   (on unaccepted timeout)
 """
+
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
@@ -255,6 +256,7 @@ def evaluate_treaty_lifecycle(
 # ---------------------------------------------------------------------------
 # Regional Landmark & Influence Map
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class RegionalLandmark:

@@ -120,9 +120,7 @@ async def test_worker_failure_tick_persists_only_failure_count() -> None:
     assert session.added == []
     assert session.commit_calls == 0
 
-    await plane._persist_failure_tick(
-        WorkerTickResult(timestamp=timestamp, failures=2)
-    )
+    await plane._persist_failure_tick(WorkerTickResult(timestamp=timestamp, failures=2))
     (metric,) = session.added
     assert isinstance(metric, WorkerFailureTickORM)
     assert metric.worker_id == "worker-metrics-test"

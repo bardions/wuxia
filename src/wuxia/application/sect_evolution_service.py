@@ -1,4 +1,5 @@
 """Deterministic hidden-affinity scoring for sect evolution."""
+
 from __future__ import annotations
 
 import uuid
@@ -28,7 +29,9 @@ from wuxia.domain.sect.models import (
 HALL_UNLOCK_THRESHOLD = 100.0
 SCHOOL_HISTORY_THRESHOLD = 3
 TRADITION_HISTORY_THRESHOLD = 3
-PUBLIC_RECOGNITION_EVENTS = frozenset({"festival", "publicity", "parade", "victory", "celebration", "recognition", "court"})
+PUBLIC_RECOGNITION_EVENTS = frozenset(
+    {"festival", "publicity", "parade", "victory", "celebration", "recognition", "court"}
+)
 HALL_RULES: dict[SectMasteryKind, tuple[str, str, frozenset[str]]] = {
     SectMasteryKind.SWORD: ("sword_hall", "Sword Hall", frozenset({"training", "competition"})),
     SectMasteryKind.SPEAR: ("spear_hall", "Spear Hall", frozenset({"competition", "breakthrough"})),
@@ -41,14 +44,26 @@ HALL_RULES: dict[SectMasteryKind, tuple[str, str, frozenset[str]]] = {
     SectMasteryKind.WATER: ("water_hall", "Water Hall", frozenset({"ritual", "discovery"})),
     SectMasteryKind.EARTH: ("earth_hall", "Earth Hall", frozenset({"defense", "discovery"})),
     SectMasteryKind.WIND: ("wind_hall", "Wind Hall", frozenset({"discovery", "competition"})),
-    SectMasteryKind.LIGHTNING: ("lightning_hall", "Lightning Hall", frozenset({"breakthrough", "ritual"})),
+    SectMasteryKind.LIGHTNING: (
+        "lightning_hall",
+        "Lightning Hall",
+        frozenset({"breakthrough", "ritual"}),
+    ),
     SectMasteryKind.ICE: ("ice_hall", "Ice Hall", frozenset({"discovery", "ritual"})),
     SectMasteryKind.WOOD: ("wood_hall", "Wood Hall", frozenset({"discovery", "training"})),
     SectMasteryKind.METAL: ("metal_hall", "Metal Hall", frozenset({"discovery", "training"})),
     SectMasteryKind.BEAST: ("beast_hall", "Beast Hall", frozenset({"discovery", "exploration"})),
     SectMasteryKind.SCHOLAR: ("scholar_hall", "Scholar Hall", frozenset({"discovery", "training"})),
-    SectMasteryKind.ALCHEMY: ("alchemy_hall", "Alchemy Hall", frozenset({"ritual", "breakthrough"})),
-    SectMasteryKind.FORMATION: ("formation_hall", "Formation Hall", frozenset({"defense", "upgrade_building"})),
+    SectMasteryKind.ALCHEMY: (
+        "alchemy_hall",
+        "Alchemy Hall",
+        frozenset({"ritual", "breakthrough"}),
+    ),
+    SectMasteryKind.FORMATION: (
+        "formation_hall",
+        "Formation Hall",
+        frozenset({"defense", "upgrade_building"}),
+    ),
     SectMasteryKind.SHADOW: ("shadow_hall", "Shadow Hall", frozenset({"espionage", "betrayal"})),
     SectMasteryKind.SPIRIT: ("spirit_hall", "Spirit Hall", frozenset({"ritual", "breakthrough"})),
 }
@@ -146,12 +161,20 @@ class SectEvolutionScoringService:
             reinforcement_deltas=reinforcement_deltas,
         )
         updated: dict[SectMasteryKind, SectMasteryState] = {}
-        for mastery in sorted(set(reinforcement_deltas) | set(decay_deltas), key=lambda item: item.value):
-            net_delta = round(reinforcement_deltas.get(mastery, 0.0) - decay_deltas.get(mastery, 0.0), 4)
+        for mastery in sorted(
+            set(reinforcement_deltas) | set(decay_deltas), key=lambda item: item.value
+        ):
+            net_delta = round(
+                reinforcement_deltas.get(mastery, 0.0) - decay_deltas.get(mastery, 0.0), 4
+            )
             if net_delta > 0.0:
-                updated[mastery] = sect.record_mastery_progress(mastery, delta=net_delta, now=timestamp)
+                updated[mastery] = sect.record_mastery_progress(
+                    mastery, delta=net_delta, now=timestamp
+                )
             elif net_delta < 0.0:
-                updated[mastery] = sect.decay_mastery_progress(mastery, delta=abs(net_delta), now=timestamp)
+                updated[mastery] = sect.decay_mastery_progress(
+                    mastery, delta=abs(net_delta), now=timestamp
+                )
         sect.identity_summary = sect.refresh_identity_summary(
             timestamp,
             reinforcement_deltas=reinforcement_deltas,
@@ -197,7 +220,11 @@ class SectEvolutionScoringService:
             discovered_halls = tuple(
                 sorted(
                     set(sect.identity_summary.discovered_halls)
-                    | {discovery.hall_key for discovery in hall_discoveries if discovery.hall_key is not None}
+                    | {
+                        discovery.hall_key
+                        for discovery in hall_discoveries
+                        if discovery.hall_key is not None
+                    }
                 )
             )
             sect.identity_summary = replace(
@@ -208,7 +235,11 @@ class SectEvolutionScoringService:
         for mastery, (hall_key, _hall_name, milestone_events) in HALL_RULES.items():
             if hall_key not in sect.identity_summary.discovered_halls:
                 continue
-            if event_type in milestone_events or str((event_context or {}).get("hall_milestone", "")).strip().lower() == mastery.value:
+            if (
+                event_type in milestone_events
+                or str((event_context or {}).get("hall_milestone", "")).strip().lower()
+                == mastery.value
+            ):
                 hall_history[hall_key] = hall_history.get(hall_key, 0) + 1
         sect.identity_summary = replace(sect.identity_summary, hall_history=hall_history)
         school_discoveries = self._school_discoveries_for_transition(
@@ -219,10 +250,16 @@ class SectEvolutionScoringService:
             discovered_schools = tuple(
                 sorted(
                     set(sect.identity_summary.discovered_schools)
-                    | {discovery.school_key for discovery in school_discoveries if discovery.school_key is not None}
+                    | {
+                        discovery.school_key
+                        for discovery in school_discoveries
+                        if discovery.school_key is not None
+                    }
                 )
             )
-            sect.identity_summary = replace(sect.identity_summary, discovered_schools=discovered_schools)
+            sect.identity_summary = replace(
+                sect.identity_summary, discovered_schools=discovered_schools
+            )
         school_history = dict(sect.identity_summary.school_history)
         recognized = bool((event_context or {}).get("public_recognition") is True)
         recognition_event = (event_type or "").strip().lower() in PUBLIC_RECOGNITION_EVENTS
@@ -232,15 +269,24 @@ class SectEvolutionScoringService:
                 continue
             _hall_key, _hall_name, milestone_events = HALL_RULES[mastery]
             match_by_event = event_type in milestone_events
-            match_by_context = str((event_context or {}).get("school_milestone", "")).strip().lower() == mastery.value
-            match_by_hall_context = str((event_context or {}).get("hall_milestone", "")).strip().lower() == mastery.value
-            if match_by_event or match_by_context or match_by_hall_context:
-                school_history[school_key] = school_history.get(school_key, 0) + 1
-                boosted_school_keys.add(school_key)
-            elif recognized and (match_by_context or match_by_hall_context):
-                school_history[school_key] = school_history.get(school_key, 0) + 1
-                boosted_school_keys.add(school_key)
-            elif recognition_event and mastery.value in {"spear", "fire", "sword", "scholar", "shadow"} and school_key not in boosted_school_keys:
+            match_by_context = (
+                str((event_context or {}).get("school_milestone", "")).strip().lower()
+                == mastery.value
+            )
+            match_by_hall_context = (
+                str((event_context or {}).get("hall_milestone", "")).strip().lower()
+                == mastery.value
+            )
+            if (
+                match_by_event
+                or match_by_context
+                or match_by_hall_context
+                or recognized
+                and (match_by_context or match_by_hall_context)
+                or recognition_event
+                and mastery.value in {"spear", "fire", "sword", "scholar", "shadow"}
+                and school_key not in boosted_school_keys
+            ):
                 school_history[school_key] = school_history.get(school_key, 0) + 1
                 boosted_school_keys.add(school_key)
 
@@ -257,8 +303,12 @@ class SectEvolutionScoringService:
             if primary_mastery in SCHOOL_RULES:
                 school_key, _school_name = SCHOOL_RULES[primary_mastery]
                 reinforced_school_history = dict(sect.identity_summary.school_history)
-                reinforced_school_history[school_key] = reinforced_school_history.get(school_key, 0) + 1
-                sect.identity_summary = replace(sect.identity_summary, school_history=reinforced_school_history)
+                reinforced_school_history[school_key] = (
+                    reinforced_school_history.get(school_key, 0) + 1
+                )
+                sect.identity_summary = replace(
+                    sect.identity_summary, school_history=reinforced_school_history
+                )
 
         tradition_discoveries = self._tradition_discoveries_for_transition(
             previous_summary=previous_summary,
@@ -268,11 +318,19 @@ class SectEvolutionScoringService:
             discovered_traditions = tuple(
                 sorted(
                     set(sect.identity_summary.discovered_traditions)
-                    | {discovery.tradition_key for discovery in tradition_discoveries if discovery.tradition_key is not None}
+                    | {
+                        discovery.tradition_key
+                        for discovery in tradition_discoveries
+                        if discovery.tradition_key is not None
+                    }
                 )
             )
-            sect.identity_summary = replace(sect.identity_summary, discovered_traditions=discovered_traditions)
-        discoveries = tuple((*discoveries, *hall_discoveries, *school_discoveries, *tradition_discoveries))
+            sect.identity_summary = replace(
+                sect.identity_summary, discovered_traditions=discovered_traditions
+            )
+        discoveries = tuple(
+            (*discoveries, *hall_discoveries, *school_discoveries, *tradition_discoveries)
+        )
         return SectEvolutionApplyResult(updated_states=updated, discoveries=discoveries)
 
     def record_event_evidence(
@@ -304,9 +362,7 @@ class SectEvolutionScoringService:
         sect.identity_summary = replace(
             sect.identity_summary,
             evidence_records=merged,
-            memory_interpretation=evaluate_memory_interpretation(
-                merged, evaluated_at=occurred_at
-            ),
+            memory_interpretation=evaluate_memory_interpretation(merged, evaluated_at=occurred_at),
         )
         return True
 
@@ -474,7 +530,9 @@ class SectEvolutionScoringService:
     ) -> None:
         """Reinforce founding latent seeds as small daily DNA signals."""
         for agent in agent_rows:
-            traits = agent.get("traits") if isinstance(agent, dict) else getattr(agent, "traits", None)
+            traits = (
+                agent.get("traits") if isinstance(agent, dict) else getattr(agent, "traits", None)
+            )
             if not isinstance(traits, list):
                 continue
             for trait in traits:
@@ -506,7 +564,11 @@ class SectEvolutionScoringService:
             if state.score <= 0.0:
                 continue
             if mastery not in reinforced:
-                base_decay = 2.5 if state.stage in {SectEvolutionStage.LATENT, SectEvolutionStage.RISING} else 5.0
+                base_decay = (
+                    2.5
+                    if state.stage in {SectEvolutionStage.LATENT, SectEvolutionStage.RISING}
+                    else 5.0
+                )
                 self._add_delta(decays, mastery, base_decay)
 
         for mastery, delta in reinforcement_deltas.items():
@@ -596,7 +658,11 @@ class SectEvolutionScoringService:
             elif goal_type in {GoalType.BECOME_ELDER, GoalType.LEAD_SECT, GoalType.BUILD_ALLIANCE}:
                 self._add_delta(deltas, SectMasteryKind.DIPLOMACY, base * 0.90)
                 self._add_delta(deltas, SectMasteryKind.SCHOLAR, base * 0.40)
-            elif goal_type in {GoalType.BECOME_STRONGEST_DISCIPLE, GoalType.SEIZE_POWER, GoalType.ELIMINATE_RIVAL}:
+            elif goal_type in {
+                GoalType.BECOME_STRONGEST_DISCIPLE,
+                GoalType.SEIZE_POWER,
+                GoalType.ELIMINATE_RIVAL,
+            }:
                 self._add_delta(deltas, SectMasteryKind.SWORD, base * 0.85)
                 self._add_delta(deltas, SectMasteryKind.SHADOW, base * 0.45)
             elif goal_type == GoalType.ACCUMULATE_QI:
@@ -605,7 +671,9 @@ class SectEvolutionScoringService:
                 self._add_delta(deltas, SectMasteryKind.DEFENSE, base * 0.80)
                 self._add_delta(deltas, SectMasteryKind.DIPLOMACY, base * 0.25)
 
-    def _add_delta(self, deltas: dict[SectMasteryKind, float], mastery: SectMasteryKind, amount: float) -> None:
+    def _add_delta(
+        self, deltas: dict[SectMasteryKind, float], mastery: SectMasteryKind, amount: float
+    ) -> None:
         if amount <= 0.0:
             return
         deltas[mastery] = deltas.get(mastery, 0.0) + amount
@@ -657,20 +725,26 @@ class SectEvolutionScoringService:
         discoveries: list[SectEvolutionDiscovery] = []
 
         for mastery, current_state in current_states.items():
-            previous_stage = previous_states.get(mastery, SectMasteryState(
-                kind=mastery,
-                score=0.0,
-                stage=SectEvolutionStage.LATENT,
-                evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
-                last_reinforced_at=None,
-            )).stage
-            previous_tier = previous_states.get(mastery, SectMasteryState(
-                kind=mastery,
-                score=0.0,
-                stage=SectEvolutionStage.LATENT,
-                evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
-                last_reinforced_at=None,
-            )).evolution_tier
+            previous_stage = previous_states.get(
+                mastery,
+                SectMasteryState(
+                    kind=mastery,
+                    score=0.0,
+                    stage=SectEvolutionStage.LATENT,
+                    evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
+                    last_reinforced_at=None,
+                ),
+            ).stage
+            previous_tier = previous_states.get(
+                mastery,
+                SectMasteryState(
+                    kind=mastery,
+                    score=0.0,
+                    stage=SectEvolutionStage.LATENT,
+                    evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
+                    last_reinforced_at=None,
+                ),
+            ).evolution_tier
             for threshold_stage in (SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED):
                 if self._crossed_stage(previous_stage, current_state.stage, threshold_stage):
                     discoveries.append(
@@ -690,7 +764,9 @@ class SectEvolutionScoringService:
                 MasteryEvolutionTier.TRADITION,
                 MasteryEvolutionTier.SECT_IDENTITY,
             ):
-                if self._crossed_mastery_tier(previous_tier, current_state.evolution_tier, threshold_tier):
+                if self._crossed_mastery_tier(
+                    previous_tier, current_state.evolution_tier, threshold_tier
+                ):
                     discoveries.append(
                         SectEvolutionDiscovery(
                             discovery_type="mastery_path",
@@ -703,10 +779,9 @@ class SectEvolutionScoringService:
                         )
                     )
 
-            if (
-                self._stage_rank(previous_stage) >= self._stage_rank(SectEvolutionStage.DISCOVERED)
-                and self._stage_rank(current_state.stage) < self._stage_rank(previous_stage)
-            ):
+            if self._stage_rank(previous_stage) >= self._stage_rank(
+                SectEvolutionStage.DISCOVERED
+            ) and self._stage_rank(current_state.stage) < self._stage_rank(previous_stage):
                 discoveries.append(
                     SectEvolutionDiscovery(
                         discovery_type="mastery_drift",
@@ -719,8 +794,12 @@ class SectEvolutionScoringService:
                     )
                 )
 
-            if self._mastery_tier_rank(previous_tier) > self._mastery_tier_rank(current_state.evolution_tier):
-                if self._mastery_tier_rank(previous_tier) >= self._mastery_tier_rank(MasteryEvolutionTier.SCHOOL):
+            if self._mastery_tier_rank(previous_tier) > self._mastery_tier_rank(
+                current_state.evolution_tier
+            ):
+                if self._mastery_tier_rank(previous_tier) >= self._mastery_tier_rank(
+                    MasteryEvolutionTier.SCHOOL
+                ):
                     discoveries.append(
                         SectEvolutionDiscovery(
                             discovery_type="mastery_path_drift",
@@ -737,7 +816,9 @@ class SectEvolutionScoringService:
         current_composite = current_summary.composite_identity
         if current_composite is not None:
             for threshold_stage in (SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED):
-                if self._crossed_stage(previous_summary.stage, current_summary.stage, threshold_stage):
+                if self._crossed_stage(
+                    previous_summary.stage, current_summary.stage, threshold_stage
+                ):
                     discoveries.append(
                         SectEvolutionDiscovery(
                             discovery_type="composite",
@@ -750,7 +831,8 @@ class SectEvolutionScoringService:
                     break
                 if (
                     threshold_stage == current_summary.stage
-                    and current_summary.stage in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}
+                    and current_summary.stage
+                    in {SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED}
                     and previous_composite != current_composite
                 ):
                     discoveries.append(
@@ -769,9 +851,11 @@ class SectEvolutionScoringService:
             and (
                 current_composite is None
                 or current_composite != previous_composite
-                or self._stage_rank(current_summary.stage) < self._stage_rank(previous_summary.stage)
+                or self._stage_rank(current_summary.stage)
+                < self._stage_rank(previous_summary.stage)
             )
-            and self._stage_rank(previous_summary.stage) >= self._stage_rank(SectEvolutionStage.DISCOVERED)
+            and self._stage_rank(previous_summary.stage)
+            >= self._stage_rank(SectEvolutionStage.DISCOVERED)
         ):
             discoveries.append(
                 SectEvolutionDiscovery(
@@ -789,17 +873,24 @@ class SectEvolutionScoringService:
         current_identity_name = current_summary.identity_name
         if current_identity_key is not None and current_identity_name is not None:
             for threshold_stage in (SectEvolutionStage.DISCOVERED, SectEvolutionStage.ESTABLISHED):
-                if self._crossed_stage(previous_summary.stage, current_summary.stage, threshold_stage):
+                if self._crossed_stage(
+                    previous_summary.stage, current_summary.stage, threshold_stage
+                ):
                     discoveries.append(
                         SectEvolutionDiscovery(
                             discovery_type="identity",
                             stage=threshold_stage,
                             prior_stage=previous_summary.stage,
-                            mastery=current_summary.support_masteries[0] if current_summary.identity_kind == "mastery" and current_summary.support_masteries else None,
+                            mastery=current_summary.support_masteries[0]
+                            if current_summary.identity_kind == "mastery"
+                            and current_summary.support_masteries
+                            else None,
                             composite_identity=current_summary.composite_identity,
                             dominant_masteries=current_summary.dominant_masteries,
                             identity_key=current_identity_key,
-                            identity_kind=current_summary.identity_kind.value if current_summary.identity_kind is not None else None,
+                            identity_kind=current_summary.identity_kind.value
+                            if current_summary.identity_kind is not None
+                            else None,
                             identity_name=current_identity_name,
                             tradition_score=current_summary.tradition_score,
                             support_masteries=current_summary.support_masteries,
@@ -817,11 +908,16 @@ class SectEvolutionScoringService:
                             discovery_type="identity",
                             stage=current_summary.stage,
                             prior_stage=previous_summary.stage,
-                            mastery=current_summary.support_masteries[0] if current_summary.identity_kind == "mastery" and current_summary.support_masteries else None,
+                            mastery=current_summary.support_masteries[0]
+                            if current_summary.identity_kind == "mastery"
+                            and current_summary.support_masteries
+                            else None,
                             composite_identity=current_summary.composite_identity,
                             dominant_masteries=current_summary.dominant_masteries,
                             identity_key=current_identity_key,
-                            identity_kind=current_summary.identity_kind.value if current_summary.identity_kind is not None else None,
+                            identity_kind=current_summary.identity_kind.value
+                            if current_summary.identity_kind is not None
+                            else None,
                             identity_name=current_identity_name,
                             tradition_score=current_summary.tradition_score,
                             support_masteries=current_summary.support_masteries,
@@ -836,20 +932,27 @@ class SectEvolutionScoringService:
             and previous_identity_name is not None
             and (
                 current_identity_key != previous_identity_key
-                or self._stage_rank(current_summary.stage) < self._stage_rank(SectEvolutionStage.DISCOVERED)
+                or self._stage_rank(current_summary.stage)
+                < self._stage_rank(SectEvolutionStage.DISCOVERED)
             )
-            and self._stage_rank(previous_summary.stage) >= self._stage_rank(SectEvolutionStage.DISCOVERED)
+            and self._stage_rank(previous_summary.stage)
+            >= self._stage_rank(SectEvolutionStage.DISCOVERED)
         ):
             discoveries.append(
                 SectEvolutionDiscovery(
                     discovery_type="identity_drift",
                     stage=current_summary.stage,
                     prior_stage=previous_summary.stage,
-                    mastery=previous_summary.support_masteries[0] if previous_summary.identity_kind == "mastery" and previous_summary.support_masteries else None,
+                    mastery=previous_summary.support_masteries[0]
+                    if previous_summary.identity_kind == "mastery"
+                    and previous_summary.support_masteries
+                    else None,
                     composite_identity=previous_summary.composite_identity,
                     dominant_masteries=current_summary.dominant_masteries,
                     identity_key=previous_identity_key,
-                    identity_kind=previous_summary.identity_kind.value if previous_summary.identity_kind is not None else None,
+                    identity_kind=previous_summary.identity_kind.value
+                    if previous_summary.identity_kind is not None
+                    else None,
                     identity_name=previous_identity_name,
                     tradition_score=current_summary.tradition_score,
                     support_masteries=previous_summary.support_masteries,
@@ -866,7 +969,11 @@ class SectEvolutionScoringService:
         current_stage: SectEvolutionStage,
         threshold_stage: SectEvolutionStage,
     ) -> bool:
-        return self._stage_rank(previous_stage) < self._stage_rank(threshold_stage) <= self._stage_rank(current_stage)
+        return (
+            self._stage_rank(previous_stage)
+            < self._stage_rank(threshold_stage)
+            <= self._stage_rank(current_stage)
+        )
 
     def _stage_rank(self, stage: SectEvolutionStage) -> int:
         ranks = {
@@ -884,7 +991,11 @@ class SectEvolutionScoringService:
         current_tier: MasteryEvolutionTier,
         threshold_tier: MasteryEvolutionTier,
     ) -> bool:
-        return self._mastery_tier_rank(previous_tier) < self._mastery_tier_rank(threshold_tier) <= self._mastery_tier_rank(current_tier)
+        return (
+            self._mastery_tier_rank(previous_tier)
+            < self._mastery_tier_rank(threshold_tier)
+            <= self._mastery_tier_rank(current_tier)
+        )
 
     def _mastery_tier_rank(self, tier: MasteryEvolutionTier) -> int:
         ranks = {

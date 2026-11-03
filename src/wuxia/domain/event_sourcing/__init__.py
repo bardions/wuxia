@@ -2,19 +2,19 @@
 
 from wuxia.domain.event_sourcing.engine import EventSourcingEngine
 from wuxia.domain.event_sourcing.events import (
+    BreakthroughEvent,
+    ConflictEvent,
     EventKind,
     EventMetadata,
-    WorldEvent,
-    TrainingEvent,
     ExplorationEvent,
-    ConflictEvent,
-    PromotionEvent,
-    BreakthroughEvent,
     InvestigationEvent,
+    PromotionEvent,
+    TrainingEvent,
+    WorldEvent,
 )
 from wuxia.domain.event_sourcing.handlers import (
-    IEventHandler,
     HandlerResult,
+    IEventHandler,
     ProjectionState,
 )
 from wuxia.domain.event_sourcing.publisher import IEventPublisher, InProcessEventBus

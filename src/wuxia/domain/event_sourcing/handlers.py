@@ -1,4 +1,5 @@
 """Event handler contracts and example projection state."""
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
@@ -8,6 +9,7 @@ from wuxia.domain.event_sourcing.events import EventKind, WorldEvent
 @dataclass(frozen=True)
 class HandlerResult:
     """Outcome of a handler invocation."""
+
     handler_name: str
     handled: bool
     notes: str = ""
@@ -18,12 +20,10 @@ class IEventHandler(ABC):
 
     @property
     @abstractmethod
-    def event_kind(self) -> EventKind:
-        ...
+    def event_kind(self) -> EventKind: ...
 
     @abstractmethod
-    async def handle(self, event: WorldEvent) -> HandlerResult:
-        ...
+    async def handle(self, event: WorldEvent) -> HandlerResult: ...
 
 
 @dataclass
@@ -32,6 +32,7 @@ class ProjectionState:
     Simple projection used in examples/tests.
     In production, projections would be persisted read models.
     """
+
     training_count: int = 0
     exploration_count: int = 0
     conflict_count: int = 0

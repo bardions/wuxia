@@ -228,7 +228,7 @@ function TournamentAnnals({ events }: { events: Event[] }) {
             const scene = typeof event.context?.scene === "string" ? event.context.scene : undefined;
             const consequence = typeof event.context?.consequence === "string" ? event.context.consequence : undefined;
             return (
-              <article key={event.id} className="flex flex-col justify-between space-y-2 rounded-xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(26,22,18,0.9),rgba(20,24,26,0.9))] p-4">
+              <article key={event.id} className="ink-surface flex flex-col justify-between space-y-2 rounded-xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(26,22,18,0.9),rgba(20,24,26,0.9))] p-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]"><Swords className="h-3 w-3" /> Martial Bout</span>

@@ -261,7 +261,7 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
         {/* Main Dossier Column */}
         <div className="space-y-8">
           {/* Hero Profile Banner */}
-          <header className="overflow-hidden rounded-2xl border-2 border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(26,22,18,0.95),rgba(18,22,24,0.95))] p-6 shadow-xl">
+          <header className="ink-surface overflow-hidden rounded-2xl border-2 border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(26,22,18,0.95),rgba(18,22,24,0.95))] p-6 shadow-xl">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-4">
                 <div

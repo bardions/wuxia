@@ -130,6 +130,19 @@ The alpha status cannot be promoted by unit tests alone. Before wider closed-alp
 - Mixed-case auth, BFF refresh, CSRF strict mode, and frontend environment contract tests pass.
 - Bounded worker throughput is measured and documented for the intended alpha cohort.
 
+### Evidence Required Before Promotion
+
+The 2026-10-31 local review is not a release approval. Backend unit tests pass, but the Ruff/MyPy gates still require repair. Safe import/formatting cleanup does not substitute for type or database integration validation.
+
+| Gate | Evidence to attach | Current review status |
+| --- | --- | --- |
+| Static quality | Successful CI Ruff and MyPy runs at the reviewed commit | Still failing locally; do not suppress diagnostics or relax strictness to claim completion. |
+| Staging daily loop | Environment, revision, timestamp, synthetic transaction and rehearsal threshold report | Not verified in this review. |
+| Worker capacity | Dedicated PostgreSQL benchmark with one and multiple workers, batch size, p95 finalization latency, backlog-drain rate, duplicate/failure counts | Not measured. Finalization currently holds the global `worker:run-finalization` advisory lock; additional replicas do not parallelize that stage. Measure before changing lock scope. |
+| Character attachment | Consented participant sessions and the recall/comprehension findings from the existing playtest protocol | Not measured. Automated rendering and click counts are not attachment evidence. |
+
+Use a dedicated disposable database for replay/throughput work. `scripts/replay_idempotency_gate.sh` defaults to resetting its local `public` schema; do not point it at a developer or production database with valuable data. No destructive database checks were run in this review.
+
 ALPHA-11 acceptance evidence:
 
 - `tests/unit/application/test_auth_founder_roster.py` verifies the five roles, Foundation/Qi Condensation stages, latent seeds, and idempotent repeat behavior.

@@ -1,8 +1,9 @@
 """Transactional projection for forgotten, fragmented, and rediscovered knowledge."""
+
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -15,7 +16,6 @@ from wuxia.domain.discoveries.lifecycle import (
     DiscoveryLifecycleRejection,
     DiscoveryLifecycleState,
     DiscoveryTransition,
-    LostDiscovery,
     RecoveryEvidence,
     RecoveryEvidenceKind,
     fragment_digest,
@@ -85,7 +85,9 @@ class LostDiscoveryService:
         )
         row = await self._session.scalar(
             select(LostDiscoveryORM)
-            .where(LostDiscoveryORM.sect_id == source.sect_id, LostDiscoveryORM.discovery_key == key)
+            .where(
+                LostDiscoveryORM.sect_id == source.sect_id, LostDiscoveryORM.discovery_key == key
+            )
             .with_for_update()
         )
         if row is None or row.id != discovery_id or row.source_event_id != source.event_id:
@@ -133,18 +135,18 @@ class LostDiscoveryService:
             or lifecycle_facts.get("to_state") != to_state.value
         ):
             raise ValueError("canonical source lacks matching discovery_lifecycle facts")
-        if (
-            to_state is DiscoveryLifecycleState.LOST
-            and source.kind != "discovery.forgotten"
-        ):
+        if to_state is DiscoveryLifecycleState.LOST and source.kind != "discovery.forgotten":
             raise ValueError("lost transition requires a canonical discovery.forgotten event")
         if (
             to_state is DiscoveryLifecycleState.FRAGMENTED
             and source.kind != "discovery.fragment.recorded"
         ):
-            raise ValueError("fragmented transition requires a canonical discovery.fragment.recorded event")
+            raise ValueError(
+                "fragmented transition requires a canonical discovery.fragment.recorded event"
+            )
         if (
-            to_state in {
+            to_state
+            in {
                 DiscoveryLifecycleState.DISCOVERY,
                 DiscoveryLifecycleState.TRADITION,
                 DiscoveryLifecycleState.LEGACY,
@@ -223,7 +225,11 @@ class LostDiscoveryService:
             key = raw.get("fragment_key")
             kind = raw.get("fragment_kind")
             content = raw.get("structured_content")
-            if not isinstance(key, str) or not isinstance(kind, str) or not isinstance(content, dict):
+            if (
+                not isinstance(key, str)
+                or not isinstance(kind, str)
+                or not isinstance(content, dict)
+            ):
                 raise ValueError("fragment requires key, kind, and structured_content")
             digest = fragment_digest(content)
             fragment_id = uuid.uuid5(source_event_id, f"discovery-fragment-v1:{discovery_id}:{key}")
@@ -286,7 +292,9 @@ class LostDiscoveryService:
                 or evidence_facts.get("fragment_id") != str(fragment_id)
                 or evidence_facts.get("evidence_kind") != evidence_kind.value
             ):
-                raise ValueError("recovery evidence source event does not attest the submitted evidence")
+                raise ValueError(
+                    "recovery evidence source event does not attest the submitted evidence"
+                )
             fragment = await self._session.scalar(
                 select(DiscoveryFragmentORM).where(
                     DiscoveryFragmentORM.id == fragment_id,

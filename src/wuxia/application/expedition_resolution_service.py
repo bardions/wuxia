@@ -9,9 +9,9 @@ from typing import Any
 from sqlalchemy import String, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.historical_site_service import HistoricalSiteService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.relationship_service import RelationshipService
-from wuxia.application.historical_site_service import HistoricalSiteService
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
     MemoryHook,
@@ -517,9 +517,7 @@ class ExpeditionResolutionService:
             "site_stage_after": outcome.next_stage.value,
             "site_version_after": site.version + 1,
             "site_evolution": (
-                {"site_id": str(site.id), "to_state": "recovered"}
-                if outcome.success
-                else None
+                {"site_id": str(site.id), "to_state": "recovered"} if outcome.success else None
             ),
             "summary": outcome.chronicle_summary,
         }

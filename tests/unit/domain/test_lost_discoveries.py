@@ -56,9 +56,7 @@ def test_lost_discovery_full_lifecycle_replays_with_stable_ids():
     ]
     transitions = []
     for from_state, to_state in zip(states, states[1:]):
-        transitions.append(
-            _transition(discovery_id, uuid.uuid4(), from_state, to_state)
-        )
+        transitions.append(_transition(discovery_id, uuid.uuid4(), from_state, to_state))
 
     fragment_source = uuid.uuid4()
     fragment = _fragment(discovery_id, fragment_source)
@@ -156,22 +154,28 @@ def test_cannot_skip_fragmented_state_or_use_recovery_event_as_its_own_evidence(
         evidence_kind=RecoveryEvidenceKind.INDEPENDENT_RECORD,
         fragment_id=fragment.id,
     )
-    assert _transition(
-        discovery_id,
-        source_event_id,
-        DiscoveryLifecycleState.LOST,
-        DiscoveryLifecycleState.REDISCOVERED,
-        fragments=(fragment,),
-        recovery_evidence=(evidence,),
-    ) is DiscoveryLifecycleRejection.INVALID_TRANSITION
-    assert _transition(
-        discovery_id,
-        source_event_id,
-        DiscoveryLifecycleState.FRAGMENTED,
-        DiscoveryLifecycleState.REDISCOVERED,
-        fragments=(fragment,),
-        recovery_evidence=(evidence,),
-    ) is DiscoveryLifecycleRejection.RECOVERY_EVIDENCE_INVALID
+    assert (
+        _transition(
+            discovery_id,
+            source_event_id,
+            DiscoveryLifecycleState.LOST,
+            DiscoveryLifecycleState.REDISCOVERED,
+            fragments=(fragment,),
+            recovery_evidence=(evidence,),
+        )
+        is DiscoveryLifecycleRejection.INVALID_TRANSITION
+    )
+    assert (
+        _transition(
+            discovery_id,
+            source_event_id,
+            DiscoveryLifecycleState.FRAGMENTED,
+            DiscoveryLifecycleState.REDISCOVERED,
+            fragments=(fragment,),
+            recovery_evidence=(evidence,),
+        )
+        is DiscoveryLifecycleRejection.RECOVERY_EVIDENCE_INVALID
+    )
 
 
 def test_fragment_digest_ignores_mapping_order_and_rejects_empty_content():

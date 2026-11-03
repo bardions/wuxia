@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from wuxia.application.sect_evolution_service import SectEvolutionScoringService
 from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
@@ -21,7 +21,7 @@ from wuxia.domain.sect.models import (
 
 
 def _sect() -> Sect:
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     return Sect(
         id=uuid.uuid4(),
         player_id=uuid.uuid4(),
@@ -34,8 +34,10 @@ def _sect() -> Sect:
     )
 
 
-def _memory_hook(*, memory_type: MemoryType, category: MemoryCategory, importance: float, emotional_weight: float) -> MemoryHook:
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+def _memory_hook(
+    *, memory_type: MemoryType, category: MemoryCategory, importance: float, emotional_weight: float
+) -> MemoryHook:
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     return MemoryHook(
         agent_id=uuid.uuid4(),
         summary=f"{category.value} memory",
@@ -49,7 +51,7 @@ def _memory_hook(*, memory_type: MemoryType, category: MemoryCategory, importanc
 
 
 def _story_chain_step(step_kind: StoryChainStepKind, severity: float) -> StoryChainStep:
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     return StoryChainStep(
         chain_id=uuid.uuid4(),
         root_event_id=uuid.uuid4(),
@@ -112,7 +114,7 @@ def test_sect_evolution_service_scores_story_memory_and_goal_signals() -> None:
         memory_hooks=memory_hooks,
         story_chain_steps=story_chain_steps,
         goal_rows=goal_rows,
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
 
     assert result.updated_states[SectMasteryKind.SCHOLAR].score > 40.0
@@ -190,16 +192,14 @@ def test_hall_discovery_requires_dna_threshold_and_milestone_and_is_idempotent()
     sect.record_mastery_progress(
         SectMasteryKind.SPEAR,
         delta=99.5,
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
 
     first = service.apply_signals(
         sect,
-        agent_rows=[
-            {"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}
-        ],
+        agent_rows=[{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}],
         event_type="competition",
-        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=UTC),
     )
 
     hall_discoveries = [item for item in first.discoveries if item.discovery_type == "hall"]
@@ -211,11 +211,9 @@ def test_hall_discovery_requires_dna_threshold_and_milestone_and_is_idempotent()
 
     second = service.apply_signals(
         sect,
-        agent_rows=[
-            {"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}
-        ],
+        agent_rows=[{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}],
         event_type="competition",
-        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=UTC),
     )
     assert not [item for item in second.discoveries if item.discovery_type == "hall"]
 
@@ -226,7 +224,7 @@ def test_school_emerges_after_sustained_hall_history() -> None:
     sect.record_mastery_progress(
         SectMasteryKind.SPEAR,
         delta=99.5,
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
     seed = [{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}]
 
@@ -235,14 +233,14 @@ def test_school_emerges_after_sustained_hall_history() -> None:
             sect,
             agent_rows=seed,
             event_type="competition",
-            now=datetime(2026, 9, day, 12, 0, tzinfo=timezone.utc),
+            now=datetime(2026, 9, day, 12, 0, tzinfo=UTC),
         )
 
     result = service.apply_signals(
         sect,
         agent_rows=seed,
         event_type="competition",
-        now=datetime(2026, 9, 7, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 7, 12, 0, tzinfo=UTC),
     )
 
     school_discoveries = [item for item in result.discoveries if item.discovery_type == "school"]
@@ -257,7 +255,7 @@ def test_school_emerges_after_sustained_hall_history() -> None:
         sect,
         agent_rows=seed,
         event_type="competition",
-        now=datetime(2026, 9, 8, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 8, 12, 0, tzinfo=UTC),
     )
     assert not [item for item in repeat.discoveries if item.discovery_type == "school"]
 
@@ -268,7 +266,7 @@ def test_tradition_emerges_after_sustained_school_history() -> None:
     sect.record_mastery_progress(
         SectMasteryKind.SPEAR,
         delta=99.5,
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
     seed = [{"traits": [{"latent_affinity": {"category": "weapon", "value": "spear"}}]}]
 
@@ -278,11 +276,13 @@ def test_tradition_emerges_after_sustained_school_history() -> None:
             sect,
             agent_rows=seed,
             event_type="competition",
-            now=datetime(2026, 9, day, 12, 0, tzinfo=timezone.utc),
+            now=datetime(2026, 9, day, 12, 0, tzinfo=UTC),
         )
 
     assert tradition_result is not None
-    tradition_discoveries = [item for item in tradition_result.discoveries if item.discovery_type == "tradition"]
+    tradition_discoveries = [
+        item for item in tradition_result.discoveries if item.discovery_type == "tradition"
+    ]
     assert len(tradition_discoveries) == 1
     assert tradition_discoveries[0].tradition_key == "blazing_lance_school_tradition"
     assert tradition_discoveries[0].tradition_name == "Blazing Lance School Tradition"
@@ -295,7 +295,7 @@ def test_tradition_emerges_after_sustained_school_history() -> None:
         sect,
         agent_rows=seed,
         event_type="competition",
-        now=datetime(2026, 9, 10, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 10, 12, 0, tzinfo=UTC),
     )
     assert not [item for item in repeat.discoveries if item.discovery_type == "tradition"]
 
@@ -316,19 +316,28 @@ def test_sect_evolution_service_emits_discovery_transition_events() -> None:
             {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
             {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
         ],
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
 
     assert sect.identity_summary.stage == SectEvolutionStage.DISCOVERED
-    assert any(item.discovery_type == "mastery" and item.mastery == SectMasteryKind.SCHOLAR for item in result.discoveries)
+    assert any(
+        item.discovery_type == "mastery" and item.mastery == SectMasteryKind.SCHOLAR
+        for item in result.discoveries
+    )
     assert any(
         item.discovery_type == "mastery_path"
         and item.mastery == SectMasteryKind.SCHOLAR
         and item.mastery_tier == MasteryEvolutionTier.TRADITION
         for item in result.discoveries
     )
-    assert any(item.discovery_type == "composite" and item.composite_identity == "Imperial Advisors" for item in result.discoveries)
-    assert any(item.discovery_type == "identity" and item.identity_name == "Imperial Advisors" for item in result.discoveries)
+    assert any(
+        item.discovery_type == "composite" and item.composite_identity == "Imperial Advisors"
+        for item in result.discoveries
+    )
+    assert any(
+        item.discovery_type == "identity" and item.identity_name == "Imperial Advisors"
+        for item in result.discoveries
+    )
     assert any(item.stage == SectEvolutionStage.DISCOVERED for item in result.discoveries)
 
 
@@ -339,22 +348,24 @@ def test_composite_identity_refines_from_weapon_and_element_pairing() -> None:
         (SectMasteryKind.SPEAR, 99.5),
         (SectMasteryKind.FIRE, 99.5),
     ):
-        sect.record_mastery_progress(mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+        sect.record_mastery_progress(
+            mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
+        )
 
     service.apply_signals(
         sect,
         event_type="competition",
         event_context={"hall_milestone": "spear"},
-        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=UTC),
     )
     service.apply_signals(
         sect,
         event_type="breakthrough",
         event_context={"hall_milestone": "fire"},
-        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=UTC),
     )
 
-    summary = sect.refresh_identity_summary(datetime(2026, 9, 7, 12, 0, tzinfo=timezone.utc))
+    summary = sect.refresh_identity_summary(datetime(2026, 9, 7, 12, 0, tzinfo=UTC))
 
     assert summary.composite_identity == "Blazing Lance Sect"
     assert summary.identity_kind == SectIdentityKind.COMPOSITE
@@ -367,16 +378,25 @@ def test_composite_identity_recognizes_archetypal_elemental_pairings() -> None:
         (SectMasteryKind.SPEAR, 99.5),
         (SectMasteryKind.LIGHTNING, 99.5),
     ):
-        sect.record_mastery_progress(mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+        sect.record_mastery_progress(
+            mastery, delta=delta, now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
+        )
 
-    assert sect._derive_composite_identity([SectMasteryKind.SPEAR, SectMasteryKind.LIGHTNING]) == "Thunder Piercer Sect"
+    assert (
+        sect._derive_composite_identity([SectMasteryKind.SPEAR, SectMasteryKind.LIGHTNING])
+        == "Thunder Piercer Sect"
+    )
 
 
 def test_composite_identity_reinforces_supporting_schools_and_tracks_public_drift() -> None:
     sect = _sect()
     service = SectEvolutionScoringService()
-    sect.record_mastery_progress(SectMasteryKind.SPEAR, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
-    sect.record_mastery_progress(SectMasteryKind.FIRE, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc))
+    sect.record_mastery_progress(
+        SectMasteryKind.SPEAR, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
+    )
+    sect.record_mastery_progress(
+        SectMasteryKind.FIRE, delta=99.5, now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
+    )
 
     sect.identity_summary = sect.identity_summary.__class__(
         dominant_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
@@ -400,7 +420,7 @@ def test_composite_identity_reinforces_supporting_schools_and_tracks_public_drif
         sect,
         event_type="competition",
         event_context={"hall_milestone": "spear"},
-        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=UTC),
     )
 
     assert sect.identity_summary.identity_kind == SectIdentityKind.COMPOSITE
@@ -413,7 +433,7 @@ def test_composite_identity_reinforces_supporting_schools_and_tracks_public_drif
         score=5.0,
         stage=SectEvolutionStage.LATENT,
         evolution_tier=MasteryEvolutionTier.INDIVIDUAL,
-        last_reinforced_at=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        last_reinforced_at=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
     sect.identity_summary = sect.identity_summary.__class__(
         dominant_masteries=(SectMasteryKind.SPEAR, SectMasteryKind.FIRE),
@@ -435,13 +455,12 @@ def test_composite_identity_reinforces_supporting_schools_and_tracks_public_drif
     drift_result = service.apply_signals(
         sect,
         event_type="training",
-        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=UTC),
     )
 
     assert sect.identity_summary.composite_identity is None
     assert any(
-        item.discovery_type == "composite_drift"
-        and item.composite_identity == "Blazing Lance Sect"
+        item.discovery_type == "composite_drift" and item.composite_identity == "Blazing Lance Sect"
         for item in drift_result.discoveries
     )
 
@@ -471,14 +490,14 @@ def test_public_recognition_reinforces_school_history_and_applies_cron_drift() -
         sect,
         event_type="festival",
         event_context={"public_recognition": True, "school_milestone": "spear"},
-        now=datetime(2026, 9, 5, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 5, 12, 0, tzinfo=UTC),
     )
     assert sect.identity_summary.school_history["blazing_lance_school"] >= 4
 
     service.apply_signals(
         sect,
         event_type="routine",
-        now=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 6, 12, 0, tzinfo=UTC),
     )
     assert sect.identity_summary.school_history["blazing_lance_school"] < 4
 
@@ -486,7 +505,9 @@ def test_public_recognition_reinforces_school_history_and_applies_cron_drift() -
 def test_sect_evolution_service_applies_decay_and_emits_drift_transition() -> None:
     sect = _sect()
     service = SectEvolutionScoringService()
-    sect.record_mastery_progress(SectMasteryKind.SWORD, delta=68.0, now=datetime(2026, 9, 4, 9, 0, tzinfo=timezone.utc))
+    sect.record_mastery_progress(
+        SectMasteryKind.SWORD, delta=68.0, now=datetime(2026, 9, 4, 9, 0, tzinfo=UTC)
+    )
 
     result = service.apply_signals(
         sect,
@@ -497,7 +518,7 @@ def test_sect_evolution_service_applies_decay_and_emits_drift_transition() -> No
             {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
             {"goal_type": "learn_skill", "priority": 1.0, "progress": 1.0, "completed": True},
         ],
-        now=datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
     )
 
     assert sect.mastery_states[SectMasteryKind.SWORD].stage == SectEvolutionStage.STRONG
@@ -516,7 +537,7 @@ def test_evolution_evidence_projection_is_replay_idempotent() -> None:
     service = SectEvolutionScoringService()
     event_id = uuid.uuid4()
     actor_id = uuid.uuid4()
-    now = datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 4, 12, 0, tzinfo=UTC)
     hook = MemoryHook(
         agent_id=actor_id,
         summary="Canonical event memory",

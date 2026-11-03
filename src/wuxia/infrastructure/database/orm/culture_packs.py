@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -56,10 +56,14 @@ class CultureLocalizationORM(Base):
     created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     __table_args__ = (
-        UniqueConstraint("culture_pack_id", "locale_code", "message_key", name="uq_culture_localization_key"),
+        UniqueConstraint(
+            "culture_pack_id", "locale_code", "message_key", name="uq_culture_localization_key"
+        ),
     )
 
-    culture_pack: Mapped[CulturePackORM] = relationship("CulturePackORM", back_populates="localizations")
+    culture_pack: Mapped[CulturePackORM] = relationship(
+        "CulturePackORM", back_populates="localizations"
+    )
 
 
 class CulturePackConfigORM(Base):
@@ -101,4 +105,6 @@ class SectCultureORM(Base):
     created_at: Mapped[datetime] = mapped_column(nullable=False, default=lambda: datetime.now(UTC))
 
     sect: Mapped["SectORM"] = relationship("SectORM", back_populates="culture")  # noqa: F821
-    culture_pack: Mapped[CulturePackORM] = relationship("CulturePackORM", back_populates="sect_cultures")
+    culture_pack: Mapped[CulturePackORM] = relationship(
+        "CulturePackORM", back_populates="sect_cultures"
+    )

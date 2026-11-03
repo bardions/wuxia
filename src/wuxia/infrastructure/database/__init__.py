@@ -3,6 +3,7 @@ ORM table registry.
 
 All models must be imported here so Alembic autogenerate detects them.
 """
+
 from wuxia.infrastructure.database.base import Base  # noqa: F401
 from wuxia.infrastructure.database.orm import (  # noqa: F401
     ActivityORM,
@@ -19,16 +20,16 @@ from wuxia.infrastructure.database.orm import (  # noqa: F401
     EventParticipantORM,
     InterSectRelationORM,
     MemoryORM,
+    NpcSectDecisionORM,
     PlayerAccountORM,
     PlayerORM,
     QiAllocationORM,
     RefreshTokenFamilyORM,
     RefreshTokenORM,
+    RegionalLandmarkInfluenceORM,
+    RegionalLandmarkORM,
     RelationshipChangeORM,
     RelationshipORM,
-    RegionalLandmarkORM,
-    RegionalLandmarkInfluenceORM,
-    NpcSectDecisionORM,
     RivalSectDailyEventORM,
     RivalSectORM,
     SeasonalRealmSnapshotORM,

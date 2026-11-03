@@ -4,7 +4,7 @@ Evaluation layer — how an agent interprets its perception.
 Takes raw stimuli + agent state → ranked, scored signals.
 Pure functions; no I/O; no randomness.
 """
-import math
+
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -12,16 +12,17 @@ from datetime import datetime
 from wuxia.domain.agents.models import Agent
 from wuxia.domain.agents.perception import Perception, Stimulus, StimulusType
 
-
 # ---------------------------------------------------------------------------
 # Scored stimulus
 # ---------------------------------------------------------------------------
 
+
 @dataclass(frozen=True)
 class ScoredStimulus:
     """A stimulus with a salience score from this agent's perspective."""
-    stimulus:  Stimulus
-    salience:  float      # how much this agent cares, 0.0 → 1.0+
+
+    stimulus: Stimulus
+    salience: float  # how much this agent cares, 0.0 → 1.0+
 
 
 @dataclass(frozen=True)
@@ -30,17 +31,17 @@ class Evaluation:
     The agent's scored interpretation of its perception.
     Produced by evaluate(); consumed by decide().
     """
-    agent_id:          uuid.UUID
-    scored_stimuli:    tuple[ScoredStimulus, ...]
-    threat_level:      float   # 0.0 safe → 1.0 under immediate threat
-    opportunity_level: float   # 0.0 nothing interesting → 1.0 high opportunity
-    top_stimulus:      ScoredStimulus | None
+
+    agent_id: uuid.UUID
+    scored_stimuli: tuple[ScoredStimulus, ...]
+    threat_level: float  # 0.0 safe → 1.0 under immediate threat
+    opportunity_level: float  # 0.0 nothing interesting → 1.0 high opportunity
+    top_stimulus: ScoredStimulus | None
 
     def salience_of(self, stimulus_type: StimulusType) -> float:
         """Return the highest salience for a given stimulus type, or 0.0."""
         scores = [
-            ss.salience for ss in self.scored_stimuli
-            if ss.stimulus.stimulus_type == stimulus_type
+            ss.salience for ss in self.scored_stimuli if ss.stimulus.stimulus_type == stimulus_type
         ]
         return max(scores, default=0.0)
 
@@ -53,22 +54,22 @@ class Evaluation:
 
 _TRAIT_SALIENCE: dict[tuple[str, StimulusType], float] = {
     # Aggressive agents care more about rivals and threats
-    ("aggression",   StimulusType.RIVAL_PRESENT):       2.0,
-    ("aggression",   StimulusType.AGENT_THREATENED):    1.5,
-    ("aggression",   StimulusType.RECENT_BETRAYAL):     1.8,
+    ("aggression", StimulusType.RIVAL_PRESENT): 2.0,
+    ("aggression", StimulusType.AGENT_THREATENED): 1.5,
+    ("aggression", StimulusType.RECENT_BETRAYAL): 1.8,
     # Ambitious agents care more about advancement opportunities
-    ("ambition",     StimulusType.BREAKTHROUGH_READY):  2.5,
-    ("ambition",     StimulusType.SECT_QI_ABUNDANT):    1.5,
-    ("ambition",     StimulusType.SKILL_MASTERY_CLOSE): 1.8,
+    ("ambition", StimulusType.BREAKTHROUGH_READY): 2.5,
+    ("ambition", StimulusType.SECT_QI_ABUNDANT): 1.5,
+    ("ambition", StimulusType.SKILL_MASTERY_CLOSE): 1.8,
     # Loyal agents protect their allies hard
-    ("loyalty",      StimulusType.AGENT_THREATENED):    2.5,
-    ("loyalty",      StimulusType.RECENT_BETRAYAL):     2.0,
+    ("loyalty", StimulusType.AGENT_THREATENED): 2.5,
+    ("loyalty", StimulusType.RECENT_BETRAYAL): 2.0,
     # Cautious agents amplify danger signals
-    ("caution",      StimulusType.SECT_QI_LOW):         2.0,
-    ("caution",      StimulusType.RIVAL_PRESENT):       1.5,
+    ("caution", StimulusType.SECT_QI_LOW): 2.0,
+    ("caution", StimulusType.RIVAL_PRESENT): 1.5,
     # Scholarly agents pursue mastery
-    ("diligence",    StimulusType.SKILL_MASTERY_CLOSE): 2.0,
-    ("diligence",    StimulusType.BUILDING_AVAILABLE):  1.5,
+    ("diligence", StimulusType.SKILL_MASTERY_CLOSE): 2.0,
+    ("diligence", StimulusType.BUILDING_AVAILABLE): 1.5,
 }
 
 
@@ -80,7 +81,7 @@ def _trait_multiplier(agent: Agent, stimulus_type: StimulusType) -> float:
         if key in _TRAIT_SALIENCE:
             # Positive trait value increases salience; negative decreases it
             multiplier += _TRAIT_SALIENCE[key] * trait.value
-    return max(multiplier, 0.1)   # never fully suppress
+    return max(multiplier, 0.1)  # never fully suppress
 
 
 def _goal_multiplier(agent: Agent, stimulus_type: StimulusType) -> float:
@@ -88,12 +89,12 @@ def _goal_multiplier(agent: Agent, stimulus_type: StimulusType) -> float:
     # Mapping: goal_type → which stimuli matter
     _GOAL_STIMULUS: dict[str, list[StimulusType]] = {
         "advance_cultivation": [StimulusType.BREAKTHROUGH_READY, StimulusType.SECT_QI_ABUNDANT],
-        "master_skill":        [StimulusType.SKILL_MASTERY_CLOSE, StimulusType.BUILDING_AVAILABLE],
-        "build_alliance":      [StimulusType.RECENT_ALLIANCE],
-        "eliminate_rival":     [StimulusType.RIVAL_PRESENT],
-        "accumulate_qi":       [StimulusType.SECT_QI_LOW, StimulusType.SECT_QI_ABUNDANT],
-        "protect_disciple":    [StimulusType.AGENT_THREATENED],
-        "seize_power":         [StimulusType.BREAKTHROUGH_READY, StimulusType.RIVAL_PRESENT],
+        "master_skill": [StimulusType.SKILL_MASTERY_CLOSE, StimulusType.BUILDING_AVAILABLE],
+        "build_alliance": [StimulusType.RECENT_ALLIANCE],
+        "eliminate_rival": [StimulusType.RIVAL_PRESENT],
+        "accumulate_qi": [StimulusType.SECT_QI_LOW, StimulusType.SECT_QI_ABUNDANT],
+        "protect_disciple": [StimulusType.AGENT_THREATENED],
+        "seize_power": [StimulusType.BREAKTHROUGH_READY, StimulusType.RIVAL_PRESENT],
     }
     bonus = 0.0
     for goal in agent.active_goals():
@@ -103,20 +104,18 @@ def _goal_multiplier(agent: Agent, stimulus_type: StimulusType) -> float:
     return 1.0 + bonus
 
 
-def _memory_modifier(
-    agent: Agent, stimulus_type: StimulusType, now: datetime
-) -> float:
+def _memory_modifier(agent: Agent, stimulus_type: StimulusType, now: datetime) -> float:
     """
     Recent high-strength memories shift how stimuli land.
     Uses strength-weighted scoring (importance × retention), not raw emotional weight.
     """
     _MEMORY_STIMULUS: dict[str, list[StimulusType]] = {
-        "trauma":    [StimulusType.RIVAL_PRESENT, StimulusType.AGENT_THREATENED],
-        "grudge":    [StimulusType.RIVAL_PRESENT, StimulusType.RECENT_BETRAYAL],
-        "triumph":   [StimulusType.BREAKTHROUGH_READY, StimulusType.SECT_QI_ABUNDANT],
-        "bond":      [StimulusType.AGENT_THREATENED, StimulusType.RECENT_ALLIANCE],
-        "oath":      [StimulusType.GOAL_URGENT],
-        "revelation":[StimulusType.BREAKTHROUGH_READY],
+        "trauma": [StimulusType.RIVAL_PRESENT, StimulusType.AGENT_THREATENED],
+        "grudge": [StimulusType.RIVAL_PRESENT, StimulusType.RECENT_BETRAYAL],
+        "triumph": [StimulusType.BREAKTHROUGH_READY, StimulusType.SECT_QI_ABUNDANT],
+        "bond": [StimulusType.AGENT_THREATENED, StimulusType.RECENT_ALLIANCE],
+        "oath": [StimulusType.GOAL_URGENT],
+        "revelation": [StimulusType.BREAKTHROUGH_READY],
     }
     modifier = 0.0
     # Use strength-ranked memories, boosted for relevant types
@@ -131,6 +130,7 @@ def _memory_modifier(
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def evaluate(
     agent: Agent,

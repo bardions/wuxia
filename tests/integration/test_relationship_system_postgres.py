@@ -33,18 +33,22 @@ def _utc_naive_now() -> datetime:
 
 async def _resolve_sect_tier_literal(session: AsyncSession) -> str:
     labels = (
-        await session.execute(
-            text(
-                """
+        (
+            await session.execute(
+                text(
+                    """
                 SELECT e.enumlabel
                 FROM pg_enum e
                 JOIN pg_type t ON e.enumtypid = t.oid
                 WHERE t.typname = 'sect_tier'
                 ORDER BY e.enumsortorder
                 """
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not labels:
         return "mortal"
     for candidate in labels:
@@ -55,19 +59,23 @@ async def _resolve_sect_tier_literal(session: AsyncSession) -> str:
 
 async def _resolve_enum_label(session: AsyncSession, type_name: str, preferred_value: str) -> str:
     labels = (
-        await session.execute(
-            text(
-                """
+        (
+            await session.execute(
+                text(
+                    """
                 SELECT e.enumlabel
                 FROM pg_enum e
                 JOIN pg_type t ON e.enumtypid = t.oid
                 WHERE t.typname = :type_name
                 ORDER BY e.enumsortorder
                 """
-            ),
-            {"type_name": type_name},
+                ),
+                {"type_name": type_name},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not labels:
         return preferred_value
     for candidate in labels:
@@ -102,9 +110,10 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
         assert story_chain_table == "story_event_chains"
 
         memory_columns = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT column_name
                     FROM information_schema.columns
                     WHERE table_schema = 'public'
@@ -118,9 +127,12 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
                                             )
                     ORDER BY column_name
                     """
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert set(memory_columns) == {
             "summary",
             "source_event_id",
@@ -130,9 +142,10 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
         }
 
         constraints = (
-            await session.execute(
-                text(
-                    """
+            (
+                await session.execute(
+                    text(
+                        """
                     SELECT conname
                     FROM pg_constraint
                     WHERE conname IN (
@@ -142,9 +155,12 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
                     )
                     ORDER BY conname
                     """
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if constraints:
             assert "ck_relationships_no_self" in constraints
             assert "ck_relationships_score_bounds" in constraints
@@ -153,18 +169,22 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
             # Compatibility path for DBs initialized from ORM metadata where
             # check names and relationship_changes checks may differ.
             relationship_checks = (
-                await session.execute(
-                    text(
-                        """
+                (
+                    await session.execute(
+                        text(
+                            """
                         SELECT pg_get_constraintdef(c.oid)
                         FROM pg_constraint c
                         JOIN pg_class t ON c.conrelid = t.oid
                         WHERE t.relname = 'relationships'
                           AND c.contype = 'c'
                         """
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             relationship_change_check_count = await session.scalar(
                 text(
                     """
@@ -177,22 +197,34 @@ async def test_relationship_migration_objects_exist(session_factory) -> None:
                 )
             )
             relationship_change_checks = (
-                await session.execute(
-                    text(
-                        """
+                (
+                    await session.execute(
+                        text(
+                            """
                         SELECT pg_get_constraintdef(c.oid)
                         FROM pg_constraint c
                         JOIN pg_class t ON c.conrelid = t.oid
                         WHERE t.relname = 'relationship_changes'
                           AND c.contype = 'c'
                         """
+                        )
                     )
                 )
-            ).scalars().all()
-            assert any("source_agent_id <> target_agent_id" in (chk or "") for chk in relationship_checks)
-            assert any("score" in (chk or "") and "-100" in (chk or "") and "100" in (chk or "") for chk in relationship_checks)
+                .scalars()
+                .all()
+            )
+            assert any(
+                "source_agent_id <> target_agent_id" in (chk or "") for chk in relationship_checks
+            )
+            assert any(
+                "score" in (chk or "") and "-100" in (chk or "") and "100" in (chk or "")
+                for chk in relationship_checks
+            )
             if int(relationship_change_check_count or 0) > 0:
-                assert any("source_agent_id <> target_agent_id" in (chk or "") for chk in relationship_change_checks)
+                assert any(
+                    "source_agent_id <> target_agent_id" in (chk or "")
+                    for chk in relationship_change_checks
+                )
 
 
 @pytest.mark.asyncio
@@ -212,8 +244,12 @@ async def test_relationship_tables_support_real_writes_and_reads(session_factory
     async with session_factory() as session:
         sect_tier = await _resolve_sect_tier_literal(session)
         specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
-        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
-        cultivation_stage = await _resolve_enum_label(session, "cultivation_stage", "qi_condensation")
+        specialization_tier = await _resolve_enum_label(
+            session, "sect_specialization_tier", "founder"
+        )
+        cultivation_stage = await _resolve_enum_label(
+            session, "cultivation_stage", "qi_condensation"
+        )
         event_type_training = await _resolve_enum_label(session, "event_type", "training")
         event_type_discovery = await _resolve_enum_label(session, "event_type", "discovery")
         relationship_friend = await _resolve_enum_label(session, "relationship_type", "friend")
@@ -540,8 +576,12 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
     async with session_factory() as session:
         sect_tier = await _resolve_sect_tier_literal(session)
         specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
-        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
-        cultivation_stage = await _resolve_enum_label(session, "cultivation_stage", "qi_condensation")
+        specialization_tier = await _resolve_enum_label(
+            session, "sect_specialization_tier", "founder"
+        )
+        cultivation_stage = await _resolve_enum_label(
+            session, "cultivation_stage", "qi_condensation"
+        )
         event_type_training = await _resolve_enum_label(session, "event_type", "training")
         event_type_conflict = await _resolve_enum_label(session, "event_type", "conflict")
         await session.execute(
@@ -772,7 +812,9 @@ async def test_story_chain_persistence_survives_replay(session_factory) -> None:
 
 
 @pytest.mark.asyncio
-async def test_sect_identity_discoveries_replay_without_duplicate_identity_events(session_factory) -> None:
+async def test_sect_identity_discoveries_replay_without_duplicate_identity_events(
+    session_factory,
+) -> None:
     player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     root_event_id = uuid.uuid4()
@@ -781,7 +823,9 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
     async with session_factory() as session:
         sect_tier = await _resolve_sect_tier_literal(session)
         specialization = await _resolve_enum_label(session, "sect_specialization", "balanced")
-        specialization_tier = await _resolve_enum_label(session, "sect_specialization_tier", "founder")
+        specialization_tier = await _resolve_enum_label(
+            session, "sect_specialization_tier", "founder"
+        )
         event_type_training = await _resolve_enum_label(session, "event_type", "training")
         event_type_discovery = await _resolve_enum_label(session, "event_type", "discovery")
 
@@ -836,25 +880,29 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
                 "momentum_last_updated": None,
                 "specialization": specialization,
                 "specialization_tier": specialization_tier,
-                "evolution_mastery_states": json.dumps({
-                    "sword": {
-                        "kind": "sword",
-                        "score": 68.0,
-                        "stage": "discovered",
+                "evolution_mastery_states": json.dumps(
+                    {
+                        "sword": {
+                            "kind": "sword",
+                            "score": 68.0,
+                            "stage": "discovered",
                             "last_reinforced_at": now.isoformat(),
+                        }
                     }
-                }),
-                "evolution_identity_summary": json.dumps({
-                    "dominant_masteries": ["sword"],
-                    "composite_identity": None,
-                    "stage": "discovered",
-                    "identity_key": "mastery:sword",
-                    "identity_kind": "mastery",
-                    "identity_name": "Sword Tradition",
-                    "tradition_score": 68.0,
-                    "support_masteries": ["sword"],
-                    "tradition_scores": {"sword": 68.0},
-                }),
+                ),
+                "evolution_identity_summary": json.dumps(
+                    {
+                        "dominant_masteries": ["sword"],
+                        "composite_identity": None,
+                        "stage": "discovered",
+                        "identity_key": "mastery:sword",
+                        "identity_kind": "mastery",
+                        "identity_name": "Sword Tradition",
+                        "tradition_score": 68.0,
+                        "support_masteries": ["sword"],
+                        "tradition_scores": {"sword": 68.0},
+                    }
+                ),
             },
         )
 
@@ -951,7 +999,7 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
                   AND context ->> 'identity_name' = 'Imperial Advisors'
                 """
             ),
-                        {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+            {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
         )
         identity_drift_count = await session.scalar(
             text(
@@ -965,7 +1013,7 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
                   AND context ->> 'identity_name' = 'Sword Tradition'
                 """
             ),
-                        {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
+            {"sect_id": sect_id, "event_type_discovery": event_type_discovery},
         )
         mastery_count = await session.scalar(
             text(

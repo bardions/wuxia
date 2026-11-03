@@ -27,7 +27,9 @@ class _SessionStub:
         if "FROM sects" not in query_text:
             return None
         params = query.compile().params
-        player_id = next((value for key, value in params.items() if key.startswith("player_id")), None)
+        player_id = next(
+            (value for key, value in params.items() if key.startswith("player_id")), None
+        )
         if player_id is None:
             return None
         for sect in self._sects.values():

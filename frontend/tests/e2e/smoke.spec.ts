@@ -170,6 +170,28 @@ test("research actor selection survives retry and sends CSRF header", async ({
     });
   });
 
+  await page.route("**/api/backend/api/v1/sects/sect-1/actions/preview", async (route) => {
+    const body = route.request().postDataJSON() as { action: string };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sect_id: "sect-1",
+        action: body.action,
+        cost: 20,
+        momentum_before: 80,
+        momentum_after: 60,
+        can_execute: true,
+        blocking_reason: null,
+        timing_era: "early_sect",
+        estimated_return_at: null,
+        expected_outcomes: ["Research records a server-confirmed result."],
+        risks: [],
+        impacted_factions: [],
+      }),
+    });
+  });
+
   const idempotencyKeys: string[] = [];
   const csrfHeaders: string[] = [];
   const actionBodies: Record<string, unknown>[] = [];

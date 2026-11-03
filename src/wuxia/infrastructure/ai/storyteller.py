@@ -5,6 +5,7 @@ RULE: This module is the ONLY place in the codebase that calls an LLM.
       It is used exclusively for generating narrative text from structured event data.
       It must never make gameplay decisions.
 """
+
 import logging
 import time
 import uuid
@@ -19,7 +20,6 @@ from wuxia.domain.chronicle.grounding import MemoryFactRecord
 from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.events.models import Event
 from wuxia.domain.sect.rival_sects import RivalSectDailyEvent
-
 
 _client: AsyncAzureOpenAI | None = None
 _logger = logging.getLogger(__name__)
@@ -102,10 +102,19 @@ STATIC_SYSTEM_PROMPT = (
 SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT  # backwards-compatible alias
 
 STYLE_INSTRUCTIONS: dict[ChronicleStyle, str] = {
-    ChronicleStyle.CLASSICAL: "Write like a refined sect chronicle: elevated, lyrical, and restrained.",
-    ChronicleStyle.DRAMATIC: "Write with high dramatic tension, but remain faithful to the facts provided.",
+    ChronicleStyle.CLASSICAL: (
+        'Write like a refined sect chronicle: elevated, lyrical, and '
+        'restrained.'
+    ),
+    ChronicleStyle.DRAMATIC: (
+        'Write with high dramatic tension, but remain faithful to the'
+        ' facts provided.'
+    ),
     ChronicleStyle.CONCISE: "Write economically, with compact sentences and minimal ornament.",
-    ChronicleStyle.COURT: "Write like an official court annal: formal, composed, and records-oriented.",
+    ChronicleStyle.COURT: (
+        'Write like an official court annal: formal, composed, and re'
+        'cords-oriented.'
+    ),
 }
 
 LOCALE_FALLBACK = "en-US"
@@ -122,7 +131,9 @@ def _sorted_events(events: list[Event]) -> list[Event]:
 
 
 def _participant_names(event: Event, names_by_event: dict[str, list[str]]) -> str:
-    names = [_safe_fact_value(name, max_length=80) for name in names_by_event.get(str(event.id), [])]
+    names = [
+        _safe_fact_value(name, max_length=80) for name in names_by_event.get(str(event.id), [])
+    ]
     if names:
         return ", ".join(names)
     if not event.participants:
@@ -210,11 +221,13 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
         )
 
     memory_lines = [
-        " | ".join((
-            f"owner={_safe_fact_value(memory.agent_name, max_length=80)}",
-            f"source_event_id={memory.source_event_id}",
-            f"recollection={_safe_fact_value(memory.summary, max_length=200)}",
-        ))
+        " | ".join(
+            (
+                f"owner={_safe_fact_value(memory.agent_name, max_length=80)}",
+                f"source_event_id={memory.source_event_id}",
+                f"recollection={_safe_fact_value(memory.summary, max_length=200)}",
+            )
+        )
         for memory in request.memory_facts
         if memory.source_event_id and memory.summary
     ]
@@ -243,10 +256,16 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             "Requirements:",
             "- Mention the most severe event early in the chronicle.",
             "- Preserve supplied names and event meanings.",
-            "- Mention diplomacy, trade, espionage, rivalry, or outcomes only when explicitly present.",
+            (
+                '- Mention diplomacy, trade, espionage, rivalry, or outcomes '
+                'only when explicitly present.'
+            ),
             "- Do not add missing motives or causal explanations.",
             "- Only use a memory in the exact attributed form: [owner] remembers: [recollection].",
-            "- A memory is what its owner recalls; do not present it as independently verified fact.",
+            (
+                '- A memory is what its owner recalls; do not present it as i'
+                'ndependently verified fact.'
+            ),
             "",
             f"Style instruction: {style_instruction}",
             *_voice_lines(request.voice),
@@ -296,7 +315,10 @@ def build_rival_sect_chronicle_prompt(
             "",
             "Requirements:",
             "- Preserve supplied names and event meanings.",
-            "- Mention diplomacy, trade, espionage, rivalry, or outcomes only when explicitly present.",
+            (
+                '- Mention diplomacy, trade, espionage, rivalry, or outcomes '
+                'only when explicitly present.'
+            ),
             "- Do not add missing motives or causal explanations.",
             "",
             f"Style instruction: {style_instruction}",
@@ -356,7 +378,10 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
         voice=request.voice,
     )
     _logger.info(
-        "storyteller_call_succeeded kind=daily duration_ms=%d prompt_tokens=%d completion_tokens=%d",
+        (
+            'storyteller_call_succeeded kind=daily duration_ms=%d prompt_'
+            'tokens=%d completion_tokens=%d'
+        ),
         round((time.monotonic() - started_at) * 1000),
         response.usage.prompt_tokens,
         response.usage.completion_tokens,
@@ -420,7 +445,10 @@ async def generate_rival_sect_chronicle(
         voice=request.voice,
     )
     _logger.info(
-        "storyteller_call_succeeded kind=rival_sect duration_ms=%d prompt_tokens=%d completion_tokens=%d",
+        (
+            'storyteller_call_succeeded kind=rival_sect duration_ms=%d pr'
+            'ompt_tokens=%d completion_tokens=%d'
+        ),
         round((time.monotonic() - started_at) * 1000),
         response.usage.prompt_tokens,
         response.usage.completion_tokens,

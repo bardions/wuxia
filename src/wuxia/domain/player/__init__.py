@@ -1,4 +1,5 @@
 """Player domain — the real-world user who generates activity."""
+
 import uuid
 from dataclasses import dataclass
 from datetime import datetime

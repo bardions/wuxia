@@ -175,7 +175,7 @@ export function LandmarkHeatmap({
       {/* Interactive SVG Map & Detail Inspector */}
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         {/* SVG Heatmap Canvas */}
-        <div className="relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[rgba(20,28,30,0.98)] via-[var(--surface)] to-[var(--background)] p-4 shadow-xl">
+        <div className="ink-surface relative overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[var(--ink-panel-surface-raised)] via-[var(--ink-panel-surface)] to-[var(--ink-panel-background)] p-4 shadow-xl">
           {/* Map Title Overlay */}
           <div className="absolute top-4 left-4 z-10 pointer-events-none">
             <span className="font-serif text-xs font-bold uppercase tracking-widest text-[var(--gold)]">
@@ -194,28 +194,28 @@ export function LandmarkHeatmap({
             <defs>
               {/* Regional Grid Pattern */}
               <pattern id="map-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(217,160,91,0.04)" strokeWidth="1" />
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="color-mix(in srgb, var(--gold) 4%, transparent)" strokeWidth="1" />
               </pattern>
 
               {/* Player Gradient Aura */}
               <radialGradient id="player-heat-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#76aa98" stopOpacity="0.6" />
-                <stop offset="50%" stopColor="#76aa98" stopOpacity="0.2" />
-                <stop offset="100%" stopColor="#76aa98" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--jade)" stopOpacity="0.6" />
+                <stop offset="50%" stopColor="var(--jade)" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="var(--jade)" stopOpacity="0" />
               </radialGradient>
 
               {/* Rival Dominant Gradient Aura */}
               <radialGradient id="rival-heat-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#d9a05b" stopOpacity="0.5" />
-                <stop offset="60%" stopColor="#d9a05b" stopOpacity="0.15" />
-                <stop offset="100%" stopColor="#d9a05b" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--gold)" stopOpacity="0.5" />
+                <stop offset="60%" stopColor="var(--gold)" stopOpacity="0.15" />
+                <stop offset="100%" stopColor="var(--gold)" stopOpacity="0" />
               </radialGradient>
 
               {/* Contested Gradient Aura */}
               <radialGradient id="contested-heat-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#c23b22" stopOpacity="0.5" />
-                <stop offset="60%" stopColor="#c23b22" stopOpacity="0.15" />
-                <stop offset="100%" stopColor="#c23b22" stopOpacity="0" />
+                <stop offset="0%" stopColor="var(--cinnabar)" stopOpacity="0.5" />
+                <stop offset="60%" stopColor="var(--cinnabar)" stopOpacity="0.15" />
+                <stop offset="100%" stopColor="var(--cinnabar)" stopOpacity="0" />
               </radialGradient>
             </defs>
 
@@ -234,7 +234,7 @@ export function LandmarkHeatmap({
               {/* Connecting Provincial Leyline Roads */}
               <path
                 d="M 260 140 L 420 240 L 620 220 L 540 380 L 340 380 L 180 280 Z"
-                stroke="rgba(217,160,91,0.12)"
+                stroke="color-mix(in srgb, var(--gold) 12%, transparent)"
                 strokeDasharray="4,4"
               />
             </g>
@@ -306,8 +306,8 @@ export function LandmarkHeatmap({
                     cx={pos.x}
                     cy={pos.y}
                     r={isSelected ? 10 : 8}
-                    fill={isPlayerDominant ? "#1b4d3e" : "#1a2326"}
-                    stroke={isPlayerDominant ? "#76aa98" : "#d9a05b"}
+                    fill={isPlayerDominant ? "var(--jade-deep)" : "var(--surface-raised)"}
+                    stroke={isPlayerDominant ? "var(--jade)" : "var(--gold)"}
                     strokeWidth="2"
                     className="transition-transform group-hover:scale-125"
                   />
@@ -319,10 +319,10 @@ export function LandmarkHeatmap({
                     r="3.5"
                     fill={
                       isPlayerDominant
-                        ? "#76aa98"
+                        ? "var(--jade)"
                         : landmark.status === "contested"
-                        ? "#c23b22"
-                        : "#d9a05b"
+                        ? "var(--cinnabar)"
+                        : "var(--gold)"
                     }
                   />
 

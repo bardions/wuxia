@@ -1,4 +1,5 @@
 """Authentication ORM models."""
+
 from __future__ import annotations
 
 import uuid
@@ -20,31 +21,47 @@ class UserORM(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lockout_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    last_failed_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_failed_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
-    player_account: Mapped["PlayerAccountORM | None"] = relationship("PlayerAccountORM", back_populates="user", uselist=False)
-    token_families: Mapped[list["RefreshTokenFamilyORM"]] = relationship("RefreshTokenFamilyORM", back_populates="user", cascade="all, delete-orphan")
+    player_account: Mapped[PlayerAccountORM | None] = relationship(
+        "PlayerAccountORM", back_populates="user", uselist=False
+    )
+    token_families: Mapped[list[RefreshTokenFamilyORM]] = relationship(
+        "RefreshTokenFamilyORM", back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class PlayerAccountORM(Base):
     __tablename__ = "player_accounts"
 
-    player_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("players.id", ondelete="CASCADE"), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    player_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     user: Mapped[UserORM] = relationship("UserORM", back_populates="player_account")
-    player: Mapped["PlayerORM"] = relationship("PlayerORM")  # noqa: F821
+    player: Mapped[PlayerORM] = relationship("PlayerORM")  # noqa: F821
 
 
 class RefreshTokenFamilyORM(Base):
     __tablename__ = "refresh_token_families"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoke_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -52,34 +69,51 @@ class RefreshTokenFamilyORM(Base):
     ip_hash: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     user: Mapped[UserORM] = relationship("UserORM", back_populates="token_families")
-    refresh_tokens: Mapped[list["RefreshTokenORM"]] = relationship("RefreshTokenORM", back_populates="family", cascade="all, delete-orphan")
+    refresh_tokens: Mapped[list[RefreshTokenORM]] = relationship(
+        "RefreshTokenORM", back_populates="family", cascade="all, delete-orphan"
+    )
 
 
 class RefreshTokenORM(Base):
     __tablename__ = "refresh_tokens"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    family_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("refresh_token_families.id", ondelete="CASCADE"), nullable=False, index=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    family_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("refresh_token_families.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     token_hash: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
     jti: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, unique=True)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    rotated_from: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("refresh_tokens.id", ondelete="SET NULL"), nullable=True)
+    rotated_from: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("refresh_tokens.id", ondelete="SET NULL"), nullable=True
+    )
     reuse_detected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
-    family: Mapped[RefreshTokenFamilyORM] = relationship("RefreshTokenFamilyORM", back_populates="refresh_tokens")
+    family: Mapped[RefreshTokenFamilyORM] = relationship(
+        "RefreshTokenFamilyORM", back_populates="refresh_tokens"
+    )
 
 
 class AuthAuditEventORM(Base):
     __tablename__ = "auth_audit_events"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     ip_hash: Mapped[str | None] = mapped_column(String(120), nullable=True)
     user_agent_hash: Mapped[str | None] = mapped_column(String(120), nullable=True)

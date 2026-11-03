@@ -1,12 +1,10 @@
 """
 Tests for the 26-realm cultivation ladder and deterministic combat power calculations (ALPHA-15).
 """
-import pytest
 
 from wuxia.domain.cultivation import (
     CULTIVATION_REALM_LADDER,
     CombatCalculationResult,
-    CultivationRealmCategory,
     CultivationRealmTier,
     calculate_combat_power,
     get_realm_spec,

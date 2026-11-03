@@ -173,6 +173,7 @@ const site = {
 
 const screens = [
   { id: "arrival", path: "/", arrival: true, heading: "Your sect has a roof, a gate, and five names." },
+  { id: "today-founding", path: "/", arrival: false, heading: "What happened today?" },
   { id: "today-returning", path: "/", arrival: false, heading: "What Moved the Sect in the Living Mountains" },
   { id: "today-founding-recap", path: "/", arrival: false, heading: "What these people carried forward" },
   { id: "chronicle", path: "/chronicles", arrival: false, heading: "What the Day Gathered" },
@@ -198,14 +199,14 @@ function response(body: unknown, status = 200) {
   return { status, contentType: "application/json", body: JSON.stringify(body) };
 }
 
-async function installStableSession(page: import("@playwright/test").Page, arrival: boolean, foundingRecap = false) {
+async function installStableSession(page: import("@playwright/test").Page, arrival: boolean, foundingRecap = false, founding = false) {
   await page.context().addCookies(origins.flatMap((url) => [
     { name: "wuxia_access_token", value: "visual-test-token", url },
     { name: "wuxia_csrf_token", value: "visual-test-csrf", url },
   ]));
   await page.addInitScript(() => {
     localStorage.setItem("wuxia_theme", "light");
-    localStorage.setItem("wuxia_guide_dismissed", "1");
+    localStorage.setItem("wuxia_guide_dismissed", "true");
   });
   await page.clock.install({ time: new Date("2026-10-28T12:00:00Z") });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -222,8 +223,8 @@ async function installStableSession(page: import("@playwright/test").Page, arriv
           id: sectId,
           name: "Cloud Peak Sect",
           tier: "mortal",
-          sect_age: arrival ? 1 : 20,
-          chronicle_day: arrival ? 1 : 20,
+          sect_age: arrival || founding ? 1 : 20,
+          chronicle_day: arrival || founding ? 1 : 20,
           momentum_current: 72,
           momentum_cap: 100,
           identity_summary: { identity_name: null, stage: "emerging" },
@@ -317,7 +318,7 @@ for (const screen of screens) {
   for (const viewport of viewports) {
     test(`${screen.id} renders consistently at ${viewport.name}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await installStableSession(page, screen.arrival, screen.id === "today-founding-recap");
+      await installStableSession(page, screen.arrival, screen.id === "today-founding-recap", screen.id === "today-founding");
       await page.goto(screen.path);
       await expect(page.getByRole("main")).toHaveCount(1);
       const readiness = screen.id === "diplomacy"
@@ -331,6 +332,73 @@ for (const screen of screens) {
       await page.evaluate(async () => { await document.fonts.ready; });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
       await expect(page).toHaveScreenshot(`${screen.id}-${viewport.name}.png`, { fullPage: false });
+      const panelCaptureStyle = screen.id === "today-founding" || screen.id === "today-founding-recap"
+        ? await page.addStyleTag({ content: 'header.sticky, nav[aria-label="Mobile Navigation"] { visibility: hidden !important; }' })
+        : null;
+      if (screen.id === "today-founding-recap") {
+        await expect(page.getByRole("region", { name: "Founding record summary" }))
+          .toHaveScreenshot(`today-founding-recap-panel-${viewport.name}.png`);
+      }
+      if (screen.id === "today-founding") {
+        await expect(page.locator("#today-response"))
+          .toHaveScreenshot(`today-founding-response-panel-${viewport.name}.png`);
+      }
+      await panelCaptureStyle?.evaluate((element) => element.parentNode?.removeChild(element));
+    });
+  }
+}
+
+for (const theme of ["light", "dark"]) {
+  for (const route of ["arrival", "decisions", "notifications"]) {
+    test(`${route} ink text meets AA contrast in ${theme} theme`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await installStableSession(page, route === "arrival");
+      await page.goto(route === "arrival" ? "/" : `/${route}`);
+      await expect(page.locator(".ink-surface").first()).toBeVisible();
+      const results = await page.evaluate((selectedTheme) => {
+        document.documentElement.dataset.theme = selectedTheme;
+        type Color = [number, number, number, number];
+        const parseColor = (value: string): Color => {
+          const channels = value.match(/[\d.]+/g)?.map(Number) || [];
+          return [channels[0] || 0, channels[1] || 0, channels[2] || 0, channels[3] ?? 1];
+        };
+        const over = (foreground: Color, background: Color): Color => [
+          foreground[0] * foreground[3] + background[0] * (1 - foreground[3]),
+          foreground[1] * foreground[3] + background[1] * (1 - foreground[3]),
+          foreground[2] * foreground[3] + background[2] * (1 - foreground[3]),
+          1,
+        ];
+        const luminance = (color: Color) => {
+          const linear = color.slice(0, 3).map((channel) => {
+            const normalized = channel / 255;
+            return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+          });
+          return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+        };
+        return [...document.querySelectorAll<HTMLElement>(".ink-surface h1, .ink-surface h2, .ink-surface h3, .ink-surface p, .ink-surface a, .ink-surface button")]
+          .filter((element) => element.getClientRects().length && element.textContent?.trim() && !element.matches(":disabled"))
+          .map((element) => {
+            const ancestors: HTMLElement[] = [];
+            for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) ancestors.unshift(ancestor);
+            let backgrounds: Color[] = [[255, 255, 255, 1]];
+            for (const ancestor of ancestors) {
+              const style = getComputedStyle(ancestor);
+              backgrounds = backgrounds.map((background) => over(parseColor(style.backgroundColor), background));
+              const stops = [...style.backgroundImage.matchAll(/rgba?\([^)]+\)/g)].map((match) => parseColor(match[0]));
+              if (stops.length) backgrounds = backgrounds.flatMap((background) => stops.map((stop) => over(stop, background)));
+            }
+            const style = getComputedStyle(element);
+            const ratios = backgrounds.map((background) => {
+              const foregroundLuminance = luminance(over(parseColor(style.color), background));
+              const backgroundLuminance = luminance(background);
+              return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
+            });
+            const large = parseFloat(style.fontSize) >= 24 || (parseFloat(style.fontSize) >= 18.66 && Number(style.fontWeight) >= 700);
+            return { label: element.textContent?.trim().slice(0, 80), ratio: Math.min(...ratios), minimum: large ? 3 : 4.5 };
+          });
+      }, theme);
+      expect(results.length).toBeGreaterThan(0);
+      for (const result of results) expect(result.ratio, result.label).toBeGreaterThanOrEqual(result.minimum);
     });
   }
 }

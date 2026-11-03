@@ -169,13 +169,19 @@ async def test_the_rejection_is_logged_by_kind_without_the_text(
 
 
 @pytest.mark.asyncio
-async def test_selected_memory_is_prompted_as_an_attributed_recollection(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_selected_memory_is_prompted_as_an_attributed_recollection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     event = _duel()
     memory = MemorySignal(
-        agent_id=LIN, event_id=event.id,
+        agent_id=LIN,
+        event_id=event.id,
         summary="Lin Mei felt heard before the circle decided.",
-        importance=0.9, emotional_weight=0.7, memory_type="friendship",
-        memory_id=uuid.UUID(int=980), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+        importance=0.9,
+        emotional_weight=0.7,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=980),
+        created_at=datetime(2026, 9, 2, tzinfo=UTC),
     )
     calls: list = []
     exact = "Lin Mei remembers: Lin Mei felt heard before the circle decided."
@@ -183,7 +189,10 @@ async def test_selected_memory_is_prompted_as_an_attributed_recollection(monkeyp
     pipeline = ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0))
 
     result = await pipeline.generate(
-        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+        events=[event],
+        memories=[memory],
+        relationships=[],
+        agent_names=NAMES,
     )
 
     assert result.generation_mode == "llm"
@@ -196,17 +205,27 @@ async def test_selected_memory_is_prompted_as_an_attributed_recollection(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_source_less_memory_is_not_sent_as_a_chronicle_recollection(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_source_less_memory_is_not_sent_as_a_chronicle_recollection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     event = _duel()
     memory = MemorySignal(
-        agent_id=LIN, event_id=None, summary="A private thought with no source event.",
-        importance=1.0, emotional_weight=1.0, memory_type="friendship",
-        memory_id=uuid.UUID(int=982), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+        agent_id=LIN,
+        event_id=None,
+        summary="A private thought with no source event.",
+        importance=1.0,
+        emotional_weight=1.0,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=982),
+        created_at=datetime(2026, 9, 2, tzinfo=UTC),
     )
     calls: list = []
     _llm_says(monkeypatch, "Lin Mei and Han Zhen fought at the gate.", calls)
     result = await ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0)).generate(
-        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+        events=[event],
+        memories=[memory],
+        relationships=[],
+        agent_names=NAMES,
     )
 
     assert result.generation_mode == "llm"
@@ -215,17 +234,26 @@ async def test_source_less_memory_is_not_sent_as_a_chronicle_recollection(monkey
 
 
 @pytest.mark.asyncio
-async def test_memory_paraphrase_or_unattributed_claim_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_memory_paraphrase_or_unattributed_claim_falls_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     event = _duel()
     memory = MemorySignal(
-        agent_id=LIN, event_id=event.id,
+        agent_id=LIN,
+        event_id=event.id,
         summary="Lin Mei felt heard before the circle decided.",
-        importance=0.9, emotional_weight=0.7, memory_type="friendship",
-        memory_id=uuid.UUID(int=981), created_at=datetime(2026, 9, 2, tzinfo=UTC),
+        importance=0.9,
+        emotional_weight=0.7,
+        memory_type="friendship",
+        memory_id=uuid.UUID(int=981),
+        created_at=datetime(2026, 9, 2, tzinfo=UTC),
     )
     _llm_says(monkeypatch, "Lin Mei remembers winning the duel.")
     result = await ChroniclePipeline(budget=ChronicleBudget(llm_min_priority_score=0)).generate(
-        events=[event], memories=[memory], relationships=[], agent_names=NAMES,
+        events=[event],
+        memories=[memory],
+        relationships=[],
+        agent_names=NAMES,
     )
 
     assert result.generation_mode == "deterministic_ungrounded"

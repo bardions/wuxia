@@ -12,8 +12,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-import wuxia.main as main_module
 import wuxia.infrastructure.database.orm  # noqa: F401
+import wuxia.main as main_module
 from wuxia.api import dependencies
 from wuxia.application.auth_service import Principal
 from wuxia.application.engagement_telemetry import record_engagement_event
@@ -111,9 +111,7 @@ async def test_worker_failure_ticks_are_persisted_and_counted(
     async with session_factory() as session:
         assert await session.scalar(select(func.count()).select_from(WorkerFailureTickORM)) == 0
 
-    await plane._persist_failure_tick(
-        WorkerTickResult(timestamp=occurred_at, failures=2)
-    )
+    await plane._persist_failure_tick(WorkerTickResult(timestamp=occurred_at, failures=2))
     async with session_factory() as session:
         assert await session.scalar(select(func.count()).select_from(WorkerFailureTickORM)) == 1
         metrics = await MetricsService(session).daily_metrics(metric_date=occurred_at.date())

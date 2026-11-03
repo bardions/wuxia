@@ -1,23 +1,23 @@
 """Event and EventParticipant ORM models."""
+
 import uuid
 from datetime import UTC, datetime
-from sqlalchemy import Float, ForeignKey, JSON, Enum as PgEnum
-from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
-from sqlalchemy.dialects.postgresql import UUID
 
+from sqlalchemy import JSON, Float, ForeignKey
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.base import Base
-from wuxia.domain.events.models import EventType, EventParticipantRole
 
 
 class EventORM(Base):
     __tablename__ = "events"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"),
-        nullable=False, index=True
+        UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     event_type: Mapped[EventType] = mapped_column(
         PgEnum(
@@ -64,8 +64,10 @@ class EventParticipantORM(Base):
         UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
     )
     agent_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"),
-        primary_key=True, index=True
+        UUID(as_uuid=True),
+        ForeignKey("agents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
     )
     role: Mapped[EventParticipantRole] = mapped_column(
         PgEnum(

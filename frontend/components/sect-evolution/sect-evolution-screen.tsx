@@ -47,7 +47,7 @@ function getMasteryColor(kind: string): { text: string; bg: string; border: stri
       return { text: "text-[var(--gold)]", bg: "bg-[rgba(217,160,91,0.15)]", border: "border-[rgba(217,160,91,0.3)]" };
     case "beast":
     case "scout":
-      return { text: "text-[#8bb0c2]", bg: "bg-[rgba(112,151,168,0.15)]", border: "border-[rgba(112,151,168,0.3)]" };
+      return { text: "text-[var(--mist)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" };
     default:
       return { text: "text-[var(--text-primary)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" };
   }
@@ -111,7 +111,7 @@ export function SectEvolutionScreen() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           {/* Current Recognized Identity */}
-          <section className="rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-md">
+          <section className="ink-surface rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-6 shadow-md">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase font-bold tracking-widest text-[var(--gold)]">
                 Recognized Daoist Essence
@@ -351,7 +351,7 @@ export function SectEvolutionScreen() {
         {/* Sidebar: Lineage Bearers, Signage & Atmosphere */}
         <aside className="space-y-6">
           {/* Progression Signage: How to Explain Your Sect */}
-          <section className="rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 space-y-3 shadow-md">
+          <section className="ink-surface rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-5 space-y-3 shadow-md">
             <div className="flex items-center gap-2">
               <Crown className="h-4 w-4 text-[var(--gold)]" />
               <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--gold)]">

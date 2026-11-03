@@ -33,8 +33,17 @@ class _SubmissionStore:
         self.calls = 0
 
     async def __call__(
-        self, _session, *, player_id, sect_id, site_id, leader_agent_id,
-        member_agent_ids, strategy, idempotency_key, request_hash,
+        self,
+        _session,
+        *,
+        player_id,
+        sect_id,
+        site_id,
+        leader_agent_id,
+        member_agent_ids,
+        strategy,
+        idempotency_key,
+        request_hash,
     ):
         self.calls += 1
         key = (player_id, idempotency_key)
@@ -73,7 +82,9 @@ async def _client(monkeypatch, *, owned_ids, deny=False):
     repository = _SubmissionStore()
 
     async def principal():
-        return Principal(user_id=uuid.uuid4(), player_id=player_id, session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=player_id, session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     class AuthDenied:
         async def ensure_sect_owner(self, *, player_id, sect_id):
@@ -122,11 +133,21 @@ async def test_reusing_key_for_changed_inputs_returns_conflict(monkeypatch):
     )
     path = f"/api/v1/sects/{sect}/historical-sites/{site}/expeditions"
     try:
-        first_body = {"leader_agent_id": str(leader_id), "member_agent_ids": [str(leader_id), str(member_id)], "strategy": "split"}
-        changed_body = {"leader_agent_id": str(leader_id), "member_agent_ids": [str(leader_id), str(other_id)], "strategy": "split"}
+        first_body = {
+            "leader_agent_id": str(leader_id),
+            "member_agent_ids": [str(leader_id), str(member_id)],
+            "strategy": "split",
+        }
+        changed_body = {
+            "leader_agent_id": str(leader_id),
+            "member_agent_ids": [str(leader_id), str(other_id)],
+            "strategy": "split",
+        }
         first = await client.post(path, json=first_body, headers={"Idempotency-Key": "same-key"})
         assert first.status_code == 202, first.text
-        response = await client.post(path, json=changed_body, headers={"Idempotency-Key": "same-key"})
+        response = await client.post(
+            path, json=changed_body, headers={"Idempotency-Key": "same-key"}
+        )
         assert response.status_code == 409
     finally:
         await client.aclose()
@@ -141,13 +162,23 @@ async def test_foreign_or_invalid_roster_is_rejected_before_persistence(monkeypa
     )
     path = f"/api/v1/sects/{sect}/historical-sites/{site}/expeditions"
     try:
-        body = {"leader_agent_id": str(leader_id), "member_agent_ids": [str(leader_id), str(member_id)], "strategy": "grouped"}
+        body = {
+            "leader_agent_id": str(leader_id),
+            "member_agent_ids": [str(leader_id), str(member_id)],
+            "strategy": "grouped",
+        }
         response = await client.post(path, json=body, headers={"Idempotency-Key": "foreign-member"})
         assert response.status_code == 403
         assert repo.calls == 0
 
-        duplicate_body = {"leader_agent_id": str(leader_id), "member_agent_ids": [str(leader_id), str(leader_id)], "strategy": "grouped"}
-        duplicate_response = await client.post(path, json=duplicate_body, headers={"Idempotency-Key": "duplicate-member"})
+        duplicate_body = {
+            "leader_agent_id": str(leader_id),
+            "member_agent_ids": [str(leader_id), str(leader_id)],
+            "strategy": "grouped",
+        }
+        duplicate_response = await client.post(
+            path, json=duplicate_body, headers={"Idempotency-Key": "duplicate-member"}
+        )
         assert duplicate_response.status_code == 422
         assert repo.calls == 0
     finally:
@@ -169,7 +200,11 @@ async def test_non_owner_cannot_submit_before_site_lookup(monkeypatch):
     try:
         response = await client.post(
             f"/api/v1/sects/{sect}/historical-sites/{site}/expeditions",
-            json={"leader_agent_id": str(leader_id), "member_agent_ids": [str(leader_id)], "strategy": "split"},
+            json={
+                "leader_agent_id": str(leader_id),
+                "member_agent_ids": [str(leader_id)],
+                "strategy": "split",
+            },
             headers={"Idempotency-Key": "not-owner"},
         )
         assert response.status_code == 403

@@ -6,6 +6,7 @@ Rules:
   - No I/O. Pure functions only.
   - Must not import from infrastructure or api layers.
 """
+
 import uuid
 from datetime import datetime
 
@@ -13,10 +14,7 @@ from wuxia.domain.sect.models import (
     Building,
     BuildingType,
     Sect,
-    SectEvolutionStage,
     SectIdentitySummary,
-    SectMasteryKind,
-    SectMasteryState,
     SectSpecialization,
     SectSpecializationTier,
     SectTier,

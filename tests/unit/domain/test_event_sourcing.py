@@ -1,4 +1,5 @@
 """Unit tests for the event sourcing engine."""
+
 import uuid
 from datetime import UTC, datetime
 

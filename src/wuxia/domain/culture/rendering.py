@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
@@ -33,7 +33,10 @@ class CulturePackRenderer:
         locale_candidates = [self.locale, culture["default_locale"], "en-US"]
         chosen = next(
             (template_map[loc] for loc in locale_candidates if loc in template_map),
-            next(iter(template_map.values()), "{subject} took action in a {event_type}-related moment."),
+            next(
+                iter(template_map.values()),
+                "{subject} took action in a {event_type}-related moment.",
+            ),
         )
 
         if isinstance(chosen, dict):

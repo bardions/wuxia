@@ -1,4 +1,5 @@
 """Goal progression rules for short-term and long-term agent objectives."""
+
 from __future__ import annotations
 
 import uuid
@@ -115,37 +116,113 @@ class GoalEngine:
     def _progress_for(self, goal_type: GoalType, context: GoalProgressContext) -> float:
         match goal_type:
             case GoalType.LEARN_SKILL:
-                mastery = max(0.0, min(1.0, context.skill_mastery if context.skill_mastery > 0 else context.personal_growth))
+                mastery = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.skill_mastery
+                        if context.skill_mastery > 0
+                        else context.personal_growth,
+                    ),
+                )
                 return 0.45 + mastery * 0.65
             case GoalType.REACH_REALM:
                 realm = max(0.0, min(1.0, context.realm_progress))
                 return 0.40 + realm * 0.70
             case GoalType.BECOME_ELDER:
-                rank = max(0.0, min(1.0, context.sect_rank if context.sect_rank > 0 else context.recognition_progress))
+                rank = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.sect_rank
+                        if context.sect_rank > 0
+                        else context.recognition_progress,
+                    ),
+                )
                 return 0.30 + rank * 0.80
             case GoalType.LEAD_SECT:
-                leadership = max(0.0, min(1.0, context.leadership_score if context.leadership_score > 0 else context.recognition_progress))
+                leadership = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.leadership_score
+                        if context.leadership_score > 0
+                        else context.recognition_progress,
+                    ),
+                )
                 return 0.25 + leadership * 0.85
             case GoalType.BECOME_STRONGEST_DISCIPLE:
-                rival = max(0.0, min(1.0, context.rival_rank if context.rival_rank > 0 else context.power_progress))
+                rival = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.rival_rank if context.rival_rank > 0 else context.power_progress,
+                    ),
+                )
                 return 0.20 + rival * 0.35
             case GoalType.MASTER_SKILL:
-                knowledge = max(0.0, min(1.0, context.knowledge_progress if context.knowledge_progress > 0 else context.skill_mastery))
+                knowledge = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.knowledge_progress
+                        if context.knowledge_progress > 0
+                        else context.skill_mastery,
+                    ),
+                )
                 return 0.35 + knowledge * 0.75
             case GoalType.SEIZE_POWER:
-                power = max(0.0, min(1.0, context.power_progress if context.power_progress > 0 else context.rival_rank))
+                power = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.power_progress
+                        if context.power_progress > 0
+                        else context.rival_rank,
+                    ),
+                )
                 return 0.25 + power * 0.35
             case GoalType.ACCUMULATE_QI:
-                wealth = max(0.0, min(1.0, context.wealth_progress if context.wealth_progress > 0 else context.personal_growth))
+                wealth = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.wealth_progress
+                        if context.wealth_progress > 0
+                        else context.personal_growth,
+                    ),
+                )
                 return 0.30 + wealth * 0.80
             case GoalType.BUILD_ALLIANCE:
-                social = max(0.0, min(1.0, context.mentorship_score if context.mentorship_score > 0 else context.recognition_progress))
+                social = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.mentorship_score
+                        if context.mentorship_score > 0
+                        else context.recognition_progress,
+                    ),
+                )
                 return 0.25 + social * 0.80
             case GoalType.PROTECT_DISCIPLE:
-                safety = max(0.0, min(1.0, context.mentorship_score if context.mentorship_score > 0 else context.personal_growth))
+                safety = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.mentorship_score
+                        if context.mentorship_score > 0
+                        else context.personal_growth,
+                    ),
+                )
                 return 0.30 + safety * 0.75
             case GoalType.ELIMINATE_RIVAL:
-                rival = max(0.0, min(1.0, context.rival_rank if context.rival_rank > 0 else context.power_progress))
+                rival = max(
+                    0.0,
+                    min(
+                        1.0,
+                        context.rival_rank if context.rival_rank > 0 else context.power_progress,
+                    ),
+                )
                 return 0.18 + rival * 0.38
             case _:
                 return 0.20
@@ -153,13 +230,49 @@ class GoalEngine:
     def _urgency_for(self, goal_type: GoalType, context: GoalProgressContext) -> float:
         match goal_type:
             case GoalType.LEARN_SKILL:
-                return 0.1 + max(0.0, context.personal_growth if context.personal_growth > 0 else context.skill_mastery) * 0.3
+                return (
+                    0.1
+                    + max(
+                        0.0,
+                        context.personal_growth
+                        if context.personal_growth > 0
+                        else context.skill_mastery,
+                    )
+                    * 0.3
+                )
             case GoalType.SEIZE_POWER | GoalType.ELIMINATE_RIVAL:
-                return 0.15 + max(0.0, context.conflict_tension if context.conflict_tension > 0 else context.power_progress) * 0.35
+                return (
+                    0.15
+                    + max(
+                        0.0,
+                        context.conflict_tension
+                        if context.conflict_tension > 0
+                        else context.power_progress,
+                    )
+                    * 0.35
+                )
             case GoalType.BECOME_ELDER | GoalType.LEAD_SECT:
-                return 0.1 + max(0.0, context.recognition_progress if context.recognition_progress > 0 else context.sect_rank) * 0.25
+                return (
+                    0.1
+                    + max(
+                        0.0,
+                        context.recognition_progress
+                        if context.recognition_progress > 0
+                        else context.sect_rank,
+                    )
+                    * 0.25
+                )
             case GoalType.MASTER_SKILL:
-                return 0.1 + max(0.0, context.knowledge_progress if context.knowledge_progress > 0 else context.skill_mastery) * 0.25
+                return (
+                    0.1
+                    + max(
+                        0.0,
+                        context.knowledge_progress
+                        if context.knowledge_progress > 0
+                        else context.skill_mastery,
+                    )
+                    * 0.25
+                )
             case GoalType.ACCUMULATE_QI:
                 return 0.05 + max(0.0, context.wealth_progress) * 0.2
             case _:
@@ -167,7 +280,11 @@ class GoalEngine:
 
     def _conflict_score(self, left: Goal, right: Goal) -> float:
         if left.goal_category == right.goal_category:
-            if left.goal_category in {GoalCategory.POWER, GoalCategory.RECOGNITION, GoalCategory.STATUS}:
+            if left.goal_category in {
+                GoalCategory.POWER,
+                GoalCategory.RECOGNITION,
+                GoalCategory.STATUS,
+            }:
                 return 0.35
             return 0.20
 

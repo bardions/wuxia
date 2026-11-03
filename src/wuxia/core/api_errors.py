@@ -1,8 +1,9 @@
 """Consistent API error contract and typed API exceptions."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 @dataclass(slots=True)
@@ -21,7 +22,7 @@ class ApiErrorPayload:
                 "status": self.status,
                 "request_id": self.request_id,
                 "details": self.details,
-                "timestamp": datetime.now(tz=timezone.utc).isoformat(),
+                "timestamp": datetime.now(tz=UTC).isoformat(),
             }
         }
 
@@ -29,7 +30,9 @@ class ApiErrorPayload:
 class ApiError(Exception):
     """Base API exception with stable code and HTTP status."""
 
-    def __init__(self, *, code: str, message: str, status: int, details: dict[str, object] | None = None) -> None:
+    def __init__(
+        self, *, code: str, message: str, status: int, details: dict[str, object] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message

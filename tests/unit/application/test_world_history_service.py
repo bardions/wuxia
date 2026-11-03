@@ -96,7 +96,9 @@ async def test_same_idempotency_key_produces_identical_event_ids_and_payloads():
     assert first == second
     first_events = store.calls[0][0]
     second_events = store.calls[1][0]
-    assert [event.meta.event_id for event in first_events] == [event.meta.event_id for event in second_events]
+    assert [event.meta.event_id for event in first_events] == [
+        event.meta.event_id for event in second_events
+    ]
     assert [event.payload for event in first_events] == [event.payload for event in second_events]
 
 

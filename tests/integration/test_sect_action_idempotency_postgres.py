@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -13,8 +13,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-import wuxia.main as main_module
 import wuxia.infrastructure.database.orm  # noqa: F401
+import wuxia.main as main_module
 from wuxia.api import dependencies
 from wuxia.api.public import _get_player_mutation_replay, _store_player_mutation_response
 from wuxia.application.auth_service import Principal
@@ -25,8 +25,10 @@ from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
+    PlayerMutationIdempotencyORM,
+)
 from wuxia.infrastructure.database.orm.players import PlayerORM
-from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
@@ -97,7 +99,7 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
 ) -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     async with session_factory() as session:
         session.add(
@@ -173,13 +175,17 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
 
         async with session_factory() as session:
             rows = (
-                await session.execute(
-                    select(SectActionIdempotencyORM).where(
-                        SectActionIdempotencyORM.player_id == owner_player_id,
-                        SectActionIdempotencyORM.idempotency_key == "decision-persist-001",
+                (
+                    await session.execute(
+                        select(SectActionIdempotencyORM).where(
+                            SectActionIdempotencyORM.player_id == owner_player_id,
+                            SectActionIdempotencyORM.idempotency_key == "decision-persist-001",
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
 
         assert len(rows) == 1
         assert rows[0].sect_id == sect_id
@@ -204,7 +210,7 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
     sect_id = uuid.uuid4()
     elder_id = uuid.uuid4()
     disciple_id = uuid.uuid4()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     now_naive = now.replace(tzinfo=None)
 
     async with session_factory() as session:
@@ -323,46 +329,62 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
         assert second.json() == first_payload
         assert first_payload["response_kind"] == "invite_them_to_speak"
         assert first_payload["consequence"] == (
-            "Mei answered before the circle, and the founding members listened before deciding how to open the gate."
+            (
+                'Mei answered before the circle, and the founding members lis'
+                'tened before deciding how to open the gate.'
+            )
         )
         assert "relationship_event_id" in first_payload
 
         async with session_factory() as session:
             idempotency_rows = (
-                await session.execute(
-                    select(SectActionIdempotencyORM).where(
-                        SectActionIdempotencyORM.player_id == owner_player_id,
-                        SectActionIdempotencyORM.idempotency_key == "chapter-five-public-response-001",
+                (
+                    await session.execute(
+                        select(SectActionIdempotencyORM).where(
+                            SectActionIdempotencyORM.player_id == owner_player_id,
+                            SectActionIdempotencyORM.idempotency_key
+                            == "chapter-five-public-response-001",
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             events = (
-                await session.execute(select(EventORM).where(EventORM.sect_id == sect_id))
-            ).scalars().all()
+                (await session.execute(select(EventORM).where(EventORM.sect_id == sect_id)))
+                .scalars()
+                .all()
+            )
             relationship_changes = (
-                await session.execute(
-                    select(RelationshipChangeORM).where(
-                        RelationshipChangeORM.relationship_event_id == uuid.UUID(first_payload["relationship_event_id"])
+                (
+                    await session.execute(
+                        select(RelationshipChangeORM).where(
+                            RelationshipChangeORM.relationship_event_id
+                            == uuid.UUID(first_payload["relationship_event_id"])
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             persisted_sect = await session.get(SectORM, sect_id)
 
         chapter_five_responses = [
-            event for event in events
+            event
+            for event in events
             if event.context.get("system") == "founding_era"
             and event.context.get("chapter") == 5
             and event.context.get("resolution_mode") == "immediate"
         ]
         chapter_six_scenes = [
-            event for event in events
+            event
+            for event in events
             if event.context.get("system") == "founding_era"
             and event.context.get("chapter") == 6
             and event.context.get("resolution_mode") == "founding_scene"
         ]
         relationship_events = [
-            event for event in events
-            if event.context.get("system") == "relationship"
+            event for event in events if event.context.get("system") == "relationship"
         ]
 
         assert len(idempotency_rows) == 1
@@ -433,14 +455,19 @@ async def test_arrival_letter_concurrent_same_key_requests_replay_once(
 
         async with session_factory() as session:
             records = (
-                await session.execute(
-                    select(PlayerMutationIdempotencyORM).where(
-                        PlayerMutationIdempotencyORM.player_id == player_id,
-                        PlayerMutationIdempotencyORM.operation == "arrival_letter.complete",
-                        PlayerMutationIdempotencyORM.idempotency_key == "arrival-concurrent-001",
+                (
+                    await session.execute(
+                        select(PlayerMutationIdempotencyORM).where(
+                            PlayerMutationIdempotencyORM.player_id == player_id,
+                            PlayerMutationIdempotencyORM.operation == "arrival_letter.complete",
+                            PlayerMutationIdempotencyORM.idempotency_key
+                            == "arrival-concurrent-001",
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             persisted_player = await session.get(PlayerORM, player_id)
 
         assert len(records) == 1
@@ -513,14 +540,18 @@ async def test_player_mutation_concurrent_payload_mismatch_conflicts_once(
 
     async with session_factory() as session:
         records = (
-            await session.execute(
-                select(PlayerMutationIdempotencyORM).where(
-                    PlayerMutationIdempotencyORM.player_id == player_id,
-                    PlayerMutationIdempotencyORM.operation == "notification.acknowledge",
-                    PlayerMutationIdempotencyORM.idempotency_key == "notification-race-001",
+            (
+                await session.execute(
+                    select(PlayerMutationIdempotencyORM).where(
+                        PlayerMutationIdempotencyORM.player_id == player_id,
+                        PlayerMutationIdempotencyORM.operation == "notification.acknowledge",
+                        PlayerMutationIdempotencyORM.idempotency_key == "notification-race-001",
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
     assert len(records) == 1
     assert records[0].response_payload == stored_response

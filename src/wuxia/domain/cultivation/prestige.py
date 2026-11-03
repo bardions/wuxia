@@ -1,9 +1,9 @@
 """
 Prestige scaling and prestige-driven recruitment pool models (ALPHA-16).
 """
+
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from enum import StrEnum
 

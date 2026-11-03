@@ -293,7 +293,12 @@ def build_sect_evolution_profile(
         )
         for mentorship in sorted(
             unique_mentorships.values(),
-            key=lambda item: (item.occurred_at, str(item.source_event_id), str(item.mentor_id), str(item.disciple_id)),
+            key=lambda item: (
+                item.occurred_at,
+                str(item.source_event_id),
+                str(item.mentor_id),
+                str(item.disciple_id),
+            ),
         )
     )
     mentorship_metric = ProfileMetric(
@@ -334,10 +339,12 @@ def build_sect_evolution_profile(
         value=len(discovery_sources),
         unit="sect_evolution_discovery_events",
         sources=discovery_sources,
-        breakdown=dict(Counter(
-            f"{source.attributes['discovery_type']}.{source.attributes['stage']}"
-            for source in discovery_sources
-        )),
+        breakdown=dict(
+            Counter(
+                f"{source.attributes['discovery_type']}.{source.attributes['stage']}"
+                for source in discovery_sources
+            )
+        ),
     )
     unique_fulfillments = {
         str(item.treaty_id): item
@@ -531,9 +538,7 @@ def extract_event_evidence(
 
     if str(event_type).strip().lower() == "death":
         witnesses = [
-            (actor, role)
-            for actor, role in actors
-            if role == EventParticipantRole.WITNESS
+            (actor, role) for actor, role in actors if role == EventParticipantRole.WITNESS
         ]
         if witnesses:
             for actor, role in witnesses:

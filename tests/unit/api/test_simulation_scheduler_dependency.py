@@ -3,7 +3,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from wuxia.api.dependencies import get_simulation_scheduler
-from wuxia.application.simulation_service import JobSimulationScheduler, LegacySimulationScheduler, SimulationSchedulerMode
+from wuxia.application.simulation_service import (
+    JobSimulationScheduler,
+    LegacySimulationScheduler,
+    SimulationSchedulerMode,
+)
 from wuxia.core.config import settings
 
 

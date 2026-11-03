@@ -1,39 +1,42 @@
 """Authentication and authorization application service."""
+
 from __future__ import annotations
 
 import random
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from wuxia.core.api_errors import ApiError
+from wuxia.application.engagement_telemetry import record_engagement_event
 from wuxia.application.founding_cast import (
     CAST_VERSION_V1,
     CAST_VERSION_V2,
     compose_founding_cast_v2,
 )
-from wuxia.application.engagement_telemetry import record_engagement_event
+from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
 from wuxia.core.exceptions import DomainError
 from wuxia.core.security import (
     decode_access_token,
     hash_password,
-    hash_request_fingerprint,
     hash_refresh_token,
+    hash_request_fingerprint,
     issue_access_token,
     issue_refresh_token,
     verify_password,
 )
 from wuxia.domain.agents.identity import CharacterIdentity
 from wuxia.domain.agents.models import CultivationStage
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.models import (
     SectSpecialization,
     SectSpecializationTier,
     SectTier,
 )
+from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import (
     AuthAuditEventORM,
     AuthRateLimitBucketORM,
@@ -42,11 +45,9 @@ from wuxia.infrastructure.database.orm.auth import (
     RefreshTokenORM,
     UserORM,
 )
-from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
-from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
-from wuxia.domain.events.models import EventParticipantRole, EventType
 
 
 @dataclass(slots=True)
@@ -110,9 +111,13 @@ class AuthService:
                 metadata=metadata,
                 event_details={"reason": "email_exists"},
             )
-            raise ApiError(code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409)
+            raise ApiError(
+                code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409
+            )
 
-        existing_player_email = await self._session.scalar(select(PlayerORM.id).where(PlayerORM.email == email))
+        existing_player_email = await self._session.scalar(
+            select(PlayerORM.id).where(PlayerORM.email == email)
+        )
         if existing_player_email is not None:
             await self._log_audit(
                 user_id=None,
@@ -120,9 +125,13 @@ class AuthService:
                 metadata=metadata,
                 event_details={"reason": "email_exists"},
             )
-            raise ApiError(code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409)
+            raise ApiError(
+                code="AUTH_EMAIL_EXISTS", message="Email is already registered.", status=409
+            )
 
-        existing_username = await self._session.scalar(select(PlayerORM.id).where(PlayerORM.username == username))
+        existing_username = await self._session.scalar(
+            select(PlayerORM.id).where(PlayerORM.username == username)
+        )
         if existing_username is not None:
             await self._log_audit(
                 user_id=None,
@@ -130,7 +139,9 @@ class AuthService:
                 metadata=metadata,
                 event_details={"reason": "username_exists"},
             )
-            raise ApiError(code="AUTH_USERNAME_EXISTS", message="Username is already registered.", status=409)
+            raise ApiError(
+                code="AUTH_USERNAME_EXISTS", message="Username is already registered.", status=409
+            )
 
         # Validate sect name if provided
         chosen_sect_name = (sect_name or "").strip()
@@ -161,7 +172,7 @@ class AuthService:
             else:
                 final_sect_name = default_name
 
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         player = PlayerORM(
             username=username,
             email=email,
@@ -280,7 +291,9 @@ class AuthService:
         generation_version: int | None = None,
     ) -> tuple[tuple[str, CultivationStage, dict[str, object]], ...]:
         """Dispatch by generation version; None means the version configured for new sects."""
-        version = settings.founding_cast_version if generation_version is None else generation_version
+        version = (
+            settings.founding_cast_version if generation_version is None else generation_version
+        )
         if version == CAST_VERSION_V1:
             return AuthService._compose_founder_roster_v1(sect_id)
         if version == CAST_VERSION_V2:
@@ -293,34 +306,86 @@ class AuthService:
     ) -> tuple[tuple[str, CultivationStage, dict[str, object]], ...]:
         """V1: Python-random based; frozen so sects created under it stay valid."""
         names = (
-            "Shen Tao", "Lan Mei", "Qiu Ren", "Bao Lin", "Jia Wen",
-            "Yun Zhao", "Wei Fang", "Hai Rong", "Mu Chen", "Lei Jun",
-            "Lin Yue", "Guo An", "Su Nian", "Duan Yi", "He Qiao",
-            "Zhou Min", "Feng Rui", "Tang Xue", "Xu Bo", "Yan Ke",
-            "Luo Xin", "Bai He", "Chen Yu", "Song Li", "Ren Xia",
-            "Mo Zhen", "Jiang Ning", "Pei An", "Lu Wen", "Xie Lan",
-            "Gao Shun", "Cai Ning", "Huo Yan", "Zhuo Qing", "Fan Yi",
+            "Shen Tao",
+            "Lan Mei",
+            "Qiu Ren",
+            "Bao Lin",
+            "Jia Wen",
+            "Yun Zhao",
+            "Wei Fang",
+            "Hai Rong",
+            "Mu Chen",
+            "Lei Jun",
+            "Lin Yue",
+            "Guo An",
+            "Su Nian",
+            "Duan Yi",
+            "He Qiao",
+            "Zhou Min",
+            "Feng Rui",
+            "Tang Xue",
+            "Xu Bo",
+            "Yan Ke",
+            "Luo Xin",
+            "Bai He",
+            "Chen Yu",
+            "Song Li",
+            "Ren Xia",
+            "Mo Zhen",
+            "Jiang Ning",
+            "Pei An",
+            "Lu Wen",
+            "Xie Lan",
+            "Gao Shun",
+            "Cai Ning",
+            "Huo Yan",
+            "Zhuo Qing",
+            "Fan Yi",
         )
         master_profiles: tuple[dict[str, object], ...] = (
             {
                 "temperament": "measured",
                 "leadership": "deliberate",
-                "dilemma": "Must protect a fragile new community without deciding every matter for them.",
+                "dilemma": (
+                    'Must protect a fragile new community without deciding every '
+                    'matter for them.'
+                ),
                 "fear": "That the first hard disagreement will scatter the circle.",
                 "ambition": "Build a home where capable people can disagree and still remain.",
                 "behavior_cue": "Waits for everyone to finish before answering.",
-                "relationship_stake": "Feels responsible for keeping the circle together without silencing it.",
-                "opening_line": "A roof can shelter us. Only what we do for one another can make this a home.",
+                "relationship_stake": (
+                    'Feels responsible for keeping the circle together without si'
+                    'lencing it.'
+                ),
+                "opening_line": (
+                    'A roof can shelter us. Only what we do for one another can m'
+                    'ake this a home.'
+                ),
             },
             {
                 "temperament": "restless",
                 "leadership": "protective",
-                "dilemma": "Wants the sect to act boldly but fears the cost of moving before everyone is heard.",
-                "fear": "A preventable mistake becoming the first story outsiders tell about the sect.",
-                "ambition": "Let the circle earn respect through the way it faces difficult moments.",
+                "dilemma": (
+                    'Wants the sect to act boldly but fears the cost of moving be'
+                    'fore everyone is heard.'
+                ),
+                "fear": (
+                    'A preventable mistake becoming the first story outsiders tel'
+                    'l about the sect.'
+                ),
+                "ambition": (
+                    'Let the circle earn respect through the way it faces difficu'
+                    'lt moments.'
+                ),
                 "behavior_cue": "Paces the gate whenever a decision is left unresolved.",
-                "relationship_stake": "Needs the elder's judgment and the disciples' trust to pull in the same direction.",
-                "opening_line": "We need not agree at once. We do need to hear what the disagreement is protecting.",
+                "relationship_stake": (
+                    "Needs the elder's judgment and the disciples' trust to pull "
+                    'in the same direction.'
+                ),
+                "opening_line": (
+                    'We need not agree at once. We do need to hear what the disag'
+                    'reement is protecting.'
+                ),
             },
         )
         elder_profiles: tuple[dict[str, object], ...] = (
@@ -328,23 +393,41 @@ class AuthService:
                 "temperament": "cautious mentor",
                 "cultivation_rank": "high",
                 "latent_discipline": "defense",
-                "dilemma": "A past failure taught this elder to question confident claims before the group acts.",
+                "dilemma": (
+                    'A past failure taught this elder to question confident claim'
+                    's before the group acts.'
+                ),
                 "fear": "That an overlooked risk will harm someone who trusted the circle.",
-                "ambition": "Teach the disciples to challenge an idea without humiliating its speaker.",
+                "ambition": (
+                    'Teach the disciples to challenge an idea without humiliating'
+                    ' its speaker.'
+                ),
                 "behavior_cue": "Counts each person present before giving advice.",
-                "relationship_stake": "Wants the disciples' trust, but does not know when caution sounds like dismissal.",
+                "relationship_stake": (
+                    "Wants the disciples' trust, but does not know when caution s"
+                    'ounds like dismissal.'
+                ),
                 "opening_line": "Tell me what you noticed. Then tell me what you think it means.",
             },
             {
                 "temperament": "exacting archivist",
                 "cultivation_rank": "high",
                 "latent_discipline": "scholar",
-                "dilemma": "Keeps correcting the record so carefully that others sometimes mistake precision for distrust.",
+                "dilemma": (
+                    'Keeps correcting the record so carefully that others sometim'
+                    'es mistake precision for distrust.'
+                ),
                 "fear": "That a careless account will turn a small mistake into lasting harm.",
                 "ambition": "Preserve a history honest enough for the next generation to question.",
-                "behavior_cue": "Rewrites a sentence whenever one word claims more than the evidence.",
+                "behavior_cue": (
+                    'Rewrites a sentence whenever one word claims more than the e'
+                    'vidence.'
+                ),
                 "relationship_stake": "Respects honest disagreement, though rarely shows it at first.",
-                "opening_line": "A clear account can survive correction. Let us make this one clear together.",
+                "opening_line": (
+                    'A clear account can survive correction. Let us make this one'
+                    ' clear together.'
+                ),
             },
             {
                 "temperament": "warm mediator",
@@ -354,74 +437,171 @@ class AuthService:
                 "fear": "That a disagreement will become a wound no apology can reach.",
                 "ambition": "Help the circle repair trust before pride makes repair difficult.",
                 "behavior_cue": "Offers tea to the quietest person before opening a discussion.",
-                "relationship_stake": "Often bridges people, but worries both sides will see that as taking neither seriously.",
-                "opening_line": "Let us hear the whole account before we decide what it asks of us.",
+                "relationship_stake": (
+                    'Often bridges people, but worries both sides will see that a'
+                    's taking neither seriously.'
+                ),
+                "opening_line": (
+                    'Let us hear the whole account before we decide what it asks '
+                    'of us.'
+                ),
             },
         )
         disciple_profiles: tuple[dict[str, object], ...] = (
             {
                 "latent_affinity": {"category": "weapon", "value": "spear"},
                 "temperament": "observant challenger",
-                "dilemma": "Noticed a detail others missed and must decide whether speaking up is worth appearing disrespectful.",
+                "dilemma": (
+                    'Noticed a detail others missed and must decide whether speak'
+                    'ing up is worth appearing disrespectful.'
+                ),
                 "fear": "Being dismissed before finishing the explanation.",
                 "ambition": "Be trusted for judgment as well as effort.",
                 "behavior_cue": "Recreates a movement in the dirt when words fail.",
-                "relationship_stake": "Wants the elder's respect without giving up the right to question them.",
-                "opening_line": "I may have the detail wrong, but I do not think we should leave it out.",
-                "opening_scene": "At the first gathering, {elder} challenges {lead}'s account of what happened in the courtyard. {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.",
-                "opening_tension": "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+                "relationship_stake": (
+                    "Wants the elder's respect without giving up the right to que"
+                    'stion them.'
+                ),
+                "opening_line": (
+                    'I may have the detail wrong, but I do not think we should le'
+                    'ave it out.'
+                ),
+                "opening_scene": (
+                    "At the first gathering, {elder} challenges {lead}'s account "
+                    'of what happened in the courtyard. {lead} insists an importa'
+                    'nt detail was missed; {witness} watches as the circle falls '
+                    'quiet.'
+                ),
+                "opening_tension": (
+                    '{lead} wants the detail heard. {elder} wants to keep the cir'
+                    'cle disciplined without dismissing a useful observation.'
+                ),
                 "opening_question": "Will {lead} explain the missed detail when the circle responds?",
             },
             {
                 "latent_affinity": {"category": "discipline", "value": "scholar"},
                 "temperament": "protective skeptic",
-                "dilemma": "Questioned a decision after seeing a younger disciple put at risk, but fears being blamed for slowing the group.",
+                "dilemma": (
+                    'Questioned a decision after seeing a younger disciple put at'
+                    ' risk, but fears being blamed for slowing the group.'
+                ),
                 "fear": "That caution will be called cowardice after someone is hurt.",
                 "ambition": "Earn a place as the person others trust to notice danger early.",
                 "behavior_cue": "Checks every knot and latch twice before leaving camp.",
-                "relationship_stake": "Protects the others first and explains the reason only when challenged.",
-                "opening_line": "I am not trying to stop us. I am asking who carries the cost if this goes wrong.",
-                "opening_scene": "At the first gathering, {lead} questions the elder's plan after spotting a risk to one of the younger disciples. {elder} asks whether the danger is real; {witness} waits for the answer.",
-                "opening_tension": "{lead} wants the risk taken seriously. {elder} wants to know whether caution should change the plan.",
+                "relationship_stake": (
+                    'Protects the others first and explains the reason only when '
+                    'challenged.'
+                ),
+                "opening_line": (
+                    'I am not trying to stop us. I am asking who carries the cost'
+                    ' if this goes wrong.'
+                ),
+                "opening_scene": (
+                    "At the first gathering, {lead} questions the elder's plan af"
+                    'ter spotting a risk to one of the younger disciples. {elder}'
+                    ' asks whether the danger is real; {witness} waits for the an'
+                    'swer.'
+                ),
+                "opening_tension": (
+                    '{lead} wants the risk taken seriously. {elder} wants to know'
+                    ' whether caution should change the plan.'
+                ),
                 "opening_question": "Will the circle treat {lead}'s warning as care or hesitation?",
             },
             {
                 "latent_affinity": {"category": "element", "value": "water"},
                 "temperament": "quiet truth-teller",
-                "dilemma": "Knows the public account left someone out and must choose whether to correct it in front of the whole circle.",
+                "dilemma": (
+                    'Knows the public account left someone out and must choose wh'
+                    'ether to correct it in front of the whole circle.'
+                ),
                 "fear": "That telling the truth will cost a friendship they need.",
                 "ambition": "Make sure the people who did the work are named in the record.",
                 "behavior_cue": "Keeps a small list of names in the sleeve of their robe.",
-                "relationship_stake": "Wants fairness between peers but dislikes being made the judge between them.",
-                "opening_line": "Before we praise the work, can we remember who actually carried it?",
-                "opening_scene": "At the first gathering, {lead} interrupts the elder's account to say another disciple's work has gone unmentioned. {elder} asks them to explain; {witness} looks toward the absent name in the record.",
-                "opening_tension": "{lead} wants the missing person acknowledged. {elder} wants to know whether the omission was careless or deliberate.",
-                "opening_question": "Will the circle correct the record while the person left out is still listening?",
+                "relationship_stake": (
+                    'Wants fairness between peers but dislikes being made the jud'
+                    'ge between them.'
+                ),
+                "opening_line": (
+                    'Before we praise the work, can we remember who actually carr'
+                    'ied it?'
+                ),
+                "opening_scene": (
+                    "At the first gathering, {lead} interrupts the elder's accoun"
+                    "t to say another disciple's work has gone unmentioned. {elde"
+                    'r} asks them to explain; {witness} looks toward the absent n'
+                    'ame in the record.'
+                ),
+                "opening_tension": (
+                    '{lead} wants the missing person acknowledged. {elder} wants '
+                    'to know whether the omission was careless or deliberate.'
+                ),
+                "opening_question": (
+                    'Will the circle correct the record while the person left out'
+                    ' is still listening?'
+                ),
             },
             {
                 "latent_affinity": {"category": "discipline", "value": "craft"},
                 "temperament": "restless improviser",
-                "dilemma": "Changed a shared plan without asking because the original method seemed to be failing.",
+                "dilemma": (
+                    'Changed a shared plan without asking because the original me'
+                    'thod seemed to be failing.'
+                ),
                 "fear": "That the group will value obedience more than a useful result.",
-                "ambition": "Prove there is room in the sect for people who solve problems differently.",
+                "ambition": (
+                    'Prove there is room in the sect for people who solve problem'
+                    's differently.'
+                ),
                 "behavior_cue": "Takes apart broken tools to see which piece still has a use.",
-                "relationship_stake": "Wants freedom to improvise and a team that will still trust them afterwards.",
-                "opening_line": "I changed the plan because it was failing. I should have told you first.",
-                "opening_scene": "At the first gathering, {elder} confronts {lead} for changing a shared plan without permission. {lead} says the original method was failing; {witness} knows the work still got done.",
-                "opening_tension": "{lead} wants the result considered. {elder} wants the breach of trust acknowledged.",
-                "opening_question": "Can the circle recognize the useful result without excusing the broken trust?",
+                "relationship_stake": (
+                    'Wants freedom to improvise and a team that will still trust '
+                    'them afterwards.'
+                ),
+                "opening_line": (
+                    'I changed the plan because it was failing. I should have tol'
+                    'd you first.'
+                ),
+                "opening_scene": (
+                    'At the first gathering, {elder} confronts {lead} for changin'
+                    'g a shared plan without permission. {lead} says the original'
+                    ' method was failing; {witness} knows the work still got done'
+                    '.'
+                ),
+                "opening_tension": (
+                    '{lead} wants the result considered. {elder} wants the breach'
+                    ' of trust acknowledged.'
+                ),
+                "opening_question": (
+                    'Can the circle recognize the useful result without excusing '
+                    'the broken trust?'
+                ),
             },
             {
                 "latent_affinity": {"category": "element", "value": "fire"},
                 "temperament": "earnest rival",
-                "dilemma": "Publicly challenged a peer for taking credit, then realized the peer may not know they caused harm.",
+                "dilemma": (
+                    'Publicly challenged a peer for taking credit, then realized '
+                    'the peer may not know they caused harm.'
+                ),
                 "fear": "That an honest rivalry will turn into a lasting feud.",
                 "ambition": "Become strong without having to make a friend smaller.",
                 "behavior_cue": "Practices a difficult move only when someone else is watching.",
                 "relationship_stake": "Competes fiercely with a peer and quietly wants their approval.",
-                "opening_line": "I wanted them to admit I could do it too. I did not mean to make them look small.",
-                "opening_scene": "At the first gathering, {elder} asks {lead} to explain why they mocked a peer's failed attempt in the courtyard. {lead} says they wanted a fair chance; {witness} saw the peer leave hurt.",
-                "opening_tension": "{lead} wants recognition. The peer wants an apology that does not erase the rivalry.",
+                "opening_line": (
+                    'I wanted them to admit I could do it too. I did not mean to '
+                    'make them look small.'
+                ),
+                "opening_scene": (
+                    'At the first gathering, {elder} asks {lead} to explain why t'
+                    "hey mocked a peer's failed attempt in the courtyard. {lead} "
+                    'says they wanted a fair chance; {witness} saw the peer leave'
+                    ' hurt.'
+                ),
+                "opening_tension": (
+                    '{lead} wants recognition. The peer wants an apology that doe'
+                    's not erase the rivalry.'
+                ),
                 "opening_question": "Will the peer accept an apology if the competition continues?",
             },
         )
@@ -462,7 +642,9 @@ class AuthService:
         agents = list(
             (
                 await self._session.scalars(
-                    select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+                    select(AgentORM)
+                    .where(AgentORM.sect_id == sect_id)
+                    .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
                 )
             ).all()
         )
@@ -474,10 +656,7 @@ class AuthService:
                 str(agent.id),
             )
         )
-        participant_names = [
-            agent.name
-            for agent in agents
-        ]
+        participant_names = [agent.name for agent in agents]
         elder_name, first_disciple_name = participant_names[1:3]
         second_disciple_name = participant_names[3]
         lead_profile = (agents[2].traits or [{}])[0]
@@ -494,11 +673,18 @@ class AuthService:
                 "system": "founding_era",
                 "scene": format_scene(
                     "opening_scene",
-                    "At the first gathering, {elder} challenges {lead}'s account. {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.",
+                    (
+                        "At the first gathering, {elder} challenges {lead}'s account."
+                        ' {lead} insists an important detail was missed; {witness} wa'
+                        'tches as the circle falls quiet.'
+                    ),
                 ),
                 "tension": format_scene(
                     "opening_tension",
-                    "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+                    (
+                        '{lead} wants the detail heard. {elder} wants to keep the cir'
+                        'cle disciplined without dismissing a useful observation.'
+                    ),
                 ),
                 "who_noticed": elder_name,
                 "next_question": format_scene(
@@ -506,9 +692,27 @@ class AuthService:
                     "Will {lead} explain the missed detail when the circle responds?",
                 ),
                 "response_options": [
-                    {"kind": "stay_with_them", "label": f"Stand beside {first_disciple_name}", "description": "Stay with them after the exchange and hear the detail they were trying to explain."},
-                    {"kind": "ask_what_they_saw", "label": f"Hear {elder_name}'s concern", "description": "Ask what the elder was trying to protect before taking a side."},
-                    {"kind": "invite_them_to_speak", "label": f"Invite {first_disciple_name} to answer", "description": "Give them room to explain their observation to the whole circle."},
+                    {
+                        "kind": "stay_with_them",
+                        "label": f"Stand beside {first_disciple_name}",
+                        "description": (
+                            'Stay with them after the exchange and hear the detail they w'
+                            'ere trying to explain.'
+                        ),
+                    },
+                    {
+                        "kind": "ask_what_they_saw",
+                        "label": f"Hear {elder_name}'s concern",
+                        "description": "Ask what the elder was trying to protect before taking a side.",
+                    },
+                    {
+                        "kind": "invite_them_to_speak",
+                        "label": f"Invite {first_disciple_name} to answer",
+                        "description": (
+                            'Give them room to explain their observation to the whole cir'
+                            'cle.'
+                        ),
+                    },
                 ],
                 "resolution_mode": "founding_scene",
             },
@@ -559,7 +763,7 @@ class AuthService:
 
         user = await self._session.scalar(select(UserORM).where(UserORM.email == normalized_email))
 
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         if user is not None and user.lockout_until is not None and user.lockout_until > now:
             retry_after_seconds = int((user.lockout_until - now).total_seconds())
             await self._log_audit(
@@ -585,9 +789,13 @@ class AuthService:
                 metadata=metadata,
                 event_details={"lockout_seconds": lockout_seconds},
             )
-            raise ApiError(code="AUTH_INVALID_CREDENTIALS", message="Invalid credentials.", status=401)
+            raise ApiError(
+                code="AUTH_INVALID_CREDENTIALS", message="Invalid credentials.", status=401
+            )
         if not user.is_active:
-            await self._log_audit(user_id=user.id, event_type="login_inactive_user", metadata=metadata)
+            await self._log_audit(
+                user_id=user.id, event_type="login_inactive_user", metadata=metadata
+            )
             raise ApiError(code="AUTH_INACTIVE_USER", message="User is inactive.", status=403)
 
         self._reset_failed_login_state(user)
@@ -596,7 +804,9 @@ class AuthService:
             select(PlayerAccountORM).where(PlayerAccountORM.user_id == user.id)
         )
         if player_account is None:
-            raise ApiError(code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500)
+            raise ApiError(
+                code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500
+            )
 
         tokens = await self._issue_session_tokens(
             user_id=user.id,
@@ -619,7 +829,9 @@ class AuthService:
                 limit=settings.auth_rate_limit_refresh_per_ip,
             )
         except ApiError:
-            await self._log_audit(user_id=None, event_type="refresh_rate_limited", metadata=metadata)
+            await self._log_audit(
+                user_id=None, event_type="refresh_rate_limited", metadata=metadata
+            )
             raise
 
         token_hash = hash_refresh_token(refresh_token)
@@ -645,7 +857,9 @@ class AuthService:
         )
         if token_row is None:
             await self._log_audit(user_id=None, event_type="refresh_failed", metadata=metadata)
-            raise ApiError(code="AUTH_REFRESH_INVALID", message="Refresh token is invalid.", status=401)
+            raise ApiError(
+                code="AUTH_REFRESH_INVALID", message="Refresh token is invalid.", status=401
+            )
         family = await self._session.get(RefreshTokenFamilyORM, token_row.family_id)
         if family is None or family.revoked_at is not None:
             await self._log_audit(
@@ -654,8 +868,12 @@ class AuthService:
                 metadata=metadata,
                 event_details={"reason": "family_revoked"},
             )
-            raise ApiError(code="AUTH_REFRESH_REVOKED", message="Refresh token is revoked or expired.", status=401)
-        now = datetime.now(tz=timezone.utc)
+            raise ApiError(
+                code="AUTH_REFRESH_REVOKED",
+                message="Refresh token is revoked or expired.",
+                status=401,
+            )
+        now = datetime.now(tz=UTC)
         if token_row.revoked_at is not None or token_row.expires_at <= now:
             await self._log_audit(
                 user_id=token_row.user_id,
@@ -663,7 +881,11 @@ class AuthService:
                 metadata=metadata,
                 event_details={"reason": "revoked_or_expired"},
             )
-            raise ApiError(code="AUTH_REFRESH_REVOKED", message="Refresh token is revoked or expired.", status=401)
+            raise ApiError(
+                code="AUTH_REFRESH_REVOKED",
+                message="Refresh token is revoked or expired.",
+                status=401,
+            )
         if token_row.consumed_at is not None:
             if family is not None and family.revoked_at is None:
                 family.revoked_at = now
@@ -674,7 +896,9 @@ class AuthService:
                 event_type="refresh_reuse_detected",
                 metadata=metadata,
             )
-            raise ApiError(code="AUTH_REFRESH_REUSED", message="Refresh token reuse detected.", status=401)
+            raise ApiError(
+                code="AUTH_REFRESH_REUSED", message="Refresh token reuse detected.", status=401
+            )
 
         token_row.consumed_at = now
 
@@ -682,7 +906,9 @@ class AuthService:
             select(PlayerAccountORM).where(PlayerAccountORM.user_id == token_row.user_id)
         )
         if player_account is None:
-            raise ApiError(code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500)
+            raise ApiError(
+                code="AUTH_PLAYER_LINK_MISSING", message="Player account is not linked.", status=500
+            )
 
         tokens = await self._issue_session_tokens(
             user_id=token_row.user_id,
@@ -691,10 +917,14 @@ class AuthService:
             rotated_from=token_row.id,
             metadata=metadata,
         )
-        await self._log_audit(user_id=token_row.user_id, event_type="refresh_success", metadata=metadata)
+        await self._log_audit(
+            user_id=token_row.user_id, event_type="refresh_success", metadata=metadata
+        )
         return tokens
 
-    async def logout(self, *, refresh_token: str, metadata: AuthRequestMetadata | None = None) -> None:
+    async def logout(
+        self, *, refresh_token: str, metadata: AuthRequestMetadata | None = None
+    ) -> None:
         try:
             await self._apply_rate_limit(
                 scope="logout_ip",
@@ -712,19 +942,23 @@ class AuthService:
         if token_row is None:
             await self._log_audit(user_id=None, event_type="logout_success", metadata=metadata)
             return
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         token_row.revoked_at = now
         family = await self._session.get(RefreshTokenFamilyORM, token_row.family_id)
         if family is not None and family.revoked_at is None:
             family.revoked_at = now
             family.revoke_reason = "logout"
-        await self._log_audit(user_id=token_row.user_id, event_type="logout_success", metadata=metadata)
+        await self._log_audit(
+            user_id=token_row.user_id, event_type="logout_success", metadata=metadata
+        )
 
     async def authenticate_access_token(self, *, bearer_token: str) -> Principal:
         try:
             payload = decode_access_token(bearer_token)
         except Exception as exc:  # noqa: BLE001
-            raise ApiError(code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401) from exc
+            raise ApiError(
+                code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401
+            ) from exc
 
         user_id = uuid.UUID(str(payload["sub"]))
         player_id = uuid.UUID(str(payload["pid"]))
@@ -733,17 +967,23 @@ class AuthService:
 
         user = await self._session.get(UserORM, user_id)
         if user is None or not user.is_active:
-            raise ApiError(code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401)
+            raise ApiError(
+                code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401
+            )
 
         family = await self._session.get(RefreshTokenFamilyORM, session_id)
         if family is None or family.user_id != user_id or family.revoked_at is not None:
-            raise ApiError(code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401)
+            raise ApiError(
+                code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401
+            )
 
         account = await self._session.scalar(
             select(PlayerAccountORM.player_id).where(PlayerAccountORM.user_id == user_id)
         )
         if account is None or account != player_id:
-            raise ApiError(code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401)
+            raise ApiError(
+                code="AUTH_INVALID_TOKEN", message="Access token is invalid.", status=401
+            )
 
         return Principal(
             user_id=user_id,
@@ -787,7 +1027,7 @@ class AuthService:
         rotated_from: uuid.UUID | None = None,
         metadata: AuthRequestMetadata | None = None,
     ) -> AuthTokens:
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         family = None
         if family_id is not None:
             family = await self._session.get(RefreshTokenFamilyORM, family_id)
@@ -812,7 +1052,9 @@ class AuthService:
             session_id=family.id,
             ttl_minutes=settings.jwt_access_ttl_minutes,
         )
-        refresh_token, refresh_expires_at = issue_refresh_token(ttl_days=settings.jwt_refresh_ttl_days)
+        refresh_token, refresh_expires_at = issue_refresh_token(
+            ttl_days=settings.jwt_refresh_ttl_days
+        )
         refresh_row = RefreshTokenORM(
             family_id=family.id,
             user_id=user_id,
@@ -837,7 +1079,7 @@ class AuthService:
             AuthAuditEventORM(
                 user_id=user_id,
                 event_type=event_type,
-                occurred_at=datetime.now(tz=timezone.utc),
+                occurred_at=datetime.now(tz=UTC),
                 request_id=metadata.request_id if metadata else None,
                 ip_hash=metadata.ip_hash if metadata else None,
                 user_agent_hash=metadata.user_agent_hash if metadata else None,
@@ -846,7 +1088,7 @@ class AuthService:
         )
 
     async def _apply_rate_limit(self, *, scope: str, bucket_key: str, limit: int) -> None:
-        now = datetime.now(tz=timezone.utc)
+        now = datetime.now(tz=UTC)
         lock_identity = f"auth-rate-limit:{scope}:{bucket_key}"
         await self._session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_identity, 0))"),
@@ -910,7 +1152,9 @@ class AuthService:
             )
 
     @staticmethod
-    def _compute_exponential_backoff_seconds(*, overflow_attempts: int, base_seconds: int, max_seconds: int) -> int:
+    def _compute_exponential_backoff_seconds(
+        *, overflow_attempts: int, base_seconds: int, max_seconds: int
+    ) -> int:
         steps = max(1, overflow_attempts)
         return min(max_seconds, base_seconds * (2 ** (steps - 1)))
 

@@ -564,7 +564,7 @@ export function DailyDecisionsScreen() {
 
       <MomentumHeader current={currentMomentum} />
 
-      <section className="mt-6 rounded-xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <section className="ink-surface mt-6 rounded-xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[rgba(217,160,91,0.15)] text-[var(--gold)]">
             <Compass className="h-5 w-5" />

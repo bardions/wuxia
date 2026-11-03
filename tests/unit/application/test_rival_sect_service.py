@@ -121,7 +121,10 @@ async def test_resolve_and_emit_feud_persists_canonical_event_and_outbox() -> No
     # Verify participant and outbox rows were added
     participants = [obj for obj in session.added if isinstance(obj, EventParticipantORM)]
     assert len(participants) == 2
-    assert {p.role for p in participants} == {EventParticipantRole.INITIATOR, EventParticipantRole.TARGET}
+    assert {p.role for p in participants} == {
+        EventParticipantRole.INITIATOR,
+        EventParticipantRole.TARGET,
+    }
 
     outboxes = [obj for obj in session.added if isinstance(obj, EventOutboxORM)]
     assert len(outboxes) == 1

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Award,
   BookOpen,
@@ -104,7 +105,31 @@ interface MemorialHallProps {
   onSelectEra?: (year: number, season?: string) => void;
 }
 
-export function MemorialHall({ sectName = "The Living Sect", onSelectEra }: MemorialHallProps) {
+export function MemorialHall(props: MemorialHallProps) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    return (
+      <div>
+        <p role="status" className="mb-4 text-sm text-[var(--text-secondary)]">
+          Demo memorial records only. Tributes are local previews; no history or gameplay bonuses are recorded.
+        </p>
+        <MemorialHallPreview {...props} />
+      </div>
+    );
+  }
+  return (
+    <section aria-label="Memorial records unavailable" className="space-y-4 border-y border-[var(--border-subtle)] py-6">
+      <h2 className="font-serif text-2xl text-[var(--text-primary)]">Memorial Hall of Ancestors</h2>
+      <p className="text-sm text-[var(--text-secondary)]">
+        Canonical memorial records are not available. Ancestor histories, tribute totals, and legacy bonuses cannot be shown from the current API.
+      </p>
+      <Link href="/archive?tab=chronicles" className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--jade)]">
+        <BookOpen className="h-4 w-4" /> Read seasonal annals
+      </Link>
+    </section>
+  );
+}
+
+function MemorialHallPreview({ sectName = "The Living Sect", onSelectEra }: MemorialHallProps) {
   const [ancestors, setAncestors] = useState<AncestorRecord[]>(DEFAULT_ANCESTORS);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -153,7 +178,7 @@ export function MemorialHall({ sectName = "The Living Sect", onSelectEra }: Memo
   return (
     <div className="space-y-6">
       {/* Shrine Memorial Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[rgba(28,24,18,0.95)] via-[var(--surface)] to-[var(--background)] p-6 shadow-xl sm:p-8">
+      <div className="ink-surface relative overflow-hidden rounded-2xl border border-[rgba(217,160,91,0.3)] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[rgba(28,24,18,0.95)] via-[var(--surface)] to-[var(--background)] p-6 shadow-xl sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--gold)]">
@@ -252,7 +277,7 @@ export function MemorialHall({ sectName = "The Living Sect", onSelectEra }: Memo
             return (
               <div
                 key={ancestor.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(22,26,28,0.9),rgba(26,22,16,0.95))] p-6 shadow-md transition-all hover:border-[var(--gold)] hover:shadow-xl"
+                className="ink-surface group relative flex flex-col justify-between rounded-2xl border border-[rgba(217,160,91,0.25)] bg-[linear-gradient(145deg,rgba(22,26,28,0.9),rgba(26,22,16,0.95))] p-6 shadow-md transition-all hover:border-[var(--gold)] hover:shadow-xl"
               >
                 <div>
                   {/* Tomb Plaque Header */}

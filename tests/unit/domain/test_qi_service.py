@@ -1,18 +1,20 @@
 """Unit tests for Qi behaviour on the Sect aggregate."""
-import pytest
+
 import uuid
 from datetime import UTC, datetime
 
+import pytest
+
+from wuxia.core.exceptions import DomainError, InsufficientQiError
 from wuxia.domain.sect.models import (
+    MasteryEvolutionTier,
     Sect,
     SectEvolutionStage,
+    SectMasteryKind,
     SectSpecialization,
     SectSpecializationTier,
-    SectMasteryKind,
     SectTier,
-    MasteryEvolutionTier,
 )
-from wuxia.core.exceptions import InsufficientQiError, DomainError
 
 
 def _sect(qi: float = 100.0) -> Sect:
@@ -75,7 +77,7 @@ def test_advance_tier_progresses():
 
 def test_advance_tier_raises_at_max():
     sect = _sect()
-    for _ in range(3):          # MORTAL → EARTH → SKY → IMMORTAL
+    for _ in range(3):  # MORTAL → EARTH → SKY → IMMORTAL
         sect.advance_tier()
     with pytest.raises(DomainError):
         sect.advance_tier()
@@ -115,7 +117,9 @@ def test_specialization_change_requires_history_or_clear_evidence():
         sect.change_specialization(SectSpecialization.SHADOW, reason="new idea")
 
     sect.set_specialization(SectSpecialization.DIPLOMATIC)
-    sect.change_specialization(SectSpecialization.SHADOW, reason="covert pressure and hidden rivalry")
+    sect.change_specialization(
+        SectSpecialization.SHADOW, reason="covert pressure and hidden rivalry"
+    )
     assert sect.specialization == SectSpecialization.SHADOW
 
 
@@ -136,4 +140,3 @@ def test_mastery_progress_updates_identity_summary():
         SectMasteryKind.SWORD,
         SectMasteryKind.FIRE,
     )
-

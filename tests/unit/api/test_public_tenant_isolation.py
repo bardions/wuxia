@@ -1,18 +1,19 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from wuxia.api import dependencies
-from wuxia.api import public
 from wuxia.application.auth_service import Principal
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import SectTier
-from wuxia.infrastructure.database.orm.player_mutation_idempotency import PlayerMutationIdempotencyORM
+from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
+    PlayerMutationIdempotencyORM,
+)
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.main import app
 
@@ -41,7 +42,7 @@ class _AgentQueryStub:
                 loyalty=0.8,
                 traits=[],
                 goals=[],
-                created_at=datetime.now(tz=timezone.utc),
+                created_at=datetime.now(tz=UTC),
             )
         ]
 
@@ -62,8 +63,8 @@ class _PlayerQueryStub:
             id=self.expected_player_id,
             username="owner",
             email="owner@example.com",
-            created_at=datetime.now(tz=timezone.utc),
-            last_active_at=datetime.now(tz=timezone.utc),
+            created_at=datetime.now(tz=UTC),
+            last_active_at=datetime.now(tz=UTC),
             sects=[
                 SimpleNamespace(
                     id=uuid.uuid4(),
@@ -84,10 +85,14 @@ class _PlayerQueryStub:
 
 
 class _AuthServiceNoop:
-    async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:  # pragma: no cover
+    async def ensure_sect_owner(
+        self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> None:  # pragma: no cover
         return
 
-    async def ensure_agent_owner(self, *, player_id: uuid.UUID, agent_id: uuid.UUID) -> None:  # pragma: no cover
+    async def ensure_agent_owner(
+        self, *, player_id: uuid.UUID, agent_id: uuid.UUID
+    ) -> None:  # pragma: no cover
         return
 
 
@@ -112,7 +117,9 @@ class _ChronicleQueryStub:
 
 
 class _NotificationSessionStub:
-    def __init__(self, rows: list[tuple[SimpleNamespace, str]], unread_count: int | None = None) -> None:
+    def __init__(
+        self, rows: list[tuple[SimpleNamespace, str]], unread_count: int | None = None
+    ) -> None:
         self._rows = rows
         self._unread_count = unread_count if unread_count is not None else len(rows)
         self._states_by_event_id: dict[uuid.UUID, SimpleNamespace] = {}
@@ -143,7 +150,11 @@ class _NotificationSessionStub:
             result_rows = []
             for event, sect_name in self._rows:
                 state = self._states_by_event_id.get(event.id)
-                if state is not None and getattr(state, "dismissed_at", None) is not None and "dismissed_at IS NULL" in query_text:
+                if (
+                    state is not None
+                    and getattr(state, "dismissed_at", None) is not None
+                    and "dismissed_at IS NULL" in query_text
+                ):
                     continue
                 result_rows.append((event, sect_name, state))
             return _Result(result_rows)
@@ -320,9 +331,14 @@ async def test_player_endpoint_exposes_sect_identity_summary() -> None:
         assert response.status_code == 200
         body = response.json()
         assert body["sects"][0]["identity_summary"]["composite_identity"] == "Imperial Advisors"
-        assert body["sects"][0]["identity_summary"]["dominant_masteries"] == ["scholar", "diplomacy"]
+        assert body["sects"][0]["identity_summary"]["dominant_masteries"] == [
+            "scholar",
+            "diplomacy",
+        ]
         assert body["sects"][0]["identity_trend"]["direction"] == "emerging"
-        assert "composite identity forming" in body["sects"][0]["identity_trend"]["headline"].lower()
+        assert (
+            "composite identity forming" in body["sects"][0]["identity_trend"]["headline"].lower()
+        )
         assert body["sects"][0]["identity_trend"]["source"] == "summary"
     finally:
         app.dependency_overrides.clear()
@@ -332,7 +348,7 @@ async def test_player_endpoint_exposes_sect_identity_summary() -> None:
 async def test_notifications_endpoint_returns_sect_evolution_inbox_items() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     rows = [
         (
             SimpleNamespace(
@@ -402,7 +418,7 @@ async def test_notifications_endpoint_returns_sect_evolution_inbox_items() -> No
 async def test_notifications_endpoint_supports_page_and_page_size_defaults() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     rows = [
         (
             SimpleNamespace(
@@ -454,7 +470,7 @@ async def test_chronicle_endpoint_records_open_telemetry(monkeypatch: pytest.Mon
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     event_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     session = _NotificationSessionStub([])
     stories = [
         SimpleNamespace(
@@ -549,7 +565,7 @@ async def test_relationship_history_records_view_telemetry(monkeypatch: pytest.M
                     old_type="distant",
                     new_type="respectful",
                     story_hook="A difficult lesson settled the room.",
-                    occurred_at=datetime.now(tz=timezone.utc),
+                    occurred_at=datetime.now(tz=UTC),
                 )
             ]
 
@@ -558,7 +574,9 @@ async def test_relationship_history_records_view_telemetry(monkeypatch: pytest.M
 
     app.dependency_overrides[dependencies.get_current_principal] = _principal_override
     app.dependency_overrides[dependencies.get_session] = _session_override
-    app.dependency_overrides[dependencies.get_relationship_service] = lambda: _RelationshipServiceStub()
+    app.dependency_overrides[dependencies.get_relationship_service] = lambda: (
+        _RelationshipServiceStub()
+    )
     app.dependency_overrides[dependencies.get_auth_service] = lambda: _AuthServiceNoop()
 
     try:
@@ -584,7 +602,7 @@ async def test_chronicle_endpoint_skips_telemetry_when_disabled() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     event_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     session = _NotificationSessionStub([])
     stories = [
         SimpleNamespace(
@@ -636,7 +654,12 @@ async def test_arrival_letter_completion_replays_original_response() -> None:
     session.player.id = owner_player_id
 
     async def _principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=owner_player_id, session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
 
     async def _session_override() -> _NotificationSessionStub:
         return session
@@ -654,7 +677,9 @@ async def test_arrival_letter_completion_replays_original_response() -> None:
         assert first.status_code == 200
         assert replay.status_code == 200
         assert replay.json() == first_payload
-        assert session.player.arrival_letter_completed_at.isoformat().replace("+00:00", "Z") == first_payload["completed_at"].replace("+00:00", "Z")
+        assert session.player.arrival_letter_completed_at.isoformat().replace(
+            "+00:00", "Z"
+        ) == first_payload["completed_at"].replace("+00:00", "Z")
         assert len(session._mutation_records) == 1
     finally:
         app.dependency_overrides.clear()
@@ -663,7 +688,9 @@ async def test_arrival_letter_completion_replays_original_response() -> None:
 @pytest.mark.asyncio
 async def test_arrival_letter_completion_requires_idempotency_key() -> None:
     async def _principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     app.dependency_overrides[dependencies.get_current_principal] = _principal_override
     try:
@@ -679,7 +706,7 @@ async def test_notification_summary_acknowledge_and_dismiss_flow() -> None:
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
     event_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     session = _NotificationSessionStub(
         [
             (
@@ -756,13 +783,17 @@ async def test_notification_mutation_requires_idempotency_key() -> None:
     event_id = uuid.uuid4()
 
     async def _principal_override() -> Principal:
-        return Principal(user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4())
+        return Principal(
+            user_id=uuid.uuid4(), player_id=uuid.uuid4(), session_id=uuid.uuid4(), jti=uuid.uuid4()
+        )
 
     app.dependency_overrides[dependencies.get_current_principal] = _principal_override
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             single = await client.post(f"/api/v1/notifications/{event_id}/acknowledge")
-            batch = await client.post("/api/v1/notifications/dismiss/batch", json={"event_ids": [str(event_id)]})
+            batch = await client.post(
+                "/api/v1/notifications/dismiss/batch", json={"event_ids": [str(event_id)]}
+            )
         assert single.status_code == 422
         assert batch.status_code == 422
     finally:
@@ -775,7 +806,7 @@ async def test_notification_batch_acknowledge_and_dismiss_flow() -> None:
     sect_id = uuid.uuid4()
     first_event_id = uuid.uuid4()
     second_event_id = uuid.uuid4()
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     session = _NotificationSessionStub(
         [
             (
@@ -834,7 +865,9 @@ async def test_notification_batch_acknowledge_and_dismiss_flow() -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             acknowledge_response = await client.post(
                 "/api/v1/notifications/acknowledge/batch",
-                json={"event_ids": [str(first_event_id), str(first_event_id), str(second_event_id)]},
+                json={
+                    "event_ids": [str(first_event_id), str(first_event_id), str(second_event_id)]
+                },
                 headers={"Idempotency-Key": "notice-batch-ack-key-001"},
             )
             dismiss_response = await client.post(

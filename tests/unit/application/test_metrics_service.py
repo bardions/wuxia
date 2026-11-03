@@ -1,5 +1,5 @@
-from datetime import date, datetime, timezone
 import uuid
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -81,7 +81,7 @@ class _AuthAbuseMetricsSession:
 
 class _OpsDashboardSession:
     def __init__(self) -> None:
-        self._oldest_pending = datetime(2026, 9, 4, 10, 0, tzinfo=timezone.utc)
+        self._oldest_pending = datetime(2026, 9, 4, 10, 0, tzinfo=UTC)
 
     async def execute(self, query):
         class _Result:
@@ -96,13 +96,15 @@ class _OpsDashboardSession:
 
         text_query = str(query)
         if "GROUP BY event_outbox.status" in text_query:
-            return _Result([
-                ("pending", 2),
-                ("processing", 1),
-                ("failed", 4),
-                ("dead_letter", 1),
-                ("published", 22),
-            ])
+            return _Result(
+                [
+                    ("pending", 2),
+                    ("processing", 1),
+                    ("failed", 4),
+                    ("dead_letter", 1),
+                    ("published", 22),
+                ]
+            )
         if "percentile_cont" in text_query:
             return _Result([(1200.0, 2400.0)])
         return _Result([])
@@ -119,38 +121,38 @@ async def test_daily_metrics_computes_kpis() -> None:
     # scalar order follows MetricsService.daily_metrics query sequence.
     session = _ScalarSession(
         [
-            3,    # daily_active_sects
-            4,    # runs_attempted
-            3,    # runs_success
+            3,  # daily_active_sects
+            4,  # runs_attempted
+            3,  # runs_success
             120.0,  # qi_generated
-            80.0,   # qi_spent
-            14,   # events_generated
-            31,   # agent_actions
-            1,    # simulation_failures
-            2,    # worker_failure_ticks
-            3,    # worker_failures
-            12,   # story_chain_throughput
-            9,    # story_chain_retries
-            2,    # story_chain_dead_letters
-            4,    # active_players_today
-            2,    # chronicle_open_players
-            3,    # decision_completed_players
-            1,    # return_after_consequence_players
-            2,    # storyteller_fallbacks
-            1,    # storyteller_failures
+            80.0,  # qi_spent
+            14,  # events_generated
+            31,  # agent_actions
+            1,  # simulation_failures
+            2,  # worker_failure_ticks
+            3,  # worker_failures
+            12,  # story_chain_throughput
+            9,  # story_chain_retries
+            2,  # story_chain_dead_letters
+            4,  # active_players_today
+            2,  # chronicle_open_players
+            3,  # decision_completed_players
+            1,  # return_after_consequence_players
+            2,  # storyteller_fallbacks
+            1,  # storyteller_failures
             1800.0,  # average time to first Chronicle
-            8,    # notifications_total
-            3,    # notifications_interacted
-            2,    # returning_players
-            4,    # yesterday_active_players
-            1,    # d1_returned_players
-            4,    # d1_cohort_size
-            2,    # d7_returned_players
-            4,    # d7_cohort_size
-            5,    # sect_evolution_discoveries
-            2,    # sect_evolution_drifts
-            3,    # sect_evolution_composite_reveals
-            6,    # npc_events_generated
+            8,  # notifications_total
+            3,  # notifications_interacted
+            2,  # returning_players
+            4,  # yesterday_active_players
+            1,  # d1_returned_players
+            4,  # d1_cohort_size
+            2,  # d7_returned_players
+            4,  # d7_cohort_size
+            5,  # sect_evolution_discoveries
+            2,  # sect_evolution_drifts
+            3,  # sect_evolution_composite_reveals
+            6,  # npc_events_generated
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -202,11 +204,71 @@ async def test_sect_evolution_trend_returns_daily_points() -> None:
     session = _ScalarSession(
         [
             # 2026-09-02 daily metrics, scalar query order.
-            3, 4, 3, 120.0, 80.0, 14, 31, 1, 0, 0, 12, 9, 2,
-            4, 2, 3, 1, 0, 0, 8.0, 8, 3, 2, 4, 1, 4, 2, 4, 5, 2, 3, 6,
+            3,
+            4,
+            3,
+            120.0,
+            80.0,
+            14,
+            31,
+            1,
+            0,
+            0,
+            12,
+            9,
+            2,
+            4,
+            2,
+            3,
+            1,
+            0,
+            0,
+            8.0,
+            8,
+            3,
+            2,
+            4,
+            1,
+            4,
+            2,
+            4,
+            5,
+            2,
+            3,
+            6,
             # 2026-09-03 daily metrics, scalar query order.
-            2, 1, 3, 100.0, 75.0, 11, 28, 0, 0, 0, 5, 2, 1,
-            2, 1, 1, 1, 0, 0, 5.0, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 2,
+            2,
+            1,
+            3,
+            100.0,
+            75.0,
+            11,
+            28,
+            0,
+            0,
+            0,
+            5,
+            2,
+            1,
+            2,
+            1,
+            1,
+            1,
+            0,
+            0,
+            5.0,
+            2,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            2,
         ]
     )
     service = MetricsService(session)  # type: ignore[arg-type]
@@ -234,19 +296,19 @@ async def test_sect_evolution_by_sect_aggregates_and_sorts_summaries() -> None:
             (
                 uuid.UUID("11111111-1111-1111-1111-111111111111"),
                 "Azure Court",
-                datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": False, "discovery_type": "composite"},
             ),
             (
                 uuid.UUID("11111111-1111-1111-1111-111111111111"),
                 "Azure Court",
-                datetime(2026, 9, 3, 12, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 3, 12, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": False, "discovery_type": "mastery"},
             ),
             (
                 uuid.UUID("22222222-2222-2222-2222-222222222222"),
                 "Iron Gale Sect",
-                datetime(2026, 9, 4, 10, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 4, 10, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": True, "discovery_type": "mastery_drift"},
             ),
         ]
@@ -277,25 +339,25 @@ async def test_sect_evolution_dashboard_summary_ranks_rising_and_drifting_sects(
             (
                 uuid.UUID("11111111-1111-1111-1111-111111111111"),
                 "Azure Court",
-                datetime(2026, 9, 4, 12, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 4, 12, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": False, "discovery_type": "composite"},
             ),
             (
                 uuid.UUID("11111111-1111-1111-1111-111111111111"),
                 "Azure Court",
-                datetime(2026, 9, 3, 12, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 3, 12, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": False, "discovery_type": "mastery"},
             ),
             (
                 uuid.UUID("22222222-2222-2222-2222-222222222222"),
                 "Iron Gale Sect",
-                datetime(2026, 9, 4, 10, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 4, 10, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": True, "discovery_type": "mastery_drift"},
             ),
             (
                 uuid.UUID("33333333-3333-3333-3333-333333333333"),
                 "Silent Archive",
-                datetime(2026, 9, 4, 9, 0, tzinfo=timezone.utc),
+                datetime(2026, 9, 4, 9, 0, tzinfo=UTC),
                 {"system": "sect_evolution", "is_drift": False, "discovery_type": "mastery"},
             ),
         ]
@@ -314,7 +376,10 @@ async def test_sect_evolution_dashboard_summary_ranks_rising_and_drifting_sects(
     assert summary.total_composite_reveals == 1
     assert summary.auth_abuse_counters.metric_date == date(2026, 9, 4)
     assert summary.auth_abuse_counters.total_abuse_events == 0
-    assert [item.sect_name for item in summary.top_rising_sects] == ["Azure Court", "Silent Archive"]
+    assert [item.sect_name for item in summary.top_rising_sects] == [
+        "Azure Court",
+        "Silent Archive",
+    ]
     assert [item.sect_name for item in summary.drifting_sects] == ["Iron Gale Sect"]
 
 
@@ -415,11 +480,17 @@ async def test_operational_dashboard_emits_threshold_alerts() -> None:
     assert dashboard.p95_chronicle_latency_seconds == 2400.0
     assert dashboard.npc_events_generated == 1
     assert any(alert.code == "OUTBOX_LAG" and alert.triggered for alert in dashboard.alerts)
-    assert any(alert.code == "OUTBOX_FAILED_GROWTH" and alert.triggered for alert in dashboard.alerts)
+    assert any(
+        alert.code == "OUTBOX_FAILED_GROWTH" and alert.triggered for alert in dashboard.alerts
+    )
     assert any(alert.code == "OUTBOX_DEAD_LETTER" and alert.triggered for alert in dashboard.alerts)
-    assert any(alert.code == "CHRONICLE_FAILURE_RATE" and alert.triggered for alert in dashboard.alerts)
+    assert any(
+        alert.code == "CHRONICLE_FAILURE_RATE" and alert.triggered for alert in dashboard.alerts
+    )
     assert any(alert.code == "CHRONICLE_LATENCY" and alert.triggered for alert in dashboard.alerts)
-    assert any(alert.code == "CHRONICLE_OPEN_RATE" and alert.triggered for alert in dashboard.alerts)
+    assert any(
+        alert.code == "CHRONICLE_OPEN_RATE" and alert.triggered for alert in dashboard.alerts
+    )
     assert any(alert.code == "D1_RETURN_RATE" and alert.triggered for alert in dashboard.alerts)
     assert any(alert.code == "D7_RETURN_RATE" and alert.triggered for alert in dashboard.alerts)
 
@@ -480,7 +551,9 @@ async def test_operational_dashboard_ignores_chronicle_failure_alert_when_no_att
         min_daily_return_rate=0.0,
     )
 
-    failure_alert = next(alert for alert in dashboard.alerts if alert.code == "CHRONICLE_FAILURE_RATE")
+    failure_alert = next(
+        alert for alert in dashboard.alerts if alert.code == "CHRONICLE_FAILURE_RATE"
+    )
     assert dashboard.chronicle_attempts == 0
     assert failure_alert.triggered is False
     assert failure_alert.value == 0.0

@@ -1,22 +1,20 @@
 """
 Application service for Historical Archive materialization, seasonal snapshotting, and epoch summarization.
 """
+
 from __future__ import annotations
 
-import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.archive.snapshot import (
-    HistoricalEpochSummary,
     Season,
     SeasonalRealmSnapshot,
     SectHistoricalRecord,
     generate_seasonal_snapshot,
-    summarize_historical_epoch,
 )
 from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
 from wuxia.domain.events.models import EventType
@@ -69,17 +67,27 @@ class ArchiveService:
         sects = (await self._session.execute(sects_stmt)).scalars().all()
         sect_ids = [sect.id for sect in sects]
         event_rows = (
-            await self._session.execute(select(EventORM).where(EventORM.sect_id.in_(sect_ids)))
-        ).scalars().all() if sect_ids else []
+            (await self._session.execute(select(EventORM).where(EventORM.sect_id.in_(sect_ids))))
+            .scalars()
+            .all()
+            if sect_ids
+            else []
+        )
         treaty_rows = (
-            await self._session.execute(
-                select(TreatyORM).where(
-                    TreatyORM.status == "fulfilled",
-                    (TreatyORM.initiator_sect_id.in_(sect_ids))
-                    | (TreatyORM.target_sect_id.in_(sect_ids)),
+            (
+                await self._session.execute(
+                    select(TreatyORM).where(
+                        TreatyORM.status == "fulfilled",
+                        (TreatyORM.initiator_sect_id.in_(sect_ids))
+                        | (TreatyORM.target_sect_id.in_(sect_ids)),
+                    )
                 )
             )
-        ).scalars().all() if sect_ids else []
+            .scalars()
+            .all()
+            if sect_ids
+            else []
+        )
 
         records: list[SectHistoricalRecord] = []
         for sect in sects:
@@ -92,7 +100,9 @@ class ArchiveService:
                 controlled = sum(1 for m in landmark_maps if m.dominant_sect_id == sect.id)
 
             sect_events = [event for event in event_rows if event.sect_id == sect.id]
-            tournaments_won = sum(1 for event in sect_events if event.event_type is EventType.COMPETITION)
+            tournaments_won = sum(
+                1 for event in sect_events if event.event_type is EventType.COMPETITION
+            )
             ruins_conquered = sum(
                 1
                 for event in sect_events
@@ -129,7 +139,9 @@ class ArchiveService:
                     ruins_conquered=ruins_conquered,
                     treaties_fulfilled=fulfilled_treaties,
                     feuds_won=feuds_won,
-                    historical_title=f"The Renowned {sect.name}" if prestige >= 2500 else f"The Rising {sect.name}",
+                    historical_title=f"The Renowned {sect.name}"
+                    if prestige >= 2500
+                    else f"The Rising {sect.name}",
                     seasonal_legacy_summary=(
                         f"Sect {sect.name} recorded {tournaments_won} tournament victories, "
                         f"{ruins_conquered} successful ruin expeditions, and {fulfilled_treaties} fulfilled treaties."

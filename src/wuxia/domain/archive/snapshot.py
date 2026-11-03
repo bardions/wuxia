@@ -6,10 +6,11 @@ Features:
 - Aggregates sect prestige, landmark dominance, tournament victories, ruin discoveries, and fulfilled treaties.
 - Compresses multi-year realm history into searchable, replayable historical snapshots.
 """
+
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
@@ -99,7 +100,9 @@ def generate_seasonal_snapshot(
             f"{len(landmark_maps)} regional landmarks were contested across the provinces."
         )
     else:
-        realm_narrative = f"Year {year}, {season.value.capitalize()} passed quietly across the realm."
+        realm_narrative = (
+            f"Year {year}, {season.value.capitalize()} passed quietly across the realm."
+        )
 
     return SeasonalRealmSnapshot(
         id=sid,
@@ -142,7 +145,9 @@ def summarize_historical_epoch(
         for rec in snap.sect_records:
             tourneys += rec.tournaments_won
             ruins += rec.ruins_conquered
-            prestige_by_sect[rec.sect_name] = max(prestige_by_sect.get(rec.sect_name, 0.0), rec.accumulated_prestige)
+            prestige_by_sect[rec.sect_name] = max(
+                prestige_by_sect.get(rec.sect_name, 0.0), rec.accumulated_prestige
+            )
 
     ranked_sects = sorted(prestige_by_sect.items(), key=lambda item: item[1], reverse=True)
     dominant_names = tuple(name for name, _ in ranked_sects[:3])

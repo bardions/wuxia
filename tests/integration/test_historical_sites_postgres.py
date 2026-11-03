@@ -258,10 +258,13 @@ async def test_completed_expedition_action_produces_resolvable_site_and_result(
     )
     await session.commit()
     resolution_service = ExpeditionResolutionService(session)
-    assert await resolution_service.resolve_pending(
-        limit=1,
-        submission_ids=(submission.id,),
-    ) == 1
+    assert (
+        await resolution_service.resolve_pending(
+            limit=1,
+            submission_ids=(submission.id,),
+        )
+        == 1
+    )
     await session.commit()
     await session.refresh(submission)
     assert submission.resolution_status == "resolved"
@@ -274,11 +277,14 @@ async def test_completed_expedition_action_produces_resolvable_site_and_result(
     assert resolution_event.sect_id == sect.id
     assert resolution_event.event_type is EventType.EXPEDITION
     assert resolution_event.context["site_id"] == str(sites[0].id)
-    assert await session.scalar(
-        select(func.count())
-        .select_from(EventOutboxORM)
-        .where(EventOutboxORM.event_id == submission.resolution_event_id)
-    ) == 1
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(EventOutboxORM.event_id == submission.resolution_event_id)
+        )
+        == 1
+    )
 
 
 @pytest.mark.asyncio

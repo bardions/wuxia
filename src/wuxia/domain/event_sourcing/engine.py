@@ -1,4 +1,5 @@
 """Event sourcing engine: append, publish, replay."""
+
 from dataclasses import dataclass
 
 from wuxia.domain.event_sourcing.events import EventKind, WorldEvent
@@ -59,8 +60,7 @@ class EventSourcingEngine:
         await self._store.append_many(events, expected_version=expected_version)
         await self._publisher.publish_many(events)
         return [
-            AppendResult(event_id=str(e.meta.event_id), kind=e.kind, published=True)
-            for e in events
+            AppendResult(event_id=str(e.meta.event_id), kind=e.kind, published=True) for e in events
         ]
 
     async def replay_stream(self, stream_id: str) -> int:

@@ -102,7 +102,7 @@ export function NewPlayerGuide({
   ];
 
   return (
-    <section className="mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-5 shadow-lg backdrop-blur sm:p-6">
+    <section className="ink-surface mb-8 overflow-hidden rounded-xl border border-[rgba(210,170,98,0.35)] bg-[linear-gradient(135deg,rgba(20,26,28,0.95),rgba(26,34,36,0.9))] p-5 shadow-lg backdrop-blur sm:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div>

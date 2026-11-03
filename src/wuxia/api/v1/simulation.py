@@ -1,4 +1,5 @@
 """Daily simulation endpoints (idempotent enqueue + worker hooks)."""
+
 from __future__ import annotations
 
 import uuid
@@ -9,18 +10,17 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from wuxia.api.dependencies import (
+    DB,
     AdminGuard,
     AuthSvc,
     CurrentPrincipal,
-    DB,
     SimulationSchedulerSvc,
     SimulationWorkerSvc,
     enforce_sect_ownership,
 )
 from wuxia.application.engagement_telemetry import record_engagement_event
-from wuxia.application.engagement_telemetry import record_engagement_event
-from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.core.api_errors import ApiError
+from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 
 
@@ -60,7 +60,9 @@ class SimulationRunStatusResponse(BaseModel):
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 
-@router.post("/daily/enqueue", response_model=EnqueueSimulationResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/daily/enqueue", response_model=EnqueueSimulationResponse, status_code=status.HTTP_202_ACCEPTED
+)
 async def enqueue_daily_simulation(
     payload: EnqueueSimulationRequest,
     session: DB,

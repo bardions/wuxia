@@ -1,4 +1,5 @@
 """SkillModifier ORM model."""
+
 import uuid
 
 from sqlalchemy import Float, ForeignKey, String

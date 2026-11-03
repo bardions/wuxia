@@ -1,4 +1,5 @@
 """Production relationship interaction rules and story opportunity generation."""
+
 from __future__ import annotations
 
 import uuid

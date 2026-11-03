@@ -7,21 +7,20 @@ from __future__ import annotations
 
 import asyncio
 import os
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from httpx import ASGITransport, AsyncClient
 import pytest
 import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-import wuxia.main as main_module
 import wuxia.infrastructure.database.session as session_module
+import wuxia.main as main_module
 from wuxia.core.config import settings
-from wuxia.infrastructure.database.orm.auth import RefreshTokenFamilyORM, RefreshTokenORM, UserORM
-from wuxia.infrastructure.database.orm.events import EventParticipantORM, EventORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
-
+from wuxia.infrastructure.database.orm.auth import UserORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -107,10 +106,14 @@ def _tight_auth_abuse_thresholds(monkeypatch):
 
 
 @pytest_asyncio.fixture
-async def auth_client(session_factory, monkeypatch, _tight_auth_abuse_thresholds, _clean_auth_tables):
+async def auth_client(
+    session_factory, monkeypatch, _tight_auth_abuse_thresholds, _clean_auth_tables
+):
     monkeypatch.setattr(session_module, "AsyncSessionLocal", session_factory)
     monkeypatch.setattr(main_module, "AsyncSessionLocal", session_factory)
-    async with AsyncClient(transport=ASGITransport(app=main_module.app), base_url="http://test") as client:
+    async with AsyncClient(
+        transport=ASGITransport(app=main_module.app), base_url="http://test"
+    ) as client:
         yield client
 
 
@@ -172,7 +175,9 @@ async def test_register_abuse_rate_limited_with_retry_after(auth_client: AsyncCl
 
 
 @pytest.mark.asyncio
-async def test_new_player_notifications_read_on_clean_migrated_schema(auth_client: AsyncClient) -> None:
+async def test_new_player_notifications_read_on_clean_migrated_schema(
+    auth_client: AsyncClient,
+) -> None:
     registration = await _register_user(
         auth_client,
         email="fresh-notices@example.com",
@@ -333,12 +338,16 @@ async def test_refresh_abuse_reuse_detection_and_rate_limit(auth_client: AsyncCl
 
 
 @pytest.mark.asyncio
-async def test_login_lockout_unlock_and_retry_after(auth_client: AsyncClient, session_factory) -> None:
+async def test_login_lockout_unlock_and_retry_after(
+    auth_client: AsyncClient, session_factory
+) -> None:
     ip = "203.0.113.43"
     email = "lockout-flow@example.com"
     password = "TestPassword!123"
 
-    await _register_user(auth_client, email=email, username="lockout_flow", password=password, ip=ip)
+    await _register_user(
+        auth_client, email=email, username="lockout_flow", password=password, ip=ip
+    )
 
     for idx in range(settings.auth_login_lockout_threshold):
         failed = await auth_client.post(
@@ -362,7 +371,7 @@ async def test_login_lockout_unlock_and_retry_after(auth_client: AsyncClient, se
     async with session_factory() as session:
         user = await session.scalar(select(UserORM).where(UserORM.email == email))
         assert user is not None
-        user.lockout_until = datetime.now(tz=timezone.utc) - timedelta(seconds=1)
+        user.lockout_until = datetime.now(tz=UTC) - timedelta(seconds=1)
         await session.execute(
             text(
                 """
@@ -385,13 +394,17 @@ async def test_login_lockout_unlock_and_retry_after(auth_client: AsyncClient, se
 
 
 @pytest.mark.asyncio
-async def test_concurrent_login_attack_triggers_protection(auth_client: AsyncClient, session_factory) -> None:
+async def test_concurrent_login_attack_triggers_protection(
+    auth_client: AsyncClient, session_factory
+) -> None:
     ip = "203.0.113.44"
     email = "concurrency-attack@example.com"
     password = "TestPassword!123"
     attempts = 16
 
-    await _register_user(auth_client, email=email, username="concurrency_attack", password=password, ip=ip)
+    await _register_user(
+        auth_client, email=email, username="concurrency_attack", password=password, ip=ip
+    )
 
     # Prime login buckets once so the parallel burst exercises update paths,
     # avoiding first-insert races that are not the focus of this scenario.
@@ -443,8 +456,12 @@ async def test_concurrent_refresh_consumes_token_once_and_revokes_family(
     payload = {"refresh_token": initial_refresh}
 
     responses = await asyncio.gather(
-        auth_client.post("/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-1")),
-        auth_client.post("/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-2")),
+        auth_client.post(
+            "/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-1")
+        ),
+        auth_client.post(
+            "/api/v1/auth/refresh", json=payload, headers=_auth_headers(ip, "refresh-race-2")
+        ),
     )
 
     successful = [response for response in responses if response.status_code == 200]

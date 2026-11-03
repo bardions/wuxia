@@ -120,7 +120,9 @@ async def test_claim_next_requeues_failed_runs_and_dead_letters_after_budget() -
     assert run.lease_owner == "job-worker"
     assert run.attempts == 8
 
-    await worker.mark_failed(run=run, error_code="CHAIN_FAILURE", error_message="retry budget exhausted")
+    await worker.mark_failed(
+        run=run, error_code="CHAIN_FAILURE", error_message="retry budget exhausted"
+    )
     assert run.status == "dead_letter"
     assert run.error_code == "CHAIN_FAILURE"
     assert run.next_retry_at is None

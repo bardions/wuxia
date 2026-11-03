@@ -1,4 +1,5 @@
 """Relationship change ledger for story opportunity generation."""
+
 from __future__ import annotations
 
 import uuid
@@ -14,9 +15,7 @@ from wuxia.infrastructure.database.base import Base
 class RelationshipChangeORM(Base):
     __tablename__ = "relationship_changes"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     sect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )

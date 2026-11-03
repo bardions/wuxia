@@ -85,10 +85,19 @@ def test_replay_yields_identical_stable_key():
 
 def test_near_misses_are_rejected():
     cases = {
-        SiteRejection.IMPACT_NOT_COMMITTED: (replace(_DISASTER, impact_state=ImpactState.PENDING), _IMPACT),
+        SiteRejection.IMPACT_NOT_COMMITTED: (
+            replace(_DISASTER, impact_state=ImpactState.PENDING),
+            _IMPACT,
+        ),
         SiteRejection.MISSING_REGION: (replace(_DISASTER, region_id=None), _IMPACT),
-        SiteRejection.NO_DESTRUCTION: (_DISASTER, replace(_IMPACT, destruction_level=DestructionLevel.NONE)),
-        SiteRejection.DISASTER_MISMATCH: (_DISASTER, replace(_IMPACT, root_disaster_id=uuid.UUID(int=99))),
+        SiteRejection.NO_DESTRUCTION: (
+            _DISASTER,
+            replace(_IMPACT, destruction_level=DestructionLevel.NONE),
+        ),
+        SiteRejection.DISASTER_MISMATCH: (
+            _DISASTER,
+            replace(_IMPACT, root_disaster_id=uuid.UUID(int=99)),
+        ),
     }
     for expected, (disaster, impact) in cases.items():
         assert evaluate_archive_fire(disaster, impact) is expected

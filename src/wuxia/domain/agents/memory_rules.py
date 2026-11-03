@@ -16,6 +16,7 @@ Constants are tuned so that:
 
 No I/O. No randomness. Pure functions only.
 """
+
 import math
 from datetime import datetime
 
@@ -41,23 +42,23 @@ _MAX_STABILITY_DAYS: float = 365.0
 
 # Base importance per memory type — applied before event modifiers
 _BASE_IMPORTANCE: dict[MemoryType, float] = {
-    MemoryType.TRAUMA:     0.90,
-    MemoryType.OATH:       0.85,
-    MemoryType.GRUDGE:     0.78,
-    MemoryType.BETRAYAL:   0.82,
-    MemoryType.DEFEAT:     0.74,
-    MemoryType.BOND:       0.72,
+    MemoryType.TRAUMA: 0.90,
+    MemoryType.OATH: 0.85,
+    MemoryType.GRUDGE: 0.78,
+    MemoryType.BETRAYAL: 0.82,
+    MemoryType.DEFEAT: 0.74,
+    MemoryType.BOND: 0.72,
     MemoryType.FRIENDSHIP: 0.70,
-    MemoryType.TRIUMPH:    0.65,
-    MemoryType.PROMOTION:  0.67,
+    MemoryType.TRIUMPH: 0.65,
+    MemoryType.PROMOTION: 0.67,
     MemoryType.REVELATION: 0.60,
-    MemoryType.TRAINING:   0.58,
+    MemoryType.TRAINING: 0.58,
 }
 
 _RETENTION_OVERRIDES: dict[MemoryType, float] = {
-    MemoryType.TRAUMA:     1.35,
-    MemoryType.BETRAYAL:  1.25,
-    MemoryType.BOND:       1.20,
+    MemoryType.TRAUMA: 1.35,
+    MemoryType.BETRAYAL: 1.25,
+    MemoryType.BOND: 1.20,
     MemoryType.FRIENDSHIP: 1.15,
 }
 
@@ -66,15 +67,14 @@ _RETENTION_OVERRIDES: dict[MemoryType, float] = {
 # Core calculations
 # ---------------------------------------------------------------------------
 
+
 def compute_stability(memory: Memory) -> float:
     """
     Stability in days: how long before strength halves without a replay.
     More important memories are intrinsically more stable.
     Each replay (spaced repetition) adds REPLAY_BONUS_DAYS.
     """
-    base = _MIN_STABILITY_DAYS + memory.importance * (
-        _MAX_STABILITY_DAYS - _MIN_STABILITY_DAYS
-    )
+    base = _MIN_STABILITY_DAYS + memory.importance * (_MAX_STABILITY_DAYS - _MIN_STABILITY_DAYS)
     return base + memory.replay_count * REPLAY_BONUS_DAYS
 
 
@@ -91,7 +91,7 @@ def compute_strength(memory: Memory, now: datetime) -> float:
     """
     anchor = memory.last_recalled_at or memory.created_at
     elapsed_seconds = (now - anchor).total_seconds()
-    elapsed_days    = max(elapsed_seconds / 86_400.0, 0.0)
+    elapsed_days = max(elapsed_seconds / 86_400.0, 0.0)
     stability = compute_stability(memory)
     stability *= _RETENTION_OVERRIDES.get(memory.memory_type, 1.0)
     retention = math.exp(-elapsed_days / stability)
@@ -104,7 +104,7 @@ def is_forgotten(memory: Memory, now: datetime) -> bool:
     Memories with an explicit expires_at are managed separately by purge_expired().
     """
     if memory.expires_at is not None:
-        return False   # hard-expiry memories are handled by purge_expired()
+        return False  # hard-expiry memories are handled by purge_expired()
     anchor = memory.last_recalled_at or memory.created_at
     elapsed_days = max((now - anchor).total_seconds() / 86_400.0, 0.0)
     if (
@@ -120,6 +120,7 @@ def is_forgotten(memory: Memory, now: datetime) -> bool:
 # Importance factory
 # ---------------------------------------------------------------------------
 
+
 def score_importance(
     memory_type: MemoryType,
     event_severity: float = 0.5,
@@ -132,9 +133,9 @@ def score_importance(
 
     Clamped to [0.0, 1.0].
     """
-    base           = _BASE_IMPORTANCE.get(memory_type, 0.50)
-    severity_bonus = event_severity    * 0.15
-    emotion_bonus  = abs(emotional_weight) * 0.10
+    base = _BASE_IMPORTANCE.get(memory_type, 0.50)
+    severity_bonus = event_severity * 0.15
+    emotion_bonus = abs(emotional_weight) * 0.10
     return min(round(base + severity_bonus + emotion_bonus, 4), 1.0)
 
 
@@ -186,15 +187,14 @@ def prioritize_memories(
 # Forgetting sweep
 # ---------------------------------------------------------------------------
 
-def forgetting_sweep(
-    memories: list[Memory], now: datetime
-) -> tuple[list[Memory], list[Memory]]:
+
+def forgetting_sweep(memories: list[Memory], now: datetime) -> tuple[list[Memory], list[Memory]]:
     """
     Split a memory list into (surviving, forgotten).
     Does NOT mutate the input list — the caller replaces agent.memories.
     """
     surviving: list[Memory] = []
-    forgotten:  list[Memory] = []
+    forgotten: list[Memory] = []
     for mem in memories:
         if is_forgotten(mem, now):
             forgotten.append(mem)

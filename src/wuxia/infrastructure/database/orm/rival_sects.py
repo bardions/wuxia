@@ -1,8 +1,10 @@
 """ORM models for AI rival sects and inter-sect events."""
+
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Float, ForeignKey, Integer, String, Text, Enum as PgEnum
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy import Float, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,7 +52,10 @@ class InterSectRelationORM(Base):
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     rival_sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("rival_sects.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("rival_sects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     disposition: Mapped[RivalSectDisposition] = mapped_column(
         PgEnum(
@@ -81,7 +86,10 @@ class RivalSectDailyEventORM(Base):
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
     rival_sect_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("rival_sects.id", ondelete="CASCADE"), nullable=False, index=True
+        UUID(as_uuid=True),
+        ForeignKey("rival_sects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     event_type: Mapped[RivalSectEventType] = mapped_column(
         PgEnum(

@@ -1,19 +1,20 @@
 """Skill master catalogue ORM model."""
-import uuid
-from sqlalchemy import String, Text, Integer, Enum as PgEnum
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
 
-from wuxia.infrastructure.database.base import Base
+import uuid
+
+from sqlalchemy import Enum as PgEnum
+from sqlalchemy import Integer, String, Text
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from wuxia.domain.agents.models import SkillCategory
+from wuxia.infrastructure.database.base import Base
 
 
 class SkillORM(Base):
     __tablename__ = "skills"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     category: Mapped[SkillCategory] = mapped_column(
         PgEnum(

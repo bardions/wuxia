@@ -454,8 +454,7 @@ async def update_sect_name(
             raise ApiError(
                 code="SECT_NAME_EXISTS",
                 message=(
-                    f"A sect named '{clean_name}' already exists. "
-                    "Please choose a different name."
+                    f"A sect named '{clean_name}' already exists. Please choose a different name."
                 ),
                 status=409,
             )

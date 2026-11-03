@@ -7,6 +7,7 @@ pure domain simulation loop from infrastructure I/O.
 The domain depends on these abstractions.
 Infrastructure implements them.
 """
+
 from abc import ABC, abstractmethod
 
 from wuxia.domain.agents.actions import Action, ActionResult

@@ -1,17 +1,18 @@
 """Application service for rival sect interactions, feud resolution, and event emission."""
+
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.core.exceptions import DomainError
-from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.events.models import EventParticipantRole
 from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sect.rival_sects import (
     FeudResolution,
-    RivalSectEventType,
     create_feud_resolution_daily_event,
     create_feud_resolution_event,
     resolve_feud_outcome,
@@ -65,8 +66,14 @@ class RivalSectService:
         espionage_pressure = relation.espionage_pressure if relation else 0.8
         competition_focus = relation.competition_focus if relation else 0.8
 
-        player_tier = player_sect.tier if isinstance(player_sect.tier, SectTier) else SectTier(player_sect.tier)
-        rival_tier = rival_sect.tier if isinstance(rival_sect.tier, SectTier) else SectTier(rival_sect.tier)
+        player_tier = (
+            player_sect.tier
+            if isinstance(player_sect.tier, SectTier)
+            else SectTier(player_sect.tier)
+        )
+        rival_tier = (
+            rival_sect.tier if isinstance(rival_sect.tier, SectTier) else SectTier(rival_sect.tier)
+        )
 
         player_recognition = float(getattr(player_sect, "momentum_current", 50.0))
         rival_recognition = 50.0

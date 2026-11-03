@@ -1,4 +1,5 @@
 """Production memory materialization from event hooks into durable ORM rows."""
+
 from __future__ import annotations
 
 import hashlib

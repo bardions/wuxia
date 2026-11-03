@@ -1,4 +1,5 @@
 """Idempotent persistence and visibility-scoped reads for historical sites."""
+
 from __future__ import annotations
 
 import uuid

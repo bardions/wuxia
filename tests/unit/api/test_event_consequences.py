@@ -14,8 +14,13 @@ from wuxia.domain.events.models import EventType
 async def test_exact_event_read_scopes_owner_and_returns_recorded_sources():
     event_id, sect_id, owner_id = uuid4(), uuid4(), uuid4()
     event = SimpleNamespace(
-        id=event_id, sect_id=sect_id, event_type=EventType.TRAINING,
-        severity=0.2, occurred_at=datetime.now(UTC), participants=[], story_id=None,
+        id=event_id,
+        sect_id=sect_id,
+        event_type=EventType.TRAINING,
+        severity=0.2,
+        occurred_at=datetime.now(UTC),
+        participants=[],
+        story_id=None,
         context={"source_event_id": "not-a-uuid"},
     )
     session = AsyncMock()
@@ -24,7 +29,9 @@ async def test_exact_event_read_scopes_owner_and_returns_recorded_sources():
     session.scalars.return_value = empty
     session.execute.return_value = empty
     result = await get_event_consequences(
-        event_id=event_id, session=session, principal=SimpleNamespace(player_id=owner_id),
+        event_id=event_id,
+        session=session,
+        principal=SimpleNamespace(player_id=owner_id),
     )
     owner_query = session.scalar.call_args.args[0]
     assert owner_id in owner_query.compile().params.values()
@@ -46,7 +53,9 @@ async def test_missing_or_foreign_event_stops_before_reading_consequences():
     session.scalar.return_value = None
     with pytest.raises(ApiError):
         await get_event_consequences(
-            event_id=uuid4(), session=session, principal=SimpleNamespace(player_id=uuid4()),
+            event_id=uuid4(),
+            session=session,
+            principal=SimpleNamespace(player_id=uuid4()),
         )
     session.scalars.assert_not_called()
     session.execute.assert_not_called()

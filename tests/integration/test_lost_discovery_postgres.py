@@ -1,4 +1,5 @@
 """PostgreSQL replay tests for evidence-backed lost discovery lifecycle."""
+
 from __future__ import annotations
 
 import os
@@ -21,22 +22,20 @@ from wuxia.domain.event_sourcing.events import (
     DiscoveryFragmentRecordedEvent,
     DiscoveryHypothesisEvent,
     DiscoveryMilestoneEvent,
-    DiscoveryRediscoveredEvent,
     DiscoveryRecoveryEvidenceEvent,
+    DiscoveryRediscoveredEvent,
     EventMetadata,
 )
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
-from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.lost_discoveries import (
     DiscoveryFragmentORM,
     DiscoveryTransitionORM,
-    LostDiscoveryORM,
     RecoveryEvidenceORM,
 )
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
-from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
@@ -261,31 +260,43 @@ async def test_discovery_can_be_forgotten_fragmented_and_rediscovered_with_evide
 
     assert rediscovered.to_state is DiscoveryLifecycleState.REDISCOVERED
     assert len(rediscovered.recovery_evidence_ids) == 1
-    assert await service.transition(
-        discovery_id=discovery_id,
-        source_event_id=rediscovery_source,
-        to_state=DiscoveryLifecycleState.REDISCOVERED,
-    ) == rediscovered
+    assert (
+        await service.transition(
+            discovery_id=discovery_id,
+            source_event_id=rediscovery_source,
+            to_state=DiscoveryLifecycleState.REDISCOVERED,
+        )
+        == rediscovered
+    )
     await session.commit()
 
     await session.refresh(discovery)
     assert discovery.lifecycle_state == DiscoveryLifecycleState.REDISCOVERED.value
     assert discovery.version == 7
-    assert await session.scalar(
-        select(func.count()).select_from(DiscoveryTransitionORM).where(
-            DiscoveryTransitionORM.discovery_id == discovery.id
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(DiscoveryTransitionORM)
+            .where(DiscoveryTransitionORM.discovery_id == discovery.id)
         )
-    ) == 7
-    assert await session.scalar(
-        select(func.count()).select_from(RecoveryEvidenceORM).where(
-            RecoveryEvidenceORM.discovery_id == discovery.id
+        == 7
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(RecoveryEvidenceORM)
+            .where(RecoveryEvidenceORM.discovery_id == discovery.id)
         )
-    ) == 1
-    assert await session.scalar(
-        select(func.count()).select_from(EventOutboxORM).where(
-            EventOutboxORM.event_id == rediscovered.id
+        == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(EventOutboxORM)
+            .where(EventOutboxORM.event_id == rediscovered.id)
         )
-    ) == 1
+        == 1
+    )
     assert current_source_id != original_event_id
 
 
@@ -326,11 +337,13 @@ async def test_rediscovery_without_evidence_is_rejected_and_not_persisted(sessio
         )
         facts = {"discovery_id": str(discovery_id), "to_state": state.value}
         if state is DiscoveryLifecycleState.FRAGMENTED:
-            facts["fragments"] = [{
-                "fragment_key": "map-piece",
-                "fragment_kind": "chart",
-                "structured_content": {"map_id": "map-9", "verified": True},
-            }]
+            facts["fragments"] = [
+                {
+                    "fragment_key": "map-piece",
+                    "fragment_kind": "chart",
+                    "structured_content": {"map_id": "map-9", "verified": True},
+                }
+            ]
         event_id = await _append_source(
             factory,
             event_class=event_class,
@@ -363,9 +376,14 @@ async def test_rediscovery_without_evidence_is_rejected_and_not_persisted(sessio
             to_state=DiscoveryLifecycleState.REDISCOVERED,
         )
     await session.rollback()
-    assert await session.scalar(
-        select(func.count()).select_from(DiscoveryTransitionORM).where(
-            DiscoveryTransitionORM.discovery_id == discovery_id,
-            DiscoveryTransitionORM.to_state == DiscoveryLifecycleState.REDISCOVERED.value,
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(DiscoveryTransitionORM)
+            .where(
+                DiscoveryTransitionORM.discovery_id == discovery_id,
+                DiscoveryTransitionORM.to_state == DiscoveryLifecycleState.REDISCOVERED.value,
+            )
         )
-    ) == 0
+        == 0
+    )

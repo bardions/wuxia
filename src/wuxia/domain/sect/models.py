@@ -8,6 +8,7 @@ Qi state       : Embedded on Sect (qi_current, qi_lifetime_total, qi_last_update
 Ownership rule : Only Sect mutates its own Buildings and Qi state.
                  Agents are a separate aggregate referenced by ID only.
 """
+
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -29,10 +30,11 @@ def _utc_now() -> datetime:
 # Enumerations
 # ---------------------------------------------------------------------------
 
+
 class SectTier(StrEnum):
-    MORTAL   = "mortal"
-    EARTH    = "earth"
-    SKY      = "sky"
+    MORTAL = "mortal"
+    EARTH = "earth"
+    SKY = "sky"
     IMMORTAL = "immortal"
 
 
@@ -154,29 +156,31 @@ class SectIdentitySummary:
 
 
 class BuildingType(StrEnum):
-    TRAINING_HALL      = "training_hall"
+    TRAINING_HALL = "training_hall"
     MEDITATION_CHAMBER = "meditation_chamber"
-    LIBRARY            = "library"
-    FORGE              = "forge"
-    GARDEN             = "garden"
-    TREASURY           = "treasury"
+    LIBRARY = "library"
+    FORGE = "forge"
+    GARDEN = "garden"
+    TREASURY = "treasury"
 
 
 # ---------------------------------------------------------------------------
 # Child entity
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class Building:
     """A physical structure inside the sect. Owned by Sect."""
-    id:                 uuid.UUID
-    sect_id:            uuid.UUID
-    name:               str
-    building_type:      BuildingType
-    level:              int
+
+    id: uuid.UUID
+    sect_id: uuid.UUID
+    name: str
+    building_type: BuildingType
+    level: int
     qi_cost_to_upgrade: float
-    is_active:          bool
-    built_at:           datetime
+    is_active: bool
+    built_at: datetime
 
 
 # ---------------------------------------------------------------------------
@@ -195,21 +199,24 @@ class Sect:
     All Qi mutations must go through the methods below.
     Buildings are owned child entities — add/remove via this root.
     """
-    id:                uuid.UUID
-    player_id:         uuid.UUID
-    name:              str
-    tier:              SectTier
-    qi_current:        float
+
+    id: uuid.UUID
+    player_id: uuid.UUID
+    name: str
+    tier: SectTier
+    qi_current: float
     qi_lifetime_total: float
-    qi_last_updated:   datetime
-    created_at:        datetime
-    buildings:         list[Building] = field(default_factory=list)
-    momentum_current:  float = 0.0
-    momentum_cap:      float = 100.0
+    qi_last_updated: datetime
+    created_at: datetime
+    buildings: list[Building] = field(default_factory=list)
+    momentum_current: float = 0.0
+    momentum_cap: float = 100.0
     momentum_last_updated: datetime | None = None
     specialization: SectSpecialization = SectSpecialization.BALANCED
     specialization_tier: SectSpecializationTier = SectSpecializationTier.FOUNDER
-    specialization_history: list[tuple[SectSpecialization, datetime, str | None]] = field(default_factory=list)
+    specialization_history: list[tuple[SectSpecialization, datetime, str | None]] = field(
+        default_factory=list
+    )
     mastery_states: dict[SectMasteryKind, SectMasteryState] = field(default_factory=dict)
     identity_summary: SectIdentitySummary = field(default_factory=SectIdentitySummary)
 
@@ -219,18 +226,17 @@ class Sect:
         """Credit raw Qi from a player activity."""
         if amount < 0:
             raise DomainError("Qi amount must be non-negative.")
-        self.qi_current        = round(self.qi_current + amount, 4)
+        self.qi_current = round(self.qi_current + amount, 4)
         self.qi_lifetime_total = round(self.qi_lifetime_total + amount, 4)
-        self.qi_last_updated   = _utc_now()
+        self.qi_last_updated = _utc_now()
 
     def spend_qi(self, amount: float) -> None:
         """Debit Qi for a sect operation. Raises InsufficientQiError if low."""
         if self.qi_current < amount:
             raise InsufficientQiError(
-                f"Sect '{self.name}' has {self.qi_current:.2f} Qi "
-                f"but {amount:.2f} was requested."
+                f"Sect '{self.name}' has {self.qi_current:.2f} Qi but {amount:.2f} was requested."
             )
-        self.qi_current      = round(self.qi_current - amount, 4)
+        self.qi_current = round(self.qi_current - amount, 4)
         self.qi_last_updated = _utc_now()
 
     def apply_decay(self, elapsed_seconds: float, rate: float = _QI_DECAY_RATE) -> None:
@@ -239,7 +245,7 @@ class Sect:
         Call once per simulation tick with real elapsed wall-clock seconds.
         """
         decayed = self.qi_current * math.exp(-rate * elapsed_seconds)
-        self.qi_current      = round(max(decayed, 0.0), 4)
+        self.qi_current = round(max(decayed, 0.0), 4)
         self.qi_last_updated = _utc_now()
 
     # --- Momentum state ---------------------------------------------------
@@ -290,7 +296,10 @@ class Sect:
         reason: str | None = None,
     ) -> SectSpecialization:
         """Apply a specialization change only when the sect has enough historical evidence."""
-        if self.current_specialization_evidence() <= 0 and self.specialization == SectSpecialization.BALANCED:
+        if (
+            self.current_specialization_evidence() <= 0
+            and self.specialization == SectSpecialization.BALANCED
+        ):
             raise DomainError(
                 "Sect specialization change requires prior specialization history or clear evidence. "
                 "Choose a specialization first and build identity through events and relationships."
@@ -395,7 +404,9 @@ class Sect:
         reinforcement_deltas: dict[SectMasteryKind, float] | None = None,
     ) -> SectIdentitySummary:
         timestamp = now or _utc_now()
-        return self._update_identity_summary(timestamp, reinforcement_deltas=reinforcement_deltas or {})
+        return self._update_identity_summary(
+            timestamp, reinforcement_deltas=reinforcement_deltas or {}
+        )
 
     def _stage_for_mastery_score(self, score: float) -> SectEvolutionStage:
         if score >= 80.0:
@@ -425,13 +436,11 @@ class Sect:
         *,
         reinforcement_deltas: dict[SectMasteryKind, float],
     ) -> SectIdentitySummary:
-        tradition_scores = self._build_tradition_scores(now, reinforcement_deltas=reinforcement_deltas)
+        tradition_scores = self._build_tradition_scores(
+            now, reinforcement_deltas=reinforcement_deltas
+        )
         active = sorted(
-            (
-                state.kind
-                for state in self.mastery_states.values()
-                if state.score >= 20.0
-            ),
+            (state.kind for state in self.mastery_states.values() if state.score >= 20.0),
             key=lambda mastery: (
                 tradition_scores.get(mastery, 0.0),
                 self.mastery_states[mastery].score,
@@ -442,12 +451,20 @@ class Sect:
         dominant_masteries = tuple(active)
         composite_support = tuple(active[:2]) if len(active) >= 2 else ()
         composite = self._derive_composite_identity(list(composite_support))
-        composite_stage = self._composite_stage(composite_support) if composite is not None else SectEvolutionStage.LATENT
-        composite_score = self._composite_tradition_score(
-            composite_support,
-            tradition_scores=tradition_scores,
-            reinforcement_deltas=reinforcement_deltas,
-        ) if composite is not None else 0.0
+        composite_stage = (
+            self._composite_stage(composite_support)
+            if composite is not None
+            else SectEvolutionStage.LATENT
+        )
+        composite_score = (
+            self._composite_tradition_score(
+                composite_support,
+                tradition_scores=tradition_scores,
+                reinforcement_deltas=reinforcement_deltas,
+            )
+            if composite is not None
+            else 0.0
+        )
 
         identity_key: str | None = None
         identity_kind: SectIdentityKind | None = None
@@ -464,16 +481,20 @@ class Sect:
 
             if (
                 composite is not None
-                and self._evolution_stage_rank(composite_stage) >= self._evolution_stage_rank(SectEvolutionStage.STRONG)
+                and self._evolution_stage_rank(composite_stage)
+                >= self._evolution_stage_rank(SectEvolutionStage.STRONG)
                 and (
                     composite_score >= primary_score + 4.0
                     or (
-                        self._evolution_stage_rank(composite_stage) >= self._evolution_stage_rank(SectEvolutionStage.DISCOVERED)
+                        self._evolution_stage_rank(composite_stage)
+                        >= self._evolution_stage_rank(SectEvolutionStage.DISCOVERED)
                         and composite_score >= primary_score - 2.0
                     )
                 )
             ):
-                identity_key = f"composite:{':'.join(mastery.value for mastery in composite_support)}"
+                identity_key = (
+                    f"composite:{':'.join(mastery.value for mastery in composite_support)}"
+                )
                 identity_kind = SectIdentityKind.COMPOSITE
                 support_masteries = composite_support
                 tradition_score = composite_score
@@ -533,7 +554,17 @@ class Sect:
             }[state.stage]
             opposition_penalty = min(10.0, self._highest_opposed_score(mastery) * 0.20)
             tradition_scores[mastery] = round(
-                max(0.0, min(100.0, state.score + recent_bonus + recency_bonus + stage_bonus - opposition_penalty)),
+                max(
+                    0.0,
+                    min(
+                        100.0,
+                        state.score
+                        + recent_bonus
+                        + recency_bonus
+                        + stage_bonus
+                        - opposition_penalty,
+                    ),
+                ),
                 4,
             )
         return tradition_scores
@@ -559,9 +590,18 @@ class Sect:
             SectMasteryKind.BEAST: (SectMasteryKind.SCHOLAR,),
             SectMasteryKind.FIRE: (SectMasteryKind.DEFENSE,),
         }
-        return max((self.mastery_states.get(item).score for item in opposed.get(mastery, ()) if item in self.mastery_states), default=0.0)
+        return max(
+            (
+                self.mastery_states.get(item).score
+                for item in opposed.get(mastery, ())
+                if item in self.mastery_states
+            ),
+            default=0.0,
+        )
 
-    def _composite_stage(self, support_masteries: tuple[SectMasteryKind, ...]) -> SectEvolutionStage:
+    def _composite_stage(
+        self, support_masteries: tuple[SectMasteryKind, ...]
+    ) -> SectEvolutionStage:
         if len(support_masteries) < 2:
             return SectEvolutionStage.LATENT
         ranked = sorted(
@@ -583,7 +623,10 @@ class Sect:
         first_state = self.mastery_states[first]
         second_state = self.mastery_states[second]
         balance_bonus = max(0.0, 12.0 - 0.5 * abs(first_state.score - second_state.score))
-        recent_pair_bonus = min(8.0, 0.20 * min(reinforcement_deltas.get(first, 0.0), reinforcement_deltas.get(second, 0.0)))
+        recent_pair_bonus = min(
+            8.0,
+            0.20 * min(reinforcement_deltas.get(first, 0.0), reinforcement_deltas.get(second, 0.0)),
+        )
         pair_stage_bonus = 0.0
         composite_stage = self._composite_stage(support_masteries)
         if composite_stage == SectEvolutionStage.STRONG:
@@ -648,9 +691,7 @@ class Sect:
 
     def add_building(self, building: Building) -> None:
         if any(b.name == building.name for b in self.buildings):
-            raise DomainError(
-                f"Sect '{self.name}' already has a building named '{building.name}'."
-            )
+            raise DomainError(f"Sect '{self.name}' already has a building named '{building.name}'.")
         self.buildings.append(building)
 
     def upgrade_building(self, building_id: uuid.UUID) -> Building:

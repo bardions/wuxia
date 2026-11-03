@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Bell, Check, ChevronLeft, ChevronRight, EyeOff, X } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
@@ -17,6 +17,7 @@ import {
 } from "@/lib/hooks";
 import type { Notification } from "@/lib/types";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import { createSearchStateHref } from "@/lib/url-search-state";
 
 const PAGE_SIZE = 25;
 
@@ -93,10 +94,17 @@ function NotificationItem({
 
 export function NotificationsScreen() {
   const isOnline = useOnlineStatus();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [page, setPage] = useState(1);
-  const [includeDismissed, setIncludeDismissed] = useState(false);
+  const requestedPage = Number(searchParams.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const includeDismissed = searchParams.get("includeDismissed") === "1";
   const deepLinkedEventId = searchParams.get("event");
+  const updateSearchState = (updates: Record<string, string | null>, navigation: "push" | "replace" = "replace") => {
+    const href = createSearchStateHref(pathname, searchParams, updates);
+    if (navigation === "push") window.history.pushState(null, "", href);
+    else window.history.replaceState(null, "", href);
+  };
   const notifications = useNotificationsPage({ page, pageSize: PAGE_SIZE, includeDismissed });
   const summary = useNotificationSummary();
   const mutation = useSetNotificationState();
@@ -166,7 +174,7 @@ export function NotificationsScreen() {
       {!isOnline && <AsyncStateNotice kind="offline" message="Notification updates are unavailable offline." />}
 
       {featuredNotification && (
-        <section className="mb-6 rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(29,25,19,0.96),rgba(18,22,24,0.96))] p-5 shadow-sm">
+        <section className="ink-surface mb-6 rounded-2xl border border-[rgba(217,160,91,0.35)] bg-[linear-gradient(135deg,rgba(29,25,19,0.96),rgba(18,22,24,0.96))] p-5 shadow-sm">
           <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Consequence loop</p>
           <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">{featuredNotification.headline}</h2>
           <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{featuredNotification.summary}</p>
@@ -217,8 +225,10 @@ export function NotificationsScreen() {
             intent="outline"
             size="sm"
             onClick={() => {
-              setPage(1);
-              setIncludeDismissed((value) => !value);
+              updateSearchState({
+                page: null,
+                includeDismissed: includeDismissed ? null : "1",
+              }, "push");
             }}
           >
             {includeDismissed ? "Hide dismissed" : "Show dismissed"}
@@ -226,7 +236,7 @@ export function NotificationsScreen() {
           <Button
             intent="outline"
             size="sm"
-            onClick={() => setPage((current) => Math.max(1, current - 1))}
+            onClick={() => updateSearchState({ page: page <= 2 ? null : String(page - 1) }, "push")}
             disabled={page === 1 || notifications.isFetching}
           >
             <ChevronLeft className="h-3.5 w-3.5" /> Previous
@@ -234,7 +244,7 @@ export function NotificationsScreen() {
           <Button
             intent="outline"
             size="sm"
-            onClick={() => setPage((current) => current + 1)}
+            onClick={() => updateSearchState({ page: String(page + 1) }, "push")}
             disabled={!canGoNext || notifications.isFetching}
           >
             Next <ChevronRight className="h-3.5 w-3.5" />

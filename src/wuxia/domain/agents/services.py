@@ -7,6 +7,7 @@ Rules:
   - Domain services may call aggregate methods.
   - They must not import from infrastructure or api layers.
 """
+
 import uuid
 from datetime import datetime
 
@@ -68,6 +69,7 @@ def initialise_relationship(
     The caller is responsible for creating the reciprocal row on the target.
     """
     from wuxia.domain.agents.relationship_rules import score_for_type
+
     rel = Relationship(
         id=uuid.uuid4(),
         target_agent_id=target_agent_id,

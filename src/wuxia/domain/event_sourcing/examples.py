@@ -1,4 +1,5 @@
 """Runnable examples for event sourcing in Chronicles of the Unknown."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -6,8 +7,8 @@ from wuxia.domain.event_sourcing.engine import EventSourcingEngine, register_han
 from wuxia.domain.event_sourcing.events import (
     BreakthroughEvent,
     ConflictEvent,
-    EventMetadata,
     EventKind,
+    EventMetadata,
     ExplorationEvent,
     InvestigationEvent,
     PromotionEvent,
@@ -55,12 +56,29 @@ async def run_example() -> ProjectionState:
     register_handlers(bus, handlers)
 
     events = [
-        TrainingEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"skill": "sword", "xp": 25}),
-        ExplorationEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"zone": "jade-forest", "findings": ["herbs"]}),
-        ConflictEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"target_agent_id": str(uuid.uuid4()), "outcome": "stalemate"}),
-        PromotionEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"from": "outer-disciple", "to": "inner-disciple"}),
-        BreakthroughEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"from": "foundation", "to": "core_formation"}),
-        InvestigationEvent(meta=_meta(stream_id, actor_id, sect_id), payload={"case": "missing-qi-scroll", "evidence": 3}),
+        TrainingEvent(
+            meta=_meta(stream_id, actor_id, sect_id), payload={"skill": "sword", "xp": 25}
+        ),
+        ExplorationEvent(
+            meta=_meta(stream_id, actor_id, sect_id),
+            payload={"zone": "jade-forest", "findings": ["herbs"]},
+        ),
+        ConflictEvent(
+            meta=_meta(stream_id, actor_id, sect_id),
+            payload={"target_agent_id": str(uuid.uuid4()), "outcome": "stalemate"},
+        ),
+        PromotionEvent(
+            meta=_meta(stream_id, actor_id, sect_id),
+            payload={"from": "outer-disciple", "to": "inner-disciple"},
+        ),
+        BreakthroughEvent(
+            meta=_meta(stream_id, actor_id, sect_id),
+            payload={"from": "foundation", "to": "core_formation"},
+        ),
+        InvestigationEvent(
+            meta=_meta(stream_id, actor_id, sect_id),
+            payload={"case": "missing-qi-scroll", "evidence": 3},
+        ),
     ]
 
     await engine.append_many_and_publish(events)

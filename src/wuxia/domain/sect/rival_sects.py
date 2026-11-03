@@ -1,4 +1,5 @@
 """Rival sect domain models and deterministic daily interaction rules."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -150,13 +151,27 @@ def resolve_feud_outcome(
     if recognition_delta >= 18 and pressure >= 0.7 and event_severity >= 0.8:
         outcome = "public_win"
         prestige_gain = round(
-            max(8.0, (recognition_delta * 0.75) + (event_severity * 18.0) + (pressure * 12.0) + (tier_delta * 2.5)),
+            max(
+                8.0,
+                (recognition_delta * 0.75)
+                + (event_severity * 18.0)
+                + (pressure * 12.0)
+                + (tier_delta * 2.5),
+            ),
             2,
         )
     elif recognition_delta <= -18 and pressure >= 0.7 and event_severity >= 0.75:
         outcome = "public_loss"
         prestige_gain = round(
-            min(-8.0, -((abs(recognition_delta) * 0.65) + (event_severity * 14.0) + (pressure * 10.0) + (abs(tier_delta) * 2.0))),
+            min(
+                -8.0,
+                -(
+                    (abs(recognition_delta) * 0.65)
+                    + (event_severity * 14.0)
+                    + (pressure * 10.0)
+                    + (abs(tier_delta) * 2.0)
+                ),
+            ),
             2,
         )
     elif abs(recognition_delta) <= 12 and pressure >= 0.6:
@@ -164,7 +179,9 @@ def resolve_feud_outcome(
         prestige_gain = round((event_severity * 8.0) + (pressure * 6.0), 2)
     else:
         outcome = "long_feud"
-        prestige_gain = round(max(4.0, (event_severity * 10.0) + (pressure * 8.0) + (abs(recognition_delta) * 0.2)), 2)
+        prestige_gain = round(
+            max(4.0, (event_severity * 10.0) + (pressure * 8.0) + (abs(recognition_delta) * 0.2)), 2
+        )
 
     elder_progression_chance = min(
         0.98,
@@ -394,13 +411,18 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.DIPLOMACY,
                 severity=severity,
                 headline=f"{rival_sect.name} sends an envoy",
-                summary="A diplomatic exchange tests whether rivalry can be softened without yielding advantage.",
+                summary=(
+                    'A diplomatic exchange tests whether rivalry can be softened '
+                    'without yielding advantage.'
+                ),
                 payload={"trust_score": relation.trust_score, "doctrine": rival_sect.doctrine},
                 occurred_at=now,
             )
         )
 
-    trade_signal = ((relation.trade_openness + rival_sect.commerce) / 2.0) + min(sect_qi_current / 5000.0, 0.35)
+    trade_signal = ((relation.trade_openness + rival_sect.commerce) / 2.0) + min(
+        sect_qi_current / 5000.0, 0.35
+    )
     if trade_signal >= 0.65:
         severity = round(min(0.3 + trade_signal * 0.35, 0.78), 2)
         events.append(
@@ -411,8 +433,14 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.TRADE,
                 severity=severity,
                 headline=f"{rival_sect.name} opens a trade exchange",
-                summary="Caravans, medicines, and manuals move under careful watch as both sects seek leverage through commerce.",
-                payload={"commerce": rival_sect.commerce, "qi_market_pressure": round(trade_signal, 4)},
+                summary=(
+                    'Caravans, medicines, and manuals move under careful watch as'
+                    ' both sects seek leverage through commerce.'
+                ),
+                payload={
+                    "commerce": rival_sect.commerce,
+                    "qi_market_pressure": round(trade_signal, 4),
+                },
                 occurred_at=now,
             )
         )
@@ -428,8 +456,14 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.ESPIONAGE,
                 severity=severity,
                 headline=f"{rival_sect.name} probes the sect's defenses",
-                summary="Informants, disguised disciples, and hidden buyers test the sect's seams for exploitable weakness.",
-                payload={"cunning": rival_sect.cunning, "espionage_pressure": relation.espionage_pressure},
+                summary=(
+                    'Informants, disguised disciples, and hidden buyers test the '
+                    "sect's seams for exploitable weakness."
+                ),
+                payload={
+                    "cunning": rival_sect.cunning,
+                    "espionage_pressure": relation.espionage_pressure,
+                },
                 occurred_at=now,
             )
         )
@@ -449,7 +483,10 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.COMPETITION,
                 severity=severity,
                 headline=f"{rival_sect.name} issues a public challenge",
-                summary="Prestige is contested through duels, recruitment pressure, and visible tests of sect discipline.",
+                summary=(
+                    'Prestige is contested through duels, recruitment pressure, a'
+                    'nd visible tests of sect discipline.'
+                ),
                 payload={
                     "martial_pressure": rival_sect.martial_pressure,
                     "competition_focus": relation.competition_focus,
@@ -460,7 +497,9 @@ def generate_daily_rival_events(
             )
         )
 
-    retaliation_signal = max(relation.espionage_pressure, relation.competition_focus) + (0.15 if relation.relation_score <= 0 else 0.0)
+    retaliation_signal = max(relation.espionage_pressure, relation.competition_focus) + (
+        0.15 if relation.relation_score <= 0 else 0.0
+    )
     if relation.relation_score <= -20 and retaliation_signal >= 0.55:
         severity = round(min(0.34 + retaliation_signal * 0.48, 0.96), 2)
         events.append(
@@ -471,7 +510,10 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.RETALIATION,
                 severity=severity,
                 headline=f"{rival_sect.name} retaliates against the sect's recent pressure",
-                summary="Covert probes, retaliatory duels, and private accusations now turn rivalry into a visible counter-attack.",
+                summary=(
+                    'Covert probes, retaliatory duels, and private accusations no'
+                    'w turn rivalry into a visible counter-attack.'
+                ),
                 payload={
                     "espionage_pressure": relation.espionage_pressure,
                     "competition_focus": relation.competition_focus,
@@ -481,7 +523,9 @@ def generate_daily_rival_events(
             )
         )
 
-    feud_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.8) + (abs(relation.relation_score) / 110.0)
+    feud_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.8) + (
+        abs(relation.relation_score) / 110.0
+    )
     if relation.relation_score <= -45 and feud_signal >= 0.8:
         severity = round(min(0.42 + feud_signal * 0.45, 0.98), 2)
         events.append(
@@ -492,7 +536,10 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.FEUD,
                 severity=severity,
                 headline=f"A public feud with {rival_sect.name} now defines the sect's daily reputation",
-                summary="The rivalry has moved beyond whispers into a public feud over standing, honor, and doctrine.",
+                summary=(
+                    'The rivalry has moved beyond whispers into a public feud ove'
+                    'r standing, honor, and doctrine.'
+                ),
                 payload={
                     "relation_score": relation.relation_score,
                     "feud_signal": round(feud_signal, 4),
@@ -502,7 +549,9 @@ def generate_daily_rival_events(
             )
         )
 
-    conflict_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.9) + (abs(relation.relation_score) / 90.0)
+    conflict_signal = (max(relation.espionage_pressure, relation.competition_focus) * 0.9) + (
+        abs(relation.relation_score) / 90.0
+    )
     if relation.relation_score <= -65 and conflict_signal >= 0.9:
         severity = round(min(0.5 + conflict_signal * 0.42, 0.99), 2)
         events.append(
@@ -513,7 +562,10 @@ def generate_daily_rival_events(
                 event_type=RivalSectEventType.CONFLICT,
                 severity=severity,
                 headline=f"The rivalry with {rival_sect.name} now erupts into a sect-wide conflict",
-                summary="Long-standing hostility, public embarrassment, and retaliatory pressure now push the feud into open structural conflict.",
+                summary=(
+                    'Long-standing hostility, public embarrassment, and retaliato'
+                    'ry pressure now push the feud into open structural conflict.'
+                ),
                 payload={
                     "relation_score": relation.relation_score,
                     "conflict_signal": round(conflict_signal, 4),
@@ -561,7 +613,10 @@ def generate_agent_interactions(event: RivalSectDailyEvent) -> list[AgentInterac
         ),
         RivalSectEventType.CONFLICT: (
             AgentInteractionType.TOURNAMENT_DUEL,
-            "Mobilize the sect's strongest champions and public leadership to contain a wider conflict",
+            (
+                "Mobilize the sect's strongest champions and public leadershi"
+                'p to contain a wider conflict'
+            ),
             1.0,
         ),
     }

@@ -1,4 +1,5 @@
 """Admin endpoints for event replay and outbox operations."""
+
 from __future__ import annotations
 
 import uuid
@@ -8,7 +9,7 @@ from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from wuxia.api.dependencies import AdminGuard, CurrentPrincipal, DB, EventAdminSvc, MetricsSvc
+from wuxia.api.dependencies import DB, AdminGuard, CurrentPrincipal, EventAdminSvc, MetricsSvc
 from wuxia.application.player_mutation_replay_service import PlayerMutationReplayService
 from wuxia.core.api_errors import ApiError
 from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
@@ -376,7 +377,9 @@ async def sect_evolution_trend(
     return [SectEvolutionTrendPointResponse.model_validate(point) for point in points]
 
 
-@router.get("/metrics/sect-evolution-by-sect", response_model=list[SectEvolutionSectSummaryResponse])
+@router.get(
+    "/metrics/sect-evolution-by-sect", response_model=list[SectEvolutionSectSummaryResponse]
+)
 async def sect_evolution_by_sect(
     _: CurrentPrincipal,
     __: AdminGuard,
@@ -392,11 +395,15 @@ async def sect_evolution_by_sect(
             status=400,
             details={"start_date": start_date.isoformat(), "end_date": end_date.isoformat()},
         )
-    rows = await service.sect_evolution_by_sect(start_date=start_date, end_date=end_date, limit=limit)
+    rows = await service.sect_evolution_by_sect(
+        start_date=start_date, end_date=end_date, limit=limit
+    )
     return [SectEvolutionSectSummaryResponse.model_validate(row) for row in rows]
 
 
-@router.get("/metrics/sect-evolution-dashboard", response_model=SectEvolutionDashboardSummaryResponse)
+@router.get(
+    "/metrics/sect-evolution-dashboard", response_model=SectEvolutionDashboardSummaryResponse
+)
 async def sect_evolution_dashboard(
     _: CurrentPrincipal,
     __: AdminGuard,
@@ -425,8 +432,13 @@ async def sect_evolution_dashboard(
         total_drifts=summary.total_drifts,
         total_composite_reveals=summary.total_composite_reveals,
         auth_abuse_counters=AuthAbuseCountersResponse.model_validate(summary.auth_abuse_counters),
-        top_rising_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.top_rising_sects],
-        drifting_sects=[SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.drifting_sects],
+        top_rising_sects=[
+            SectEvolutionSectSummaryResponse.model_validate(item)
+            for item in summary.top_rising_sects
+        ],
+        drifting_sects=[
+            SectEvolutionSectSummaryResponse.model_validate(item) for item in summary.drifting_sects
+        ],
     )
 
 
@@ -483,7 +495,9 @@ async def operational_dashboard(
         action_submitted_players=getattr(dashboard, "action_submitted_players", 0),
         historical_sites_viewed_players=getattr(dashboard, "historical_sites_viewed_players", 0),
         expeditions_submitted_players=getattr(dashboard, "expeditions_submitted_players", 0),
-        expedition_results_viewed_players=getattr(dashboard, "expedition_results_viewed_players", 0),
+        expedition_results_viewed_players=getattr(
+            dashboard, "expedition_results_viewed_players", 0
+        ),
         storyteller_fallbacks=getattr(dashboard, "storyteller_fallbacks", 0),
         storyteller_failures=getattr(dashboard, "storyteller_failures", 0),
         chronicle_open_players=getattr(dashboard, "chronicle_open_players", 0),
