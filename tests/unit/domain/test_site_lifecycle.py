@@ -2,6 +2,7 @@ import uuid
 
 import pytest
 
+from wuxia.domain.event_sourcing.events import RECORD_REVIEW_EVENT_KINDS
 from wuxia.domain.sites.lifecycle import (
     HistoricalSite,
     SiteEvolution,
@@ -103,6 +104,29 @@ def test_expedition_and_unverified_discovery_cannot_originate_a_site():
 
     assert expedition.rejection is SiteOriginRejection.SOURCE_KIND_MISMATCH
     assert unverified.rejection is SiteOriginRejection.INSUFFICIENT_SOURCE_FACTS
+
+
+def test_review_lifecycle_events_cannot_originate_sites():
+    decisions = [
+        SiteLifecycle.evaluate_origin(
+            SiteOriginFacts(
+                source_event_id=uuid.uuid4(),
+                source_event_kind=event_kind.value,
+                family=SiteOriginFamily.DISCOVERY,
+                subject_id=uuid.uuid4(),
+                region_id=uuid.uuid4(),
+                origin_sect_id=uuid.uuid4(),
+                visibility_scope=VisibilityScope.PRIVATE,
+                source_facts={"verification_state": "verified"},
+            )
+        )
+        for event_kind in RECORD_REVIEW_EVENT_KINDS
+    ]
+
+    assert all(
+        decision.rejection is SiteOriginRejection.SOURCE_KIND_MISMATCH
+        for decision in decisions
+    )
 
 
 def test_evolution_ids_are_stable_and_invalid_transitions_are_rejected():

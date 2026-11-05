@@ -1,8 +1,8 @@
 # Figma AI Feature Brief: Chronicles of the Unknown
 
-**Purpose:** Describe what the product lets a player do and what each feature must communicate. This is a behavior and feature-coverage brief, not a visual design specification. Do not propose colors, fonts, illustrations, layout, animation, or a new visual direction from this document.
+**Purpose:** Describe what the product lets a player do and what each feature must communicate. This is a behavior and feature-coverage brief, not a source of visual direction. Figma AI should choose and propose the visual treatment; use this document for emotional, behavioral, and evidence constraints only.
 
-**For Figma AI:** Pair this file with the [Game Vision for Figma AI](game-vision-for-figma-ai.md) for the player fantasy and product purpose, the [Story Prioritization System](story-prioritization-system.md) for a proposed bounded Today story issue, the [Frontend Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md) for product behavior, and the [Frontend Handoff Map](frontend-handoff-map.md) for current routes, components, API reads, mutations, and unsupported states. Story prioritization is a proposal, not current implemented behavior. The owner-approved Figma file, when linked, is the source for existing visual language. Do not assume a repository link grants access to the codebase or Figma file.
+**For Figma AI:** Pair this file with the [Game Vision for Figma AI](game-vision-for-figma-ai.md) for the player fantasy and product purpose, the [Story Prioritization System](story-prioritization-system.md) for the persistent-thread contract, the [Frontend Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md) for product behavior, and the [Frontend Handoff Map](frontend-handoff-map.md) for current routes, components, API reads, mutations, and unsupported states. Current Story Issue sources are explicit relationship-tension threads and successful artifact-recovery expedition outcomes; pending/failed expeditions and generic site/discovery events remain unsupported. Visual direction is yours to determine unless the owner explicitly supplies a reference as a constraint. Do not assume a repository link grants Figma AI access to the codebase or Figma file.
 
 ## Feature Rules
 
@@ -15,7 +15,11 @@
 
 ## Today Story Issue
 
-Use the proposed [Story Prioritization System](story-prioritization-system.md) to represent Today as one main story, 2-5 secondary stories, a bounded set of character updates, and hidden background simulation. These are presentation limits, not simulation limits or current implementation claims. The system defines evidence, selection, diversity, empty-state, and 5-to-500-member scaling rules.
+The [Story Prioritization System](story-prioritization-system.md) defines a persistent-thread read model for post-founding Today. Relationship tensions and successful artifact-recovery expeditions are currently supported sources; it does not replace Arrival, founding Today, or the six-response recap. Other issue sources remain unavailable until their canonical producers are explicitly wired. See the verified [Frontend Handoff Map](frontend-handoff-map.md) for the current boundary.
+
+For Story Issue frames, use an optional Main Story, zero to five Secondary Stories, and zero to eight Character Updates. Never add filler. Keep Background Life out of the visible feed and do not invent aggregates. Preserve Events as canonical and keep every claim linked to returned event/person IDs; use Relationships and Memories only when their explicit structured links support the claim. The snapshot is anchored to the latest committed simulation date while each thread persists across dates. Label synthetic transition data as prototype-only.
+
+Represent successful quiet, partial evidence, stale/read failure, and populated states distinctly. Keep the same bounded hierarchy at 5, 50, and 500 members. Stories are read-only: do not add reactions, ranking controls, story mutations, or AI selection. See the system proposal for the full selection and evidence rules.
 
 ## Current Feature Inventory
 
@@ -27,7 +31,7 @@ Use the proposed [Story Prioritization System](story-prioritization-system.md) t
 | Recovery `/forgot-password` | Preview the future account-recovery entry point. | Current page validates locally only; no reset request is sent. Mark unavailable; never claim an email was sent. |
 | Arrival `/` | Read the server-provisioned founding cast; complete Arrival before opening the first Today response. | Completion is server-confirmed and idempotent. Failure remains retryable; offline completion is disabled. |
 | Today: founding `/` | Understand the canonical scene, involved people, their recorded concerns, one unresolved question, and available responses. Select a person/response, then submit. | Response options and facts come from the event record. Selection is not commitment. Show pending, retryable failure, and only the server-confirmed consequence. No identity/foundation choice. |
-| Today: returning `/` | Review the latest Chronicle/event and choose a useful next step. | Keep Chronicle reading optional. Distinguish missing prose, loading, stale/failed read, and genuinely empty history. Orientation can be dismissed/restored. |
+| Today: returning `/` | Review the relationship-tension Story Issue projection alongside the latest Chronicle/event and choose a useful next step. | Keep current relationship-thread behavior distinct from unsupported future issue sources. Distinguish loading, quiet, stale/failed, and offline states; source links use returned event/person IDs. Orientation can be dismissed/restored. |
 | Founding recap `/` | Review completed responses, participating people, recorded relationship changes, and the final supported question after Chapter 6. | Count only canonical completed founding responses. Link only returned people/events. Missing support stays missing/unavailable. |
 | People `/agents` | Browse sect members and open a person record. | Use persisted roles and facts. Do not infer biography, hierarchy, or bonds from names or roster order. |
 | Person dossier `/agents/[agentId]` | Review authored profile details, bounded memories, event history, relationships, and source threads. | Missing memories or source links remain explicit. Do not imply the bounded memory page is a complete lifetime archive. |
@@ -75,5 +79,6 @@ This feature brief intentionally does not specify appearance. For the selected V
 - Prototype-only interactions explicitly distinguished from real server mutations.
 - Existing component/API owner from the Frontend Handoff Map.
 - Unresolved requirements as questions, not invented defaults.
+- For Story Issue frames, identify the implemented relationship-thread source separately from unimplemented source families; include populated, quiet, partial, unavailable/stale, and sparse/large-roster examples; provide the source event/person IDs used by each synthetic claim.
 
-Visual decisions should be made in the approved Figma source and remain separate from this behavior contract. The first code pilot remains Arrival, founding Today, returning Today, and founding recap, with behavior verified by `npm run test:figma:pilot` in `frontend/`.
+Visual decisions are Figma AI's to make and should be documented separately from this behavior contract. The first code pilot remains Arrival, founding Today, returning Today, and founding recap, with behavior verified by `npm run test:figma:pilot` in `frontend/`.

@@ -30,6 +30,7 @@ from wuxia.domain.agents.actions import (
     challenge,
     forge_alliance,
     meditate,
+    request_record_review,
     rest,
     seek_breakthrough,
     train,
@@ -254,6 +255,7 @@ def decide(
     rng: random.Random | None = None,
     now: datetime | None = None,
     available_actions: frozenset[ActionType] | None = None,
+    priority_actions: tuple[ActionType, ...] = (),
 ) -> Decision:
     """
     Rule-based action selection. No AI.
@@ -276,6 +278,13 @@ def decide(
         jitter = _rng.gauss(0, noise) if noise > 0 else 0.0
         scores[action_type] = round(base + jitter, 4)
 
+    for action_type in priority_actions:
+        if available_actions is not None and action_type not in available_actions:
+            continue
+        action = _build_action(action_type, agent, scores[action_type], evaluation)
+        if action is not None:
+            return Decision(action=action, all_scores=scores)
+
     # Sort deterministically: score DESC, then enum order for ties
     ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
 
@@ -283,7 +292,7 @@ def decide(
     for action_type, score in ranked:
         if available_actions is not None and action_type not in available_actions:
             continue
-        action = _build_action(action_type, agent, score)
+        action = _build_action(action_type, agent, score, evaluation)
         if action is not None:
             return Decision(action=action, all_scores=scores)
 
@@ -294,7 +303,12 @@ def decide(
     )
 
 
-def _build_action(action_type: ActionType, agent: Agent, score: float) -> Action | None:
+def _build_action(
+    action_type: ActionType,
+    agent: Agent,
+    score: float,
+    evaluation: Evaluation,
+) -> Action | None:
     """
     Attempt to construct an Action.  Returns None if prerequisites are unmet.
     (e.g. CHALLENGE needs a rival; TRAIN needs a skill.)
@@ -317,6 +331,32 @@ def _build_action(action_type: ActionType, agent: Agent, score: float) -> Action
             if target is None:
                 return None
             return forge_alliance(agent.id, agent.sect_id, target, score)
+
+        case ActionType.REQUEST_RECORD_REVIEW:
+            stimulus = next(
+                (
+                    item.stimulus
+                    for item in evaluation.scored_stimuli
+                    if item.stimulus.stimulus_type
+                    == StimulusType.FOUNDING_RECORD_REVIEW_PENDING
+                ),
+                None,
+            )
+            if (
+                stimulus is None
+                or stimulus.source_id is None
+                or stimulus.target_id is None
+                or stimulus.related_event_id is None
+            ):
+                return None
+            return request_record_review(
+                agent.id,
+                agent.sect_id,
+                stimulus.target_id,
+                stimulus.source_id,
+                stimulus.related_event_id,
+                score,
+            )
 
         case ActionType.CHALLENGE:
             rival = _best_rival(agent)

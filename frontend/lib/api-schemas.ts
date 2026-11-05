@@ -14,6 +14,7 @@ import type {
   SectActionLifecycle,
   SectActionPreview,
   SectActionResult,
+  StoryIssue,
 } from "./types";
 
 const identifier = z.string().min(1);
@@ -59,6 +60,9 @@ export const EventSchema: z.ZodType<Event> = z.object({
   severity: finiteNumber,
   context: z.record(z.unknown()).optional(),
   occurred_at: timestamp,
+  stream_id: identifier.nullable().optional(),
+  simulation_date: z.string().nullable().optional(),
+  stream_version: z.number().int().nullable().optional(),
   participants: z.array(EventParticipantSchema).optional(),
 }).passthrough();
 
@@ -83,6 +87,7 @@ const RelationshipHistoryEntrySchema: z.ZodType<RelationshipHistoryEntry> = z.ob
   new_type: z.string(),
   story_hook: z.string(),
   occurred_at: timestamp,
+  simulation_date: z.string().nullable().optional(),
 }).passthrough();
 
 const ChronicleEventSchema = z.object({
@@ -123,6 +128,7 @@ const AgentMemorySchema: z.ZodType<AgentMemory> = z.object({
   emotional_weight: finiteNumber,
   event_id: identifier.nullable().optional(),
   source_event_id: identifier.nullable().optional(),
+  simulation_date: z.string().nullable().optional(),
   created_at: timestamp,
 }).passthrough();
 
@@ -138,6 +144,32 @@ export const EventConsequencesSchema: z.ZodType<EventConsequences> = z.object({
   }).passthrough()).optional(),
   journals: z.array(AgentJournalEntrySchema),
   truncated: z.boolean(),
+}).passthrough();
+
+const StoryIssueThreadSchema = z.object({
+  thread_id: identifier,
+  status: z.string(),
+  root_event_id: identifier,
+  source_event_ids: z.array(identifier),
+  participant_ids: z.array(identifier),
+  unresolved_question: z.string().nullable().optional(),
+  unresolved_consequence_event_id: identifier.nullable().optional(),
+  latest_event_id: identifier,
+  latest_event_type: z.string(),
+  occurred_at: timestamp,
+}).passthrough();
+
+export const StoryIssueSchema: z.ZodType<StoryIssue> = z.object({
+  snapshot_id: identifier,
+  policy_version: z.string(),
+  as_of_simulation_date: z.string().nullable().optional(),
+  main_story: StoryIssueThreadSchema.nullable().optional(),
+  secondary_stories: z.array(StoryIssueThreadSchema),
+  character_updates: z.array(z.object({
+    agent_id: identifier,
+    source_event_id: identifier,
+    occurred_at: timestamp,
+  }).passthrough()),
 }).passthrough();
 
 export const SectActionPreviewSchema: z.ZodType<SectActionPreview> = z.object({

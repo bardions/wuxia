@@ -1,5 +1,6 @@
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 import { dedupeRelationshipHistory, deriveAgentRole } from "@/lib/agent-identity";
+import { compareEventChronology } from "@/lib/event-chronology";
 import type { TermTable } from "@/lib/terms";
 
 export type PersonCardModel = {
@@ -44,10 +45,11 @@ export function getPeopleRosterViewModel({
   terms?: Partial<TermTable>;
 }): PeopleRosterViewModel {
   const latestEventByAgent = new Map<string, Event>();
+  const eventsById = new Map(events.map((event) => [event.id, event]));
   for (const event of events) {
     for (const participant of event.participants || []) {
       const current = latestEventByAgent.get(participant.agent_id);
-      if (!current || new Date(event.occurred_at).getTime() > new Date(current.occurred_at).getTime()) {
+      if (!current || compareEventChronology(event, current) > 0) {
         latestEventByAgent.set(participant.agent_id, event);
       }
     }
@@ -55,9 +57,14 @@ export function getPeopleRosterViewModel({
 
   const latestRelationshipByAgent = new Map<string, RelationshipHistoryEntry>();
   for (const relationship of relationships) {
+    const sourceEvent = eventsById.get(relationship.relationship_event_id);
+    if (!sourceEvent) continue;
     for (const agentId of [relationship.source_agent_id, relationship.target_agent_id]) {
       const current = latestRelationshipByAgent.get(agentId);
-      if (!current || new Date(relationship.occurred_at).getTime() > new Date(current.occurred_at).getTime()) {
+      const currentEvent = current
+        ? eventsById.get(current.relationship_event_id)
+        : undefined;
+      if (!currentEvent || compareEventChronology(sourceEvent, currentEvent) > 0) {
         latestRelationshipByAgent.set(agentId, relationship);
       }
     }

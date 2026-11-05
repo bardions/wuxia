@@ -117,6 +117,7 @@ export type AgentMemory = {
   emotional_weight: number;
   event_id?: string | null;
   source_event_id?: string | null;
+  simulation_date?: string | null;
   created_at: string;
 };
 
@@ -138,7 +139,38 @@ export type Event = {
   severity: number;
   context?: Record<string, unknown>;
   occurred_at: string;
+  stream_id?: string | null;
+  simulation_date?: string | null;
+  stream_version?: number | null;
   participants?: { agent_id: string; role: string }[];
+};
+
+export type StoryIssueThread = {
+  thread_id: string;
+  status: string;
+  root_event_id: string;
+  source_event_ids: string[];
+  participant_ids: string[];
+  unresolved_question?: string | null;
+  unresolved_consequence_event_id?: string | null;
+  latest_event_id: string;
+  latest_event_type: string;
+  occurred_at: string;
+};
+
+export type StoryIssueCharacterUpdate = {
+  agent_id: string;
+  source_event_id: string;
+  occurred_at: string;
+};
+
+export type StoryIssue = {
+  snapshot_id: string;
+  policy_version: string;
+  as_of_simulation_date?: string | null;
+  main_story?: StoryIssueThread | null;
+  secondary_stories: StoryIssueThread[];
+  character_updates: StoryIssueCharacterUpdate[];
 };
 
 export type Agent = {
@@ -167,6 +199,7 @@ export type RelationshipHistoryEntry = {
   new_type: string;
   story_hook: string;
   occurred_at: string;
+  simulation_date?: string | null;
 };
 
 export type Notification = {

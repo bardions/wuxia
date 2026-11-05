@@ -7,9 +7,11 @@ import importlib
 import uuid
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.agents.memory_hooks import MemoryHook
+from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 
 
@@ -32,6 +34,13 @@ class MemoryMaterializationService:
     async def upsert_hooks(self, hooks: list[MemoryHook]) -> list[MemoryORM]:
         model_cls = self._model_cls()
         created: list[MemoryORM] = []
+        source_ids = {hook.source_event_id for hook in hooks}
+        source_rows = (
+            await self._session.scalars(
+                select(EventORM).where(EventORM.id.in_(source_ids))
+            )
+        ).all() if source_ids else []
+        simulation_dates = {row.id: row.simulation_date for row in source_rows}
         for hook in hooks:
             memory_id = _memory_row_id(
                 source_event_id=hook.source_event_id,
@@ -52,6 +61,7 @@ class MemoryMaterializationService:
                 importance=hook.importance,
                 emotional_weight=hook.emotional_weight,
                 replay_count=0,
+                simulation_date=simulation_dates.get(hook.source_event_id),
                 timestamp=_naive_utc(hook.timestamp),
                 created_at=_naive_utc(hook.timestamp),
                 expires_at=None,

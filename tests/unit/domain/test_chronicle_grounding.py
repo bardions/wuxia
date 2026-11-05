@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -41,6 +41,7 @@ def event(kind: EventType, who, ctx=None, n: int = 0) -> Event:
         severity=0.5,
         context=ctx or {"summary": "a quiet gate"},
         occurred_at=datetime(2026, 9, 2, tzinfo=UTC),
+        simulation_date=date(2026, 9, 2),
     )
     for person in who:
         e.add_participant(person, EventParticipantRole.INITIATOR)
@@ -308,6 +309,18 @@ def test_an_event_without_a_matching_fact_is_rejected(event_type: EventType, tex
 @pytest.mark.parametrize("event_type, text", UNSUPPORTED_CUES.items())
 def test_the_same_event_is_accepted_once_a_fact_exists(event_type: EventType, text: str) -> None:
     assert kinds(text, facts(events=[event(event_type, [A])])) == set()
+
+
+def test_review_lifecycle_chronology_requires_its_matching_event_type() -> None:
+    review_texts = {
+        EventType.RECORD_REVIEW_REQUESTED: "The claimant requested a review of the record.",
+        EventType.RECORD_REVIEW_COMPLETED: "The review process completed.",
+        EventType.RECORD_REVIEW_BLOCKED: "The review process was blocked.",
+        EventType.RECORD_REVIEW_ABANDONED: "The review process was abandoned.",
+    }
+    for event_type, text in review_texts.items():
+        assert kinds(text, facts(events=[])) == {V.UNKNOWN_EVENT}
+        assert kinds(text, facts(events=[event(event_type, [A])])) == set()
 
 
 def test_event_cues_cover_inflections() -> None:

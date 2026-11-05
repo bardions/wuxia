@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wuxia.application.historical_site_service import HistoricalSiteService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.relationship_service import RelationshipService
+from wuxia.application.story_issue_projection import StoryIssueProjectionService
+from wuxia.application.story_issue_contract import StoryIssueDeclaration
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
     MemoryHook,
@@ -42,6 +44,11 @@ from wuxia.domain.expeditions.ruins import (
     resolve_expedition,
 )
 from wuxia.domain.sect.models import SectMasteryKind
+from wuxia.domain.story_prioritization import (
+    POLICY_VERSION,
+    StoryThreadTransition,
+    canonical_source_thread_id,
+)
 from wuxia.domain.sites.lifecycle import SiteLifecycleState, SiteOriginFamily
 from wuxia.domain.sites.source_predicates import (
     SiteArtifactProfile,
@@ -521,6 +528,24 @@ class ExpeditionResolutionService:
             ),
             "summary": outcome.chronicle_summary,
         }
+        projection = StoryIssueProjectionService(self._session)
+        issue_date = await projection.latest_committed_simulation_date(submission.sect_id)
+        if outcome.success and artifact_payloads:
+            outcome_payload["story_issue"] = StoryIssueDeclaration(
+                schema_version=1,
+                policy_version=POLICY_VERSION,
+                source_family="expedition_discovery",
+                simulation_date=issue_date,
+                thread_id=canonical_source_thread_id(
+                    sect_id=submission.sect_id,
+                    opening_event_id=resolution.resolution_event_id,
+                    source_family="expedition_discovery",
+                ),
+                transition=StoryThreadTransition.OPEN,
+                unresolved_question=(
+                    "What will this discovery mean to the people who recovered it?"
+                ),
+            ).model_dump(mode="json", exclude_none=True)
         occurred_event = ExpeditionResolvedEvent(
             meta=EventMetadata(
                 event_id=resolution.resolution_event_id,
@@ -528,6 +553,7 @@ class ExpeditionResolutionService:
                 actor_id=resolution.leader_agent_id,
                 sect_id=submission.sect_id,
                 occurred_at=occurred_at,
+                simulation_date=issue_date,
                 correlation_id=submission.id,
             ),
             payload=outcome_payload,
@@ -540,6 +566,7 @@ class ExpeditionResolutionService:
                 severity=1.0 if outcome.success else 0.6,
                 context={"source": "expedition_resolution", **outcome_payload},
                 occurred_at=occurred_at,
+                simulation_date=issue_date,
             )
         )
         self._session.add_all(
@@ -556,6 +583,17 @@ class ExpeditionResolutionService:
                 for member in resolution.roster
             ]
         )
+
+        issue_source = outcome_payload.get("story_issue")
+        if isinstance(issue_source, dict):
+            await self._session.flush()
+            await StoryIssueProjectionService(self._session).apply_explicit_transition(
+                thread_id=uuid.UUID(str(issue_source["thread_id"])),
+                event_id=resolution.resolution_event_id,
+                sect_id=submission.sect_id,
+                transition=StoryThreadTransition(str(issue_source["transition"])),
+                unresolved_question=str(issue_source["unresolved_question"]),
+            )
 
         world_events = [occurred_event]
         if resolution.discovery_event_id is not None:
@@ -576,6 +614,7 @@ class ExpeditionResolutionService:
                         actor_id=resolution.leader_agent_id,
                         sect_id=submission.sect_id,
                         occurred_at=occurred_at,
+                        simulation_date=issue_date,
                         correlation_id=submission.id,
                         causation_id=resolution.resolution_event_id,
                     ),
@@ -590,6 +629,7 @@ class ExpeditionResolutionService:
                     severity=0.7,
                     context={"source": "expedition_artifact_recovery", **discovery_payload},
                     occurred_at=occurred_at,
+                    simulation_date=issue_date,
                 )
             )
             self._session.add_all(
@@ -624,6 +664,7 @@ class ExpeditionResolutionService:
                 target_agent_id=target_id,
                 interaction_kind=interaction_kind,
                 occurred_at=occurred_at,
+                simulation_date=issue_date,
                 event_id=_relationship_projection_event_id(
                     resolution.resolution_event_id,
                     source_id,

@@ -30,6 +30,7 @@ class StimulusType(StrEnum):
     RECENT_ALLIANCE = "recent_alliance"  # new alliance formed recently
     BUILDING_AVAILABLE = "building_available"  # relevant building is active
     GOAL_URGENT = "goal_urgent"  # a goal has priority > 0.8
+    FOUNDING_RECORD_REVIEW_PENDING = "founding_record_review_pending"
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +82,8 @@ class Stimulus:
     stimulus_type: StimulusType
     source_id: uuid.UUID | None  # which agent/event/building triggered this
     intensity: float  # 0.0 weak → 1.0 overwhelming
+    target_id: uuid.UUID | None = None
+    related_event_id: uuid.UUID | None = None
 
 
 # ---------------------------------------------------------------------------

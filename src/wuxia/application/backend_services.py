@@ -837,6 +837,7 @@ class SectActionService:
                             RelationshipInteractionKind.SHARED_TRAINING,
                         ),
                         occurred_at=occurred_at_value,
+                        simulation_date=getattr(event, "simulation_date", None),
                     )
                     result["relationship_event_id"] = relationship_result.event_id
                     result["relationship_consequence"] = (

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -25,6 +26,9 @@ class _Result:
 class _SessionStub:
     def __init__(self, *, outbox_rows, event):
         self._outbox_rows = outbox_rows
+        event.severity = 0.5
+        if not hasattr(event, "simulation_date"):
+            event.simulation_date = date(2026, 11, 5)
         self._event = event
         self._stored_by_id: dict[uuid.UUID, object] = {}
         self.added: list[object] = []
@@ -39,6 +43,9 @@ class _SessionStub:
         if "event_participants.agent_id" in query_text:
             return _Result(self._participant_rows)
         return _Result(self._outbox_rows)
+
+    async def scalars(self, _query):
+        return _Result([self._event] if self._event is not None else [])
 
     async def get(self, _model, obj_id, **kwargs):
         if obj_id == self._event.id:
@@ -79,6 +86,15 @@ class _FakeChain:
 class _FakeSect:
     def __init__(self, **kwargs):
         self.__dict__.update(kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_story_issue_projection(monkeypatch):
+    monkeypatch.setattr(
+        simulation_module,
+        "StoryIssueProjectionService",
+        lambda _session: SimpleNamespace(open_relationship_tensions=AsyncMock()),
+    )
 
 
 @pytest.mark.asyncio
@@ -284,7 +300,13 @@ async def test_relationship_consumer_materializes_sect_evolution_discovery_event
             ],
         },
     )
-    event = SimpleNamespace(id=event_id, sect_id=sect_id, occurred_at=now, story_id=None)
+    event = SimpleNamespace(
+        id=event_id,
+        sect_id=sect_id,
+        occurred_at=now,
+        simulation_date=now.date(),
+        story_id=None,
+    )
 
     session = _SessionStub(outbox_rows=[outbox_row], event=event)
     session._sect = _FakeSect(
@@ -375,7 +397,13 @@ async def test_relationship_consumer_materializes_sect_evolution_drift_events(mo
             ],
         },
     )
-    event = SimpleNamespace(id=event_id, sect_id=sect_id, occurred_at=now, story_id=None)
+    event = SimpleNamespace(
+        id=event_id,
+        sect_id=sect_id,
+        occurred_at=now,
+        simulation_date=now.date(),
+        story_id=None,
+    )
 
     session = _SessionStub(outbox_rows=[outbox_row], event=event)
     session._sect = _FakeSect(

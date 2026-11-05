@@ -157,7 +157,11 @@ class SQLAlchemyEventRepository:
             .join(SectORM, SectORM.id == EventORM.sect_id)
             .where(SectORM.player_id == player_id)
             .options(selectinload(EventORM.participants))
-            .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+            .order_by(
+                EventORM.simulation_date.desc().nulls_last(),
+                EventORM.stream_version.desc().nulls_last(),
+                EventORM.id.desc(),
+            )
         )
         if sect_id is not None:
             stmt = stmt.where(EventORM.sect_id == sect_id)

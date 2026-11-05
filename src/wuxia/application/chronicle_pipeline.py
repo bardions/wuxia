@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from wuxia.domain.chronicle import FactSet, MemoryFactRecord, enforce_grounding
 from wuxia.domain.culture.voice import VoiceDirective
@@ -37,6 +37,16 @@ def _voice_terms(voice: VoiceDirective | None) -> tuple[str, ...]:
     phrases = [voice.form_label, voice.calendar, *voice.lexicon]
     phrases += [word for pair in voice.wording for word in pair]
     return tuple(word for phrase in phrases for word in phrase.split())
+
+
+def _event_chronology_key(event: Event) -> tuple[int, int, str]:
+    return (
+        event.simulation_date.toordinal()
+        if event.simulation_date is not None
+        else date.max.toordinal(),
+        event.stream_version if event.stream_version is not None else 2**31,
+        str(event.id),
+    )
 
 
 _EVENT_TYPE_WEIGHT: dict[EventType, int] = {
@@ -189,6 +199,8 @@ class SectEvolutionDiscoverySignal:
     mastery_tier: MasteryEvolutionTier = MasteryEvolutionTier.INDIVIDUAL
     prior_mastery_tier: MasteryEvolutionTier | None = None
     occurred_at: datetime | None = None
+    simulation_date: date | None = None
+    stream_version: int | None = None
 
 
 @dataclass
@@ -444,8 +456,7 @@ class ChroniclePipeline:
         prioritized.sort(
             key=lambda item: (
                 -item.score,
-                item.event.occurred_at,
-                str(item.event.id),
+                *_event_chronology_key(item.event),
             )
         )
         return prioritized
@@ -526,7 +537,7 @@ class ChroniclePipeline:
         selected_types: set[EventType] = set()
         selected_participants: set[uuid.UUID] = set()
         while remaining and len(selected) < self.budget.max_events:
-            fitting: list[tuple[float, float, datetime, str, PrioritizedEvent, int]] = []
+            fitting: list[tuple[float, float, int, int, str, PrioritizedEvent, int]] = []
             for item in remaining:
                 fact_size = len(self._fact_line(item.event))
                 projected = used_chars + fact_size
@@ -542,8 +553,7 @@ class ChroniclePipeline:
                     (
                         item.score + coverage_bonus,
                         item.score,
-                        item.event.occurred_at,
-                        str(item.event.id),
+                        *_event_chronology_key(item.event),
                         item,
                         fact_size,
                     )
@@ -555,8 +565,7 @@ class ChroniclePipeline:
                         key=lambda candidate: (
                             len(self._fact_line(candidate.event)),
                             -candidate.score,
-                            candidate.event.occurred_at,
-                            str(candidate.event.id),
+                            *_event_chronology_key(candidate.event),
                         ),
                     )
                     selected.append(
@@ -572,9 +581,10 @@ class ChroniclePipeline:
                     -candidate[1],
                     candidate[2],
                     candidate[3],
+                    candidate[4],
                 )
             )
-            _, _, _, _, chosen, fact_size = fitting[0]
+            _, _, _, _, _, chosen, fact_size = fitting[0]
             coverage_bonus = max(
                 0.0,
                 fitting[0][0] - chosen.score,
@@ -819,7 +829,13 @@ class ChroniclePipeline:
 
         event_involvement: dict[uuid.UUID, Event] = {}
         for event in sorted(
-            events, key=lambda item: (-item.severity, item.occurred_at, str(item.id))
+            events,
+            key=lambda item: (
+                -item.severity,
+                item.simulation_date.toordinal() if item.simulation_date else 99_999_999,
+                item.stream_version if item.stream_version is not None else 2**31,
+                str(item.id),
+            ),
         ):
             for participant in event.participants:
                 event_involvement.setdefault(participant.agent_id, event)
@@ -874,7 +890,7 @@ class ChroniclePipeline:
                         clauses.append(f"They braced for the deepening feud with {rival}.")
                 else:
                     clauses.append(
-                        f"They recorded the {event.event_type.value.replace('_', ' ')} at {event.occurred_at.strftime('%H:%M')}."
+                        f"They recorded the {event.event_type.value.replace('_', ' ')} in the canonical record."
                     )
             if strongest_memory is not None:
                 clauses.append(
@@ -1140,7 +1156,10 @@ class ChroniclePipeline:
         discoveries.sort(
             key=lambda item: (
                 -self._evolution_stage_rank(item.stage),
-                item.occurred_at or datetime.min,
+                item.simulation_date.toordinal()
+                if item.simulation_date is not None
+                else date.max.toordinal(),
+                item.stream_version if item.stream_version is not None else 2**31,
                 item.summary,
             )
         )
@@ -1185,6 +1204,8 @@ class ChroniclePipeline:
                 event.context.get("prior_mastery_tier")
             ),
             occurred_at=event.occurred_at,
+            simulation_date=event.simulation_date,
+            stream_version=event.stream_version,
         )
 
     def _parse_mastery_tier(self, value: object) -> MasteryEvolutionTier:
@@ -1282,7 +1303,9 @@ class ChroniclePipeline:
 
     def _fact_line(self, event: Event) -> str:
         return (
-            f"{event.occurred_at.isoformat()}|{event.event_type}|{event.severity:.2f}|"
+            f"{event.simulation_date.isoformat() if event.simulation_date else 'date_unknown'}|"
+            f"{event.stream_version if event.stream_version is not None else 'sequence_unknown'}|"
+            f"{event.event_type}|{event.severity:.2f}|"
             f"participants={len(event.participants)}|context={sorted(event.context.keys())}"
         )
 

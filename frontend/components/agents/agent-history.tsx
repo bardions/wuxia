@@ -3,13 +3,11 @@ import { ChevronRight, Compass, History, Sparkles, Swords, Users } from "lucide-
 import { RelationshipReason } from "@/components/events/consequence-timeline";
 import { StoryStatus } from "@/components/chronicles/story-status";
 import { deriveRelationshipMeaning } from "@/lib/agent-identity";
+import { compareEventChronology, formatSimulationDate } from "@/lib/event-chronology";
 import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 
 function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title: string; icon: typeof History }) {
   return (
@@ -26,12 +24,13 @@ function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title
 }
 
 export function AgentEventTimeline({ events }: { events: Event[] }) {
+  const orderedEvents = [...events].sort((left, right) => compareEventChronology(right, left));
   return (
     <section>
       <SectionHeading eyebrow="Recorded Deeds" title="Chronicle Timeline" icon={History} />
       <div className="relative ml-3 space-y-6 border-l border-[var(--border-strong)] pl-7">
-        {events.length ? (
-          events.map((event) => (
+        {orderedEvents.length ? (
+          orderedEvents.map((event) => (
             <article className="relative" key={event.id}>
               <span className="absolute -left-[2.1rem] top-0 grid h-7 w-7 place-items-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-raised)] text-[var(--gold)] shadow-sm">
                 {event.event_type === "discovery" ? (
@@ -43,7 +42,7 @@ export function AgentEventTimeline({ events }: { events: Event[] }) {
                 )}
               </span>
               <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-[10px] text-[var(--text-muted)]">{formatDate(event.occurred_at)}</p>
+                <p className="font-mono text-[10px] text-[var(--text-muted)]">{formatSimulationDate(event.simulation_date)}</p>
                 <Link href={`/story-chains/${event.id}`} className="inline-flex min-h-11 items-center gap-1 text-[11px] font-semibold text-[var(--gold)] hover:underline">
                   <span>Read story chain</span>
                   <ChevronRight className="h-3 w-3" />
@@ -109,7 +108,7 @@ export function AgentRelationships({
                 <RelationshipReason change={item} />
                 <p className="font-serif text-xs italic leading-relaxed text-[var(--text-secondary)]">&ldquo;{meaning.meaningText}&rdquo;</p>
                 <div className="flex items-center justify-end border-t border-[var(--border-subtle)] pt-2 text-[10px] font-mono text-[var(--text-muted)]">
-                  <span>{formatDate(item.occurred_at)}</span>
+                  <span>{formatSimulationDate(item.simulation_date)}</span>
                 </div>
               </article>
             );

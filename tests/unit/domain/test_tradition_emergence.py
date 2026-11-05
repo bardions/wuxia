@@ -24,7 +24,11 @@ from wuxia.application.tradition_rendering import (
 from wuxia.domain.culture import PackLoader, PackValidationError
 from wuxia.domain.culture.builtin import builtin_registry
 from wuxia.domain.culture.voice import banned_matches
-from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.events.models import (
+    RECORD_REVIEW_EVENT_TYPES,
+    EventParticipantRole,
+    EventType,
+)
 from wuxia.domain.sect.models import SectIdentitySummary
 from wuxia.domain.traditions import (
     AgentFacts,
@@ -179,6 +183,15 @@ def test_each_channel_is_necessary() -> None:
         village(1).events,
     )
     assert derive_candidates(no_value) == ()
+
+
+def test_review_lifecycle_events_cannot_form_tradition_evidence() -> None:
+    events = tuple(
+        EventFact(_id(900 + index), event_type, (_id(1), _id(2)))
+        for index, event_type in enumerate(sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value))
+    )
+
+    assert derive_candidates(village(1, events=events)) == ()
     unrelated = [EventFact(_id(200 + i), EventType.TRADE, (_id(4), _id(5))) for i in range(4)]
     assert derive_candidates(village(1, events=unrelated)) == ()
 

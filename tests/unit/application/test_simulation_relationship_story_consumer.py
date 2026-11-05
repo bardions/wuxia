@@ -87,6 +87,7 @@ async def test_relationship_outbox_consumer_materializes_story_beat(monkeypatch)
         id=event_id,
         sect_id=sect_id,
         occurred_at=now,
+        severity=0.5,
         story_id=None,
     )
 

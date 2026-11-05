@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from wuxia.domain.agents.memory_hooks import MemoryCategory, MemoryHook
@@ -143,6 +143,7 @@ class SectEvolutionScoringService:
         source_event_id: uuid.UUID | None = None,
         participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]] = (),
         now: datetime | None = None,
+        simulation_date: date | None = None,
     ) -> SectEvolutionApplyResult:
         timestamp = now or datetime.now(UTC)
         previous_states = dict(sect.mastery_states)
@@ -203,6 +204,7 @@ class SectEvolutionScoringService:
                 participant_ids=participant_ids,
                 memory_sources=memory_sources,
                 occurred_at=timestamp,
+                simulation_date=simulation_date,
             )
         discoveries = self._discoveries_for_transition(
             previous_states=previous_states,
@@ -343,6 +345,7 @@ class SectEvolutionScoringService:
         participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]],
         memory_sources: Sequence[tuple[uuid.UUID, str, float]] = (),
         occurred_at: datetime,
+        simulation_date: date | None = None,
     ) -> bool:
         """Project provenance evidence without changing mastery scores or decay."""
         incoming = extract_event_evidence(
@@ -352,6 +355,7 @@ class SectEvolutionScoringService:
             participant_ids=participant_ids,
             memory_sources=memory_sources,
             occurred_at=occurred_at,
+            simulation_date=simulation_date,
         )
         if not incoming:
             return False

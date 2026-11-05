@@ -2,6 +2,7 @@ export const queryKeys = {
   player: ["player"] as const,
   chronicles: (sectId?: string) => ["chronicles", sectId] as const,
   events: (sectId?: string) => ["events", sectId] as const,
+  storyIssue: (sectId?: string) => ["story-issue", sectId] as const,
   eventConsequences: (eventId?: string) => ["event-consequences", eventId] as const,
   allEventConsequences: ["event-consequences"] as const,
   allAgentMemories: ["agent-memories"] as const,

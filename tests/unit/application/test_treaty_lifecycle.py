@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -32,6 +32,9 @@ class _Session:
 
     async def execute(self, _query):
         return _Result([row for row in self.treaties if row.status == TreatyStatus.ACTIVE.value])
+
+    async def scalar(self, query):
+        return date(2026, 10, 15)
 
     def add(self, row):
         self.added.append(row)
@@ -78,6 +81,7 @@ async def test_due_treaty_fulfillment_emits_one_stable_event_per_signatory():
     assert len(events) == len(outbox_rows) == 2
     assert {row.sect_id for row in events} == {treaty.initiator_sect_id, treaty.target_sect_id}
     assert all(row.context["transition"] == "treaty_fulfilled" for row in events)
+    assert {row.simulation_date for row in events} == {date(2026, 10, 15)}
     assert all(row.context["treaty_id"] == str(treaty.id) for row in events)
     assert all(row.context["counterpart_sect_id"] != str(row.sect_id) for row in events)
     assert {row.idempotency_key for row in outbox_rows} == {

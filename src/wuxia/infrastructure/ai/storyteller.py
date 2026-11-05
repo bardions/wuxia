@@ -127,7 +127,15 @@ def _normalize_locale(locale: str | None) -> str:
 
 
 def _sorted_events(events: list[Event]) -> list[Event]:
-    return sorted(events, key=lambda event: (-event.severity, event.occurred_at, str(event.id)))
+    return sorted(
+        events,
+        key=lambda event: (
+            -event.severity,
+            event.simulation_date.toordinal() if event.simulation_date else 99_999_999,
+            event.stream_version if event.stream_version is not None else 2**31,
+            str(event.id),
+        ),
+    )
 
 
 def _participant_names(event: Event, names_by_event: dict[str, list[str]]) -> str:
@@ -211,7 +219,8 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             " | ".join(
                 [
                     f"{idx}.",
-                    event.occurred_at.isoformat(),
+                    f"simulation_date={event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
+                    f"stream_version={event.stream_version if event.stream_version is not None else 'unknown'}",
                     event.event_type,
                     f"severity={event.severity:.2f}",
                     f"participants={_participant_names(event, request.participant_names_by_event)}",
@@ -286,7 +295,8 @@ def build_rival_sect_chronicle_prompt(
         " | ".join(
             [
                 f"{idx}.",
-                event.occurred_at.isoformat(),
+                f"simulation_date={event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
+                f"stream_version={event.stream_version if event.stream_version is not None else 'unknown'}",
                 event.event_type,
                 f"severity={event.severity:.2f}",
                 f"headline={event.headline}",

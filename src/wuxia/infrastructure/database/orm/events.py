@@ -1,9 +1,9 @@
 """Event and EventParticipant ORM models."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, Float, ForeignKey
+from sqlalchemy import JSON, Date, Float, ForeignKey, Integer
 from sqlalchemy import Enum as PgEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
@@ -19,6 +19,7 @@ class EventORM(Base):
     sect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    stream_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     event_type: Mapped[EventType] = mapped_column(
         PgEnum(
             EventType,
@@ -31,6 +32,9 @@ class EventORM(Base):
     severity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
+    stream_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    stream_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     story_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("stories.id", ondelete="SET NULL", use_alter=True, name="fk_events_story_id"),

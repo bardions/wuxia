@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -23,10 +23,13 @@ class _Result:
 
 
 class _SessionStub:
-    def __init__(self, *, outbox_rows=None, event=None, chain_rows=None):
+    def __init__(self, *, outbox_rows=None, event=None, chain_rows=None, simulation_date=None):
         self._outbox_rows = outbox_rows or []
         self._event = event
+        if self._event is not None and not hasattr(self._event, "simulation_date"):
+            self._event.simulation_date = date(2026, 11, 5)
         self._chain_rows = chain_rows or []
+        self._simulation_date = simulation_date
         self.added: list[object] = []
         self._by_id: dict[uuid.UUID, object] = {}
 
@@ -42,7 +45,10 @@ class _SessionStub:
         return self._by_id.get(obj_id)
 
     async def scalar(self, _query):
-        return None
+        return self._simulation_date
+
+    async def scalars(self, _query):
+        return _Result([])
 
     def add(self, obj):
         self.added.append(obj)
@@ -112,7 +118,13 @@ async def test_relationship_consumer_generates_story_chain_steps(monkeypatch) ->
             ],
         },
     )
-    event = SimpleNamespace(id=event_id, sect_id=sect_id, occurred_at=now, story_id=None)
+    event = SimpleNamespace(
+        id=event_id,
+        sect_id=sect_id,
+        occurred_at=now,
+        severity=0.5,
+        story_id=None,
+    )
 
     session = _SessionStub(outbox_rows=[outbox_row], event=event)
     worker = DailySimulationWorker(session)  # type: ignore[arg-type]
@@ -120,13 +132,26 @@ async def test_relationship_consumer_generates_story_chain_steps(monkeypatch) ->
     monkeypatch.setattr(simulation_module, "StoryORM", _FakeStory)
     monkeypatch.setattr(simulation_module, "MemoryORM", _FakeMemory)
     monkeypatch.setattr(simulation_module, "StoryEventChainORM", _FakeChain)
+    projection_calls = []
+
+    class _ProjectionSpy:
+        def __init__(self, _session):
+            pass
+
+        async def open_relationship_tensions(self, **kwargs):
+            projection_calls.append(kwargs)
+
+    monkeypatch.setattr(simulation_module, "StoryIssueProjectionService", _ProjectionSpy)
 
     processed = await worker.process_pending_relationship_story_opportunities(limit=10)
 
-    assert processed == 1
+    assert processed == 1, outbox_row.last_error
     chain_rows = [x for x in session.added if isinstance(x, _FakeChain)]
     assert len(chain_rows) == 3
     assert {row.step_kind for row in chain_rows} == {"resentment", "challenge", "sabotage"}
+    assert len(projection_calls) == 1
+    assert projection_calls[0]["root_event_id"] == event_id
+    assert projection_calls[0]["event_severity"] == 0.5
 
 
 @pytest.mark.asyncio
@@ -164,11 +189,23 @@ async def test_due_story_chain_steps_materialize_events(monkeypatch) -> None:
         )
     ]
 
-    session = _SessionStub(chain_rows=chain_rows)
+    session = _SessionStub(
+        chain_rows=chain_rows,
+        simulation_date=date(2026, 11, 5),
+    )
     worker = DailySimulationWorker(session)  # type: ignore[arg-type]
 
     monkeypatch.setattr(simulation_module, "EventORM", _FakeEvent)
     monkeypatch.setattr(simulation_module, "EventParticipantORM", _FakeParticipant)
+
+    class _ProjectionStub:
+        def __init__(self, _session):
+            pass
+
+        async def apply_chain_event(self, **_kwargs):
+            return None
+
+    monkeypatch.setattr(simulation_module, "StoryIssueProjectionService", _ProjectionStub)
 
     processed = await worker.process_due_story_chain_events(
         limit=10,
@@ -183,6 +220,7 @@ async def test_due_story_chain_steps_materialize_events(monkeypatch) -> None:
     events = [x for x in session.added if isinstance(x, _FakeEvent)]
     participants = [x for x in session.added if isinstance(x, _FakeParticipant)]
     assert len(events) == 1
+    assert events[0].simulation_date == date(2026, 11, 5)
     assert len(participants) == 2
 
 
@@ -221,7 +259,7 @@ async def test_due_story_chain_steps_mark_dead_letter_after_retry_budget(monkeyp
         )
     ]
 
-    session = _SessionStub(chain_rows=chain_rows)
+    session = _SessionStub(chain_rows=chain_rows, simulation_date=date(2026, 11, 5))
     worker = DailySimulationWorker(session)  # type: ignore[arg-type]
 
     class _BrokenEvent:
@@ -279,11 +317,20 @@ async def test_due_story_chain_steps_accept_aware_bounds_for_naive_db_values(mon
         )
     ]
 
-    session = _SessionStub(chain_rows=chain_rows)
+    session = _SessionStub(chain_rows=chain_rows, simulation_date=date(2026, 11, 5))
     worker = DailySimulationWorker(session)  # type: ignore[arg-type]
 
     monkeypatch.setattr(simulation_module, "EventORM", _FakeEvent)
     monkeypatch.setattr(simulation_module, "EventParticipantORM", _FakeParticipant)
+
+    class _ProjectionStub:
+        def __init__(self, _session):
+            pass
+
+        async def apply_chain_event(self, **_kwargs):
+            return None
+
+    monkeypatch.setattr(simulation_module, "StoryIssueProjectionService", _ProjectionStub)
 
     processed = await worker.process_due_story_chain_events(
         limit=10,

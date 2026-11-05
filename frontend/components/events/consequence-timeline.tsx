@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { ArrowRight, ExternalLink } from "lucide-react";
+import { formatSimulationDate } from "@/lib/event-chronology";
 import type { Agent, EventConsequences, RelationshipHistoryEntry } from "@/lib/types";
 
 const label = (value: string) => value.replaceAll("_", " ");
-const date = (value: string) => new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
-}).format(new Date(value));
 
 export function EventSourceLink({ eventId, children = "Source event" }: {
   eventId?: string | null; children?: React.ReactNode;
@@ -50,7 +48,7 @@ export function ConsequenceTimeline({ record, agents }: { record: EventConsequen
         <li className="space-y-1">
           <h3 className="font-semibold text-sm">Recorded cause</h3>
           <p className="text-sm capitalize">{decision ? label(decision) : label(event.event_type)}</p>
-          <time className="text-xs text-[var(--text-muted)]" dateTime={event.occurred_at}>{date(event.occurred_at)}</time>
+          <time className="text-xs text-[var(--text-muted)]" dateTime={event.simulation_date || undefined}>{formatSimulationDate(event.simulation_date)}</time>
           {!decision && <p className="text-xs text-[var(--text-secondary)]">No player decision is attributed to this record.</p>}
           {event.participants?.length ? (
             <ul aria-label="Recorded participant roles" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--text-secondary)]">
@@ -82,7 +80,9 @@ export function ConsequenceTimeline({ record, agents }: { record: EventConsequen
             <div key={memory.id} className="space-y-1">
               <Link href={`/agents/${memory.agent_id}`} className="text-sm text-[var(--jade)]">{name(memory.agent_id)}</Link>
               <p className="font-serif text-sm leading-6">{memory.summary}</p>
-              <p className="text-xs text-[var(--text-muted)]">{label(memory.memory_type)} · {date(memory.created_at)}</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                {label(memory.memory_type)} · {formatSimulationDate(sources.find((source) => source.id === (memory.source_event_id || memory.event_id))?.simulation_date)}
+              </p>
               <EventSourceLink eventId={memory.source_event_id || memory.event_id} />
             </div>
           )) : <p className="text-xs text-[var(--text-secondary)]">No persisted memory is linked to these source events yet.</p>}
@@ -108,7 +108,7 @@ export function ConsequenceTimeline({ record, agents }: { record: EventConsequen
           {(record.daily_chronicles || []).map(({ chronicle, source_event_ids }) => (
             <div key={chronicle.id}>
               <p className="font-serif text-sm leading-6">{chronicle.narrative}</p>
-              <p className="text-xs text-[var(--text-muted)]">Daily Chronicle · {date(`${chronicle.simulation_date}T00:00:00Z`)}</p>
+              <p className="text-xs text-[var(--text-muted)]">Daily Chronicle · {formatSimulationDate(chronicle.simulation_date)}</p>
               {source_event_ids.length ? (
                 <ul className="flex flex-wrap gap-x-3">
                   {source_event_ids.map((sourceEventId) => (

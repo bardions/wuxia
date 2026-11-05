@@ -14,16 +14,26 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from wuxia.application.auth_service import AuthService
 from wuxia.application.chronicle_service import ChronicleService
 from wuxia.application.daily_simulation_producer import DailySimulationProducer
+from wuxia.application.founding_situation_contract import FoundingSituationResponse
+from wuxia.application.founding_situation_service import FoundingSituationService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.simulation_service import DailySimulationScheduler, DailySimulationWorker
+from wuxia.core.config import settings
+from wuxia.domain.event_sourcing.events import EventKind
+from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.story_prioritization import StoryThreadStatus
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.story_issues import (
+    StoryIssueThreadEventORM,
+    StoryIssueThreadORM,
+)
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 
 DATABASE_URL = os.getenv("POSTGRES_INTEGRATION_URL")
@@ -193,6 +203,214 @@ async def test_same_state_and_seed_produce_identical_facts(proof_session):
         executions.append(await canonical_facts(session, sect_id))
         await savepoint.rollback()
     assert executions[0] == executions[1]
+
+
+@pytest.mark.asyncio
+async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically(
+    proof_session, monkeypatch
+):
+    monkeypatch.setattr(settings, "story_issues_enabled", True)
+    session = proof_session
+    sect_id = await seed_fresh_sect(session)
+    sect = await session.get(SectORM, sect_id)
+    agents = list(
+        (
+            await session.scalars(
+                select(AgentORM)
+                .where(AgentORM.sect_id == sect_id)
+                .order_by(AgentORM.created_at.asc(), AgentORM.id.asc())
+            )
+        ).all()
+    )
+    assert len(agents) == 5
+    elder_id, claimant_id = agents[1].id, agents[2].id
+    root_id = uuid.uuid4()
+    root = EventORM(
+        id=root_id,
+        sect_id=sect_id,
+        event_type=EventType.RITUAL,
+        severity=0.2,
+        occurred_at=datetime(2026, 10, 19, 12, tzinfo=UTC),
+        context={
+            "system": "founding_era",
+            "founding_situation": {
+                "schema_version": 1,
+                "situation_key": "founding.courtyard_record.v1",
+                "record_key": "courtyard_drill_record",
+                "claimant_agent_id": str(claimant_id),
+                "elder_agent_id": str(elder_id),
+                "claim_kind": "important_detail_omitted",
+                "elder_position": "review_before_amendment",
+                "unresolved_question": "Should the shared courtyard account include the disciple's correction?",
+                "follow_up_policy": "claimant_requests_review_once",
+                "follow_up_policy_version": 1,
+            },
+        },
+    )
+    session.add(root)
+    await session.flush()
+    session.add_all(
+        [
+            EventParticipantORM(
+                event_id=root_id,
+                agent_id=claimant_id,
+                role=EventParticipantRole.TARGET,
+            ),
+            EventParticipantORM(
+                event_id=root_id,
+                agent_id=elder_id,
+                role=EventParticipantRole.INITIATOR,
+            ),
+        ]
+    )
+    await session.flush()
+    deferred = await FoundingSituationService(session).record_response(
+        actor_id=sect.player_id,
+        sect_id=sect_id,
+        response=FoundingSituationResponse(
+            schema_version=1,
+            situation_key="founding.courtyard_record.v1",
+            root_event_id=root_id,
+            response_kind="defer_for_review",
+        ),
+        idempotency_key="daily-record-review-defer-001",
+    )
+    deferred_event_id = uuid.UUID(str(deferred["event_id"]))
+    simulation_date = date(2026, 10, 20)
+
+    result = await DailySimulationProducer(session).produce(
+        sect_id=sect_id,
+        simulation_date=simulation_date,
+    )
+
+    assert result.actions == result.events == 5
+    request_events = list(
+        (
+            await session.scalars(
+                select(EventORM).where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.RECORD_REVIEW_REQUESTED,
+                )
+            )
+        ).all()
+    )
+    assert len(request_events) == 1
+    request = request_events[0]
+    assert request.context["action"] == "request_record_review"
+    assert request.simulation_date == simulation_date
+    lifecycle = request.context["record_review_lifecycle"]
+    assert lifecycle["root_event_id"] == str(root_id)
+    assert lifecycle["deferred_response_event_id"] == str(deferred_event_id)
+    assert lifecycle["simulation_date"] == simulation_date.isoformat()
+    participant_roles = dict(
+        (
+            await session.execute(
+                select(EventParticipantORM.agent_id, EventParticipantORM.role).where(
+                    EventParticipantORM.event_id == request.id
+                )
+            )
+        ).all()
+    )
+    assert participant_roles == {
+        claimant_id: EventParticipantRole.INITIATOR,
+        elder_id: EventParticipantRole.TARGET,
+    }
+    outbox = await session.scalar(
+        select(EventOutboxORM).where(EventOutboxORM.event_id == request.id)
+    )
+    stored = await session.scalar(
+        select(WorldEventORM).where(WorldEventORM.event_id == request.id)
+    )
+    assert outbox is not None and outbox.kind == EventKind.RECORD_REVIEW_REQUESTED.value
+    assert outbox.metadata_json["simulation_date"] == simulation_date.isoformat()
+    assert stored is not None and stored.kind == EventKind.RECORD_REVIEW_REQUESTED.value
+    assert stored.simulation_date == simulation_date
+    assert stored.metadata_json["causation_id"] == str(deferred_event_id)
+
+    memories = list(
+        (
+            await session.scalars(
+                select(MemoryORM).where(MemoryORM.source_event_id == request.id)
+            )
+        ).all()
+    )
+    assert {memory.agent_id for memory in memories} == {claimant_id, elder_id}
+    assert {memory.memory_type.value for memory in memories} == {"procedural"}
+    assert {memory.emotional_weight for memory in memories} == {0.0}
+    assert not list(
+        (
+            await session.scalars(
+                select(RelationshipChangeORM).where(
+                    RelationshipChangeORM.relationship_event_id == request.id
+                )
+            )
+        ).all()
+    )
+
+    thread_id = uuid.uuid5(
+        sect_id,
+        f"founding-situation-v1:{root_id}:founding.courtyard_record.v1",
+    )
+    thread = await session.get(StoryIssueThreadORM, thread_id)
+    assert thread is not None
+    assert thread.status == StoryThreadStatus.ACTIVE.value
+    assert thread.last_advanced_simulation_date == simulation_date
+    assert thread.unresolved_question == root.context["founding_situation"]["unresolved_question"]
+    assert await session.get(
+        StoryIssueThreadEventORM,
+        {"thread_id": thread_id, "event_id": request.id},
+    ) is not None
+
+    claimant_day_actions = list(
+        (
+            await session.scalars(
+                select(EventORM).where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.context["agent_id"].as_string() == str(claimant_id),
+                    EventORM.occurred_at
+                    >= datetime.combine(simulation_date, datetime.min.time()),
+                    EventORM.occurred_at
+                    < datetime.combine(simulation_date + timedelta(days=1), datetime.min.time()),
+                )
+            )
+        ).all()
+    )
+    assert [event.id for event in claimant_day_actions] == [request.id]
+
+    replay = await DailySimulationProducer(session).produce(
+        sect_id=sect_id,
+        simulation_date=simulation_date,
+    )
+    assert replay.actions == replay.events == 0
+    assert len(
+        (
+            await session.scalars(
+                select(MemoryORM).where(MemoryORM.source_event_id == request.id)
+            )
+        ).all()
+    ) == 2
+
+    review_service = FoundingSituationService(session)
+    blocked_id = await review_service.record_review_blocked(
+        sect_id=sect_id,
+        request_event_id=request.id,
+        blocker_code="required_source_unavailable",
+        simulation_date=simulation_date + timedelta(days=1),
+        occurred_at=datetime(2026, 10, 21, 12, tzinfo=UTC),
+    )
+    assert await review_service.record_review_blocked(
+        sect_id=sect_id,
+        request_event_id=request.id,
+        blocker_code="required_source_unavailable",
+        simulation_date=simulation_date + timedelta(days=1),
+        occurred_at=datetime(2026, 10, 21, 12, tzinfo=UTC),
+    ) == blocked_id
+    blocked = await session.get(EventORM, blocked_id)
+    assert blocked is not None and blocked.event_type is EventType.RECORD_REVIEW_BLOCKED
+    assert blocked.context["record_review_lifecycle"]["blocker_code"] == "required_source_unavailable"
+    assert await session.scalar(
+        select(WorldEventORM.event_id).where(WorldEventORM.event_id == blocked_id)
+    ) == blocked_id
 
 
 @pytest.mark.asyncio

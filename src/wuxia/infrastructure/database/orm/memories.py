@@ -1,10 +1,10 @@
 """Memory ORM model."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import Enum as PgEnum
-from sqlalchemy import Float, ForeignKey, Integer, Text
+from sqlalchemy import Date, Float, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -38,6 +38,7 @@ class MemoryORM(Base):
     importance: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
     emotional_weight: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     replay_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     timestamp: Mapped[datetime] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(nullable=True)

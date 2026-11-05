@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from wuxia.domain.event_sourcing.events import RECORD_REVIEW_EVENT_KINDS
 from wuxia.domain.sites.source_predicates import VisibilityScope
 
 
@@ -147,6 +148,8 @@ class SiteLifecycle:
 
     @staticmethod
     def evaluate_origin(facts: SiteOriginFacts) -> SiteOriginDecision:
+        if facts.source_event_kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}:
+            return SiteOriginDecision(False, SiteOriginRejection.SOURCE_KIND_MISMATCH)
         if facts.source_event_kind != _SOURCE_KINDS[facts.family]:
             return SiteOriginDecision(False, SiteOriginRejection.SOURCE_KIND_MISMATCH)
         if facts.visibility_scope is VisibilityScope.PRIVATE and facts.origin_sect_id is None:

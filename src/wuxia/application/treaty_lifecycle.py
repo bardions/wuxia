@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.realm_history import TreatyORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 
 TREATY_FULFILLMENT_NAMESPACE = uuid.UUID("9e8d5be8-aea0-4cd1-a624-30bb8e7e8a20")
 
@@ -73,6 +74,22 @@ async def fulfill_due_treaties(
             result = evaluate_treaty_lifecycle(_to_treaty_spec(row), now=effective_now)
             if not result.status_changed or result.treaty.status is not TreatyStatus.FULFILLED:
                 continue
+            simulation_dates: dict[uuid.UUID, date] = {}
+            for sect_id in (row.initiator_sect_id, row.target_sect_id):
+                committed_date = await session.scalar(
+                    select(DailySimulationRunORM.simulation_date)
+                    .where(
+                        DailySimulationRunORM.sect_id == sect_id,
+                        DailySimulationRunORM.committed_at.is_not(None),
+                    )
+                    .order_by(DailySimulationRunORM.simulation_date.desc())
+                    .limit(1)
+                )
+                if committed_date is None:
+                    break
+                simulation_dates[sect_id] = committed_date
+            if len(simulation_dates) != 2:
+                continue
             row.status = result.treaty.status.value
             row.fulfilled_at = result.treaty.fulfilled_at
             row.notes = result.treaty.notes
@@ -102,6 +119,7 @@ async def fulfill_due_treaties(
                         "fulfilled_at": result.treaty.fulfilled_at.isoformat(),
                     },
                     occurred_at=result.treaty.fulfilled_at,
+                    simulation_date=simulation_dates[sect_id],
                 )
                 session.add(event)
                 session.add(
@@ -115,7 +133,11 @@ async def fulfill_due_treaties(
                             "counterpart_sect_id": str(counterpart_id),
                             "event_id": str(event_id),
                         },
-                        metadata_json={"system": "diplomacy", "transition": "treaty_fulfilled"},
+                        metadata_json={
+                            "system": "diplomacy",
+                            "transition": "treaty_fulfilled",
+                            "simulation_date": simulation_dates[sect_id].isoformat(),
+                        },
                         status="pending",
                         created_at=effective_now,
                     )

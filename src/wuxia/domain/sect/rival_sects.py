@@ -2,7 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
@@ -86,6 +86,7 @@ class RivalSectDailyEvent:
     summary: str
     payload: dict
     occurred_at: datetime
+    simulation_date: date | None = None
 
 
 @dataclass(frozen=True)
@@ -324,6 +325,7 @@ def create_feud_resolution_daily_event(
     rival_sect_name: str,
     resolution: FeudResolution,
     occurred_at: datetime,
+    simulation_date: date,
     event_id: uuid.UUID | None = None,
 ) -> RivalSectDailyEvent:
     """Construct an inter-sect RivalSectDailyEvent record for a resolved feud."""
@@ -355,6 +357,7 @@ def create_feud_resolution_daily_event(
         ),
         payload=resolution.payload,
         occurred_at=occurred_at,
+        simulation_date=simulation_date,
     )
 
 

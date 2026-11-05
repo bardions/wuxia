@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -104,6 +104,7 @@ async def test_apply_interaction_persists_event_and_story_opportunities(monkeypa
         target_agent_id=target_id,
         interaction_kind=RelationshipInteractionKind.SHARED_TRAINING,
         occurred_at=occurred_at,
+        simulation_date=date(2026, 11, 5),
     )
 
     assert result.event_id is not None
@@ -168,6 +169,7 @@ async def test_apply_interaction_clamps_score_to_negative_bound(monkeypatch) -> 
         target_agent_id=target_id,
         interaction_kind=RelationshipInteractionKind.SECRET_BETRAYAL,
         occurred_at=occurred_at,
+        simulation_date=date(2026, 11, 5),
     )
 
     assert source_rel.score == -100

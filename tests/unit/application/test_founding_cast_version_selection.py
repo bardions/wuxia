@@ -73,6 +73,21 @@ def test_v1_output_is_unchanged_by_the_v2_work() -> None:
     assert AuthService._compose_founder_roster(uuid.UUID(int=1), generation_version=1) == cast
 
 
+def test_v2_situation_key_tracks_only_the_compatible_opening_kernel() -> None:
+    saw_eligible_kernel = False
+    for seed in range(1, 257):
+        roster = AuthService._compose_founder_roster(
+            uuid.UUID(int=seed), generation_version=2
+        )
+        lead_traits = roster[2][2]
+        if lead_traits["opening_kernel"] == "overlooked_detail":
+            saw_eligible_kernel = True
+            assert lead_traits["opening_situation_key"] == "founding.courtyard_record.v1"
+        else:
+            assert "opening_situation_key" not in lead_traits
+    assert saw_eligible_kernel
+
+
 @pytest.mark.asyncio
 async def test_new_sect_is_provisioned_with_v2_and_persists_version_seed_and_pack() -> None:
     session = _SessionStub()

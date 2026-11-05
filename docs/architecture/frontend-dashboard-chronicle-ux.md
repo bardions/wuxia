@@ -47,6 +47,7 @@ Existing canonical surfaces:
 - `GET /api/player`: sect name, Momentum, identity summary, identity trend.
 - `GET /api/chronicle?sect_id={id}`: daily chronicle and source event summary.
 - `GET /api/events?sect_id={id}`: recent event timeline and discovery context.
+- `GET /api/v1/sects/{id}/story-issue`: bounded, owner-scoped persistent relationship-tension threads for post-founding Today. The snapshot uses the latest committed simulation date; current producer coverage is limited to explicit relationship story chains.
 - `GET /api/agents?sect_id={id}`: character highlight candidates.
 - `GET /api/notifications`: notification headline and summary with `page` and `page_size` defaults.
 - `GET /api/notifications/summary`: unread notification count for dashboard and shell surfaces.

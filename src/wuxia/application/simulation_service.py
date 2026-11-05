@@ -21,6 +21,7 @@ from wuxia.application.sect_evolution_service import (
     SectEvolutionDiscovery,
     SectEvolutionScoringService,
 )
+from wuxia.application.story_issue_projection import StoryIssueProjectionService
 from wuxia.application.voice_service import resolve_sect_voice
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import SimulationSchedulerMode, settings
@@ -30,7 +31,12 @@ from wuxia.domain.agents.relationship_interactions import (
     get_interaction_rule,
 )
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
-from wuxia.domain.events.story_chain_rules import StoryChainStep, build_story_chain_steps
+from wuxia.domain.events.story_chain_rules import (
+    StoryChainStep,
+    StoryChainStepKind,
+    build_story_chain_steps,
+)
+from wuxia.domain.story_prioritization import StoryThreadTransition
 from wuxia.domain.sect.models import SectEvolutionStage
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -45,6 +51,13 @@ from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRun
 from wuxia.infrastructure.database.orm.stories import StoryORM
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+
+
+def _int_or_zero(value: object) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
 @dataclass(slots=True)
@@ -222,36 +235,38 @@ class DailySimulationWorker:
         self,
         *,
         sect_id: uuid.UUID,
-        end_dt: datetime,
+        simulation_date: date,
     ) -> list[RelationshipSignal]:
-        end_db = _naive_utc(end_dt)
-        rows = (
+        signals: dict[tuple[uuid.UUID, uuid.UUID], RelationshipSignal] = {}
+        baselines = (
             await self._session.scalars(
                 select(RelationshipORM).where(
                     RelationshipORM.sect_id == sect_id,
-                    RelationshipORM.updated_at < end_db,
+                    RelationshipORM.last_event_id.is_(None),
                 )
             )
         ).all()
-        signals = {
-            (row.source_agent_id, row.target_agent_id): RelationshipSignal(
+        for row in baselines:
+            signals[(row.source_agent_id, row.target_agent_id)] = RelationshipSignal(
                 agent_id=row.source_agent_id,
                 target_agent_id=row.target_agent_id,
                 score=row.score,
                 relationship_type=str(row.relationship_type),
                 previous_type=str(row.previous_type) if row.previous_type is not None else None,
-                last_event_id=row.last_event_id,
+                last_event_id=None,
             )
-            for row in rows
-        }
         changes = (
             await self._session.scalars(
                 select(RelationshipChangeORM)
                 .where(
                     RelationshipChangeORM.sect_id == sect_id,
-                    RelationshipChangeORM.occurred_at < end_db,
+                    RelationshipChangeORM.simulation_date.is_not(None),
+                    RelationshipChangeORM.simulation_date <= simulation_date,
                 )
-                .order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id)
+                .order_by(
+                    RelationshipChangeORM.simulation_date,
+                    RelationshipChangeORM.id,
+                )
             )
         ).all()
         for change in changes:
@@ -338,6 +353,10 @@ class DailySimulationWorker:
                 deterministic_seed=run.deterministic_seed,
             )
             await self.commit_deterministic_result(run=run)
+            await StoryIssueProjectionService(self._session).mark_dormant(
+                sect_id=run.sect_id,
+                as_of_simulation_date=run.simulation_date,
+            )
         await self._session.commit()
         chronicle = await self.complete_run_outputs(run_id=run.id, style=style, locale=locale)
         await self._session.commit()
@@ -397,7 +416,6 @@ class DailySimulationWorker:
             return existing
 
         start_dt, end_dt = _day_bounds_utc(run.simulation_date)
-        start_db, end_db = _naive_utc(start_dt), _naive_utc(end_dt)
         await self.process_pending_relationship_story_opportunities(
             limit=200,
             sect_id=run.sect_id,
@@ -417,11 +435,13 @@ class DailySimulationWorker:
                     select(EventORM)
                     .where(
                         EventORM.sect_id == run.sect_id,
-                        EventORM.occurred_at >= start_db,
-                        EventORM.occurred_at < end_db,
+                        EventORM.simulation_date == run.simulation_date,
                     )
                     .options(selectinload(EventORM.participants))
-                    .order_by(EventORM.occurred_at.asc(), EventORM.id.asc())
+                    .order_by(
+                        EventORM.stream_version.asc().nulls_last(),
+                        EventORM.id.asc(),
+                    )
                 )
             )
             .scalars()
@@ -437,6 +457,8 @@ class DailySimulationWorker:
                 severity=row.severity,
                 context=row.context,
                 occurred_at=row.occurred_at,
+                simulation_date=row.simulation_date,
+                stream_version=row.stream_version,
                 participants=[
                     EventParticipant(
                         event_id=participant.event_id,
@@ -465,12 +487,11 @@ class DailySimulationWorker:
                         and_(
                             EventORM.id == memory_source_event_id,
                             EventORM.sect_id == run.sect_id,
-                            EventORM.occurred_at < end_db,
+                            EventORM.simulation_date <= run.simulation_date,
                         ),
                     )
                     .where(
                         AgentORM.sect_id == run.sect_id,
-                        MemoryORM.created_at < end_db,
                     )
                     .order_by(
                         case((event_linked_memory, 0), else_=1),
@@ -499,7 +520,7 @@ class DailySimulationWorker:
 
         relationship_signals = await self._relationship_signals_as_of(
             sect_id=run.sect_id,
-            end_dt=end_dt,
+            simulation_date=run.simulation_date,
         )
 
         agents = (
@@ -544,6 +565,7 @@ class DailySimulationWorker:
                     participant_ids=participant_ids,
                     memory_sources=memory_sources_by_event.get(event_row.id, ()),
                     occurred_at=event_row.occurred_at,
+                    simulation_date=event_row.simulation_date,
                 )
             if evidence_changed:
                 _apply_sect_to_orm(sect_model, sect_row)
@@ -809,6 +831,7 @@ class DailySimulationWorker:
                     interaction_kind=str(row.payload.get("interaction_kind", "unknown")),
                     opportunities=opportunities,
                     occurred_at=event.occurred_at,
+                    event_severity=event.severity,
                 )
                 evolution_result = await self._apply_sect_evolution_from_signals(
                     sect_id=event.sect_id,
@@ -822,6 +845,7 @@ class DailySimulationWorker:
                     source_event_id=event.id,
                     discoveries=evolution_result.discoveries,
                     occurred_at=event.occurred_at,
+                    simulation_date=event.simulation_date,
                 )
 
                 row.status = "published"
@@ -882,6 +906,21 @@ class DailySimulationWorker:
         processed = 0
         for row in rows:
             try:
+                simulation_date = await self._session.scalar(
+                    select(func.max(DailySimulationRunORM.simulation_date)).where(
+                        DailySimulationRunORM.sect_id == row.sect_id,
+                        DailySimulationRunORM.committed_at.is_not(None),
+                    )
+                )
+                if simulation_date is None:
+                    simulation_date = await self._session.scalar(
+                        select(EventORM.simulation_date).where(
+                            EventORM.id == row.root_event_id,
+                            EventORM.sect_id == row.sect_id,
+                        )
+                    )
+                if simulation_date is None:
+                    raise ValueError("story-chain event requires canonical simulation_date")
                 event = EventORM(
                     sect_id=row.sect_id,
                     event_type=row.event_type,
@@ -896,6 +935,7 @@ class DailySimulationWorker:
                         "days_after": row.payload.get("days_after"),
                     },
                     occurred_at=row.scheduled_for,
+                    simulation_date=simulation_date,
                 )
                 self._session.add(event)
                 await self._session.flush()
@@ -913,6 +953,22 @@ class DailySimulationWorker:
                         agent_id=row.target_agent_id,
                         role=EventParticipantRole.TARGET,
                     )
+                )
+
+                transition = (
+                    StoryThreadTransition.ADVANCE
+                    if row.step_kind == StoryChainStepKind.RESENTMENT.value
+                    else StoryThreadTransition.ESCALATE
+                )
+                await StoryIssueProjectionService(self._session).apply_chain_event(
+                    root_event_id=row.root_event_id,
+                    event_id=event.id,
+                    sect_id=row.sect_id,
+                    occurred_at=event.occurred_at,
+                    transition=transition,
+                    participant_ids=(row.initiator_agent_id, row.target_agent_id),
+                    event_severity=event.severity,
+                    relationship_impact=abs(_int_or_zero(row.payload.get("delta"))),
                 )
 
                 row.produced_event_id = event.id
@@ -956,6 +1012,7 @@ class DailySimulationWorker:
         interaction_kind: str,
         opportunities: list[dict],
         occurred_at: datetime,
+        event_severity: float,
     ) -> list[StoryChainStep]:
         steps = build_story_chain_steps(
             root_event_id=event_id,
@@ -963,6 +1020,13 @@ class DailySimulationWorker:
             interaction_kind=interaction_kind,
             opportunities=opportunities,
             occurred_at=occurred_at,
+        )
+        await StoryIssueProjectionService(self._session).open_relationship_tensions(
+            sect_id=sect_id,
+            root_event_id=event_id,
+            occurred_at=occurred_at,
+            event_severity=event_severity,
+            steps=steps,
         )
 
         for step in steps:
@@ -1047,6 +1111,7 @@ class DailySimulationWorker:
             source_event_id=event.id,
             participant_ids=participant_ids,
             now=occurred_at,
+            simulation_date=event.simulation_date,
         )
         _apply_sect_to_orm(sect, sect_row)
         return result
@@ -1093,7 +1158,18 @@ class DailySimulationWorker:
         source_event_id: uuid.UUID,
         discoveries: tuple[SectEvolutionDiscovery, ...],
         occurred_at: datetime,
+        simulation_date: date | None = None,
     ) -> None:
+        if not discoveries:
+            return
+        simulation_date = simulation_date or await self._session.scalar(
+            select(EventORM.simulation_date).where(
+                EventORM.id == source_event_id,
+                EventORM.sect_id == sect_id,
+            )
+        )
+        if simulation_date is None:
+            raise ValueError("sect evolution discovery requires a dated canonical source event")
         queued_event_ids: set[uuid.UUID] = set()
         for discovery in discoveries:
             event_id = _sect_evolution_discovery_event_id(
@@ -1148,6 +1224,7 @@ class DailySimulationWorker:
                     "summary": self._sect_evolution_discovery_summary(discovery),
                 },
                 occurred_at=occurred_at,
+                simulation_date=simulation_date,
                 story_id=None,
             )
             self._session.add(event)

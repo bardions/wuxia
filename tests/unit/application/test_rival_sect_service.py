@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -101,6 +101,7 @@ async def test_resolve_and_emit_feud_persists_canonical_event_and_outbox() -> No
     event_orm, daily_event_orm, resolution = await service.resolve_and_emit_feud(
         player_sect_id=player_sect_id,
         rival_sect_id=rival_sect_id,
+        simulation_date=date(2026, 11, 5),
         event_severity=0.92,
         initiator_agent_id=elder_id,
         target_agent_id=disciple_id,
@@ -110,6 +111,8 @@ async def test_resolve_and_emit_feud_persists_canonical_event_and_outbox() -> No
     assert event_orm.context["system"] == "rival_sect_feud"
     assert event_orm.context["rival_sect_name"] == "Viper Nest Pavilion"
     assert event_orm.context["outcome"] in {"public_win", "public_loss", "truce", "long_feud"}
+    assert event_orm.simulation_date == date(2026, 11, 5)
+    assert daily_event_orm.simulation_date == date(2026, 11, 5)
 
     assert daily_event_orm.event_type is RivalSectEventType.FEUD
     assert "Viper Nest Pavilion" in daily_event_orm.headline

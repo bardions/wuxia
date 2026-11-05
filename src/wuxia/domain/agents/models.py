@@ -70,6 +70,7 @@ class MemoryType(StrEnum):
     FRIENDSHIP = "friendship"
     PROMOTION = "promotion"
     BETRAYAL = "betrayal"
+    PROCEDURAL = "procedural"
 
 
 class GoalCategory(StrEnum):

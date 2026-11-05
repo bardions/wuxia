@@ -32,6 +32,8 @@ export type TodayViewModel = {
   foundingOpenQuestion?: string;
   canonicalChapter?: number;
   foundingChapter: number;
+  foundingSituationRootEventId?: string;
+  foundingSituationClaimantId?: string;
 };
 
 export type FoundingRecapViewModel = {
@@ -125,9 +127,11 @@ export function getFoundingRecapViewModel({
 export function getTodayViewModel({
   agents,
   events,
+  foundingSituationsEnabled = false,
 }: {
   agents: Agent[];
   events: TodayEventLike[];
+  foundingSituationsEnabled?: boolean;
 }): TodayViewModel {
   const currentEvent = events[0];
   const mentionedIds = new Set(currentEvent?.participants?.map((participant) => participant.agent_id) || []);
@@ -139,7 +143,31 @@ export function getTodayViewModel({
   const eventScene = eventText(currentEvent, "scene");
   const eventTension = eventText(currentEvent, "tension");
   const eventQuestion = eventText(currentEvent, "next_question") || eventText(currentEvent, "story_hook");
-  const responseOptions = eventResponseOptions(currentEvent);
+  const foundingSituation = currentEvent?.context?.founding_situation;
+  const foundingReview = currentEvent?.context?.founding_situation_review;
+  const foundingSituationData =
+    foundingSituation && typeof foundingSituation === "object"
+      ? foundingSituation as Record<string, unknown>
+      : foundingReview && typeof foundingReview === "object"
+        ? foundingReview as Record<string, unknown>
+        : undefined;
+  const legacyResponseOptions = currentEvent?.context?.founding_situation_legacy_response_options;
+  const responseOptions = !foundingSituationsEnabled && Array.isArray(legacyResponseOptions)
+    ? eventResponseOptions({ context: { response_options: legacyResponseOptions } })
+    : eventResponseOptions(currentEvent);
+  const declaredRootEventId = currentEvent?.context?.founding_situation_root_event_id;
+  const foundingSituationRootEventId =
+    foundingSituationsEnabled
+      ? typeof declaredRootEventId === "string"
+        ? declaredRootEventId
+        : foundingSituationData && typeof currentEvent?.id === "string"
+          ? currentEvent.id
+          : undefined
+      : undefined;
+  const foundingSituationClaimantId =
+    foundingSituationsEnabled && typeof foundingSituationData?.claimant_agent_id === "string"
+      ? foundingSituationData.claimant_agent_id
+      : undefined;
   const completedFoundingActions = events.filter(
     (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate",
   ).length;
@@ -176,5 +204,7 @@ export function getTodayViewModel({
     foundingOpenQuestion,
     canonicalChapter,
     foundingChapter,
+    foundingSituationRootEventId,
+    foundingSituationClaimantId,
   };
 }

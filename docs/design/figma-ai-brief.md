@@ -1,8 +1,8 @@
 # Figma AI Brief: Feature Coverage and Behavior
 
-**Purpose:** Use Figma to document and prototype what *Chronicles of the Unknown* lets players do, what information each feature presents, and how actions change state. This brief is not a visual design specification. Do not derive colors, typography, layout, illustrations, animation, or a new visual direction from it.
+**Purpose:** Use Figma to document and prototype what *Chronicles of the Unknown* lets players do, what information each feature presents, and how actions change state. This brief defines behavior, not visual direction. Figma AI is free to propose the visual treatment; do not interpret behavior language here as styling requirements.
 
-**Read together:** The [Game Vision for Figma AI](game-vision-for-figma-ai.md) explains the player fantasy and product purpose. The [Figma AI Feature Brief](figma-ai-feature-brief.md) is the player-facing feature inventory. The [Story Prioritization System](story-prioritization-system.md) proposes a bounded way to surface stories without changing simulation. The [Frontend Handoff Map](frontend-handoff-map.md) maps current routes to implemented components, APIs, and bounded or unavailable behavior. The [Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md) is the canonical product behavior source. Use the owner-approved Figma file itself for its existing visual language.
+**Read together:** The [Game Vision for Figma AI](game-vision-for-figma-ai.md) explains the player fantasy and product purpose. The [Figma AI Feature Brief](figma-ai-feature-brief.md) is the player-facing feature inventory. The [Story Prioritization System](story-prioritization-system.md) proposes a bounded way to surface stories without changing simulation. The [Frontend Handoff Map](frontend-handoff-map.md) maps current routes to implemented components, APIs, and bounded or unavailable behavior. The [Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md) is the canonical product behavior source. Figma AI determines visual direction unless the owner explicitly supplies a reference as a constraint.
 
 ## Access Status
 
@@ -58,11 +58,11 @@ For each feature and each interactive state, record:
 
 1. Inspect the owner-selected file and report exactly which files, pages, frames, and references are accessible.
 2. Inventory every route and feature from the Feature Brief and Handoff Map. Identify omissions and mismatched or unsupported behavior before adding screens.
-3. Pilot Arrival, founding Today, returning Today, and founding recap. Cover response selection, submit, pending, retryable failure, committed consequence, and absent supporting data. Use sanitized synthetic records only.
+3. Pilot the verified Arrival, founding Today, returning Today, and founding recap. Cover response selection, submit, pending, retryable failure, committed consequence, and absent supporting data. Use sanitized synthetic records only. Returning Today now includes the initial relationship-tension Story Issue slice; keep unsupported issue source families clearly labeled as proposals.
 4. After the owner reviews the behavior inventory, document remaining features in groups from Feature Coverage. Include each feature's route and all relevant success and non-success states.
 5. Review every interaction against the feature and implementation sources. Return unresolved questions instead of silently designing a new rule.
 
-The pilot is a bounded first review, not permission to omit other current features from the overall feature inventory.
+The pilot is a bounded first review, not permission to omit other current features from the overall feature inventory. Story Issue frames must distinguish current relationship-thread behavior from unsupported proposal-only sources.
 
 ## Figma AI Prompt
 
@@ -79,14 +79,29 @@ unsupported behavior. Cover all features, not only the first pilot. Begin by
 reviewing Arrival, founding Today, returning Today, and founding recap, then
 continue through the full route inventory. Use only sanitized supplied facts.
 
+Treat the Story Prioritization System as the contract for post-founding Today.
+The current implementation covers relationship-tension threads; other source
+families remain proposals. Keep the issue separate from the verified founding
+flow. Use an optional lead, no more than five
+secondary stories, and no more than eight person-linked updates; never pad
+empty tiers. Keep Background Life hidden, anchor the snapshot to the latest
+committed simulation date, and
+each synthetic claim traceable to supplied event/person IDs. Show quiet,
+partial-evidence, and failed/stale states distinctly. Do not add story
+reactions, ranking controls, gameplay actions, invented aggregates, or
+AI-selected stories. Events are canonical; explicit Relationships and
+Memories links may support claims, but prose does not create evidence.
+
 Do not invent gameplay facts, APIs, outcomes, identity choices, source links,
 or missing states. Distinguish local selection and prototype-only simulation
 from server mutations and server-confirmed results. Preserve offline read-only,
 loading, empty, failed, stale, pending, unavailable, and gated behavior where
-applicable. Use the existing approved Figma file for visual decisions; this
-request does not ask for a new visual direction or a UI redesign. Return actual
-Figma frame links and list unresolved product or access questions. Stop where
-required behavior or evidence is not supplied.
+applicable. Choose and propose the visual direction in Figma; the behavior
+documents do not prescribe a style. Treat an owner-supplied reference as
+binding only when the owner explicitly identifies it as a constraint. Return
+actual Figma frame links, briefly state the visual rationale and assumptions,
+and list unresolved product or access questions. Stop where required behavior
+or evidence is not supplied.
 ```
 
 ## Acceptance

@@ -10,7 +10,7 @@ from wuxia.application.backend_services import (
     _deserialize_identity_summary,
     _serialize_identity_summary,
 )
-from wuxia.domain.events.models import EventType
+from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
 from wuxia.domain.sect.evidence import (
     MAX_EVIDENCE_RECORDS,
     ConfirmedMentorship,
@@ -69,6 +69,21 @@ def open_knowledge_history() -> tuple[EvidenceRecord, ...]:
         _evidence(13, 3, EvidenceKind.MEMORY, "shared_record", 2),
         _evidence(14, 4, EvidenceKind.KNOWLEDGE, "teaching", 1),
     )
+
+
+def test_record_review_lifecycle_types_never_become_sect_history_evidence():
+    agent_id = uuid.uuid4()
+    for index, event_type in enumerate(sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)):
+        evidence = extract_event_evidence(
+            event_id=uuid.UUID(int=800 + index),
+            event_type=event_type.value,
+            context={"evidence_types": ["knowledge"], "evidence_qualifier": "research"},
+            participant_ids=((agent_id, "initiator"),),
+            memory_sources=((agent_id, "procedural", 0.9),),
+            occurred_at=WHEN,
+        )
+
+        assert evidence == ()
 
 
 def test_equal_capability_scores_do_not_collapse_distinct_histories() -> None:

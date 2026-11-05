@@ -232,6 +232,11 @@ class EventOutbox:
                 "actor_id": str(event.meta.actor_id),
                 "sect_id": str(event.meta.sect_id),
                 "occurred_at": event.meta.occurred_at.isoformat(),
+                "simulation_date": event.meta.simulation_date.isoformat()
+                if event.meta.simulation_date
+                else None,
+                "stream_id": str(event.meta.stream_id),
+                "stream_version": event.meta.stream_version,
             },
             status="pending",
             created_at=now,

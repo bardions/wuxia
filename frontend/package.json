@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:validation": "node scripts/build-validation.mjs",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
@@ -13,7 +14,7 @@
     "test:e2e:visual": "playwright test --config playwright.visual.config.ts",
     "test:figma:behavior": "playwright test tests/e2e/routes.spec.ts tests/e2e/f12-view-models.spec.ts --project=chromium --workers=1 --grep \"Today|Arrival Letter|Founding response|Chapter 6|founding recap|one canonical event stays aligned\"",
     "test:figma:visual": "playwright test --config playwright.visual.config.ts tests/visual/core-routes.spec.ts --workers=1 --grep \"arrival renders|today-founding|today-returning renders|arrival ink text\"",
-    "test:figma:pilot": "npm run test:figma:behavior && npm run typecheck && npm run build && npm run test:figma:visual",
+    "test:figma:pilot": "npm run test:figma:behavior && npm run typecheck && npm run build:validation && npm run test:figma:visual",
     "test:e2e:notifications": "playwright test tests/e2e/smoke.spec.ts --grep \"notifications page uses paging defaults and batch acknowledge mutation|dashboard notification entry opens the notifications inbox\"",
     "test:e2e:admin-auth": "playwright test tests/e2e/admin-authorization.spec.ts --workers=1"
   },

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -11,12 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
     EventMetadata,
+    RECORD_REVIEW_EVENT_KINDS,
     WorldGenerationOpenedEvent,
     WorldHistoryEvidenceRecordedEvent,
     WorldHistoryImpactProjectedEvent,
     WorldHistoryLegacyProjectedEvent,
 )
-from wuxia.domain.events.models import EventType
+from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
 from wuxia.domain.history.engine import (
     FutureGenerationImpact,
     HistoricalImpactEngine,
@@ -79,16 +80,18 @@ class WorldHistoryEngine:
         sect = await self._session.get(SectORM, sect_id)
         if sect is None or actor_id != sect.player_id:
             raise PermissionError("generation opening requires the sect owner")
-        available_sources = await self._session.scalar(
-            select(WorldHistoryEvidenceORM.id)
+        simulation_date = await self._session.scalar(
+            select(WorldHistoryEvidenceORM.simulation_date)
             .where(
                 WorldHistoryEvidenceORM.sect_id == sect_id,
                 WorldHistoryEvidenceORM.generation_id.in_(lineage),
+                WorldHistoryEvidenceORM.simulation_date.is_not(None),
             )
+            .order_by(WorldHistoryEvidenceORM.simulation_date.desc())
             .limit(1)
         )
-        if available_sources is None:
-            raise ValueError("generation lineage has no persisted world-history evidence")
+        if simulation_date is None:
+            raise ValueError("generation lineage has no dated world-history evidence")
         event_id = uuid.uuid5(
             generation_id,
             f"world-generation-opened-v1:{sect_id}",
@@ -108,6 +111,7 @@ class WorldHistoryEngine:
                         actor_id=actor_id,
                         sect_id=sect_id,
                         occurred_at=occurred_at,
+                        simulation_date=simulation_date,
                     ),
                     payload=payload,
                 )
@@ -137,6 +141,8 @@ class WorldHistoryEngine:
         source, source_type = await self._get_source(source_event_id)
         if source.sect_id != sect_id:
             raise ValueError("history evidence source belongs to another sect")
+        if source.simulation_date is None:
+            raise ValueError("history evidence source requires canonical simulation_date")
         if not await self._source_qualifies(
             source=source,
             source_type=source_type,
@@ -180,6 +186,7 @@ class WorldHistoryEngine:
                 weight=weight,
                 created_event_id=event_id,
                 occurred_at=timestamp,
+                simulation_date=source.simulation_date,
             )
             .on_conflict_do_nothing(constraint="uq_world_history_evidence_source_id")
         )
@@ -192,6 +199,7 @@ class WorldHistoryEngine:
             "evidence_kind": evidence_kind.value,
             "polarity": polarity.value,
             "weight": weight,
+            "simulation_date": source.simulation_date.isoformat(),
         }
         source_actor_id = source.actor_id if source_type == "world" else sect.player_id
         self._session.add(
@@ -202,6 +210,7 @@ class WorldHistoryEngine:
                 severity=0.35,
                 context={"system": "world_history", "kind": "evidence_recorded", **payload},
                 occurred_at=timestamp,
+                simulation_date=source.simulation_date,
             )
         )
         await self._event_store.append_many_in_session(
@@ -214,6 +223,7 @@ class WorldHistoryEngine:
                         actor_id=source_actor_id,
                         sect_id=sect_id,
                         occurred_at=timestamp,
+                        simulation_date=source.simulation_date,
                         correlation_id=source_event_id,
                         causation_id=source_event_id,
                     ),
@@ -243,9 +253,12 @@ class WorldHistoryEngine:
                 .where(
                     WorldHistoryEvidenceORM.sect_id == sect_id,
                     WorldHistoryEvidenceORM.generation_id.in_(lineage),
+                    WorldHistoryEvidenceORM.simulation_date.is_not(None),
                 )
                 .order_by(
-                    WorldHistoryEvidenceORM.source_event_id, WorldHistoryEvidenceORM.evidence_id
+                    WorldHistoryEvidenceORM.simulation_date,
+                    WorldHistoryEvidenceORM.source_event_id,
+                    WorldHistoryEvidenceORM.evidence_id,
                 )
             )
         ).all()
@@ -271,7 +284,13 @@ class WorldHistoryEngine:
             legacy=legacy,
             generation_id=generation_id,
         )
-        await self._persist_projection(sect=sect, legacy=legacy, impact=impact)
+        simulation_date = max(row.simulation_date for row in rows if row.simulation_date is not None)
+        await self._persist_projection(
+            sect=sect,
+            legacy=legacy,
+            impact=impact,
+            simulation_date=simulation_date,
+        )
         await self._session.flush()
         return legacy, impact
 
@@ -281,6 +300,7 @@ class WorldHistoryEngine:
         sect: SectORM,
         legacy: LegacyProjection,
         impact: FutureGenerationImpact,
+        simulation_date: date,
     ) -> None:
         legacy_row_id = uuid.uuid5(sect.id, f"world-history-legacy-v1:{legacy.generation_id}")
         legacy_event_id = uuid.uuid5(
@@ -302,6 +322,7 @@ class WorldHistoryEngine:
             "vulnerabilities": list(impact.vulnerabilities),
             "source_event_ids": [str(value) for value in impact.source_event_ids],
             "ruleset_version": impact.ruleset_version,
+            "simulation_date": simulation_date.isoformat(),
             "authority": "context_only",
         }
         await self._session.execute(
@@ -315,6 +336,7 @@ class WorldHistoryEngine:
                 projection_event_id=legacy_event_id,
                 projection=legacy_payload,
                 updated_at=now,
+                simulation_date=simulation_date,
             )
             .on_conflict_do_update(
                 constraint="uq_world_history_legacy_generation",
@@ -324,6 +346,7 @@ class WorldHistoryEngine:
                     "projection_event_id": legacy_event_id,
                     "projection": legacy_payload,
                     "updated_at": now,
+                    "simulation_date": simulation_date,
                 },
             )
         )
@@ -341,6 +364,7 @@ class WorldHistoryEngine:
                 source_event_ids=impact_payload["source_event_ids"],
                 ruleset_version=impact.ruleset_version,
                 updated_at=now,
+                simulation_date=simulation_date,
             )
             .on_conflict_do_update(
                 constraint="uq_future_generation_impact",
@@ -352,6 +376,7 @@ class WorldHistoryEngine:
                     "source_event_ids": impact_payload["source_event_ids"],
                     "ruleset_version": impact.ruleset_version,
                     "updated_at": now,
+                    "simulation_date": simulation_date,
                 },
             )
         )
@@ -377,6 +402,7 @@ class WorldHistoryEngine:
                         severity=0.45,
                         context={"system": "world_history", **payload},
                         occurred_at=now,
+                        simulation_date=simulation_date,
                     )
                 )
             world_events.append(
@@ -387,6 +413,7 @@ class WorldHistoryEngine:
                         actor_id=sect.player_id,
                         sect_id=sect.id,
                         occurred_at=now,
+                        simulation_date=simulation_date,
                         causation_id=(
                             impact.source_event_ids[0] if impact.source_event_ids else None
                         ),
@@ -418,6 +445,11 @@ class WorldHistoryEngine:
         generation_id: uuid.UUID,
         weight: int,
     ) -> bool:
+        if (
+            source_type == "world"
+            and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
+        ) or (source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES):
+            return False
         source_payload = source.payload if source_type == "world" else source.context
         declared = (
             source_payload.get("world_history_evidence")

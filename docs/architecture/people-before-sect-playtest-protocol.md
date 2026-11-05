@@ -13,22 +13,24 @@ Use the isolated Compose database and the guarded bootstrapper instead. These co
 ```sh
 docker compose -p wuxia-playtest -f infra/docker/docker-compose.yml up -d --wait db
 DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia .venv/bin/alembic upgrade head
-.venv/bin/python scripts/prepare_people_before_sect_playtest.py --dry-run
-.venv/bin/python scripts/prepare_people_before_sect_playtest.py --confirm-empty-local-db
+.venv/bin/python scripts/prepare_people_before_sect_playtest.py --cast-generation-version 2 --dry-run
+.venv/bin/python scripts/prepare_people_before_sect_playtest.py --cast-generation-version 2 --confirm-empty-local-db
 ```
 
-The default dry-run shows two reproducible, distinct cast manifests. Account creation makes four clean accounts per variant by default (8 total); adjust `--participants-per-variant` to 5 or 6 for 10 or 12 accounts. Generated random credentials are written to `artifacts/people-before-sect-playtest-accounts.json` with owner-only permissions and are git-ignored. Do not paste credentials into study notes. The completed local preflight created four accounts per variant and verified that all eight log in, load the expected five-person cast, and have a persisted opening scene. It also exposed and fixed an auth response persistence race: successful auth mutations now commit their session changes before returning tokens. A separate 390px Chromium smoke session passed login, Arrival, first-situation display, five visible cast names, and no horizontal overflow. That account and database were discarded afterward; the replacement participant accounts remain fresh, with no arrival completion or founding responses. The bootstrapper does not start the app or create participant sessions.
+The bootstrapper's `--cast-generation-version` defaults to the configured new-sect version (currently V2). The reproducible V2 seeds `00000000-0000-0000-0000-000000000001` and `00000000-0000-0000-0000-000000000002` provide an `overlooked_detail` scenario and an `unauthorized_change` comparison respectively. Account creation makes four clean accounts per variant by default (8 total); adjust `--participants-per-variant` to 5 or 6 for 10 or 12 accounts. Generated random credentials are written to the selected credentials file with owner-only permissions; do not paste them into study notes. The completed local preflight created four accounts per variant and verified all eight log in, load the expected five-person cast, and have a persisted opening scene. It also exposed and fixed an auth response persistence race: successful auth mutations now commit their session changes before returning tokens. A separate 390px Chromium smoke session passed login, Arrival, first-situation display, five visible cast names, and no horizontal overflow. Earlier accounts and databases were discarded; newly provisioned participant accounts remain fresh, with no arrival completion or founding responses. The bootstrapper does not start the app or create participant sessions.
 
 For the playable app, run the API and frontend in separate terminals without invoking the seeder:
 
 ```sh
-APP_ENV=development DEBUG=false SECRET_KEY=test-secret-key-local DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com AZURE_OPENAI_API_KEY=test AZURE_OPENAI_DEPLOYMENT=test .venv/bin/uvicorn wuxia.main:app --host 0.0.0.0 --port 8000
+APP_ENV=development DEBUG=false SECRET_KEY=test-secret-key-local DATABASE_URL=postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia STORY_ISSUES_ENABLED=true AZURE_OPENAI_ENDPOINT=https://example.openai.azure.com AZURE_OPENAI_API_KEY=test AZURE_OPENAI_DEPLOYMENT=test .venv/bin/uvicorn wuxia.main:app --host 0.0.0.0 --port 8000
 ```
 
 ```sh
 cd frontend
-FASTAPI_INTERNAL_URL=http://127.0.0.1:8000 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 NEXT_PUBLIC_DEMO_MODE=false npm run dev -- --hostname 0.0.0.0 --port 3000
+FASTAPI_INTERNAL_URL=http://127.0.0.1:8000 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 NEXT_PUBLIC_STORY_ISSUES_ENABLED=true NEXT_PUBLIC_DEMO_MODE=false npm run dev -- --hostname 0.0.0.0 --port 3000
 ```
+
+Both flags default to off. Enable them together only in the approved validation environment; the API flag controls situation authoring/projection and response writes, while the frontend build flag controls the special response UI. When the frontend flag is off, persisted validation scenes fall back to their legacy founding response options.
 
 This provisions test accounts only. Before each participant, assign one account from the appropriate variant and ensure its game state is fresh; do not share one account across participants without restoring a clean baseline. Do not remove the Compose volume while the study is in progress. No participant has used these accounts yet.
 
@@ -175,3 +177,36 @@ Evidence-backed change to make next:
 Technical exclusions and reasons:
 Actual return behavior follow-up date / result:
 ```
+
+## Living Chronicle Phase 1 Follow-Up Addendum
+
+**Status:** Research protocol prepared on 2026-11-04; participant sessions, baseline measurements, and next-day follow-up have not been run. This addendum applies to the proposed Living Chronicle Phase 1 choice-and-continuation slice. It does not revise or reinterpret historical Playtest #3 results above.
+
+### Sample And Comparison
+
+- Recruit 5-10 moderated participants for usability discovery. Prefer people new to the current build; record familiarity and report eligible counts. This sample is not statistical proof of retention or a retention-lift estimate.
+- Test one frozen scenario fixture and build. Do not compare cast variants unless the exact situations, tasks, and evidence are demonstrably equivalent; report variant observations descriptively, not as a winner.
+- Compare with prior experience only using an equivalent task and neutral prompt. If no comparable prior observation exists, mark baseline unavailable instead of inventing a percentage.
+- Ask the next-day recall prompt roughly 20-30 hours later. This is a research follow-up interval, not an in-game wait, action cooldown, or content gate.
+
+### Primary Phase 1 Gates
+
+Report numerator, denominator, raw count, and percentage for each measure. A participant counts only when the full definition is met without moderator help.
+
+| Measure | Target | Definition |
+| --- | --- | --- |
+| Person and supported change | At least 80% within 60 seconds | Names the affected person and the supported change shown in the committed record |
+| Choice and consequence | At least 80% | Distinguishes the committed response from the unchosen alternative and names the observed consequence |
+| Next-day recall | At least 70% of eligible follow-ups | Recalls one person and a specific encounter, not just the feature or sect |
+
+Outages that prevent a usable task are excluded from comprehension denominators but counted and explained. Assisted sessions remain in the raw notes and do not count as unprompted success. Missing follow-ups are reported separately and never silently removed from the enrolled count. These small-sample percentages guide iteration; do not claim statistical significance, D1 retention uplift, or causality from them.
+
+### Neutral Tasks And Guardrails
+
+Use the existing opening script, consent, anonymized participant codes, and facilitator-intervention recording above. Once the scenario is frozen, ask participants to explore without directing them to a character or response. After the response, ask them to explain what changed and what they think happens next. At the next-day follow-up, ask what person or encounter they remember before showing the game again.
+
+Keep conflict comprehension, next-pressure comprehension, source navigation, time to first choice, concrete return intent, status/fact confusion, and observed friction as secondary diagnostics. Record exact language for invented motives, “nothing I did mattered,” or any presentation label mistaken for canonical fact. Any such material misunderstanding requires qualitative review even if primary thresholds pass.
+
+Clicks, opens, and clarity self-reports are diagnostic only. Do not feed them into story ranking or treat them as attachment. Do not collect credentials, account names, or Chronicle prose in telemetry; study notes stay anonymized in the approved restricted location.
+
+**Freeze condition:** Do not recruit until Product/Narrative approves one persisted scenario fixture, two legitimate response contracts, what remains unresolved, and the explicit source-backed closure predicate. Sprint 0's 2026-11-04 audit has not met this condition.

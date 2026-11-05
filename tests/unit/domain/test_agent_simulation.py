@@ -157,6 +157,48 @@ class TestEvaluate:
 
 
 class TestDecide:
+    def test_pending_record_review_takes_priority_as_typed_action(self):
+        agent = _agent()
+        root_event_id = uuid.uuid4()
+        response_event_id = uuid.uuid4()
+        elder_id = uuid.uuid4()
+        stimulus = Stimulus(
+            StimulusType.FOUNDING_RECORD_REVIEW_PENDING,
+            root_event_id,
+            1.0,
+            target_id=elder_id,
+            related_event_id=response_event_id,
+        )
+        evaluation = evaluate(agent, _perception(agent, [stimulus]))
+
+        decision = decide(
+            agent,
+            evaluation,
+            available_actions=frozenset({ActionType.MEDITATE, ActionType.REQUEST_RECORD_REVIEW}),
+            priority_actions=(ActionType.REQUEST_RECORD_REVIEW,),
+        )
+
+        assert decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW
+        assert decision.action.target_id == elder_id
+        assert decision.action.parameters == {
+            "root_event_id": str(root_event_id),
+            "defer_response_event_id": str(response_event_id),
+        }
+
+    def test_pending_record_review_without_typed_source_cannot_be_built(self):
+        agent = _agent()
+        stimulus = Stimulus(StimulusType.FOUNDING_RECORD_REVIEW_PENDING, None, 1.0)
+        evaluation = evaluate(agent, _perception(agent, [stimulus]))
+
+        decision = decide(
+            agent,
+            evaluation,
+            available_actions=frozenset({ActionType.REQUEST_RECORD_REVIEW, ActionType.REST}),
+            priority_actions=(ActionType.REQUEST_RECORD_REVIEW,),
+        )
+
+        assert decision.action.action_type == ActionType.REST
+
     def test_breakthrough_stimulus_drives_breakthrough_action(self):
         goal = Goal(id=uuid.uuid4(), goal_type=GoalType.ADVANCE_CULTIVATION, priority=1.0)
         agent = _agent(

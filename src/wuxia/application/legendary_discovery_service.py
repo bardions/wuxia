@@ -24,8 +24,12 @@ from wuxia.domain.discoveries.legendary import (
     LegendaryPolarity,
     LegendaryStatus,
 )
-from wuxia.domain.event_sourcing.events import EventMetadata, LegendaryDiscoveryEvaluatedEvent
-from wuxia.domain.events.models import EventType
+from wuxia.domain.event_sourcing.events import (
+    EventMetadata,
+    LegendaryDiscoveryEvaluatedEvent,
+    RECORD_REVIEW_EVENT_KINDS,
+)
+from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.legendary_discoveries import (
     LegendaryDiscoveryORM,
@@ -85,13 +89,22 @@ class LegendaryDiscoveryService:
             defaultdict(dict)
         )
         generic_scars: dict[uuid.UUID, LegendaryEvidence] = {}
-        occurred_by_source: dict[uuid.UUID, datetime] = {}
+        simulation_date_by_source: dict[uuid.UUID, date] = {}
         for event_id in sorted(set(source_event_ids), key=str):
             source_type, source = source_by_id[event_id]
+            if (
+                source_type == "world"
+                and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
+            ) or (
+                source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES
+            ):
+                continue
             source_sect_id = source.sect_id
             if source_sect_id != sect_id:
                 raise ValueError("legendary evidence must come from the evaluated sect")
-            occurred_by_source[event_id] = self._aware_utc(source.occurred_at)
+            if source.simulation_date is None:
+                raise ValueError("legendary evidence source requires canonical simulation_date")
+            simulation_date_by_source[event_id] = source.simulation_date
             payload = source.payload if source_type == "world" else source.context
             declarations = payload.get("legendary_evidence") if isinstance(payload, dict) else None
             if not isinstance(declarations, list):
@@ -137,8 +150,13 @@ class LegendaryDiscoveryService:
         if not evaluations:
             return ()
 
+        evaluated_at_simulation_date = max(
+            simulation_date_by_source[event_id]
+            for evaluation in evaluations
+            for event_id in evaluation.evidence_event_ids
+        )
         evaluated_at = max(
-            occurred_by_source[event_id]
+            self._aware_utc(source_by_id[event_id][1].occurred_at)
             for evaluation in evaluations
             for event_id in evaluation.evidence_event_ids
         )
@@ -146,6 +164,7 @@ class LegendaryDiscoveryService:
             await self._persist_evaluation(
                 evaluation,
                 evaluated_at=evaluated_at,
+                evaluated_at_simulation_date=evaluated_at_simulation_date,
                 actor_id=sect.player_id,
             )
         await self._session.flush()
@@ -200,6 +219,11 @@ class LegendaryDiscoveryService:
         source: WorldEventORM | EventORM,
         declaration: dict[str, object],
     ) -> bool:
+        if (
+            source_type == "world"
+            and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
+        ) or (source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES):
+            return False
         if evidence_kind is LegendaryEvidenceKind.COUNTER_EVIDENCE:
             basis_key = declaration.get("counterevidence_basis")
             return (
@@ -253,6 +277,7 @@ class LegendaryDiscoveryService:
         evaluation: LegendaryEvaluation,
         *,
         evaluated_at: datetime,
+        evaluated_at_simulation_date: date,
         actor_id: uuid.UUID,
     ) -> None:
         discovery = LegendaryDiscovery.from_evaluation(evaluation)
@@ -361,6 +386,7 @@ class LegendaryDiscoveryService:
                 severity=0.82 if evaluation.status is LegendaryStatus.EMERGENT else 0.72,
                 context={"system": "legendary_discovery", **payload},
                 occurred_at=evaluated_at,
+                simulation_date=evaluated_at_simulation_date,
             )
         )
         first_source_id = evaluation.evidence_event_ids[0]
@@ -374,6 +400,7 @@ class LegendaryDiscoveryService:
                         actor_id=actor_id,
                         sect_id=evaluation.sect_id,
                         occurred_at=evaluated_at,
+                        simulation_date=evaluated_at_simulation_date,
                         causation_id=first_source_id,
                     ),
                     payload=payload,

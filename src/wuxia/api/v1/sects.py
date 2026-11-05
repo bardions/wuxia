@@ -6,6 +6,7 @@ import hashlib
 import json
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Header, Query, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +15,9 @@ from sqlalchemy.orm import aliased
 
 from wuxia.api.dependencies import DB, AuthSvc, CurrentPrincipal, enforce_sect_ownership
 from wuxia.api.schemas import (
+    StoryIssueCharacterUpdateRead,
+    StoryIssueRead,
+    StoryIssueThreadRead,
     SectEvolutionDiscoveryRead,
     SectEvolutionRead,
     SectSummary,
@@ -24,6 +28,7 @@ from wuxia.application.engagement_telemetry import (
     record_engagement_event as _record_engagement_event,
 )
 from wuxia.application.term_service import resolve_sect_terms
+from wuxia.application.story_issue_service import get_story_issue_snapshot
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
 from wuxia.domain.agents.models import RelationshipType
@@ -55,6 +60,26 @@ from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 
 router = APIRouter()
+
+
+def _story_issue_thread_read(
+    candidate,
+    latest_event: EventORM,
+    source_event_ids: tuple[uuid.UUID, ...],
+) -> StoryIssueThreadRead:
+    thread = candidate.thread
+    return StoryIssueThreadRead(
+        thread_id=thread.thread_id,
+        status=thread.status.value,
+        root_event_id=thread.root_event_id,
+        source_event_ids=list(source_event_ids),
+        participant_ids=list(thread.participant_ids),
+        unresolved_question=thread.unresolved_question,
+        unresolved_consequence_event_id=thread.unresolved_consequence_event_id,
+        latest_event_id=candidate.latest_event_id,
+        latest_event_type=latest_event.event_type,
+        occurred_at=latest_event.occurred_at,
+    )
 
 
 def _require_history_layer_enabled() -> None:
@@ -487,13 +512,19 @@ async def get_sect_evolution(
                     EventORM.sect_id == sect_id,
                     EventORM.event_type == EventType.DISCOVERY,
                 )
-                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .order_by(
+                    EventORM.simulation_date.desc().nulls_last(),
+                    EventORM.stream_version.desc().nulls_last(),
+                    EventORM.id.desc(),
+                )
                 .limit(12)
             )
         )
         .scalars()
         .all()
     )
+
+
     recent_discoveries = [
         _build_discovery_read(event)
         for event in recent_events
@@ -511,6 +542,87 @@ async def get_sect_evolution(
     )
 
 
+@router.get("/{sect_id}/story-issue", response_model=StoryIssueRead)
+async def get_story_issue(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> StoryIssueRead:
+    if not settings.story_issues_enabled:
+        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    snapshot = await get_story_issue_snapshot(session, sect_id=sect_id)
+    selection = snapshot.selection
+
+    def to_thread_read(candidate):
+        event = snapshot.latest_events.get(candidate.latest_event_id)
+        source_event_ids = snapshot.source_event_ids_by_thread.get(
+            candidate.thread.thread_id,
+            candidate.thread.source_event_ids,
+        )
+        return (
+            _story_issue_thread_read(candidate, event, source_event_ids)
+            if event is not None
+            else None
+        )
+
+    main_story = (
+        to_thread_read(selection.main_story) if selection.main_story is not None else None
+    )
+    secondary_stories = [
+        story
+        for candidate in selection.secondary_stories
+        if (story := to_thread_read(candidate)) is not None
+    ]
+    return StoryIssueRead(
+        snapshot_id=selection.snapshot_id,
+        policy_version=selection.policy_version,
+        as_of_simulation_date=selection.as_of_simulation_date,
+        main_story=main_story,
+        secondary_stories=secondary_stories,
+        character_updates=[
+            StoryIssueCharacterUpdateRead(
+                agent_id=update.agent_id,
+                source_event_id=update.source_event_id,
+                occurred_at=update.occurred_at,
+            )
+            for update in selection.character_updates
+        ],
+    )
+
+
+class StoryIssueInteraction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    snapshot_id: uuid.UUID
+    policy_version: Literal["story-issue-v1"]
+    interaction: Literal[
+        "viewed", "source_opened", "person_opened", "comprehension_clear", "comprehension_unclear"
+    ]
+
+
+@router.post("/{sect_id}/story-issue/interactions")
+async def record_story_issue_interaction(
+    sect_id: uuid.UUID,
+    body: StoryIssueInteraction,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> dict[str, bool]:
+    if not settings.story_issues_enabled:
+        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    _record_engagement_event(
+        session=session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        event_type=f"story_issue_{body.interaction}",
+        metadata={"snapshot_id": str(body.snapshot_id), "policy_version": body.policy_version},
+    )
+    return {"recorded": settings.enable_server_telemetry}
+
+
 async def _profile_sect_discoveries(
     session: DB, sect_id: uuid.UUID
 ) -> tuple[ConfirmedSectDiscovery, ...]:
@@ -523,7 +635,11 @@ async def _profile_sect_discoveries(
                     EventORM.event_type == EventType.DISCOVERY,
                     EventORM.context["system"].as_string() == "sect_evolution",
                 )
-                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .order_by(
+                    EventORM.simulation_date.desc().nulls_last(),
+                    EventORM.stream_version.desc().nulls_last(),
+                    EventORM.id.desc(),
+                )
                 .limit(256)
             )
         )
@@ -556,6 +672,11 @@ async def _profile_sect_discoveries(
                 stage=stage,
                 is_drift=bool(context.get("is_drift", False)),
                 occurred_at=event.occurred_at.isoformat(),
+                    simulation_date=(
+                        event.simulation_date.isoformat()
+                        if getattr(event, "simulation_date", None)
+                        else None
+                    ),
             )
         )
     return tuple(discoveries)
@@ -574,7 +695,11 @@ async def _profile_treaty_fulfillments(
                     EventORM.context["system"].as_string() == "diplomacy",
                     EventORM.context["transition"].as_string() == "treaty_fulfilled",
                 )
-                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .order_by(
+                    EventORM.simulation_date.desc().nulls_last(),
+                    EventORM.stream_version.desc().nulls_last(),
+                    EventORM.id.desc(),
+                )
                 .limit(256)
             )
         )
@@ -604,6 +729,11 @@ async def _profile_treaty_fulfillments(
                 counterpart_sect_id=counterpart_id,
                 treaty_kind=treaty_kind,
                 occurred_at=event.occurred_at.isoformat(),
+                    simulation_date=(
+                        event.simulation_date.isoformat()
+                        if getattr(event, "simulation_date", None)
+                        else None
+                    ),
             )
         )
     return tuple(fulfillments)
@@ -778,7 +908,11 @@ async def get_sect_identity_history(
                     EventORM.sect_id == sect_id,
                     EventORM.event_type == EventType.DISCOVERY,
                 )
-                .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+                .order_by(
+                    EventORM.simulation_date.desc().nulls_last(),
+                    EventORM.stream_version.desc().nulls_last(),
+                    EventORM.id.desc(),
+                )
                 .limit(limit)
             )
         )
@@ -872,7 +1006,11 @@ async def get_public_sect_dossier(
             await session.execute(
                 select(EventORM)
                 .where(EventORM.sect_id == sect_id)
-                .order_by(EventORM.occurred_at.desc())
+                .order_by(
+                    EventORM.simulation_date.desc().nulls_last(),
+                    EventORM.stream_version.desc().nulls_last(),
+                    EventORM.id.desc(),
+                )
                 .limit(10)
             )
         )

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from wuxia.api.schemas import (
     DailyChronicleSourceRead,
     EventConsequencesRead,
     EventRead,
+    FoundingSituationResponseRequest,
     PlayerNotificationBatchStateMutationRead,
     PlayerNotificationBatchStateMutationRequest,
     PlayerNotificationRead,
@@ -62,7 +64,10 @@ from wuxia.api.schemas import (
 from wuxia.application.engagement_telemetry import (
     record_engagement_event as _record_engagement_event,
 )
+from wuxia.application.founding_situation_contract import FoundingSituationResponse
+from wuxia.application.founding_situation_service import FoundingSituationService
 from wuxia.core.api_errors import ApiError
+from wuxia.core.config import settings
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
@@ -185,7 +190,11 @@ async def list_notifications(
             cast(EventORM.event_type, String) == EventType.DISCOVERY.value,
             EventORM.context["system"].as_string() == "sect_evolution",
         )
-        .order_by(EventORM.occurred_at.desc(), EventORM.id.desc())
+        .order_by(
+            EventORM.simulation_date.desc().nulls_last(),
+            EventORM.stream_version.desc().nulls_last(),
+            EventORM.id.desc(),
+        )
         .offset(effective_offset)
         .limit(effective_limit)
     )
@@ -715,7 +724,11 @@ async def get_event_consequences(
                     ),
                 )
                 .options(selectinload(EventORM.participants))
-                .order_by(EventORM.occurred_at, EventORM.id)
+                .order_by(
+                    EventORM.simulation_date.asc().nulls_last(),
+                    EventORM.stream_version.asc().nulls_last(),
+                    EventORM.id.asc(),
+                )
                 .limit(201)
             )
         ).all()
@@ -725,11 +738,16 @@ async def get_event_consequences(
         (
             await session.scalars(
                 select(RelationshipChangeORM)
+                .join(EventORM, EventORM.id == RelationshipChangeORM.relationship_event_id)
                 .where(
                     RelationshipChangeORM.sect_id == event.sect_id,
                     RelationshipChangeORM.relationship_event_id.in_(ids),
                 )
-                .order_by(RelationshipChangeORM.occurred_at, RelationshipChangeORM.id)
+                .order_by(
+                    EventORM.simulation_date.asc().nulls_last(),
+                    EventORM.stream_version.asc().nulls_last(),
+                    RelationshipChangeORM.id.asc(),
+                )
                 .limit(201)
             )
         ).all()
@@ -739,6 +757,10 @@ async def get_event_consequences(
             await session.scalars(
                 select(MemoryORM)
                 .join(AgentORM, AgentORM.id == MemoryORM.agent_id)
+                .outerjoin(
+                    EventORM,
+                    EventORM.id == func.coalesce(MemoryORM.source_event_id, MemoryORM.event_id),
+                )
                 .where(
                     AgentORM.sect_id == event.sect_id,
                     or_(
@@ -746,7 +768,11 @@ async def get_event_consequences(
                         MemoryORM.source_event_id.is_(None) & MemoryORM.event_id.in_(ids),
                     ),
                 )
-                .order_by(MemoryORM.timestamp, MemoryORM.id)
+                .order_by(
+                    EventORM.simulation_date.asc().nulls_last(),
+                    EventORM.stream_version.asc().nulls_last(),
+                    MemoryORM.id.asc(),
+                )
                 .limit(201)
             )
         ).all()
@@ -755,8 +781,13 @@ async def get_event_consequences(
         (
             await session.scalars(
                 select(StoryORM)
+                .join(EventORM, EventORM.id == StoryORM.event_id)
                 .where(StoryORM.sect_id == event.sect_id, StoryORM.event_id.in_(ids))
-                .order_by(StoryORM.generated_at, StoryORM.id)
+                .order_by(
+                    EventORM.simulation_date.asc().nulls_last(),
+                    EventORM.stream_version.asc().nulls_last(),
+                    StoryORM.id.asc(),
+                )
                 .limit(201)
             )
         ).all()
@@ -765,50 +796,55 @@ async def get_event_consequences(
         await session.execute(
             select(AgentJournalORM, AgentORM.name)
             .join(AgentORM, AgentORM.id == AgentJournalORM.agent_id)
+            .join(EventORM, EventORM.id == AgentJournalORM.linked_event_id)
             .where(
                 AgentJournalORM.sect_id == event.sect_id,
                 AgentORM.sect_id == event.sect_id,
                 AgentJournalORM.linked_event_id.in_(ids),
             )
-            .order_by(AgentJournalORM.created_at, AgentJournalORM.id)
+            .order_by(
+                EventORM.simulation_date.asc().nulls_last(),
+                EventORM.stream_version.asc().nulls_last(),
+                AgentJournalORM.id.asc(),
+            )
             .limit(201)
         )
     ).all()
-    event_date = event.occurred_at.date()
-    day_start = datetime.combine(event_date, datetime.min.time())
-    day_end = day_start + timedelta(days=1)
-    daily_rows = list(
-        (
-            await session.scalars(
-                select(DailyChronicleORM)
-                .join(
-                    DailySimulationRunORM,
-                    DailySimulationRunORM.id == DailyChronicleORM.run_id,
+    daily_rows = []
+    day_event_ids: list[UUID] = []
+    event_simulation_date = getattr(event, "simulation_date", None)
+    if event_simulation_date is not None:
+        daily_rows = list(
+            (
+                await session.scalars(
+                    select(DailyChronicleORM)
+                    .join(
+                        DailySimulationRunORM,
+                        DailySimulationRunORM.id == DailyChronicleORM.run_id,
+                    )
+                    .where(
+                        DailyChronicleORM.sect_id == event.sect_id,
+                        DailyChronicleORM.simulation_date == event_simulation_date,
+                        DailySimulationRunORM.sect_id == event.sect_id,
+                    )
+                    .order_by(DailyChronicleORM.generated_at, DailyChronicleORM.id)
+                    .limit(201)
                 )
-                .where(
-                    DailyChronicleORM.sect_id == event.sect_id,
-                    DailyChronicleORM.simulation_date == event_date,
-                    DailySimulationRunORM.sect_id == event.sect_id,
+            ).all()
+        )
+        day_event_ids = list(
+            (
+                await session.scalars(
+                    select(EventORM.id)
+                    .where(
+                        EventORM.sect_id == event.sect_id,
+                        EventORM.simulation_date == event_simulation_date,
+                    )
+                    .order_by(EventORM.id)
+                    .limit(501)
                 )
-                .order_by(DailyChronicleORM.generated_at, DailyChronicleORM.id)
-                .limit(201)
-            )
-        ).all()
-    )
-    day_event_ids = list(
-        (
-            await session.scalars(
-                select(EventORM.id)
-                .where(
-                    EventORM.sect_id == event.sect_id,
-                    EventORM.occurred_at >= day_start,
-                    EventORM.occurred_at < day_end,
-                )
-                .order_by(EventORM.occurred_at, EventORM.id)
-                .limit(501)
-            )
-        ).all()
-    )
+            ).all()
+        )
     return EventConsequencesRead(
         event=EventRead.model_validate(event),
         linked_events=[EventRead.model_validate(row) for row in linked[:200]],
@@ -1114,6 +1150,38 @@ async def execute_sect_action(
             "status": result.get("status", "committed"),
             "event_id": str(result["event_id"]) if result.get("event_id") else None,
         },
+    )
+    return SectActionRead(**result)
+
+
+@router.post(
+    "/founding-situations/responses",
+    response_model=SectActionRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record a founding record response",
+)
+async def record_founding_situation_response(
+    payload: FoundingSituationResponseRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
+) -> SectActionRead:
+    if not settings.story_issues_enabled:
+        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+    await enforce_sect_ownership(
+        service=auth_service,
+        principal=principal,
+        sect_id=payload.sect_id,
+    )
+    response = FoundingSituationResponse.model_validate(
+        payload.model_dump(exclude={"sect_id"})
+    )
+    result = await FoundingSituationService(session).record_response(
+        actor_id=principal.player_id,
+        sect_id=payload.sect_id,
+        response=response,
+        idempotency_key=idempotency_key,
     )
     return SectActionRead(**result)
 

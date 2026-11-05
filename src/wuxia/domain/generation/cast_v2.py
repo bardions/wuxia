@@ -162,6 +162,8 @@ class FoundingCastComposerV2:
 
         lead_traits = members[LEAD].traits
         lead_traits["opening_kernel"] = kernel.id
+        if kernel.id == "overlooked_detail":
+            lead_traits["opening_situation_key"] = "founding.courtyard_record.v1"
         for field, category in (
             ("opening_scene", "tension_scene"),
             ("opening_tension", "tension_tension"),

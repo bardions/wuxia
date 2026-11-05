@@ -8,6 +8,7 @@ import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useChronicles, useEventConsequences, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
 import { ConsequenceTimeline } from "@/components/events/consequence-timeline";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import { compareEventChronology, formatSimulationDate } from "@/lib/event-chronology";
 
 function titleCase(value: string): string {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -53,8 +54,7 @@ export function StoryChainsIndexScreen() {
         };
       })
       .sort(
-        (a, b) =>
-          new Date(b.event.occurred_at).getTime() - new Date(a.event.occurred_at).getTime()
+        (a, b) => compareEventChronology(b.event, a.event)
       );
   }, [chronicles.data, events.data, relationships.data]);
 
@@ -123,7 +123,7 @@ export function StoryChainsIndexScreen() {
 
             <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                {formatDate(chain.event.occurred_at)}
+                {formatSimulationDate(chain.event.simulation_date)}
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--jade)]">
                 Inspect thread <ChevronRight className="h-3.5 w-3.5" />
@@ -216,7 +216,7 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
           <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Causal Record</p>
           <h1 className="mt-1 font-serif text-3xl font-bold">{titleCase(event.event_type)}</h1>
           <p className="mt-1 font-mono text-xs text-[var(--text-muted)]">
-            Occurred at {formatDate(event.occurred_at)}
+            Simulation date: {formatSimulationDate(event.simulation_date)}
           </p>
         </header>
 

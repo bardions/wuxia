@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +31,9 @@ class _Session:
     async def get(self, _model, sect_id):
         return self.sect if self.sect and self.sect.id == sect_id else None
 
+    async def scalar(self, _query):
+        return date(2026, 10, 13)
+
 
 class _EventStore:
     def __init__(self):
@@ -55,6 +58,7 @@ def _service(player_id: uuid.UUID):
         region_id=uuid.UUID(int=4),
         site_id=uuid.UUID(int=5),
         occurred_at=datetime(2026, 10, 13, tzinfo=UTC),
+        simulation_date=date(2026, 10, 13),
         destruction_level=DestructionLevel.PARTIAL,
         records_lost=4,
         records_recovered=1,
@@ -82,6 +86,8 @@ async def test_archive_fire_appends_two_causally_linked_outbox_events():
     assert isinstance(impact_event, ArchiveDestroyedEvent)
     assert result.disaster_event_id == disaster_event.meta.event_id
     assert result.impact_event_id == impact_event.meta.event_id
+    assert disaster_event.meta.simulation_date == date(2026, 10, 13)
+    assert impact_event.meta.simulation_date == date(2026, 10, 13)
     assert impact_event.meta.causation_id == disaster_event.meta.event_id
     assert impact_event.payload["disaster"]["impact_state"] == "committed"
     assert impact_event.payload["sect_id"] == str(args["sect_id"])

@@ -7,12 +7,18 @@ Gameplay decisions remain deterministic and rule-based; events only record facts
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 
 class EventKind(StrEnum):
+    STORY_THREAD_RESOLVED = "story.thread.resolved"
+    STORY_THREAD_SUPERSEDED = "story.thread.superseded"
     DAILY_AGENT_ACTION = "daily.agent.action"
+    RECORD_REVIEW_REQUESTED = "founding.record_review.requested"
+    RECORD_REVIEW_COMPLETED = "founding.record_review.completed"
+    RECORD_REVIEW_BLOCKED = "founding.record_review.blocked"
+    RECORD_REVIEW_ABANDONED = "founding.record_review.abandoned"
     TRAINING = "training"
     EXPLORATION = "exploration"
     CONFLICT = "conflict"
@@ -54,6 +60,16 @@ class EventKind(StrEnum):
     ARCHIVE_DESTROYED = "world.disaster.archive_destroyed"
 
 
+RECORD_REVIEW_EVENT_KINDS = frozenset(
+    {
+        EventKind.RECORD_REVIEW_REQUESTED,
+        EventKind.RECORD_REVIEW_COMPLETED,
+        EventKind.RECORD_REVIEW_BLOCKED,
+        EventKind.RECORD_REVIEW_ABANDONED,
+    }
+)
+
+
 @dataclass(frozen=True)
 class EventMetadata:
     """Envelope metadata for every world event."""
@@ -63,6 +79,8 @@ class EventMetadata:
     actor_id: uuid.UUID
     sect_id: uuid.UUID
     occurred_at: datetime
+    simulation_date: date | None = None
+    stream_version: int | None = None
     correlation_id: uuid.UUID | None = None
     causation_id: uuid.UUID | None = None
     version: int = 1
@@ -83,8 +101,38 @@ class TrainingEvent(WorldEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class StoryThreadResolvedEvent(WorldEvent):
+    kind: EventKind = EventKind.STORY_THREAD_RESOLVED
+
+
+@dataclass(frozen=True, kw_only=True)
+class StoryThreadSupersededEvent(WorldEvent):
+    kind: EventKind = EventKind.STORY_THREAD_SUPERSEDED
+
+
+@dataclass(frozen=True, kw_only=True)
 class DailyAgentActionEvent(WorldEvent):
     kind: EventKind = EventKind.DAILY_AGENT_ACTION
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordReviewRequestedEvent(WorldEvent):
+    kind: EventKind = EventKind.RECORD_REVIEW_REQUESTED
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordReviewCompletedEvent(WorldEvent):
+    kind: EventKind = EventKind.RECORD_REVIEW_COMPLETED
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordReviewBlockedEvent(WorldEvent):
+    kind: EventKind = EventKind.RECORD_REVIEW_BLOCKED
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecordReviewAbandonedEvent(WorldEvent):
+    kind: EventKind = EventKind.RECORD_REVIEW_ABANDONED
 
 
 @dataclass(frozen=True, kw_only=True)

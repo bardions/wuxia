@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
+    build_record_review_memory_hooks,
     build_relationship_memory_hooks,
 )
 
@@ -39,6 +40,27 @@ def test_build_relationship_memory_hooks_creates_friendship_memories_for_positiv
     assert all(h.category == MemoryCategory.FRIENDSHIP for h in hooks)
     assert all(h.source_event_id == event_id for h in hooks)
     assert all(h.timestamp == now for h in hooks)
+
+
+def test_record_review_memory_hooks_are_procedural_and_emotionally_neutral() -> None:
+    event_id = uuid.uuid4()
+    claimant_id = uuid.uuid4()
+    elder_id = uuid.uuid4()
+    now = datetime.now(tz=UTC)
+
+    hooks = build_record_review_memory_hooks(
+        event_id=event_id,
+        claimant_agent_id=claimant_id,
+        elder_agent_id=elder_id,
+        occurred_at=now,
+    )
+
+    assert {hook.agent_id for hook in hooks} == {claimant_id, elder_id}
+    assert all(hook.category == MemoryCategory.PROCEDURAL for hook in hooks)
+    assert all(hook.memory_type.value == "procedural" for hook in hooks)
+    assert all(hook.emotional_weight == 0.0 for hook in hooks)
+    assert all(hook.source_event_id == event_id for hook in hooks)
+    assert len({hook.summary for hook in hooks}) == 2
 
 
 def test_build_relationship_memory_hooks_maps_broken_promise_to_betrayal() -> None:

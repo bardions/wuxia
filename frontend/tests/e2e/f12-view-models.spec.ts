@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { getAgentProfileViewModel, getPeopleRosterViewModel } from "../../components/agents/people-view-model";
 import { getArchiveDossierAvailability } from "../../components/archive/archive-view-model";
-import { getFoundingRecapViewModel } from "../../components/dashboard/today-view-model";
+import { getFoundingRecapViewModel, getTodayViewModel } from "../../components/dashboard/today-view-model";
+import { getStoryIssueViewModel } from "../../components/dashboard/story-issue-view-model";
 import { getDiplomacyViewModel } from "../../components/diplomacy/diplomacy-view-model";
 import { getWorldFeedEmptyState } from "../../components/diplomacy/diplomacy-view-model";
 import { getSectEvolutionViewModel } from "../../components/sect-evolution/sect-evolution-view-model";
-import type { Agent, Event, RegionalLandmarkInfluence, RelationshipHistoryEntry, SectEvolution, WorldFeedItem } from "../../lib/types";
+import type { Agent, Event, RegionalLandmarkInfluence, RelationshipHistoryEntry, SectEvolution, StoryIssue, WorldFeedItem } from "../../lib/types";
 
 const agents: Agent[] = [
   { id: "elder", name: "Elder Ren", cultivation_stage: "foundation", loyalty: 0.9, qi_affinity: 0.8, traits: [{ role: "founding_elder" }] },
@@ -108,6 +109,131 @@ test("Today founding recap preserves canonical counts, input ordering, and lates
   expect(model.foundingRelationshipChanges.map((entry) => entry.id)).toEqual(["bond-new"]);
   expect(model.foundingRelationshipChanges[0]).toMatchObject({ sourceName: "Jun Wei", targetName: "Mei" });
   expect(model.latestFoundingQuestion).toBe("Latest question.");
+});
+
+test("Today carries only the declared founding root and claimant into the response flow", () => {
+  const opening = getTodayViewModel({
+    agents,
+    events: [{
+      id: "opening-root",
+      event_type: "ritual",
+      occurred_at: "2026-11-04T08:00:00Z",
+      context: {
+        system: "founding_era",
+        founding_situation: {
+          schema_version: 1,
+          situation_key: "founding.courtyard_record.v1",
+          claimant_agent_id: "mei",
+          elder_agent_id: "elder",
+        },
+        founding_situation_legacy_response_options: [
+          { kind: "stay_with_them", label: "Stand beside Mei", description: "Stay to listen." },
+        ],
+        response_options: [
+          { kind: "record_both_accounts", label: "Record both", description: "Preserve both claims." },
+        ],
+      },
+      participants: [{ agent_id: "mei", role: "target" }, { agent_id: "elder", role: "witness" }],
+    }],
+    foundingSituationsEnabled: true,
+  });
+
+  expect(opening.foundingSituationRootEventId).toBe("opening-root");
+  expect(opening.foundingSituationClaimantId).toBe("mei");
+  expect(opening.responseOptions.map((option) => option.kind)).toEqual(["record_both_accounts"]);
+
+  const disabledOpening = getTodayViewModel({
+    agents,
+    events: [{
+      id: "opening-root",
+      event_type: "ritual",
+      occurred_at: "2026-11-04T08:00:00Z",
+      context: {
+        system: "founding_era",
+        founding_situation: {
+          schema_version: 1,
+          situation_key: "founding.courtyard_record.v1",
+          claimant_agent_id: "mei",
+          elder_agent_id: "elder",
+        },
+        founding_situation_legacy_response_options: [
+          { kind: "stay_with_them", label: "Stand beside Mei", description: "Stay to listen." },
+        ],
+        response_options: [
+          { kind: "record_both_accounts", label: "Record both", description: "Preserve both claims." },
+        ],
+      },
+      participants: [{ agent_id: "mei", role: "target" }, { agent_id: "elder", role: "witness" }],
+    }],
+    foundingSituationsEnabled: false,
+  });
+  expect(disabledOpening.foundingSituationRootEventId).toBeUndefined();
+  expect(disabledOpening.responseOptions.map((option) => option.kind)).toEqual(["stay_with_them"]);
+
+  const review = getTodayViewModel({
+    agents,
+    events: [{
+      id: "review-scene",
+      event_type: "ritual",
+      occurred_at: "2026-11-04T08:00:01Z",
+      context: {
+        system: "founding_era",
+        founding_situation_root_event_id: "opening-root",
+        founding_situation_review: {
+          schema_version: 1,
+          situation_key: "founding.courtyard_record.v1",
+          claimant_agent_id: "mei",
+        },
+        founding_situation_legacy_response_options: [
+          { kind: "stay_with_them", label: "Drill Fundamental Stance", description: "Practice together." },
+        ],
+        response_options: [
+          { kind: "complete_review", label: "Complete the review", description: "End the review without closing the dispute." },
+          { kind: "dispute_preserved", label: "Preserve the dispute and close this thread", description: "Keep the factual disagreement unresolved." },
+          { kind: "abandon_review", label: "Abandon the review", description: "End the review without choosing which account is correct." },
+        ],
+      },
+      participants: [{ agent_id: "mei", role: "target" }, { agent_id: "elder", role: "witness" }],
+    }],
+    foundingSituationsEnabled: true,
+  });
+
+  expect(review.foundingSituationRootEventId).toBe("opening-root");
+  expect(review.foundingSituationClaimantId).toBe("mei");
+});
+
+test("Story Issue mapping preserves explicit people and deduplicated canonical event links", () => {
+  const issue: StoryIssue = {
+    snapshot_id: "snapshot-1",
+    policy_version: "story-issue-v1",
+    as_of_simulation_date: "2026-11-02",
+    main_story: {
+      thread_id: "thread-1",
+      status: "active",
+      root_event_id: "event-root",
+      source_event_ids: ["event-root", "event-latest", "event-latest"],
+      participant_ids: ["mei", "missing-person", "mei"],
+      unresolved_question: null,
+      unresolved_consequence_event_id: "event-root",
+      latest_event_id: "event-latest",
+      latest_event_type: "conflict",
+      occurred_at: "2026-11-02T08:00:00Z",
+    },
+    secondary_stories: [],
+    character_updates: [{
+      agent_id: "missing-update-person",
+      source_event_id: "event-update",
+      occurred_at: "2026-11-02T09:00:00Z",
+    }],
+  };
+
+  const model = getStoryIssueViewModel(issue, [agents[1]]);
+
+  expect(model.mainStory?.people.map((person) => person.name)).toEqual(["Mei", null]);
+  expect(model.mainStory?.people.map((person) => person.id)).toEqual(["mei", "missing-person"]);
+  expect(model.mainStory?.events.map((event) => event.id)).toEqual(["event-root", "event-latest"]);
+  expect(model.characterUpdates[0].person.name).toBeNull();
+  expect(model.hasUnresolvedPeople).toBe(true);
 });
 
 test("Diplomacy selector filters landmarks by region and feed by category", () => {

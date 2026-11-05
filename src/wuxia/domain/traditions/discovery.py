@@ -13,7 +13,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
+from wuxia.domain.events.models import (
+    RECORD_REVIEW_EVENT_TYPES,
+    Event,
+    EventParticipant,
+    EventParticipantRole,
+    EventType,
+)
 from wuxia.domain.sect.models import SectIdentitySummary
 from wuxia.domain.traditions.models import (
     NATIVE_GROUP,
@@ -163,7 +169,12 @@ def derive_candidates(facts: TraditionFacts) -> tuple[Candidate, ...]:
                 if kind in PRACTICES and count > 0:
                     behaviors[kind] += count
         carrier_ids = {a.agent_id for a in carriers}
-        around = [e for e in facts.events if carrier_ids & set(e.participants)]
+        around = [
+            event
+            for event in facts.events
+            if carrier_ids & set(event.participants)
+            and event.event_type not in RECORD_REVIEW_EVENT_TYPES
+        ]
         events = Counter(e.event_type.value for e in around)
         if len(around) < MIN_EVENTS or not behaviors:
             continue

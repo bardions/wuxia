@@ -1,6 +1,6 @@
 # Story Prioritization System
 
-**Status:** Product/system design proposal; not implemented behavior.
+**Status:** Product/system design contract; initial relationship-tension implementation in progress.
 **Purpose:** Make a large sect feel active by presenting a small, meaningful story issue instead of a complete event feed. This system selects what to surface; it never changes what the simulation does.
 
 ## Product Promise
@@ -26,11 +26,74 @@ The player should be able to answer:
 
 ## Story Issue Model
 
-A **story issue** is the bounded set of player-facing material selected for the current Today/return visit. It is a read model over a defined time window, not a new game turn, event, or gameplay phase. The window must match the canonical data query; do not imply that every unseen event occurred during a precise period unless timestamps support that statement.
+A **Story Thread** is a persistent, unresolved human situation grounded in canonical events and explicit person/relationship links. It can span simulation dates and advance multiple times in one session. It is not a quest, ticket, task, or new gameplay phase.
+
+A **Story Issue snapshot** is the bounded Today presentation selected from current eligible Story Threads and person-linked updates. Its `as_of_simulation_date` is the latest canonically committed simulation date, but the date is a snapshot/aging anchor, not a filter that delays event-driven changes or resets persistent threads. One thread keeps its stable identity as its events and state evolve.
 
 A **story candidate** is one committed event or a cluster of events joined by an explicit canonical story-thread/root-event relationship. Do not group events because their prose sounds related. Candidate summaries and links retain their source event IDs and participant IDs.
 
 A **member update** is a short notice tied to one or more committed events involving that person. It is not a generated biography or a statement about unrecorded thoughts.
+
+## Recommended Issue Lifecycle
+
+Use the latest canonically committed `DailySimulationRun.simulation_date` as the snapshot and dormancy clock. A run counts as canonically committed when its deterministic state has committed (`committed_at` is set), even if Chronicle prose is still pending. Story selection must not wait for the narrator. The snapshot also refreshes after each linked canonical event, so several choices and consequences can advance a thread on the same simulation date.
+
+Do not use a UTC calendar day: it divides one simulated history according to timezone rather than world state. Do not use a rolling 24-hour window: it moves while the player is away, can make continuity appear and disappear, and suggests a real-world wait. A simulation-date anchor is replayable and asynchronous, while the independent thread lifecycle preserves ongoing situations across dates.
+
+### Thread Record
+
+The read model should contain, at minimum:
+
+- Stable `thread_id` and owning `sect_id`.
+- Lifecycle status and policy/schema version.
+- Root/opening event ID, linked canonical event IDs with their transition roles, and the latest advancing event ID.
+- Involved participant IDs, derived only from source event participants.
+- An optional unresolved question or consequence reference, copied only from an explicit canonical structured field.
+- Opened, last-advanced, and last-evaluated simulation dates.
+- Optional resolved event ID or superseding thread ID, each backed by a canonical event link.
+
+These are projection facts, not a new gameplay resource or event. A producer may declare an issue transition in structured event context, for example `story_issue: {thread_id, transition, question, supersedes_thread_id}`. Validate the declaration and link it to the same-sect committed source event. Do not derive a thread identity, transition, cause, or question from narrative prose, event severity alone, participant proximity, or scheduled story-chain rows. Missing declarations mean no issue transition.
+
+### Lifecycle
+
+| State | Meaning and transition |
+| --- | --- |
+| `OPEN` | A committed source event explicitly opens an eligible human situation with at least one affected person and an unresolved consequence or question. |
+| `ACTIVE` | A later committed event explicitly references the same thread and materially advances it. |
+| `ESCALATING` | A linked canonical event explicitly declares escalation; do not infer escalation from prose or a high severity number alone. |
+| `DORMANT` | Still unresolved, but no meaningful linked event has advanced it for the configured number of completed simulation dates. Recommend a default of 3 simulation dates, configurable without real-world timers. A later linked event reactivates it. |
+| `RESOLVED` | Only a committed canonical resolution event explicitly linked to this thread can resolve it. |
+| `SUPERSEDED` | Only a committed canonical event that explicitly links the replacement thread can supersede it. Ranking a different story higher is not sufficient. |
+
+Main Story selection considers only `OPEN`, `ACTIVE`, and `ESCALATING` threads. Dormant, resolved, and superseded threads remain in history, not in an accumulating Today backlog. A new linked event can reactivate a dormant thread; a new unresolved situation receives a new stable ID.
+
+### Eligibility And Ranking
+
+A Main Story candidate requires a committed canonical source event, at least one identifiable participant, and an explicitly supported unresolved consequence or question. It is not eligible just because it is recent, severe, or narratively dramatic. Rank eligible threads lexicographically by:
+
+1. Human stakes.
+2. Consequence visibility.
+3. Relationship impact.
+4. Continuity with explicitly linked existing threads.
+5. Novelty.
+6. Recency.
+7. Canonical event ID as a deterministic tie-breaker.
+
+Use explicit typed source facts for these comparisons, with a versioned policy. Keep internal values out of the player UI. If no candidate meets eligibility, Main Story is honestly absent; do not manufacture one.
+
+## Ongoing-Situation Presentation
+
+The Today snapshot may present one eligible Main Story, up to five distinct supporting stories, and up to eight person-linked updates. Preserve source event IDs, participant IDs, supported questions/consequences, and returned person/event destinations. A thread is shown as a situation and its latest evidenced change, not as a sequence of required steps. The visual arrangement and styling belong to Figma; this contract defines only content and trust behavior.
+
+Do not use quest-log language, checkboxes, completion percentages, due dates, or player-assigned tasks. Do not accumulate missed issues. Quiet means no eligible thread was returned, not that no one in the sect did anything. Keep resolved and superseded threads accessible through their canonical history rather than resurfacing them as unfinished work.
+
+### Examples
+
+**Mei, Li Shen, and Ren:** A committed event explicitly opens a thread, identifies the affected participants, and carries a supported unresolved question or consequence. A later event can advance or escalate that same `thread_id`, including several times during one session. The issue stays continuous across simulation dates. Do not invent private motives or assert that a disagreement is resolved until a linked canonical resolution event says so.
+
+**Historical site, expedition, and discovery:** Selecting a site or submitting an expedition does not create an issue or imply a result. A thread may open only from a successfully materialized canonical expedition outcome with its persisted initiator/participants and linked discovery facts, when those facts explicitly establish an unresolved question affecting a person. Pending submissions, site profiles, artifacts not returned by the outcome, and Chronicle prose are not evidence. Expeditions consume existing sites; they do not create them.
+
+This model creates retention through continuity: the player returns to a person and an evolving situation they remember, not to a refreshed daily task list. Same-session canonical events advance the projection immediately; no real-world day boundary or scheduled story-chain beat is required. Story-chain rows may offer later events, but pending rows never establish issue state or outcome.
 
 ## Four Presentation Tiers
 
@@ -41,7 +104,27 @@ A **member update** is a short notice tied to one or more committed events invol
 | Character Updates | Give brief visibility to other active members. | Select one concise, source-linked change per person; prioritize members not already represented in the first two tiers. Keep updates factual and independently understandable. | 4-6 notices; hard cap 8. |
 | Background Life | Preserve the sense that the sect continues beyond the selected stories. | All other simulation remains untouched and out of the story issue. Optionally show a compact aggregate only when computed from canonical records. | No event cards or exhaustive list. |
 
-Capacities are product defaults for design and evaluation, not gameplay constants. Empty slots are preferable to weak, repetitive, or invented material. Figma should not add placeholder stories to fill them.
+Capacities are product defaults for design and evaluation, not gameplay constants. The actual contract is zero to five secondary stories and zero to eight character updates; the usual design target is 2-5 secondary stories and 4-6 updates when enough candidates qualify. Empty slots are preferable to weak, repetitive, or invented material. Figma should not add placeholder stories to fill them.
+
+## Figma Design Context
+
+This system defines the post-founding Today experience in the existing `/` route; it does not replace Arrival, founding responses, or the six-response recap. The initial implementation supports relationship-tension threads from the existing story-chain producer. Keep unsupported source families visibly distinct from implemented behavior in Figma frames.
+
+The content hierarchy is an optional lead, a short supporting set, and brief person-linked notices. This document sets content, evidence, and scale constraints only; Figma AI chooses the layout and visual treatment. Do not infer styling from the terms "story issue," "lead," or "chronicle," and do not turn the experience into an exhaustive roster or event listing.
+
+Each displayed story or update should make its supported claim understandable, identify the involved person or people when returned, show an occurred-at marker only when available, and provide a direct route to the returned source event or person record. Agents are people, not interchangeable cast slots. Relationships and Memories can support a claim only through explicit canonical links; they must not be inferred from names, proximity, roster order, Chronicle prose, or one another. Events remain canonical even when omitted from this issue.
+
+Label the snapshot with the latest committed simulation date when returned. Do not present it as a UTC day, rolling 24-hour feed, "since your last visit," or backlog. Event-linked thread changes may occur multiple times within one session and must not wait for a new simulation date. Do not show ranking scores, hidden candidate counts, simulated activity totals, or placeholder cards. Background Life remains unlisted; an aggregate is absent unless its canonical bounded source is established.
+
+Prototype these distinct content states using sanitized synthetic records, clearly labeled as prototype-only:
+
+- Populated: optional Main Story, up to five non-duplicating Secondary Stories, and up to eight one-per-person Character Updates.
+- Quiet: successful query with no eligible stories; show a calm truthful state, not an empty slot presented as a story.
+- Partial: show only claims whose source facts are present; missing evidence does not become explanatory copy.
+- Unavailable or stale: distinguish a failed read from a successful quiet issue and provide retry where supported.
+- Sparse and large rosters: keep the same bounded structure for 5, 50, and 500 members; show fewer items rather than stretching the page or rendering the roster.
+
+Do not prototype selection, dismiss, reaction, or gameplay actions for stories. Event/person navigation is read-only. Story membership and ordering are deterministic presentation policy; AI prose, when separately available, may render selected facts but cannot select, group, suppress, or explain them.
 
 ## Deterministic Selection Policy
 
@@ -92,13 +175,13 @@ The displayed structure and hard caps do not grow with roster size. Candidate re
 | 50 members | Keep the same tier limits; use person/thread diversity to avoid repeatedly featuring the same small cast when evidence is comparable. |
 | 500 members | Keep the same tier limits; use indexed/bounded candidate reads and deterministic update rotation. Do not render a 500-member roster or 500-story feed on Today. |
 
-## Reading Experience Principles
+## Content Principles
 
-- Newspaper influence: a clear lead story, a small set of supporting developments, and compact notices.
-- Social-feed influence: timely person-linked updates and direct paths to their source, without engagement ranking or infinite scroll.
-- Chronicle influence: dated records, continuity, provenance, and links into longer history.
-- The Today experience is an editorially bounded issue, not a dashboard. Numbers and activity aggregates support the stories and never become the primary content.
-- Each card has one concise claim, the people involved, a time marker when supported, and a path to the canonical source or person record.
+- The optional Main Story, supporting developments, and person-linked updates should be distinguishable by their content role; Figma AI determines how to express that distinction visually.
+- Person-linked updates should provide a direct path to their source, without engagement ranking or an exhaustive feed.
+- Preserve dates, continuity, provenance, and links into longer history when those facts are returned.
+- Keep the issue bounded; numbers and activity aggregates support the stories and never become the primary content.
+- Each surfaced claim identifies involved people, a time marker when supported, and a path to the canonical source or person record.
 - Do not use suspense copy to imply an unrecorded future outcome. Unresolved means unresolved.
 
 ## Empty, Failure, and Trust States
@@ -141,3 +224,13 @@ The current [`chronicle-generation-pipeline.md`](../architecture/chronicle-gener
 ## Implementation Plan
 
 The staged code plan is in the [Story Prioritization Implementation Plan](../architecture/story-prioritization-implementation-plan.md). It starts with contract/fixture agreement, then a pure deterministic selector, a bounded owner-scoped read, Today integration, and staged calibration. It preserves the founding flow and the existing Chronicle generation pipeline.
+
+The proposed [Living Chronicle Next Evolution Plan](../architecture/living-chronicle-next-evolution-implementation-plan.md) places this work within an attachment-first roadmap for human consequences, historical sites, expeditions, interpretation, loss, and legacy. Its later phases are gated proposals, not evidence that additional producers or player flows are implemented; it does not silently replace this document's runtime contract.
+
+## Implementation Status
+
+The relationship source is a committed event that produces an existing deterministic story chain from a negative relationship opportunity. Its episode `thread_id` is deterministically derived from the owning sect, explicit participant pair, and opening event ID. Later committed relationship events for that pair advance or reactivate its active/dormant episode; after explicit resolution or supersession, a later root event opens a new episode. Root and materialized chain events remain source-linked; pending scheduled rows do not alter thread state.
+
+A second source opens a discovery issue only from a successfully materialized expedition resolution with non-empty acquired artifacts, persisted initiator/participant roles, and the producer's structured unresolved question. Pending submissions, failed outcomes, artifact-free outcomes, generic discoveries, site origin events, and Chronicle prose do not open discovery issues. The API reads the indexed projection and does not reconstruct threads from lifetime event history.
+
+Other source families, including historical-site origins and generic discovery events, are not wired to Story Threads. The internal owner-validated `StoryIssueOutcomeService` now records explicit relationship resolution/absorption outcomes, canonical citations, and projection transitions atomically; it does not infer reconciliation from scores or expose a player "resolve story" control. Transitions must match versioned source-event declarations. Both API access and the Today presentation default off until explicitly enabled for validation; see implementation-plan Section 10 for rollout and rollback. Staging acceptance and broader discovery question/closure predicates remain unverified.

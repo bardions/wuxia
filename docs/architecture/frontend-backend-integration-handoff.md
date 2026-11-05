@@ -30,6 +30,7 @@ Current live paths:
 | `getPlayer()` | `GET /api/v1/player` |
 | `getChronicles(sectId)` | `GET /api/v1/chronicle?sect_id={id}` |
 | `getEvents(sectId)` | `GET /api/v1/events?sect_id={id}` |
+| `getStoryIssue(sectId)` | `GET /api/v1/sects/{id}/story-issue` |
 | `getAgents(sectId)` | `GET /api/v1/agents?sect_id={id}` |
 | `getNotifications()` | `GET /api/v1/notifications` |
 | `getRelationshipHistory(sectId)` | `GET /api/v1/relationships/history?sect_id={id}` |

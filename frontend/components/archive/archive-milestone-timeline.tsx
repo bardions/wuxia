@@ -3,12 +3,11 @@ import Link from "next/link";
 import { ChevronRight, History } from "lucide-react";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
 import { getArchiveEventCategory, getArchiveEventMeaning } from "@/components/archive/archive-view-model";
+import { compareEventChronology, formatSimulationDate } from "@/lib/event-chronology";
 import type { Event } from "@/lib/types";
 
 export function ArchiveMilestoneTimeline({ events, agents }: { events: Event[]; agents: { id: string; name: string }[] }) {
-  const orderedEvents = [...events].sort(
-    (left, right) => new Date(right.occurred_at).getTime() - new Date(left.occurred_at).getTime(),
-  );
+  const orderedEvents = [...events].sort((left, right) => compareEventChronology(right, left));
 
   return (
     <ChronicleSection
@@ -29,7 +28,7 @@ export function ArchiveMilestoneTimeline({ events, agents }: { events: Event[]; 
                     <History className="h-3 w-3" />
                   </span>
                   <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                    <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleDateString()}</time>
+                    <time dateTime={event.simulation_date || undefined}>{formatSimulationDate(event.simulation_date)}</time>
                     <span className="text-[var(--gold)]">{getArchiveEventCategory(event)}</span>
                   </div>
                   <h3 className="mt-1 font-serif text-lg font-bold text-[var(--text-primary)]">

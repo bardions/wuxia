@@ -217,6 +217,7 @@ class HistoricalSiteService:
                 reason=evolution.reason,
                 site_version=version,
                 occurred_at=source.occurred_at,
+                simulation_date=source.simulation_date,
             )
         )
         payload = {
@@ -243,6 +244,7 @@ class HistoricalSiteService:
                     severity=0.5,
                     context={"source": "historical_site_lifecycle", **payload},
                     occurred_at=source.occurred_at,
+                    simulation_date=source.simulation_date,
                 )
             )
             events.append(
@@ -253,6 +255,7 @@ class HistoricalSiteService:
                         actor_id=source.actor_id,
                         sect_id=source.sect_id,
                         occurred_at=source.occurred_at,
+                        simulation_date=source.simulation_date,
                         causation_id=source.event_id,
                     ),
                     payload=payload,
@@ -266,6 +269,7 @@ class HistoricalSiteService:
                 severity=0.5,
                 context={"source": "historical_site_lifecycle", **payload},
                 occurred_at=source.occurred_at,
+                simulation_date=source.simulation_date,
             )
         )
         events.append(
@@ -276,6 +280,7 @@ class HistoricalSiteService:
                     actor_id=source.actor_id,
                     sect_id=source.sect_id,
                     occurred_at=source.occurred_at,
+                    simulation_date=source.simulation_date,
                     causation_id=source.event_id,
                 ),
                 payload=payload,

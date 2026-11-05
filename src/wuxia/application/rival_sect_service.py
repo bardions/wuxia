@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ class RivalSectService:
         *,
         player_sect_id: uuid.UUID,
         rival_sect_id: uuid.UUID,
+        simulation_date: date,
         event_severity: float = 0.85,
         occurred_at: datetime | None = None,
         initiator_agent_id: uuid.UUID | None = None,
@@ -122,6 +123,7 @@ class RivalSectService:
             severity=domain_event.severity,
             context=domain_event.context,
             occurred_at=domain_event.occurred_at,
+            simulation_date=simulation_date,
         )
         self._session.add(event_orm)
         await self._session.flush()
@@ -149,6 +151,7 @@ class RivalSectService:
             rival_sect_name=rival_sect.name,
             resolution=resolution,
             occurred_at=now,
+            simulation_date=simulation_date,
             event_id=uuid.uuid4(),
         )
         daily_event_orm = RivalSectDailyEventORM(
@@ -161,6 +164,7 @@ class RivalSectService:
             summary=daily_event.summary,
             payload=daily_event.payload,
             occurred_at=now,
+            simulation_date=simulation_date,
         )
         self._session.add(daily_event_orm)
 
@@ -177,8 +181,9 @@ class RivalSectService:
                 "prestige_gain": resolution.prestige_gain,
                 "recruit_tier": resolution.recruit_tier,
                 "occurred_at": now.isoformat(),
+                "simulation_date": simulation_date.isoformat(),
             },
-            metadata_json={"system": "rivalry"},
+            metadata_json={"system": "rivalry", "simulation_date": simulation_date.isoformat()},
             status="pending",
             created_at=now,
         )

@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from wuxia.application.auth_service import AuthService
+from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import UserORM
 from wuxia.infrastructure.database.orm.sects import SectORM
@@ -36,6 +37,13 @@ def parse_args() -> argparse.Namespace:
         help="Dedicated local playtest database URL (default: localhost:5433/wuxia).",
     )
     parser.add_argument("--participants-per-variant", type=int, default=4, choices=range(4, 7))
+    parser.add_argument(
+        "--cast-generation-version",
+        type=int,
+        choices=(1, 2),
+        default=settings.founding_cast_version,
+        help="Persisted cast generation to rehearse (defaults to the configured new-sect version).",
+    )
     parser.add_argument("--variant-a-seed", type=uuid.UUID, default=DEFAULT_VARIANT_A_SEED)
     parser.add_argument("--variant-b-seed", type=uuid.UUID, default=DEFAULT_VARIANT_B_SEED)
     parser.add_argument("--credentials-file", type=Path, default=DEFAULT_CREDENTIALS_PATH)
@@ -58,8 +66,15 @@ def validate_local_database_url(database_url: str) -> None:
         raise ValueError("Refusing database URL; only localhost:5433/wuxia is allowed.")
 
 
-def variant_manifest(label: str, seed: uuid.UUID) -> tuple[dict[str, object], tuple[tuple[str, object, dict[str, object]], ...]]:
-    roster = AuthService._compose_founder_roster(seed, generation_version=1)
+def variant_manifest(
+    label: str,
+    seed: uuid.UUID,
+    generation_version: int,
+) -> tuple[dict[str, object], tuple[tuple[str, object, dict[str, object]], ...]]:
+    roster = AuthService._compose_founder_roster(
+        seed,
+        generation_version=generation_version,
+    )
     lead_name = roster[2][0]
     elder_name = roster[1][0]
     witness_name = roster[3][0]
@@ -67,6 +82,7 @@ def variant_manifest(label: str, seed: uuid.UUID) -> tuple[dict[str, object], tu
     manifest = {
         "label": label,
         "seed": str(seed),
+        "cast_generation_version": generation_version,
         "names": [item[0] for item in roster],
         "lead_temperament": lead_profile["temperament"],
         "opening_scene": str(lead_profile["opening_scene"]).format(
@@ -81,7 +97,7 @@ def variant_manifest(label: str, seed: uuid.UUID) -> tuple[dict[str, object], tu
 def print_manifests(manifests: list[dict[str, object]]) -> None:
     for manifest in manifests:
         print(
-            f"{manifest['label']} seed={manifest['seed']} "
+            f"{manifest['label']} v{manifest['cast_generation_version']} seed={manifest['seed']} "
             f"lead={manifest['names'][2]} ({manifest['lead_temperament']})"
         )
         print(f"  cast: {', '.join(manifest['names'])}")
@@ -182,8 +198,8 @@ async def main() -> None:
         raise ValueError("Variant A and B must use different seeds.")
 
     variants = [
-        variant_manifest("A", args.variant_a_seed),
-        variant_manifest("B", args.variant_b_seed),
+        variant_manifest("A", args.variant_a_seed, args.cast_generation_version),
+        variant_manifest("B", args.variant_b_seed, args.cast_generation_version),
     ]
     if variants[0][0]["names"] == variants[1][0]["names"] or variants[0][0]["opening_scene"] == variants[1][0]["opening_scene"]:
         raise ValueError("The selected seeds do not produce distinct names and opening scenes.")

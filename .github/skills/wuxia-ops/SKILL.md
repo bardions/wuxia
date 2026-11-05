@@ -55,6 +55,8 @@ This skill is for operational work on the Wuxia codebase.
 - Advisory locks are for singleton loop guards only; row claims must use transactional leasing with `FOR UPDATE SKIP LOCKED`.
 
 ## Verification commands
+- Story Issue validation requires API `STORY_ISSUES_ENABLED=true` and frontend build `NEXT_PUBLIC_STORY_ISSUES_ENABLED=true`; both default off. Section 10 of `docs/architecture/story-prioritization-implementation-plan.md` owns rollback, explicit outcome command, self-report telemetry semantics, and the accepted bounded daily-update-query exception.
+- Query rehearsal: `.venv/bin/python scripts/rehearse_story_issues.py --sect-id <owned-synthetic-sect-uuid> --samples 200 --concurrency 4` with `POSTGRES_INTEGRATION_URL` supplied in the terminal. The tool is read-only and redacts predicates; service latency alone is not staging acceptance. Set `AUTO_REGISTER_PROVIDERS=false` for read-only staging preflight.
 - Unit/scheduler checks: `.venv/bin/python -m pytest tests/unit/application -q`
 - Local Postgres integration: `.venv/bin/python -m pytest tests/integration/test_relationship_system_postgres.py -q`
 - Migration validation: `.venv/bin/python -m alembic upgrade head`

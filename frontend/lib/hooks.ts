@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
+	executeFoundingSituationResponse,
 	executeSectAction,
 	previewSectAction,
 	completeArrivalLetter,
@@ -13,6 +14,7 @@ import {
 	getAgentMemories,
 	getDailyChronicles,
 	getEvents,
+	getStoryIssue,
 	getHistoricalExpeditions,
 	getHistoricalSites,
 	getEventConsequences,
@@ -61,6 +63,15 @@ export function useEvents(sectId?: string) {
 		throwOnError: (error) => error instanceof ApiContractError,
 	});
 }
+export function useStoryIssue(sectId?: string) {
+	return useQuery({
+		queryKey: queryKeys.storyIssue(sectId),
+		queryFn: () => getStoryIssue(sectId!),
+		enabled: Boolean(sectId),
+		retry: false,
+		throwOnError: (error) => error instanceof ApiContractError,
+	});
+}
 export function useEventConsequences(eventId?: string) { return useQuery({ queryKey: queryKeys.eventConsequences(eventId), queryFn: () => getEventConsequences(eventId!), enabled: Boolean(eventId), retry: false }); }
 export function useActiveSectActions(sectId?: string) { return useQuery({ queryKey: queryKeys.actionLifecycle(sectId), queryFn: () => getActiveSectActions(sectId), enabled: Boolean(sectId), refetchInterval: 15000 }); }
 export function useSectActionPreview(sectId?: string, action?: string) {
@@ -87,6 +98,7 @@ export function useSubmitHistoricalExpedition(sectId?: string) {
 		onSuccess: () => Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.historicalSites(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.historicalExpeditions(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.storyIssue(sectId) }),
 		]),
 		throwOnError: false,
 	});
@@ -161,14 +173,18 @@ export function useUpdateSectName() {
 
 export function useExecuteSectAction(sectId?: string) {
 	const queryClient = useQueryClient();
-	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }>({
-		mutationFn: async ({ action, targetAgentId, actingAgentId, responseKind, idempotencyKey }: { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }) => {
+	return useMutation<SectActionResult, Error, { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; foundingSituationRootEventId?: string; reviewDisposition?: "dispute_preserved"; idempotencyKey: string }>({
+		mutationFn: async ({ action, targetAgentId, actingAgentId, responseKind, foundingSituationRootEventId, reviewDisposition, idempotencyKey }: { action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; foundingSituationRootEventId?: string; reviewDisposition?: "dispute_preserved"; idempotencyKey: string }) => {
 			if (!sectId) throw new Error("A sect is required before submitting this decision.");
+			if (foundingSituationRootEventId && responseKind) {
+				return executeFoundingSituationResponse({ sectId, rootEventId: foundingSituationRootEventId, responseKind, reviewDisposition, idempotencyKey });
+			}
 			return executeSectAction({ sectId, action, targetAgentId, actingAgentId, responseKind, idempotencyKey });
 		},
 		onSuccess: () => Promise.all([
 			queryClient.invalidateQueries({ queryKey: queryKeys.player }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.events(sectId) }),
+			queryClient.invalidateQueries({ queryKey: queryKeys.storyIssue(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.chronicles(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.actionLifecycle(sectId) }),
 			queryClient.invalidateQueries({ queryKey: queryKeys.sectActionPreview(sectId) }),

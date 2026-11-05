@@ -1,10 +1,10 @@
 """ORM models for AI rival sects and inter-sect events."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import Enum as PgEnum
-from sqlalchemy import Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -105,6 +105,7 @@ class RivalSectDailyEventORM(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
 
     rival_sect: Mapped[RivalSectORM] = relationship("RivalSectORM", back_populates="daily_events")
     player_sect: Mapped["SectORM"] = relationship("SectORM")  # noqa: F821

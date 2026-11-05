@@ -1,11 +1,12 @@
 """Replay-safe world-history evidence and future-generation projections."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -57,6 +58,7 @@ class WorldHistoryEvidenceORM(Base):
         UUID(as_uuid=True), nullable=False, unique=True
     )
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
 
 
 class WorldHistoryLegacyORM(Base):
@@ -77,6 +79,7 @@ class WorldHistoryLegacyORM(Base):
     )
     projection: Mapped[dict] = mapped_column(JSON, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class FutureGenerationImpactORM(Base):
@@ -104,3 +107,4 @@ class FutureGenerationImpactORM(Base):
     source_event_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     ruleset_version: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True)

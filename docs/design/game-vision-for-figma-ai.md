@@ -22,6 +22,8 @@ The player is not mainly optimizing a spreadsheet or building combat power. They
 4. See the result only after the deterministic simulation commits it.
 5. Follow the event, people, relationships, and Chronicle into the sect's developing history.
 
+Post-founding Today now has a bounded Story Issue read for explicit relationship-tension threads and successful artifact-recovery expedition outcomes. The broader design can organize supported ongoing situations into an optional lead, a few distinct stories, and brief person-linked updates. This is a read-only view over canonical Events, not a complete feed or a new simulation step. Omitted events still happened; a quiet snapshot is valid. The current source coverage is narrower than the full design, and the experience does not change founding Today or its recap. See the [Story Prioritization System](story-prioritization-system.md) for evidence, lifecycle, capacity, and source-coverage rules.
+
 The immediate value is curiosity and understanding: "What happened today?" and "Why does it matter to someone I care about?" Numbers such as Momentum support choices; they are not the story or the primary measure of progress. Meaningful participation should not depend on waiting for a resource refill.
 
 ## What Makes the Experience Distinct
@@ -54,3 +56,4 @@ For the current first-session experience, the player registers, meets the foundi
 - [Living Realm Product Brief](../package/21_LIVING_REALM_PRODUCT_BRIEF.md)
 - [Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md)
 - [AI Operating Contract](../ai/wuxia-ai-operating-contract.md)
+- [Story Prioritization System](story-prioritization-system.md) (proposed post-founding Today experience; not current behavior)

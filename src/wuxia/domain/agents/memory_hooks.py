@@ -20,6 +20,7 @@ class MemoryCategory(StrEnum):
     FRIENDSHIP = "friendship"
     PROMOTION = "promotion"
     BETRAYAL = "betrayal"
+    PROCEDURAL = "procedural"
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ _CATEGORY_MEMORY_TYPE: dict[MemoryCategory, MemoryType] = {
     MemoryCategory.FRIENDSHIP: MemoryType.FRIENDSHIP,
     MemoryCategory.PROMOTION: MemoryType.PROMOTION,
     MemoryCategory.BETRAYAL: MemoryType.BETRAYAL,
+    MemoryCategory.PROCEDURAL: MemoryType.PROCEDURAL,
 }
 
 _BASE_EMOTIONAL_WEIGHT: dict[MemoryCategory, float] = {
@@ -50,6 +52,7 @@ _BASE_EMOTIONAL_WEIGHT: dict[MemoryCategory, float] = {
     MemoryCategory.FRIENDSHIP: 0.65,
     MemoryCategory.PROMOTION: 0.85,
     MemoryCategory.BETRAYAL: -0.95,
+    MemoryCategory.PROCEDURAL: 0.0,
 }
 
 
@@ -179,6 +182,40 @@ def build_founding_response_memory_hooks(
         )
         for agent_id, summary in people
         if summary and summary.strip()
+    ]
+
+
+def build_record_review_memory_hooks(
+    *,
+    event_id: uuid.UUID,
+    claimant_agent_id: uuid.UUID,
+    elder_agent_id: uuid.UUID,
+    occurred_at: datetime,
+) -> list[MemoryHook]:
+    """Capture the request as a neutral procedural fact for its two participants."""
+    if claimant_agent_id == elder_agent_id:
+        return []
+    return [
+        MemoryHook(
+            agent_id=claimant_agent_id,
+            summary="Requested a review of the courtyard record.",
+            source_event_id=event_id,
+            importance=0.35,
+            emotional_weight=0.0,
+            timestamp=occurred_at,
+            memory_type=MemoryType.PROCEDURAL,
+            category=MemoryCategory.PROCEDURAL,
+        ),
+        MemoryHook(
+            agent_id=elder_agent_id,
+            summary="Received a request to review the courtyard record.",
+            source_event_id=event_id,
+            importance=0.35,
+            emotional_weight=0.0,
+            timestamp=occurred_at,
+            memory_type=MemoryType.PROCEDURAL,
+            category=MemoryCategory.PROCEDURAL,
+        ),
     ]
 
 

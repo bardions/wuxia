@@ -14,12 +14,12 @@ import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
 from wuxia.domain.agents.models import MemoryType
-from wuxia.domain.events.models import EventParticipantRole
+from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventParticipantRole, EventType
 
 EVIDENCE_NAMESPACE = uuid.UUID("cc3f68e1-7c62-4ba0-9a2f-75cb0fa68c1a")
 EVIDENCE_SCHEMA_VERSION = 1
@@ -55,11 +55,12 @@ class EvidenceRecord:
     qualifier: str
     contribution: int
     occurred_at: str
+    simulation_date: str | None = None
 
     schema_version: int = EVIDENCE_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        result = {
             "evidence_id": self.evidence_id,
             "kind": self.kind.value,
             "event_id": self.event_id,
@@ -70,6 +71,9 @@ class EvidenceRecord:
             "occurred_at": self.occurred_at,
             "schema_version": self.schema_version,
         }
+        if self.simulation_date is not None:
+            result["simulation_date"] = self.simulation_date
+        return result
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> EvidenceRecord:
@@ -82,6 +86,7 @@ class EvidenceRecord:
             qualifier=str(data.get("qualifier", "")),
             contribution=int(data.get("contribution", 1)),
             occurred_at=str(data["occurred_at"]),
+            simulation_date=str(data["simulation_date"]) if data.get("simulation_date") else None,
             schema_version=int(data.get("schema_version", EVIDENCE_SCHEMA_VERSION)),
         )
 
@@ -94,12 +99,13 @@ class ProfileContribution:
     actor_id: str | None
     contribution: int
     occurred_at: str
+    simulation_date: str | None = None
     related_actor_ids: tuple[str, ...] = ()
     source_event_id: str | None = None
     attributes: Mapping[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        result = {
             "profile_field": self.profile_field,
             "source_type": self.source_type,
             "source_id": self.source_id,
@@ -110,6 +116,9 @@ class ProfileContribution:
             "source_event_id": self.source_event_id,
             "attributes": dict(sorted(self.attributes.items())),
         }
+        if self.simulation_date is not None:
+            result["simulation_date"] = self.simulation_date
+        return result
 
 
 @dataclass(frozen=True)
@@ -140,9 +149,10 @@ class SectEvolutionProfile:
     discovery_profile: Mapping[str, ProfileMetric]
     diplomacy_profile: Mapping[str, ProfileMetric]
     unavailable_fields: tuple[str, ...]
+    as_of_simulation_date: str | None = None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        result = {
             "sect_id": self.sect_id,
             "profile_version": self.profile_version,
             "as_of": self.as_of,
@@ -162,6 +172,9 @@ class SectEvolutionProfile:
             },
             "unavailable_fields": list(self.unavailable_fields),
         }
+        if self.as_of_simulation_date is not None:
+            result["as_of_simulation_date"] = self.as_of_simulation_date
+        return result
 
 
 @dataclass(frozen=True)
@@ -171,6 +184,7 @@ class ConfirmedMentorship:
     mentor_id: uuid.UUID
     disciple_id: uuid.UUID
     occurred_at: str
+    simulation_date: str | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +195,7 @@ class ConfirmedSectDiscovery:
     stage: str
     is_drift: bool
     occurred_at: str
+    simulation_date: str | None = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +206,7 @@ class ConfirmedTreatyFulfillment:
     counterpart_sect_id: uuid.UUID
     treaty_kind: str
     occurred_at: str
+    simulation_date: str | None = None
 
 
 SECT_PROFILE_VERSION = 1
@@ -262,9 +278,10 @@ def build_sect_evolution_profile(
             actor_id=record.actor_id or "",
             contribution=1,
             occurred_at=record.occurred_at,
+            simulation_date=record.simulation_date,
         )
         for event_id, record in sorted(
-            eligible.items(), key=lambda item: (item[1].occurred_at, item[0])
+            eligible.items(), key=lambda item: (item[1].simulation_date or "", item[0])
         )
     )
     metric = ProfileMetric(
@@ -290,11 +307,12 @@ def build_sect_evolution_profile(
             related_actor_ids=(str(mentorship.disciple_id),),
             contribution=1,
             occurred_at=mentorship.occurred_at,
+            simulation_date=mentorship.simulation_date,
         )
         for mentorship in sorted(
             unique_mentorships.values(),
             key=lambda item: (
-                item.occurred_at,
+                item.simulation_date or "",
                 str(item.source_event_id),
                 str(item.mentor_id),
                 str(item.disciple_id),
@@ -317,7 +335,7 @@ def build_sect_evolution_profile(
     }
     ordered_discoveries = sorted(
         eligible_discoveries.values(),
-        key=lambda item: (item.occurred_at, str(item.event_id)),
+        key=lambda item: (item.simulation_date or "", str(item.event_id)),
     )[-MAX_PROFILE_DISCOVERY_SOURCES:]
     discovery_sources = tuple(
         ProfileContribution(
@@ -328,6 +346,7 @@ def build_sect_evolution_profile(
             actor_id=None,
             contribution=1,
             occurred_at=discovery.occurred_at,
+            simulation_date=discovery.simulation_date,
             attributes={
                 "discovery_type": discovery.discovery_type,
                 "stage": discovery.stage,
@@ -353,7 +372,7 @@ def build_sect_evolution_profile(
     }
     ordered_fulfillments = sorted(
         unique_fulfillments.values(),
-        key=lambda item: (item.occurred_at, str(item.treaty_id)),
+        key=lambda item: (item.simulation_date or "", str(item.treaty_id)),
     )[-MAX_PROFILE_DISCOVERY_SOURCES:]
     fulfillment_sources = tuple(
         ProfileContribution(
@@ -365,6 +384,7 @@ def build_sect_evolution_profile(
             related_actor_ids=(str(item.counterpart_sect_id),),
             contribution=1,
             occurred_at=item.occurred_at,
+            simulation_date=item.simulation_date,
             attributes={"treaty_kind": item.treaty_kind},
         )
         for item in ordered_fulfillments
@@ -389,6 +409,14 @@ def build_sect_evolution_profile(
     all_times.extend(source.occurred_at for source in discovery_sources)
     all_times.extend(source.occurred_at for source in fulfillment_sources)
     as_of = max((datetime.fromisoformat(value) for value in all_times), default=None)
+    simulation_dates = [
+        record.simulation_date for record in ordered if record.simulation_date is not None
+    ]
+    simulation_dates.extend(
+        source.simulation_date
+        for source in (*contributions, *mentorship_sources, *discovery_sources, *fulfillment_sources)
+        if source.simulation_date is not None
+    )
     return SectEvolutionProfile(
         sect_id=str(sect_id),
         profile_version=SECT_PROFILE_VERSION,
@@ -412,6 +440,7 @@ def build_sect_evolution_profile(
         discovery_profile={"discoveries_made": discoveries_metric},
         diplomacy_profile={"treaties_fulfilled": fulfillment_metric},
         unavailable_fields=UNAVAILABLE_SECT_PROFILE_FIELDS,
+        as_of_simulation_date=max(simulation_dates, default=None),
     )
 
 
@@ -497,9 +526,19 @@ def extract_event_evidence(
     participant_ids: Sequence[tuple[uuid.UUID, str]],
     memory_sources: Sequence[tuple[uuid.UUID, str, float]] = (),
     occurred_at: datetime,
+    simulation_date: date | None = None,
 ) -> tuple[EvidenceRecord, ...]:
     """Extract only canonical event types, explicit evidence tags and materialized memories."""
     details = context if isinstance(context, Mapping) else {}
+    normalized_event_type = str(event_type).strip().lower()
+    if normalized_event_type in {
+        *(event_type.value for event_type in RECORD_REVIEW_EVENT_TYPES),
+        "founding.record_review.requested",
+        "founding.record_review.completed",
+        "founding.record_review.blocked",
+        "founding.record_review.abandoned",
+    }:
+        return ()
     occurred = occurred_at.isoformat()
     records: dict[str, EvidenceRecord] = {}
     actors = tuple(
@@ -534,9 +573,10 @@ def extract_event_evidence(
             qualifier=qualifier,
             contribution=bounded,
             occurred_at=occurred,
+            simulation_date=simulation_date.isoformat() if simulation_date else None,
         )
 
-    if str(event_type).strip().lower() == "death":
+    if normalized_event_type == EventType.DEATH.value:
         witnesses = [
             (actor, role) for actor, role in actors if role == EventParticipantRole.WITNESS
         ]
@@ -602,7 +642,9 @@ def append_evidence(
     """Idempotently merge the bounded evidence projection in stable order."""
     merged = {record.evidence_id: record for record in existing}
     merged.update({record.evidence_id: record for record in incoming})
-    ordered = sorted(merged.values(), key=lambda r: (r.occurred_at, r.evidence_id))
+    ordered = sorted(
+        merged.values(), key=lambda record: (record.simulation_date or "", record.evidence_id)
+    )
     return tuple(ordered[-MAX_EVIDENCE_RECORDS:])
 
 
@@ -697,7 +739,7 @@ def evaluate_memory_interpretation(
 
 
 def evidence_digest(records: Sequence[EvidenceRecord]) -> str:
-    ordered = sorted(records, key=lambda record: (record.occurred_at, record.evidence_id))
+    ordered = sorted(records, key=lambda record: (record.simulation_date or "", record.evidence_id))
     payload = [record.to_dict() for record in ordered]
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()

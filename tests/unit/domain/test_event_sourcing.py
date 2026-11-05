@@ -1,7 +1,8 @@
 """Unit tests for the event sourcing engine."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +15,11 @@ from wuxia.domain.event_sourcing.events import (
     ExplorationEvent,
     InvestigationEvent,
     PromotionEvent,
+    RecordReviewAbandonedEvent,
+    RecordReviewBlockedEvent,
+    RecordReviewCompletedEvent,
+    RecordReviewRequestedEvent,
+    RECORD_REVIEW_EVENT_KINDS,
     TrainingEvent,
 )
 from wuxia.domain.event_sourcing.examples import run_example
@@ -24,6 +30,9 @@ from wuxia.domain.event_sourcing.store import (
     InMemoryEventStore,
     OptimisticConcurrencyError,
 )
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
 
 def _meta(stream_id: uuid.UUID, actor_id: uuid.UUID, sect_id: uuid.UUID) -> EventMetadata:
@@ -70,6 +79,124 @@ class TestEventHierarchy:
         assert event.meta.actor_id == actor
         assert event.meta.sect_id == sect
         assert isinstance(event.meta.event_id, uuid.UUID)
+
+
+@pytest.mark.parametrize(
+    ("kind", "event_class"),
+    [
+        (EventKind.RECORD_REVIEW_REQUESTED, RecordReviewRequestedEvent),
+        (EventKind.RECORD_REVIEW_COMPLETED, RecordReviewCompletedEvent),
+        (EventKind.RECORD_REVIEW_BLOCKED, RecordReviewBlockedEvent),
+        (EventKind.RECORD_REVIEW_ABANDONED, RecordReviewAbandonedEvent),
+    ],
+)
+def test_postgres_reader_round_trips_review_lifecycle_kinds(kind, event_class) -> None:
+    event_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    row = WorldEventORM(
+        event_id=event_id,
+        stream_id=sect_id,
+        stream_version=1,
+        kind=kind.value,
+        actor_id=uuid.uuid4(),
+        sect_id=sect_id,
+        occurred_at=datetime.now(UTC),
+        simulation_date=date(2026, 11, 5),
+        payload={"schema_version": 1},
+        metadata_json={"version": 1},
+    )
+
+    event = PostgresEventStore(lambda: None)._to_event(row)
+
+    assert isinstance(event, event_class)
+    assert event.kind is kind
+    assert event.meta.event_id == event_id
+    assert event.meta.simulation_date == date(2026, 11, 5)
+    assert event.meta.stream_version == 1
+    assert event.payload == {"schema_version": 1}
+    assert len(RECORD_REVIEW_EVENT_KINDS) == 4
+
+
+@pytest.mark.asyncio
+async def test_postgres_store_inherits_causal_simulation_date_without_wall_clock_fallback():
+    source_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+    simulation_date = date(2026, 11, 4)
+    source = SimpleNamespace(simulation_date=simulation_date, sect_id=sect_id)
+
+    class _Session:
+        async def scalar(self, statement):
+            entity = statement.column_descriptions[0]["entity"]
+            return source if entity is WorldEventORM else None
+
+    event = ConflictEvent(
+        meta=EventMetadata(
+            event_id=uuid.uuid4(),
+            stream_id=sect_id,
+            actor_id=uuid.uuid4(),
+            sect_id=sect_id,
+            occurred_at=datetime(2099, 1, 1, tzinfo=UTC),
+            causation_id=source_id,
+        ),
+        payload={},
+    )
+
+    resolved = await PostgresEventStore(lambda: None)._resolve_simulation_date(
+        _Session(), event, staged_dates={}
+    )
+
+    assert resolved == simulation_date
+
+    earlier = ConflictEvent(
+        meta=EventMetadata(
+            event_id=uuid.uuid4(),
+            stream_id=sect_id,
+            actor_id=uuid.uuid4(),
+            sect_id=sect_id,
+            occurred_at=datetime(2026, 11, 5, tzinfo=UTC),
+            simulation_date=date(2026, 11, 3),
+            causation_id=source_id,
+        ),
+        payload={},
+    )
+    with pytest.raises(ValueError, match="cannot precede its causal source"):
+        await PostgresEventStore(lambda: None)._validate_causal_chronology(
+            _Session(), earlier, staged_dates={}
+        )
+
+
+@pytest.mark.asyncio
+async def test_postgres_store_uses_latest_committed_run_or_fails_closed():
+    sect_id = uuid.uuid4()
+    simulation_date = date(2026, 11, 5)
+
+    class _Session:
+        def __init__(self, run_date):
+            self.run_date = run_date
+
+        async def scalar(self, statement):
+            entity = statement.column_descriptions[0]["entity"]
+            if entity is DailySimulationRunORM:
+                return self.run_date
+            return None
+
+    event = TrainingEvent(
+        meta=EventMetadata(
+            event_id=uuid.uuid4(),
+            stream_id=sect_id,
+            actor_id=uuid.uuid4(),
+            sect_id=sect_id,
+            occurred_at=datetime(2099, 1, 1, tzinfo=UTC),
+        ),
+        payload={},
+    )
+    store = PostgresEventStore(lambda: None)
+
+    assert await store._resolve_simulation_date(
+        _Session(simulation_date), event, staged_dates={}
+    ) == simulation_date
+    with pytest.raises(ValueError, match="requires simulation_date or a causal source"):
+        await store._resolve_simulation_date(_Session(None), event, staged_dates={})
 
 
 class TestEventStorage:

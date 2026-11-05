@@ -78,6 +78,11 @@ from wuxia.infrastructure.database.orm.stories import (
     StoryORM,  # must precede EventORM (deferred FK)
 )
 from wuxia.infrastructure.database.orm.story_event_chains import StoryEventChainORM
+from wuxia.infrastructure.database.orm.story_issues import (
+    StoryIssueParticipantORM,
+    StoryIssueThreadEventORM,
+    StoryIssueThreadORM,
+)
 from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.database.orm.world_history import (
@@ -142,6 +147,9 @@ __all__ = [
     "RelationshipORM",
     "RelationshipChangeORM",
     "StoryEventChainORM",
+    "StoryIssueThreadORM",
+    "StoryIssueThreadEventORM",
+    "StoryIssueParticipantORM",
     "MemoryORM",
     "ActivityORM",
     "SectActionIdempotencyORM",

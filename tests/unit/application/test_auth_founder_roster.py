@@ -1,9 +1,11 @@
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
 from wuxia.application.auth_service import AuthService
+from wuxia.core.config import settings
 from wuxia.domain.agents.models import CultivationStage
 
 
@@ -118,3 +120,62 @@ def test_founder_cast_sampling_preserves_quality_and_varies_across_seeds() -> No
 
     assert len(name_sets) > 250
     assert len(opening_scenes) >= 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_foundation_scene_situation_obeys_story_issue_flag(
+    monkeypatch,
+    enabled: bool,
+) -> None:
+    monkeypatch.setattr(settings, "story_issues_enabled", enabled)
+    sect_id = uuid.UUID(int=1)
+    roster = AuthService._compose_founder_roster(sect_id, generation_version=2)
+    agents = [
+        SimpleNamespace(
+            id=uuid.uuid5(sect_id, f"founder:{traits['founding_order']}"),
+            name=name,
+            traits=[traits],
+        )
+        for name, _stage, traits in roster
+    ]
+
+    class _SceneSession:
+        def __init__(self) -> None:
+            self.added = []
+
+        async def scalars(self, _query):
+            return _ScalarResult(agents)
+
+        def add(self, item) -> None:
+            self.added.append(item)
+
+        async def flush(self) -> None:
+            return None
+
+    session = _SceneSession()
+    await AuthService(session)._record_foundation_scene(
+        sect_id=sect_id,
+        occurred_at=datetime.now(UTC),
+            simulation_date=datetime.now(UTC).date(),
+    )
+    opening = next(item for item in session.added if hasattr(item, "context"))
+    context = opening.context
+
+    assert ("founding_situation" in context) is enabled
+    if enabled:
+        assert [option["kind"] for option in context["response_options"]] == [
+            "record_both_accounts",
+            "defer_for_review",
+        ]
+        assert [option["kind"] for option in context["founding_situation_legacy_response_options"]] == [
+            "stay_with_them",
+            "ask_what_they_saw",
+            "invite_them_to_speak",
+        ]
+    else:
+        assert [option["kind"] for option in context["response_options"]] == [
+            "stay_with_them",
+            "ask_what_they_saw",
+            "invite_them_to_speak",
+        ]

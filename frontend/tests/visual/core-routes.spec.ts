@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { StoryIssue } from "../../lib/types";
 
 const origins = ["http://127.0.0.1:3100", "http://localhost:3100"];
 const sectId = "11111111-1111-4111-8111-111111111111";
@@ -95,6 +96,73 @@ const chronicle = {
   generated_at: "2026-10-27T09:10:00Z",
   event: { id: eventId, event_type: event.event_type, severity: event.severity, occurred_at: event.occurred_at },
 };
+
+const storyIssue: StoryIssue = {
+  snapshot_id: "visual-story-issue-1",
+  policy_version: "story-issue-v1",
+  as_of_simulation_date: "2026-10-27",
+  main_story: {
+    thread_id: "visual-thread-1",
+    status: "active",
+    root_event_id: eventId,
+    source_event_ids: [eventId],
+    participant_ids: [agentIds[1], agentIds[2]],
+    unresolved_question: "How will Mei and Li Shen respond to the recorded disagreement?",
+    unresolved_consequence_event_id: eventId,
+    latest_event_id: eventId,
+    latest_event_type: "conflict",
+    occurred_at: event.occurred_at,
+  },
+  secondary_stories: [],
+  character_updates: [],
+};
+
+function makeVisualAgents(count: number) {
+  return Array.from({ length: count }, (_, index) => agents[index] ?? {
+    id: `visual-agent-${index}`,
+    sect_id: sectId,
+    name: `Visual Member ${index + 1}`,
+    cultivation_stage: "breath_gathering",
+    loyalty: 0.5,
+    qi_affinity: 0.5,
+    traits: [],
+    goals: [],
+  });
+}
+
+function makeStoryIssueForRoster(count: number) {
+  const memberIds = makeVisualAgents(count).map((agent) => agent.id);
+  const baseThread = storyIssue.main_story;
+  if (!baseThread) throw new Error("Visual Story Issue fixture requires a main thread.");
+  const representedIds = new Set([
+    ...memberIds.slice(0, 2),
+    ...Array.from({ length: 5 }, (_, index) => memberIds[(index + 2) % memberIds.length]),
+  ]);
+  const updateIds = memberIds.filter((agentId) => !representedIds.has(agentId)).slice(0, 8);
+  return {
+    ...storyIssue,
+    main_story: {
+      ...baseThread,
+      root_event_id: "visual-root-main",
+      source_event_ids: ["visual-root-main", "visual-latest-main"],
+      participant_ids: memberIds.slice(0, 2),
+      latest_event_id: "visual-latest-main",
+    },
+    secondary_stories: Array.from({ length: 5 }, (_, index) => ({
+      ...baseThread,
+      thread_id: `visual-thread-${index}`,
+      root_event_id: `visual-root-${index}`,
+      source_event_ids: [`visual-root-${index}`, `visual-latest-${index}`],
+      participant_ids: [memberIds[(index + 2) % memberIds.length]],
+      latest_event_id: `visual-latest-${index}`,
+    })),
+    character_updates: updateIds.map((agentId, index) => ({
+      agent_id: agentId,
+      source_event_id: `visual-update-event-${index}`,
+      occurred_at: `2026-10-${String(20 + index).padStart(2, "0")}T09:00:00Z`,
+    })),
+  };
+}
 
 const memoryInterpretation = {
   concept_key: "sect_memory",
@@ -199,7 +267,14 @@ function response(body: unknown, status = 200) {
   return { status, contentType: "application/json", body: JSON.stringify(body) };
 }
 
-async function installStableSession(page: import("@playwright/test").Page, arrival: boolean, foundingRecap = false, founding = false) {
+async function installStableSession(
+  page: import("@playwright/test").Page,
+  arrival: boolean,
+  foundingRecap = false,
+  founding = false,
+  rosterSize = agents.length,
+  storyIssueFixture = storyIssue,
+) {
   await page.context().addCookies(origins.flatMap((url) => [
     { name: "wuxia_access_token", value: "visual-test-token", url },
     { name: "wuxia_csrf_token", value: "visual-test-csrf", url },
@@ -247,7 +322,7 @@ async function installStableSession(page: import("@playwright/test").Page, arriv
         unread: true,
       }]));
     } else if (path.endsWith("/api/v1/agents")) {
-      await route.fulfill(response(agents));
+      await route.fulfill(response(makeVisualAgents(rosterSize)));
     } else if (path.includes("/api/v1/agents/") && path.endsWith("/memories")) {
       await route.fulfill(response([{
         id: "memory-1",
@@ -276,6 +351,8 @@ async function installStableSession(page: import("@playwright/test").Page, arriv
       await route.fulfill(response({ sect_id: sectId, pack_key: null, pack_version: null, terms: {} }));
     } else if (path.endsWith(`/api/v1/sects/${sectId}/evolution`)) {
       await route.fulfill(response(evolution));
+    } else if (path.endsWith(`/api/v1/sects/${sectId}/story-issue`)) {
+      await route.fulfill(response(storyIssueFixture));
     } else if (path.endsWith(`/api/v1/sects/${sectId}/historical-sites`)) {
       await route.fulfill(response([site]));
     } else if (path.endsWith(`/api/v1/sects/${sectId}/expeditions`)) {
@@ -313,6 +390,31 @@ async function installStableSession(page: import("@playwright/test").Page, arriv
     }
   });
 }
+
+test("Story Issue DOM remains bounded at 5, 50, and 500 members", async ({ page, context }) => {
+  for (const rosterSize of [5, 50, 500]) {
+    const scenario = await context.newPage();
+    await scenario.setViewportSize({ width: 390, height: 844 });
+    await installStableSession(
+      scenario,
+      false,
+      false,
+      false,
+      rosterSize,
+      makeStoryIssueForRoster(rosterSize),
+    );
+    await scenario.goto("/");
+    await expect(scenario.locator("[data-testid='story-issue-secondary'] > li")).toHaveCount(5);
+    await expect(scenario.getByTestId("story-issue-updates").getByRole("listitem")).toHaveCount(rosterSize === 5 ? 0 : 8);
+    const updateAgentLinks = await scenario
+      .locator("[data-testid='story-issue-updates'] a[href^='/agents/']")
+      .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href));
+    expect(new Set(updateAgentLinks).size).toBe(updateAgentLinks.length);
+    await expect(scenario.locator("[data-testid='story-issue-main']")).toHaveCount(1);
+    expect(await scenario.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await scenario.close();
+  }
+});
 
 for (const screen of screens) {
   for (const viewport of viewports) {

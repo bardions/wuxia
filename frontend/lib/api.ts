@@ -28,6 +28,7 @@ import {
   SectActionLifecycleSchema,
   SectActionPreviewSchema,
   SectActionResultSchema,
+  StoryIssueSchema,
   parseApiPayload,
 } from "./api-schemas";
 import type {
@@ -53,6 +54,7 @@ import type {
   SectActionPreview,
   SectActionLifecycle,
   SectActionResult,
+  StoryIssue,
   SectCulture,
   SectEvolution,
   Treaty,
@@ -249,6 +251,32 @@ export async function getSectEvolution(sectId: string): Promise<SectEvolution> {
   if (demoMode) return demoEvolution;
   return request<SectEvolution>(`/api/v1/sects/${sectId}/evolution`);
 }
+export async function getStoryIssue(sectId: string): Promise<StoryIssue> {
+  const demoIssue: StoryIssue = {
+    snapshot_id: "00000000-0000-4000-8000-000000000001",
+    policy_version: "story-issue-v1",
+    as_of_simulation_date: null,
+    main_story: null,
+    secondary_stories: [],
+    character_updates: [],
+  };
+  if (demoMode) return parseDemo(demoIssue, StoryIssueSchema, "Story Issue");
+  return requestValidated(`/api/v1/sects/${sectId}/story-issue`, StoryIssueSchema, "Story Issue");
+}
+
+export type StoryIssueInteraction = "viewed" | "source_opened" | "person_opened" | "comprehension_clear" | "comprehension_unclear";
+
+export async function recordStoryIssueInteraction(
+  sectId: string,
+  issue: StoryIssue,
+  interaction: StoryIssueInteraction,
+): Promise<void> {
+  if (demoMode) return;
+  await requestMutation({
+    path: `/api/v1/sects/${sectId}/story-issue/interactions`,
+    body: { snapshot_id: issue.snapshot_id, policy_version: issue.policy_version, interaction },
+  });
+}
 export async function getSectTerms(sectId: string): Promise<SectTerms> {
   if (demoMode) return { sect_id: sectId, pack_key: null, pack_version: null, terms: DEFAULT_TERMS };
   return request<SectTerms>(`/api/v1/sects/${sectId}/terms`);
@@ -285,6 +313,47 @@ export async function executeSectAction({ sectId, action, targetAgentId, actingA
     body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, response_kind: responseKind },
     idempotencyKey,
   }, SectActionResultSchema, "Sect action result");
+}
+
+export async function executeFoundingSituationResponse({ sectId, rootEventId, responseKind, reviewDisposition, idempotencyKey }: { sectId: string; rootEventId: string; responseKind: string; reviewDisposition?: "dispute_preserved"; idempotencyKey: string }): Promise<SectActionResult> {
+  if (demoMode) {
+    const consequences: Record<string, string> = {
+      defer_for_review: "The entry remains unchanged and the correction stays pending review; it is not rejected.",
+      complete_review: "The review process is complete; the factual disagreement remains unresolved.",
+      dispute_preserved: "Both accounts are preserved as disputed; neither claim is confirmed.",
+      abandon_review: "The review was explicitly abandoned; neither account is confirmed.",
+      record_both_accounts: "Both accounts are preserved as disputed; neither claim is confirmed.",
+    };
+    const consequence = consequences[responseKind] ?? "The founding response was recorded.";
+    return parseDemo({
+      sect_id: sectId,
+      player_id: "demo-player",
+      action: "founding_response",
+      cost: 0,
+      momentum_before: 72,
+      momentum_after: 72,
+      qi_current: 0,
+      momentum_current: 72,
+      occurred_at: new Date().toISOString(),
+      response_kind: responseKind,
+      status: "resolved",
+      timing_era: "immediate",
+      consequence,
+      what_changed: consequence,
+    }, SectActionResultSchema, "Founding response");
+  }
+  return requestMutationValidated({
+    path: "/api/v1/founding-situations/responses",
+    body: {
+      sect_id: sectId,
+      schema_version: 1,
+      situation_key: "founding.courtyard_record.v1",
+      root_event_id: rootEventId,
+      response_kind: responseKind,
+      ...(reviewDisposition ? { review_disposition: reviewDisposition } : {}),
+    },
+    idempotencyKey,
+  }, SectActionResultSchema, "Founding response");
 }
 
 export async function completeArrivalLetter(idempotencyKey?: string): Promise<{ completed_at: string }> {

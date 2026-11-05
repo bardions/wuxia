@@ -33,6 +33,7 @@ from wuxia.domain.event_sourcing.events import (
     DiscoveryContestSchismEvidenceEvent,
     DiscoveryContestSynthesisEvidenceEvent,
     EventMetadata,
+    RECORD_REVIEW_EVENT_KINDS,
 )
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -467,6 +468,8 @@ class DiscoveryContestService:
         evidence: list[InterpretationEvidence] = []
         for event_id in evidence_event_ids:
             source = await self._require_world_event(event_id)
+            if source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}:
+                raise ValueError("review lifecycle events cannot be discovery evidence")
             if source.sect_id != sect_id:
                 raise ValueError("interpretation evidence must be from the discovery sect")
             declarations = source.payload.get("interpretation_evidence")

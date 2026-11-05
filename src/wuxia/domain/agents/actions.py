@@ -23,6 +23,7 @@ class ActionType(StrEnum):
 
     # Social
     FORGE_ALLIANCE = "forge_alliance"  # raise affinity with a target agent
+    REQUEST_RECORD_REVIEW = "request_record_review"  # ask an elder to review a deferred record
     CHALLENGE = "challenge"  # initiate conflict with a rival
     MENTOR = "mentor"  # teach a skill to a disciple
     BETRAY = "betray"  # break an alliance for gain
@@ -125,6 +126,27 @@ def forge_alliance(
     agent_id: uuid.UUID, sect_id: uuid.UUID, target_id: uuid.UUID, score: float
 ) -> Action:
     return _action(agent_id, sect_id, ActionType.FORGE_ALLIANCE, score, target_id=target_id)
+
+
+def request_record_review(
+    agent_id: uuid.UUID,
+    sect_id: uuid.UUID,
+    elder_id: uuid.UUID,
+    root_event_id: uuid.UUID,
+    defer_response_event_id: uuid.UUID,
+    score: float,
+) -> Action:
+    return _action(
+        agent_id,
+        sect_id,
+        ActionType.REQUEST_RECORD_REVIEW,
+        score,
+        target_id=elder_id,
+        parameters={
+            "root_event_id": str(root_event_id),
+            "defer_response_event_id": str(defer_response_event_id),
+        },
+    )
 
 
 def challenge(

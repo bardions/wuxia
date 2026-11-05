@@ -16,13 +16,17 @@ from enum import StrEnum
 from typing import Any
 
 from wuxia.domain.agents.actions import ActionType
-from wuxia.domain.events.models import EventType
+from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
 from wuxia.domain.generation.cast_taxonomy import VALUE_AXES
 
 SIGNATURE_VERSION = 1
 THEMES: tuple[str, ...] = tuple(VALUE_AXES)
-PRACTICES: tuple[str, ...] = tuple(action.value for action in ActionType)
-OCCASIONS: tuple[str, ...] = tuple(event.value for event in EventType)
+PRACTICES: tuple[str, ...] = tuple(
+    action.value for action in ActionType if action is not ActionType.REQUEST_RECORD_REVIEW
+)
+OCCASIONS: tuple[str, ...] = tuple(
+    event.value for event in EventType if event not in RECORD_REVIEW_EVENT_TYPES
+)
 NATIVE_GROUP = "native"
 MAX_FOUNDERS = 5
 MAX_FIRST_EVENTS = 5

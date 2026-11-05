@@ -348,6 +348,7 @@ class WorkerPlane:
                 context=event.context,
                 participant_ids=participants,
                 occurred_at=event.occurred_at,
+                simulation_date=event.simulation_date,
             )
             if updated:
                 _apply_sect_to_orm(sect, sect_row)

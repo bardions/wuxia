@@ -1,9 +1,9 @@
 """Append-only canonical historical-site lifecycle projection."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,3 +35,4 @@ class SiteEvolutionORM(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     site_version: Mapped[int] = mapped_column(Integer, nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)

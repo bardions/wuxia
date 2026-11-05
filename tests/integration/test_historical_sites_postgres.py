@@ -44,6 +44,7 @@ from wuxia.domain.sites.source_predicates import (
     SiteResolutionProfile,
     VisibilityScope,
 )
+from wuxia.domain.story_prioritization import StoryThreadStatus
 from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.expedition_submissions_repository import (
     record_expedition_submission,
@@ -61,6 +62,11 @@ from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.story_issues import (
+    StoryIssueParticipantORM,
+    StoryIssueThreadEventORM,
+    StoryIssueThreadORM,
+)
 from wuxia.infrastructure.database.orm.site_evolutions import SiteEvolutionORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
@@ -615,6 +621,42 @@ async def test_expedition_resolution_replay_materializes_once_with_provenance(
     )
     assert submission.outcome["site_source_event_id"] == str(site.source_event_id)
     assert submission.outcome["request_hash"] == "b" * 64
+    assert submission.outcome["artifacts_acquired"]
+    assert submission.outcome["story_issue"]["transition"] == "open"
+    resolution_event = await session.get(EventORM, submission.resolution_event_id)
+    assert resolution_event is not None
+    assert resolution_event.context["story_issue"]["thread_id"] == submission.outcome[
+        "story_issue"
+    ]["thread_id"]
+    issue_thread_id = uuid.UUID(submission.outcome["story_issue"]["thread_id"])
+    issue_thread = await session.get(StoryIssueThreadORM, issue_thread_id)
+    assert issue_thread is not None
+    assert issue_thread.status == StoryThreadStatus.OPEN.value
+    assert issue_thread.root_event_id == submission.resolution_event_id
+    assert issue_thread.unresolved_question == (
+        "What will this discovery mean to the people who recovered it?"
+    )
+    issue_participants = set(
+        (
+            await session.scalars(
+                select(StoryIssueParticipantORM.agent_id).where(
+                    StoryIssueParticipantORM.thread_id == issue_thread_id
+                )
+            )
+        ).all()
+    )
+    assert issue_participants == {agent.id, companion.id}
+    assert (
+        await session.scalar(
+            select(func.count())
+            .select_from(StoryIssueThreadEventORM)
+            .where(
+                StoryIssueThreadEventORM.thread_id == issue_thread_id,
+                StoryIssueThreadEventORM.event_id == submission.resolution_event_id,
+            )
+        )
+        == 1
+    )
     assert submission.outcome["deterministic_adjustments"]["random_roll"] == 0.0
     assert len(submission.outcome["relationship_impact"]["pairs"]) == 1
     assert submission.outcome["relationship_impact"]["pairs"][0]["source_delta"] == 15

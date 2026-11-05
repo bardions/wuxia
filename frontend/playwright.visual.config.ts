@@ -36,6 +36,7 @@ export default defineConfig({
       ADMIN_API_KEY: "test-admin-key",
       NEXT_PUBLIC_DEMO_MODE: "false",
       NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED: "true",
+      NEXT_PUBLIC_STORY_ISSUES_ENABLED: process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED ?? "true",
     },
   },
   projects: [{ name: "chromium-visual", use: { ...devices["Desktop Chrome"] } }],

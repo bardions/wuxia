@@ -214,7 +214,11 @@ class AuthService:
         self._session.add(sect)
         await self._session.flush()
         await self._provision_founder_roster(sect_id=sect.id, created_at=now)
-        await self._record_foundation_scene(sect_id=sect.id, occurred_at=now)
+        await self._record_foundation_scene(
+            sect_id=sect.id,
+            occurred_at=now,
+            simulation_date=now.date(),
+        )
         record_engagement_event(
             session=self._session,
             player_id=player.id,
@@ -468,13 +472,12 @@ class AuthService:
                 ),
                 "opening_scene": (
                     "At the first gathering, {elder} challenges {lead}'s account "
-                    'of what happened in the courtyard. {lead} insists an importa'
-                    'nt detail was missed; {witness} watches as the circle falls '
-                    'quiet.'
+                    'of what happened in the courtyard. {lead} insists an important '
+                    'detail was missed; {witness} watches as the circle falls quiet.'
                 ),
                 "opening_tension": (
-                    '{lead} wants the detail heard. {elder} wants to keep the cir'
-                    'cle disciplined without dismissing a useful observation.'
+                    "{lead} wants the detail heard. {elder} wants to keep the "
+                    "circle disciplined without dismissing a useful observation."
                 ),
                 "opening_question": "Will {lead} explain the missed detail when the circle responds?",
             },
@@ -638,7 +641,13 @@ class AuthService:
 
         return tuple(roster_items)
 
-    async def _record_foundation_scene(self, *, sect_id: uuid.UUID, occurred_at: datetime) -> None:
+    async def _record_foundation_scene(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        occurred_at: datetime,
+        simulation_date: date,
+    ) -> None:
         agents = list(
             (
                 await self._session.scalars(
@@ -665,58 +674,97 @@ class AuthService:
             lead=first_disciple_name,
             witness=second_disciple_name,
         )
+        context: dict[str, object] = {
+            "system": "founding_era",
+            "scene": format_scene(
+                "opening_scene",
+                (
+                    "At the first gathering, {elder} challenges {lead}'s account."
+                    ' {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.'
+                ),
+            ),
+            "tension": format_scene(
+                "opening_tension",
+                "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+            ),
+            "who_noticed": elder_name,
+            "next_question": format_scene(
+                "opening_question",
+                "Will {lead} explain the missed detail when the circle responds?",
+            ),
+            "response_options": [
+                {
+                    "kind": "stay_with_them",
+                    "label": f"Stand beside {first_disciple_name}",
+                    "description": "Stay with them after the exchange and hear the detail they were trying to explain.",
+                },
+                {
+                    "kind": "ask_what_they_saw",
+                    "label": f"Hear {elder_name}'s concern",
+                    "description": "Ask what the elder was trying to protect before taking a side.",
+                },
+                {
+                    "kind": "invite_them_to_speak",
+                    "label": f"Invite {first_disciple_name} to answer",
+                    "description": "Give them room to explain their observation to the whole circle.",
+                },
+            ],
+            "resolution_mode": "founding_scene",
+        }
+        situation_key = lead_profile.get("opening_situation_key")
+        if situation_key is None and lead_profile.get("opening_kernel") == "overlooked_detail":
+            situation_key = "founding.courtyard_record.v1"
+        if (
+            situation_key == "founding.courtyard_record.v1"
+            and settings.story_issues_enabled
+        ):
+            context["scene"] = (
+                f"At the first gathering, {elder_name} reads the courtyard account. "
+                f"{first_disciple_name} says an important detail is missing. "
+                f"{elder_name} wants the correction reviewed before the account is amended; "
+                f"{second_disciple_name} waits to hear what the circle records."
+            )
+            context["tension"] = (
+                f"{first_disciple_name} wants the correction included. {elder_name} "
+                "wants the shared account to distinguish a claim from a verified detail."
+            )
+            context["next_question"] = (
+                "Should the shared courtyard account include the disciple's correction?"
+            )
+            context["founding_situation"] = {
+                "schema_version": 1,
+                "situation_key": situation_key,
+                "record_key": "courtyard_drill_record",
+                "claimant_agent_id": str(agents[2].id),
+                "elder_agent_id": str(agents[1].id),
+                "claim_kind": "important_detail_omitted",
+                "elder_position": "review_before_amendment",
+                "unresolved_question": "Should the shared courtyard account include the disciple's correction?",
+                "follow_up_policy": "claimant_requests_review_once",
+                "follow_up_policy_version": 1,
+            }
+            context["founding_situation_legacy_response_options"] = context["response_options"]
+            situation_response_options = [
+                {
+                    "kind": "record_both_accounts",
+                    "label": "Record both accounts as disputed",
+                    "description": "Keep the current entry and the disciple's correction side by side without deciding which is true.",
+                },
+                {
+                    "kind": "defer_for_review",
+                    "label": "Leave the entry pending review",
+                    "description": "Do not amend the entry yet; leave the correction open for review without treating it as false.",
+                },
+            ]
+            context["founding_situation_response_options"] = situation_response_options
+            context["response_options"] = situation_response_options
         event = EventORM(
             sect_id=sect_id,
             event_type=EventType.RITUAL,
             severity=0.2,
-            context={
-                "system": "founding_era",
-                "scene": format_scene(
-                    "opening_scene",
-                    (
-                        "At the first gathering, {elder} challenges {lead}'s account."
-                        ' {lead} insists an important detail was missed; {witness} wa'
-                        'tches as the circle falls quiet.'
-                    ),
-                ),
-                "tension": format_scene(
-                    "opening_tension",
-                    (
-                        '{lead} wants the detail heard. {elder} wants to keep the cir'
-                        'cle disciplined without dismissing a useful observation.'
-                    ),
-                ),
-                "who_noticed": elder_name,
-                "next_question": format_scene(
-                    "opening_question",
-                    "Will {lead} explain the missed detail when the circle responds?",
-                ),
-                "response_options": [
-                    {
-                        "kind": "stay_with_them",
-                        "label": f"Stand beside {first_disciple_name}",
-                        "description": (
-                            'Stay with them after the exchange and hear the detail they w'
-                            'ere trying to explain.'
-                        ),
-                    },
-                    {
-                        "kind": "ask_what_they_saw",
-                        "label": f"Hear {elder_name}'s concern",
-                        "description": "Ask what the elder was trying to protect before taking a side.",
-                    },
-                    {
-                        "kind": "invite_them_to_speak",
-                        "label": f"Invite {first_disciple_name} to answer",
-                        "description": (
-                            'Give them room to explain their observation to the whole cir'
-                            'cle.'
-                        ),
-                    },
-                ],
-                "resolution_mode": "founding_scene",
-            },
+            context=context,
             occurred_at=occurred_at,
+            simulation_date=simulation_date,
         )
         self._session.add(event)
         await self._session.flush()

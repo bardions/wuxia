@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, Check, ChevronRight, Copy, Crown, Download, History, Scroll, Share2, Sparkles, Swords, Trophy } from "lucide-react";
 import { estimateReadingTime } from "@/lib/reading-time";
+import { formatSimulationDate } from "@/lib/event-chronology";
 import { getArchiveSeasonColor } from "@/components/archive/archive-view-model";
 import { ArchiveMilestoneTimeline } from "@/components/archive/archive-milestone-timeline";
 import type { Agent, Event, HistoricalEpochSummary, SeasonalRealmSnapshot } from "@/lib/types";
@@ -232,7 +233,7 @@ function TournamentAnnals({ events }: { events: Event[] }) {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2 py-0.5 text-[9px] font-mono text-[var(--gold)]"><Swords className="h-3 w-3" /> Martial Bout</span>
-                    <span className="text-[10px] font-mono text-[var(--text-muted)]">{new Date(event.occurred_at).toLocaleDateString()}</span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">{formatSimulationDate(event.simulation_date)}</span>
                   </div>
                   <h5 className="mt-2 font-serif text-sm font-bold text-[var(--text-primary)]">{winner && runnerUp ? `${winner} vs ${runnerUp}` : event.event_type.replaceAll("_", " ")}</h5>
                   <p className="mt-1 font-serif text-xs italic leading-relaxed text-[var(--text-secondary)]">&ldquo;{consequence || scene || "Disciples gathered before the central arena to witness the decisive match."}&rdquo;</p>

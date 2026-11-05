@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 
 
@@ -91,7 +92,8 @@ class RelationshipService:
             stmt = stmt.where(RelationshipChangeORM.target_agent_id == target_agent_id)
 
         stmt = stmt.order_by(
-            RelationshipChangeORM.occurred_at.desc(), RelationshipChangeORM.id.desc()
+            RelationshipChangeORM.simulation_date.desc().nulls_last(),
+            RelationshipChangeORM.id.desc(),
         )
         stmt = stmt.offset(offset).limit(limit)
 
@@ -106,12 +108,26 @@ class RelationshipService:
         target_agent_id: uuid.UUID,
         interaction_kind: RelationshipInteractionKind,
         occurred_at: datetime,
+        simulation_date: date | None = None,
         event_id: uuid.UUID | None = None,
         action_id: uuid.UUID | None = None,
         action_context: dict | None = None,
     ) -> RelationshipUpdateResult:
         if source_agent_id == target_agent_id:
             raise DomainError("Relationship interaction requires two different agents.")
+
+        if simulation_date is None:
+            simulation_date = await self._session.scalar(
+                select(DailySimulationRunORM.simulation_date)
+                .where(
+                    DailySimulationRunORM.sect_id == sect_id,
+                    DailySimulationRunORM.committed_at.is_not(None),
+                )
+                .order_by(DailySimulationRunORM.simulation_date.desc())
+                .limit(1)
+            )
+        if simulation_date is None:
+            raise DomainError("Relationship interaction requires canonical simulation-date provenance.")
 
         await self._require_agent_in_sect(sect_id=sect_id, agent_id=source_agent_id)
         await self._require_agent_in_sect(sect_id=sect_id, agent_id=target_agent_id)
@@ -178,6 +194,7 @@ class RelationshipService:
                 },
             },
             "occurred_at": occurred_at,
+            "simulation_date": simulation_date,
         }
         if event_id is not None:
             event_values["id"] = event_id
@@ -229,6 +246,7 @@ class RelationshipService:
                 opportunity=source_opportunity,
                 interaction_kind=interaction_kind,
                 occurred_at=occurred_at,
+                simulation_date=simulation_date,
             )
         )
         self._session.add(
@@ -238,6 +256,7 @@ class RelationshipService:
                 opportunity=target_opportunity,
                 interaction_kind=interaction_kind,
                 occurred_at=occurred_at,
+                simulation_date=simulation_date,
             )
         )
 
@@ -347,6 +366,7 @@ class RelationshipService:
         opportunity: RelationshipStoryOpportunity,
         interaction_kind: RelationshipInteractionKind,
         occurred_at: datetime,
+        simulation_date: date,
     ) -> RelationshipChangeORM:
         return RelationshipChangeORM(
             id=uuid.uuid5(
@@ -365,6 +385,7 @@ class RelationshipService:
             new_type=opportunity.new_type.value,
             story_hook=opportunity.hook,
             occurred_at=occurred_at,
+            simulation_date=simulation_date,
         )
 
     def _severity_from_changes(self, source_delta: int, target_delta: int) -> float:

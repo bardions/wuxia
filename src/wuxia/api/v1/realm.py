@@ -631,12 +631,24 @@ async def list_world_feed(
 
     feed: list[WorldFeedItemRead] = []
 
-    event_stmt = select(EventORM).order_by(EventORM.occurred_at.desc()).limit(limit)
+    event_stmt = (
+        select(EventORM)
+        .order_by(
+            EventORM.simulation_date.desc().nulls_last(),
+            EventORM.stream_version.desc().nulls_last(),
+            EventORM.id.desc(),
+        )
+        .limit(limit)
+    )
     if active_sect_id is not None:
         event_stmt = (
             select(EventORM)
             .where((EventORM.sect_id == active_sect_id) | (EventORM.sect_id.is_(None)))
-            .order_by(EventORM.occurred_at.desc())
+            .order_by(
+                EventORM.simulation_date.desc().nulls_last(),
+                EventORM.stream_version.desc().nulls_last(),
+                EventORM.id.desc(),
+            )
             .limit(limit)
         )
 

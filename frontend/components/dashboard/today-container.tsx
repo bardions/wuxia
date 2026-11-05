@@ -249,18 +249,29 @@ export function Response({
   isOnline: boolean;
   onCommit: () => void;
 }) {
-  const canRespond = Boolean(chosenAgent);
+  const isFoundingSituation = Boolean(viewModel.foundingSituationRootEventId);
+  const responseAgent = isFoundingSituation
+    ? viewModel.peopleToday.find((agent) => agent.id === viewModel.foundingSituationClaimantId)
+    : chosenAgent;
+  const canRespond = Boolean(responseAgent);
+  const responsePeople = isFoundingSituation
+    ? viewModel.peopleToday.filter((agent) => agent.id === viewModel.foundingSituationClaimantId)
+    : viewModel.peopleToday.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3);
 
   return (
     <div className="space-y-5">
       {!isOnline && <AsyncStateNotice kind="offline" message="Today responses cannot be recorded offline. Reconnect before submitting." />}
       <div>
         <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
-          {responseOptions.length ? "Who will you stand with?" : "Select Disciple to Train"}
+          {isFoundingSituation
+            ? "Correction raised by"
+            : responseOptions.length
+              ? "Who will you stand with?"
+              : "Select Disciple to Train"}
         </p>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {viewModel.peopleToday.filter((agent) => !deriveKeyRole(agent).isElder).slice(0, 3).map((agent) => {
-            const isSelected = chosenAgent?.id === agent.id;
+        {!isFoundingSituation && <div className="grid gap-3 sm:grid-cols-3">
+          {responsePeople.map((agent) => {
+            const isSelected = responseAgent?.id === agent.id;
             const vignette = deriveAgentVignette(agent);
             return (
               <button
@@ -286,12 +297,17 @@ export function Response({
               </button>
             );
           })}
-        </div>
+        </div>}
+        {isFoundingSituation && responseAgent && (
+          <p className="text-sm font-semibold text-[var(--text-primary)]">{responseAgent.name}</p>
+        )}
       </div>
 
       {responseOptions.length > 0 && (
         <div className="border-t border-[var(--border-subtle)] pt-5">
-          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">How will you respond?</p>
+          <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--text-muted)] mb-3">
+            {isFoundingSituation ? "How should the record handle the correction?" : "How will you respond?"}
+          </p>
           <div className="grid gap-3 sm:grid-cols-3">
             {responseOptions.map(({ kind, label, description }) => {
               const isSelected = responseKind === kind;
@@ -319,7 +335,7 @@ export function Response({
         <div className="space-y-1 text-xs">
           <p><span className="text-[var(--text-muted)]">Expected return:</span> immediate consequence</p>
           <p>
-            <span className="text-[var(--text-muted)]">Focus:</span> {chosenAgent ? `${chosenAgent.name} • ${deriveAgentVignette(chosenAgent).dilemma}` : "the chosen disciple's martial cultivation"}
+            <span className="text-[var(--text-muted)]">Focus:</span> {isFoundingSituation ? "preserving what was said without deciding what is true" : responseAgent ? `${responseAgent.name} • ${deriveAgentVignette(responseAgent).dilemma}` : "the chosen disciple's martial cultivation"}
           </p>
         </div>
         <button
@@ -330,9 +346,11 @@ export function Response({
         >
           {mutationPending
             ? "Recording your response..."
-            : responseOptions.length > 0
-              ? `Respond to ${chosenAgent?.name || "the situation"}`
-              : `Train ${chosenAgent?.name || "Disciple"}`}
+            : isFoundingSituation
+              ? "Record this decision"
+              : responseOptions.length > 0
+              ? `Respond to ${responseAgent?.name || "the situation"}`
+              : `Train ${responseAgent?.name || "Disciple"}`}
         </button>
       </div>
 
@@ -552,7 +570,7 @@ export function TodayContainer({
   const [chosenAgent, setChosenAgent] = React.useState<Agent | undefined>(
     agents.find((agent) => !deriveKeyRole(agent).isElder) || agents[0],
   );
-  const [responseKind, setResponseKind] = React.useState("stay_with_them");
+  const [selectedResponseKind, setSelectedResponseKind] = React.useState("stay_with_them");
   const [result, setResult] = React.useState<SectActionResult>();
   const [error, setError] = React.useState("");
   const actionAttempt = React.useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
@@ -560,9 +578,16 @@ export function TodayContainer({
   const arrivalMutation = useCompleteArrivalLetter();
   const arrivalIdempotencyKey = React.useRef<string | null>(null);
   const relationshipHistory = useRelationshipHistory(sect?.id);
-  const viewModel = React.useMemo(() => getTodayViewModel({ agents, events }), [agents, events]);
+  const foundingSituationsEnabled = process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED === "true";
+  const viewModel = React.useMemo(
+    () => getTodayViewModel({ agents, events, foundingSituationsEnabled }),
+    [agents, events, foundingSituationsEnabled],
+  );
 
   const responseOptions = viewModel.responseOptions;
+  const responseKind = responseOptions.some((option) => option.kind === selectedResponseKind)
+    ? selectedResponseKind
+    : responseOptions[0]?.kind || selectedResponseKind;
   const arrivalComplete = Boolean(arrivalLetterCompletedAt || arrivalCompletionConfirmed);
 
   function enterToday() {
@@ -581,9 +606,13 @@ export function TodayContainer({
   function supportChosenAgent() {
     if (!isOnline) return;
     if (!arrivalComplete) return;
-    if (!chosenAgent) return;
+    const responseAgent = viewModel.foundingSituationClaimantId
+      ? agents.find((agent) => agent.id === viewModel.foundingSituationClaimantId)
+      : chosenAgent;
+    if (!responseAgent) return;
     setError("");
-    const fingerprint = JSON.stringify({ action: "train_disciple", sectId: sect?.id, targetAgentId: chosenAgent.id, responseKind });
+    const action = viewModel.foundingSituationRootEventId ? "founding_response" : "train_disciple";
+    const fingerprint = JSON.stringify({ action, sectId: sect?.id, targetAgentId: responseAgent.id, responseKind, rootEventId: viewModel.foundingSituationRootEventId });
     if (!actionAttempt.current || actionAttempt.current.fingerprint !== fingerprint) {
       actionAttempt.current = {
         fingerprint,
@@ -591,10 +620,11 @@ export function TodayContainer({
       };
     }
     mutation.mutate(
-      { action: "train_disciple", targetAgentId: chosenAgent.id, responseKind, idempotencyKey: actionAttempt.current.idempotencyKey },
+      { action, targetAgentId: responseAgent.id, responseKind, foundingSituationRootEventId: viewModel.foundingSituationRootEventId, idempotencyKey: actionAttempt.current.idempotencyKey },
       {
         onSuccess: (nextResult) => {
           actionAttempt.current = null;
+          setChosenAgent(responseAgent);
           setResult(nextResult);
         },
         onError: (nextError) => setError(mutationMessage(nextError)),
@@ -634,17 +664,25 @@ export function TodayContainer({
           <Situation viewModel={viewModel} chronicle={chronicle} chronicleHasData={chronicleHasData} chronicleLoading={chronicleLoading} chronicleError={chronicleError} onRetryChronicle={onRetryChronicle} isOnline={isOnline} result={result} agents={agents} sect={sect} />
         <PeoplePresent peopleToday={viewModel.peopleToday} hasCanonicalPeople={viewModel.hasCanonicalPeople} />
 
-        <ChronicleSection id="today-response" eyebrow={responseOptions.length ? "Your response" : "One Decision"} title={result ? "The consequence is recorded" : responseOptions.length ? "A moment between people" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
+        <ChronicleSection id="today-response" eyebrow={responseOptions.length ? "Your response" : "One Decision"} title={result ? "The consequence is recorded" : viewModel.foundingSituationRootEventId ? "A disputed account" : responseOptions.length ? "A moment between people" : "What do you do?"} className="border-t border-[var(--border-subtle)] pt-7">
           <div>
             <span className="rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--gold)]">
               Founding Chapter {viewModel.foundingChapter}/6
             </span>
             <h3 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
-              {result ? "Chapter Consequence Recorded" : responseOptions.length ? "Choose who to respond to" : "Choose Disciple to Train"}
+              {result
+                ? "Chapter Consequence Recorded"
+                : viewModel.foundingSituationRootEventId
+                  ? "Choose how to handle the account"
+                  : responseOptions.length
+                    ? "Choose who to respond to"
+                    : "Choose Disciple to Train"}
             </h3>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
               {result
-                ? "Your guidance has settled into the sect's living memory. Proceed to the next chapter to advance the founding journey."
+                ? result.action === "founding_response"
+                  ? `${result.consequence || "Your response is recorded."} Proceed to the next chapter to continue the founding journey.`
+                  : "Your guidance has settled into the sect's living memory. Proceed to the next chapter to advance the founding journey."
                 : viewModel.eventConsequence || viewModel.eventSummary || (responseOptions.length ? "Choose how to respond to the people in this scene." : viewModel.eventScene || "Select a disciple to guide in martial practice and let the next chapter of your history begin.")}
             </p>
           </div>
@@ -657,7 +695,7 @@ export function TodayContainer({
               chosenAgent={chosenAgent}
               responseKind={responseKind}
               setChosenAgent={setChosenAgent}
-              setResponseKind={setResponseKind}
+              setResponseKind={setSelectedResponseKind}
               responseOptions={responseOptions}
               mutationPending={mutation.isPending}
               mutationError={error}

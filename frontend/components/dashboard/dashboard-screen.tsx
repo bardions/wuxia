@@ -25,6 +25,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { CultureVoiceNote, PendingSectActions, TodayContainer } from "@/components/dashboard/today-container";
 import { FoundingRecapPanel } from "@/components/dashboard/founding-recap-panel";
+import { StoryIssuePanel } from "@/components/dashboard/story-issue-panel";
 import { NewPlayerGuide } from "@/components/onboarding/new-player-guide";
 import { InteractiveNarrative } from "@/components/chronicles/interactive-narrative";
 import { ChronicleSection } from "@/components/chronicles/chronicle-section";
@@ -40,11 +41,14 @@ import {
   usePlayer,
   useRelationshipHistory,
   useSectEvolution,
+  useStoryIssue,
 } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
 import { canReveal, getSectDay } from "@/lib/early-game";
 import { deriveKeyRole, getFoundingRecapViewModel, titleCase } from "@/components/dashboard/today-view-model";
 import { useOnlineStatus } from "@/lib/use-online-status";
+
+const storyIssuesEnabled = process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED === "true";
 
 const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(new Date(value));
@@ -84,6 +88,9 @@ export function DashboardScreen() {
     relationships: relationships.data || [],
   });
   const { completedFoundingActions, latestCanonicalEvent } = foundingRecap;
+  const storyIssue = useStoryIssue(
+    !storyIssuesEnabled || (sectDay < 20 && completedFoundingActions < 6) ? undefined : sect?.id,
+  );
   if (sectDay < 20 && completedFoundingActions < 6) {
     return <TodayContainer sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} chronicleHasData={chronicles.data !== undefined} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError} onRetryChronicle={() => void chronicles.refetch()} />;
   }
@@ -126,6 +133,16 @@ export function DashboardScreen() {
           isOnline={isOnline}
         />
       )}
+
+      {storyIssuesEnabled && <StoryIssuePanel
+        sectId={sect?.id}
+        issue={storyIssue.data}
+        agents={allAgents}
+        isPending={storyIssue.isPending}
+        isError={storyIssue.isError}
+        isOnline={isOnline}
+        onRetry={() => void storyIssue.refetch()}
+      />}
 
       {unreadCount > 0 && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--gold)] bg-[rgba(217,160,91,0.1)] p-4 text-xs">

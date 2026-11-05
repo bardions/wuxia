@@ -7,17 +7,25 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import select
+from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.founding_situation_contract import (
+    FoundingSituationRoot,
+    RecordReviewLifecyclePayload,
+)
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.relationship_service import RelationshipService
+from wuxia.application.story_issue_projection import StoryIssueProjectionService
+from wuxia.core.config import settings
 from wuxia.domain.agents.actions import ActionType
 from wuxia.domain.agents.decision import decide
 from wuxia.domain.agents.evaluation import evaluate
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
     MemoryHook,
+    build_record_review_memory_hooks,
     build_relationship_memory_hooks,
 )
 from wuxia.domain.agents.models import (
@@ -32,16 +40,23 @@ from wuxia.domain.agents.models import (
     RelationshipType,
     Trait,
 )
-from wuxia.domain.agents.perception import Perception, SectSnapshot
+from wuxia.domain.agents.perception import Perception, SectSnapshot, Stimulus, StimulusType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
-from wuxia.domain.event_sourcing.events import DailyAgentActionEvent, EventMetadata
+from wuxia.domain.event_sourcing.events import (
+    DailyAgentActionEvent,
+    EventKind,
+    EventMetadata,
+    RecordReviewRequestedEvent,
+)
 from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.story_prioritization import StoryThreadStatus
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.story_issues import StoryIssueThreadORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
@@ -52,12 +67,23 @@ class DailyProductionResult:
     events: int
 
 
+@dataclass(frozen=True)
+class _PendingRecordReview:
+    root_event_id: uuid.UUID
+    deferred_response_event_id: uuid.UUID
+    claimant_agent_id: uuid.UUID
+    elder_agent_id: uuid.UUID
+    situation_key: str
+    policy_version: int
+
+
 class DailySimulationProducer:
     """Seed missing goals and execute supported, replay-safe daily actions."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
         self._relationships = RelationshipService(session)
+        self._story_issues = StoryIssueProjectionService(session)
 
     async def produce(
         self,
@@ -119,12 +145,17 @@ class DailySimulationProducer:
             .where(
                 WorldEventORM.sect_id == sect_id,
                 WorldEventORM.kind == "daily.agent.action",
-                WorldEventORM.occurred_at > datetime.combine(simulation_date, time.max, tzinfo=UTC),
+                WorldEventORM.simulation_date > simulation_date,
             )
             .limit(1)
         )
         if earlier_run is not None or later_event is not None:
             raise ValueError("Daily production must execute in chronological sect-day order")
+        pending_reviews = await self._pending_record_reviews(
+            sect_id=sect_id,
+            simulation_date=simulation_date,
+            agent_ids={agent.id for agent in agents},
+        )
         goals_changed = self._ensure_founding_goals(agents)
         if goals_changed:
             await self._session.flush()
@@ -162,14 +193,26 @@ class DailySimulationProducer:
                 for target in target_rows
             ]
             agent = _domain_agent(row, goals=_domain_goals(row), relationships=relationships)
+            pending_review = pending_reviews.get(row.id)
             memory_rows = (
                 await self._session.scalars(
                     select(MemoryORM)
+                    .join(
+                        EventORM,
+                        EventORM.id == func.coalesce(MemoryORM.source_event_id, MemoryORM.event_id),
+                    )
                     .where(
                         MemoryORM.agent_id == row.id,
-                        MemoryORM.timestamp < occurred_at.replace(tzinfo=None),
+                        EventORM.sect_id == sect_id,
+                        EventORM.simulation_date.is_not(None),
+                        EventORM.simulation_date <= simulation_date,
                     )
-                    .order_by(MemoryORM.timestamp.desc(), MemoryORM.id.desc())
+                    .order_by(
+                        EventORM.simulation_date.desc(),
+                        EventORM.stream_version.desc().nulls_last(),
+                        EventORM.id.desc(),
+                        MemoryORM.id.desc(),
+                    )
                     .limit(64)
                 )
             ).all()
@@ -202,21 +245,37 @@ class DailySimulationProducer:
                 ),
                 visible_agents=(),
                 recent_events=(),
-                stimuli=(),
+                stimuli=(
+                    (
+                        Stimulus(
+                            StimulusType.FOUNDING_RECORD_REVIEW_PENDING,
+                            pending_review.root_event_id,
+                            1.0,
+                            target_id=pending_review.elder_agent_id,
+                            related_event_id=pending_review.deferred_response_event_id,
+                        ),
+                    )
+                    if pending_review is not None
+                    else ()
+                ),
                 tick_at=occurred_at,
             )
+            available_actions = {
+                ActionType.MEDITATE,
+                ActionType.FORGE_ALLIANCE,
+                ActionType.REST,
+            }
+            priority_actions: tuple[ActionType, ...] = ()
+            if pending_review is not None:
+                available_actions.add(ActionType.REQUEST_RECORD_REVIEW)
+                priority_actions = (ActionType.REQUEST_RECORD_REVIEW,)
             decision = decide(
                 agent,
                 evaluate(agent, perception),
                 noise=0,
                 now=occurred_at,
-                available_actions=frozenset(
-                    {
-                        ActionType.MEDITATE,
-                        ActionType.FORGE_ALLIANCE,
-                        ActionType.REST,
-                    }
-                ),
+                available_actions=frozenset(available_actions),
+                priority_actions=priority_actions,
             )
             context = {
                 "producer": "daily_simulation_v1",
@@ -233,13 +292,84 @@ class DailySimulationProducer:
                     kind.value: score for kind, score in decision.all_scores.items()
                 },
             }
-            if decision.action.action_type == ActionType.FORGE_ALLIANCE:
+            if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW:
+                if pending_review is None:
+                    raise ValueError("Review action requires an eligible founding review.")
+                lifecycle = RecordReviewLifecyclePayload(
+                    event_type=EventType.RECORD_REVIEW_REQUESTED,
+                    root_event_id=pending_review.root_event_id,
+                    deferred_response_event_id=pending_review.deferred_response_event_id,
+                    situation_key=pending_review.situation_key,
+                    policy_version=pending_review.policy_version,
+                    simulation_date=simulation_date,
+                    claimant_agent_id=pending_review.claimant_agent_id,
+                    elder_agent_id=pending_review.elder_agent_id,
+                )
+                context.update(
+                    {
+                        "system": "founding_record_review_v1",
+                        "outcome": EventType.RECORD_REVIEW_REQUESTED.value,
+                        "record_review_lifecycle": lifecycle.model_dump(mode="json"),
+                    }
+                )
+                event = EventORM(
+                    id=event_id,
+                    sect_id=sect_id,
+                    event_type=EventType.RECORD_REVIEW_REQUESTED,
+                    severity=0.25,
+                    occurred_at=occurred_at,
+                    simulation_date=simulation_date,
+                    context=context,
+                )
+                self._session.add(event)
+                await self._session.flush()
+                self._session.add_all(
+                    [
+                        EventParticipantORM(
+                            event_id=event_id,
+                            agent_id=agent.id,
+                            role=EventParticipantRole.INITIATOR,
+                        ),
+                        EventParticipantORM(
+                            event_id=event_id,
+                            agent_id=pending_review.elder_agent_id,
+                            role=EventParticipantRole.TARGET,
+                        ),
+                    ]
+                )
+                self._session.add(
+                    EventOutboxORM(
+                        id=_stable_id(event_id, "outbox"),
+                        event_id=event_id,
+                        kind=EventKind.RECORD_REVIEW_REQUESTED.value,
+                        idempotency_key=f"daily-agent:{event_id}",
+                        payload={"event_id": str(event_id), "sect_id": str(sect_id), **context},
+                        metadata_json={
+                            "source": "daily_simulation_v1",
+                            "simulation_date": simulation_date.isoformat(),
+                        },
+                        status="published",
+                        created_at=occurred_at,
+                        published_at=occurred_at,
+                    )
+                )
+                await MemoryMaterializationService(self._session).upsert_hooks(
+                    build_record_review_memory_hooks(
+                        event_id=event_id,
+                        claimant_agent_id=agent.id,
+                        elder_agent_id=pending_review.elder_agent_id,
+                        occurred_at=occurred_at,
+                    )
+                )
+                await self._session.flush()
+            elif decision.action.action_type == ActionType.FORGE_ALLIANCE:
                 interaction = await self._relationships.apply_interaction(
                     sect_id=sect_id,
                     source_agent_id=agent.id,
                     target_agent_id=decision.action.target_id,
                     interaction_kind=RelationshipInteractionKind.FORGE_ALLIANCE,
                     occurred_at=occurred_at,
+                    simulation_date=simulation_date,
                     event_id=event_id,
                     action_id=action_id,
                     action_context=context,
@@ -268,6 +398,7 @@ class DailySimulationProducer:
                     event_type=EventType.RITUAL,
                     severity=0.1,
                     occurred_at=occurred_at,
+                    simulation_date=simulation_date,
                     context={
                         **context,
                         "system": "daily_agent",
@@ -314,17 +445,28 @@ class DailySimulationProducer:
                         ]
                     )
             recorded = await self._session.get(EventORM, event_id)
+            event_class = (
+                RecordReviewRequestedEvent
+                if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW
+                else DailyAgentActionEvent
+            )
             await PostgresEventStore(lambda: self._session).append_many_in_session(
                 self._session,
                 [
-                    DailyAgentActionEvent(
+                    event_class(
                         meta=EventMetadata(
                             event_id=event_id,
                             stream_id=sect_id,
                             actor_id=agent.id,
                             sect_id=sect_id,
                             occurred_at=occurred_at,
+                            simulation_date=simulation_date,
                             correlation_id=action_id,
+                            causation_id=(
+                                pending_review.deferred_response_event_id
+                                if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW
+                                else None
+                            ),
                         ),
                         payload={
                             "event_type": recorded.event_type.value,
@@ -333,10 +475,161 @@ class DailySimulationProducer:
                     )
                 ],
             )
+            if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW:
+                await self._story_issues.apply_founding_record_review_request(
+                    root_event_id=pending_review.root_event_id,
+                    deferred_response_event_id=pending_review.deferred_response_event_id,
+                    request_event_id=event_id,
+                    sect_id=sect_id,
+                    simulation_date=simulation_date,
+                    occurred_at=occurred_at,
+                )
             actions += 1
             events += 1
             await self._session.flush()
         return DailyProductionResult(actions=actions, events=events)
+
+    async def _pending_record_reviews(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        simulation_date: date,
+        agent_ids: set[uuid.UUID],
+    ) -> dict[uuid.UUID, _PendingRecordReview]:
+        if not settings.story_issues_enabled:
+            return {}
+        founding_events = list(
+            (
+                await self._session.scalars(
+                    select(EventORM)
+                    .where(
+                        EventORM.sect_id == sect_id,
+                        EventORM.context["system"].as_string() == "founding_era",
+                    )
+                    .order_by(
+                        EventORM.simulation_date.asc().nulls_last(),
+                        EventORM.stream_version.asc().nulls_last(),
+                        EventORM.id.asc(),
+                    )
+                )
+            ).all()
+        )
+        roots: dict[uuid.UUID, FoundingSituationRoot] = {}
+        for event in founding_events:
+            if event.event_type != EventType.RITUAL or "founding_situation" not in (event.context or {}):
+                continue
+            try:
+                roots[event.id] = FoundingSituationRoot.model_validate(
+                    event.context["founding_situation"]
+                )
+            except ValidationError:
+                continue
+        deferred = [
+            event
+            for event in founding_events
+            if (event.context or {}).get("founding_situation_response", {}).get(
+                "response_kind"
+            )
+            == "defer_for_review"
+        ]
+        if not roots or not deferred:
+            return {}
+        unresolved_threads = list(
+            (
+                await self._session.scalars(
+                    select(StoryIssueThreadORM).where(
+                        StoryIssueThreadORM.sect_id == sect_id,
+                        StoryIssueThreadORM.root_event_id.in_(roots),
+                        StoryIssueThreadORM.status.in_(
+                            [
+                                StoryThreadStatus.OPEN.value,
+                                StoryThreadStatus.ACTIVE.value,
+                                StoryThreadStatus.ESCALATING.value,
+                                StoryThreadStatus.DORMANT.value,
+                            ]
+                        ),
+                    )
+                )
+            ).all()
+        )
+        threads_by_root = {thread.root_event_id: thread for thread in unresolved_threads}
+        lifecycle_events = list(
+            (
+                await self._session.scalars(
+                    select(EventORM).where(
+                        EventORM.sect_id == sect_id,
+                        EventORM.event_type.in_(
+                            [
+                                EventType.RECORD_REVIEW_REQUESTED,
+                                EventType.RECORD_REVIEW_COMPLETED,
+                                EventType.RECORD_REVIEW_BLOCKED,
+                                EventType.RECORD_REVIEW_ABANDONED,
+                            ]
+                        ),
+                    )
+                )
+            ).all()
+        )
+        roots_with_lifecycle = {
+            uuid.UUID(str(payload["root_event_id"]))
+            for event in lifecycle_events
+            if isinstance(
+                payload := (event.context or {}).get("record_review_lifecycle"), dict
+            )
+            and payload.get("root_event_id")
+        }
+        participant_rows = list(
+            (
+                await self._session.execute(
+                    select(EventParticipantORM.event_id, EventParticipantORM.agent_id).where(
+                        EventParticipantORM.event_id.in_(roots),
+                        EventParticipantORM.agent_id.in_(agent_ids),
+                    )
+                )
+            ).all()
+        )
+        participants_by_root: dict[uuid.UUID, set[uuid.UUID]] = {}
+        for event_id, agent_id in participant_rows:
+            participants_by_root.setdefault(event_id, set()).add(agent_id)
+
+        result: dict[uuid.UUID, _PendingRecordReview] = {}
+        for response_event in deferred:
+            response_context = response_event.context or {}
+            try:
+                root_event_id = uuid.UUID(
+                    str(response_context["founding_situation_root_event_id"])
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+            root = roots.get(root_event_id)
+            thread = threads_by_root.get(root_event_id)
+            if (
+                root is None
+                or thread is None
+                or root_event_id in roots_with_lifecycle
+                or root.follow_up_policy != "claimant_requests_review_once"
+                or root.follow_up_policy_version != 1
+                or simulation_date <= thread.last_advanced_simulation_date
+                or root.claimant_agent_id not in agent_ids
+                or root.elder_agent_id not in agent_ids
+                or participants_by_root.get(root_event_id)
+                != {root.claimant_agent_id, root.elder_agent_id}
+                or response_context.get("founding_situation_response", {}).get("situation_key")
+                != root.situation_key
+            ):
+                continue
+            result.setdefault(
+                root.claimant_agent_id,
+                _PendingRecordReview(
+                    root_event_id=root_event_id,
+                    deferred_response_event_id=response_event.id,
+                    claimant_agent_id=root.claimant_agent_id,
+                    elder_agent_id=root.elder_agent_id,
+                    situation_key=root.situation_key,
+                    policy_version=root.follow_up_policy_version,
+                ),
+            )
+        return result
 
     def _ensure_founding_goals(self, agents: list[AgentORM]) -> bool:
         changed = False

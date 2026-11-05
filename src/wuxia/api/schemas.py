@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from wuxia.application.founding_situation_contract import FoundingSituationResponse
 from wuxia.domain.agents.models import CultivationStage, MemoryType, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
@@ -79,6 +80,7 @@ class ProfileContributionRead(BaseModel):
     attributes: dict[str, str] = Field(default_factory=dict)
     contribution: int
     occurred_at: datetime
+    simulation_date: date | None = None
 
 
 class ProfileMetricRead(BaseModel):
@@ -92,6 +94,7 @@ class SectEvolutionProfileRead(BaseModel):
     sect_id: uuid.UUID
     profile_version: int
     as_of: datetime | None = None
+    as_of_simulation_date: date | None = None
     source_scope: str
     source_digest: str
     research_profile: dict[str, ProfileMetricRead] = Field(default_factory=dict)
@@ -274,8 +277,40 @@ class EventRead(BaseModel):
     severity: float
     context: dict
     occurred_at: datetime
+    stream_id: uuid.UUID | None = None
+    stream_version: int | None = None
+    simulation_date: date | None = None
+    stream_version: int | None = None
     story_id: uuid.UUID | None = None
     participants: list[EventParticipantRead] = Field(default_factory=list)
+
+
+class StoryIssueThreadRead(BaseModel):
+    thread_id: uuid.UUID
+    status: str
+    root_event_id: uuid.UUID
+    source_event_ids: list[uuid.UUID] = Field(default_factory=list)
+    participant_ids: list[uuid.UUID] = Field(default_factory=list)
+    unresolved_question: str | None = None
+    unresolved_consequence_event_id: uuid.UUID | None = None
+    latest_event_id: uuid.UUID
+    latest_event_type: EventType
+    occurred_at: datetime
+
+
+class StoryIssueCharacterUpdateRead(BaseModel):
+    agent_id: uuid.UUID
+    source_event_id: uuid.UUID
+    occurred_at: datetime
+
+
+class StoryIssueRead(BaseModel):
+    snapshot_id: uuid.UUID
+    policy_version: str
+    as_of_simulation_date: date | None = None
+    main_story: StoryIssueThreadRead | None = None
+    secondary_stories: list[StoryIssueThreadRead] = Field(default_factory=list)
+    character_updates: list[StoryIssueCharacterUpdateRead] = Field(default_factory=list)
 
 
 class ChronicleEventSummary(BaseModel):
@@ -337,6 +372,7 @@ class AgentMemoryRead(BaseModel):
     emotional_weight: float
     event_id: uuid.UUID | None = None
     source_event_id: uuid.UUID | None = None
+    simulation_date: date | None = None
     created_at: datetime
 
 
@@ -419,6 +455,10 @@ class SectActionRequest(BaseModel):
     acting_agent_id: uuid.UUID | None = None
     response_kind: str | None = Field(default=None, min_length=1, max_length=40)
     occurred_at: datetime | None = None
+
+
+class FoundingSituationResponseRequest(FoundingSituationResponse):
+    sect_id: uuid.UUID
 
 
 class SectActionPreviewRequest(BaseModel):
@@ -573,6 +613,7 @@ class RelationshipHistoryEntryRead(BaseModel):
     new_type: str
     story_hook: str
     occurred_at: datetime
+    simulation_date: date | None = None
 
 
 class RelationshipOpportunityRead(BaseModel):

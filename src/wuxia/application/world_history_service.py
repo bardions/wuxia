@@ -5,8 +5,9 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
@@ -24,6 +25,7 @@ from wuxia.domain.sites.source_predicates import (
     VisibilityScope,
 )
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class WorldHistoryService:
         region_id: uuid.UUID,
         site_id: uuid.UUID | None,
         occurred_at: datetime,
+        simulation_date: date,
         destruction_level: DestructionLevel,
         records_lost: int,
         records_recovered: int,
@@ -77,6 +80,17 @@ class WorldHistoryService:
             sect = await session.get(SectORM, sect_id)
             if sect is None or sect.player_id != actor_id:
                 raise PermissionError("actor does not own the affected sect")
+            latest_simulation_date = await session.scalar(
+                select(DailySimulationRunORM.simulation_date)
+                .where(
+                    DailySimulationRunORM.sect_id == sect_id,
+                    DailySimulationRunORM.committed_at.is_not(None),
+                )
+                .order_by(DailySimulationRunORM.simulation_date.desc())
+                .limit(1)
+            )
+            if latest_simulation_date != simulation_date:
+                raise ValueError("archive fire date must match the latest committed simulation run")
 
         disaster_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
@@ -153,6 +167,7 @@ class WorldHistoryService:
             actor_id=actor_id,
             sect_id=sect_id,
             occurred_at=occurred_at,
+            simulation_date=simulation_date,
         )
         impact_metadata = EventMetadata(
             event_id=impact_id,
@@ -160,6 +175,7 @@ class WorldHistoryService:
             actor_id=actor_id,
             sect_id=sect_id,
             occurred_at=occurred_at,
+            simulation_date=simulation_date,
             correlation_id=disaster_id,
             causation_id=disaster_id,
         )

@@ -11,7 +11,7 @@ Ownership rule : Only Event adds/removes its own participants.
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 
 from wuxia.core.exceptions import DomainError
@@ -29,6 +29,10 @@ class EventType(StrEnum):
     DISCOVERY = "discovery"
     SITE_CREATION = "site_creation"
     SITE_EVOLUTION = "site_evolution"
+    RECORD_REVIEW_REQUESTED = "record_review_requested"
+    RECORD_REVIEW_COMPLETED = "record_review_completed"
+    RECORD_REVIEW_BLOCKED = "record_review_blocked"
+    RECORD_REVIEW_ABANDONED = "record_review_abandoned"
     RITUAL = "ritual"
     TRAINING = "training"
     DEATH = "death"
@@ -37,6 +41,16 @@ class EventType(StrEnum):
     ESPIONAGE = "espionage"
     COMPETITION = "competition"
     EXPEDITION = "expedition"
+
+
+RECORD_REVIEW_EVENT_TYPES = frozenset(
+    {
+        EventType.RECORD_REVIEW_REQUESTED,
+        EventType.RECORD_REVIEW_COMPLETED,
+        EventType.RECORD_REVIEW_BLOCKED,
+        EventType.RECORD_REVIEW_ABANDONED,
+    }
+)
 
 
 class EventParticipantRole(StrEnum):
@@ -82,6 +96,8 @@ class Event:
     occurred_at: datetime
     participants: list[EventParticipant] = field(default_factory=list)
     story_id: uuid.UUID | None = None
+    simulation_date: date | None = None
+    stream_version: int | None = None
 
     # --- Participants ----------------------------------------------------
 

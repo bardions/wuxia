@@ -8,8 +8,8 @@
 | Concern | Source of truth | Use in the handoff |
 | --- | --- | --- |
 | Player-facing feature goals and behavior | [Figma AI Feature Brief](figma-ai-feature-brief.md), [Functional Prototype Brief](../architecture/frontend-functional-prototype-brief.md) | Feature coverage, user actions, state transitions, and non-goals. |
-| Existing visual direction and semantic token names/values | Owner-approved Figma source when provided | Use as the visual source; this map does not prescribe appearance. |
-| Runtime theme variables and fonts | [globals.css](../../frontend/app/globals.css), [layout.tsx](../../frontend/app/layout.tsx) | Map Figma roles to implemented CSS variables and font variables; report gaps rather than silently adding tokens. |
+| Visual direction | Figma AI proposal, unless the owner explicitly supplies a visual constraint | This map makes no visual recommendation. |
+| Runtime theme variables and fonts | [globals.css](../../frontend/app/globals.css), [layout.tsx](../../frontend/app/layout.tsx) | Factual implementation reference only; use when translating an approved design into the existing frontend, not as visual direction. |
 | Product behavior and supported states | [Functional prototype brief](../architecture/frontend-functional-prototype-brief.md) | Player-facing intent, supported flows, and explicit non-goals. |
 | Current route entrypoints and guest/auth policy | [App Router pages](../../frontend/app), [route-access.ts](../../frontend/lib/route-access.ts) | Actual URLs and route guard coverage. The middleware is a navigation gate, not API authorization. |
 | Reads, mutations, request paths, validation | [hooks.ts](../../frontend/lib/hooks.ts), [api.ts](../../frontend/lib/api.ts), [api-schemas.ts](../../frontend/lib/api-schemas.ts), [types.ts](../../frontend/lib/types.ts) | Current frontend integration facts. Confirm backend contract changes against the API implementation/spec before updating designs. |
@@ -48,7 +48,7 @@ This summarizes what each current route lets its user do. The [Figma AI Feature 
 
 ## Tokens
 
-This implementation inventory is not a visual specification. When a design source is supplied and approved, `globals.css` is the runtime mapping. Core color roles are implemented in both light and dark themes unless noted.
+This implementation inventory is not a visual specification. The following table records current runtime tokens and fonts; it is not a recommendation for Figma styling. Figma AI may propose a different visual direction. Use `globals.css` and `layout.tsx` only when mapping an approved design to the existing implementation.
 
 | Figma role | Runtime variable | Runtime note |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ This implementation inventory is not a visual specification. When a design sourc
 | Elevation | `--shadow-raised`, `--shadow-dialog` | Theme-aware shadow aliases. |
 | Motion and focus | `--motion-duration-*`, `--motion-easing-standard`, `--focus-ring-*` | Shared transition and focus values; reduced-motion override remains global. |
 
-`--header-bg` is a runtime theme variable without a named Figma role. The semantic token bridge is now available, but F05/F06 remain in progress because legacy raw alpha colors and ad hoc palette values remain in feature components. Confirm light/dark contrast and theme behavior in the UI rather than copying Figma values into page-specific classes.
+`--header-bg` is a runtime theme variable without a named Figma role. The semantic token bridge is now available, but F05/F06 remain in progress because legacy raw alpha colors and ad hoc palette values remain in feature components. These are implementation facts, not requirements for Figma; do not infer that a particular palette or light/dark treatment is required.
 
 ## Shared Components
 
@@ -140,6 +140,16 @@ These reads are reused across routes. `sect_id` is optional on the client for ch
 | `/story-chains/[eventId]` | [StoryChainDetailScreen](../../frontend/components/story-chains/story-chain-screens.tsx) | Shared reads: player context, event consequences, and agents; only returned event, relationship, memory, journal, and chronicle evidence is displayed. |
 
 The authenticated path families and guest-accessible routes are maintained in [route-access.ts](../../frontend/lib/route-access.ts). The current app has 21 `page.tsx` route entries. Do not add a prototype destination to the live navigation map unless it has an actual route and supported behavior.
+
+### Story Issue (Initial Implementation)
+
+`GET /api/v1/sects/{sect_id}/story-issue` returns the bounded, owner-scoped materialized projection for the post-founding branch of `/`. The current frontend has a validated API client, sect-scoped query key/hook, and read-only Today panel. It does not change `TodayContainer`, founding responses, or the six-response recap. The read consumes at most 500 active thread projections and bounded participant/source links; it does not rank the cached `/events` page.
+
+The initial producer opens issues from committed negative relationship opportunities that already create a canonical story chain. Its episode `thread_id` is deterministic from the owning sect, explicit participant pair, and opening event ID, linked to the root event and affected people. Later committed relationship events for that pair advance or reactivate its active/dormant episode; after explicit resolution or supersession, a later root opens a new episode. Only materialized canonical chain events advance or escalate it; pending scheduled rows are not issue state. The latest committed simulation date anchors the snapshot and dormancy count, while event links remain immediate and threads persist across dates. Dormancy uses three completed simulation dates by default.
+
+Current source coverage is intentionally narrower than the full design: only committed relationship tensions and successful expedition outcomes with acquired artifacts open issues. Pending/failed/artifact-free expeditions, generic discoveries, and site-origin events do not. The internal owner-validated outcome command can explicitly resolve or supersede relationship episodes, but no player-facing closure control or automatic score-based resolution exists. All visible people/events link only to returned IDs; missing names do not fall back to roster order. Main and secondary counts remain capped at 1 and 5, with at most 8 person-linked updates; Background Life remains absent.
+
+Story Issue presentation and API access default off through `NEXT_PUBLIC_STORY_ISSUES_ENABLED` (frontend build) and `STORY_ISSUES_ENABLED` (API runtime). Enable both only for approved validation. Disabled Today retains its prior presentation and does not request issues. Optional Clear/Unclear feedback is self-reported clarity, not proof of comprehension; views and source/person opens are usage signals only. Canonical transitions never consume this feedback. Rollback and staging gates are documented in implementation-plan Section 10.
 
 ## Unsupported or Bounded Concepts
 
