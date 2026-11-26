@@ -15,13 +15,12 @@ from urllib.parse import urlparse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.application.auth_service import AuthService
 from wuxia.core.config import settings
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import UserORM
 from wuxia.infrastructure.database.orm.sects import SectORM
-import wuxia.infrastructure.database.orm  # noqa: F401
-
 
 DEFAULT_DATABASE_URL = "postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia"
 DEFAULT_VARIANT_A_SEED = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -47,7 +46,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--variant-a-seed", type=uuid.UUID, default=DEFAULT_VARIANT_A_SEED)
     parser.add_argument("--variant-b-seed", type=uuid.UUID, default=DEFAULT_VARIANT_B_SEED)
     parser.add_argument("--credentials-file", type=Path, default=DEFAULT_CREDENTIALS_PATH)
-    parser.add_argument("--dry-run", action="store_true", help="Print the two cast manifests without connecting to PostgreSQL.")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the two cast manifests without connecting to PostgreSQL.",
+    )
     parser.add_argument(
         "--confirm-empty-local-db",
         action="store_true",
@@ -104,10 +107,14 @@ def print_manifests(manifests: list[dict[str, object]]) -> None:
         print(f"  opening: {manifest['opening_scene']}")
 
 
-async def create_accounts(args: argparse.Namespace, variants: list[tuple[dict[str, object], tuple]]) -> None:
+async def create_accounts(
+    args: argparse.Namespace, variants: list[tuple[dict[str, object], tuple]]
+) -> None:
     validate_local_database_url(args.database_url)
     if not args.confirm_empty_local_db:
-        raise ValueError("Pass --confirm-empty-local-db after starting the dedicated local test database.")
+        raise ValueError(
+            "Pass --confirm-empty-local-db after starting the dedicated local test database."
+        )
     if args.credentials_file.exists():
         raise FileExistsError(f"Credentials file already exists: {args.credentials_file}")
 
@@ -131,7 +138,9 @@ async def create_accounts(args: argparse.Namespace, variants: list[tuple[dict[st
                 for manifest, roster in variants:
                     label = str(manifest["label"])
                     seed = uuid.UUID(str(manifest["seed"]))
-                    AuthService._compose_founder_roster = staticmethod(lambda _sect_id, fixed=roster, **_: fixed)
+                    AuthService._compose_founder_roster = staticmethod(
+                        lambda _sect_id, fixed=roster, **_: fixed
+                    )
                     for participant_index in range(1, args.participants_per_variant + 1):
                         suffix = uuid.uuid4().hex[:10]
                         email = f"pbs-{label.lower()}-{participant_index}-{suffix}@example.test"
@@ -144,16 +153,23 @@ async def create_accounts(args: argparse.Namespace, variants: list[tuple[dict[st
                             password=password,
                             sect_name=sect_name,
                         )
-                        sect = await session.scalar(select(SectORM).where(SectORM.name == sect_name))
+                        sect = await session.scalar(
+                            select(SectORM).where(SectORM.name == sect_name)
+                        )
                         if sect is None:
-                            raise RuntimeError(f"Registration did not persist the expected sect for {username}.")
+                            raise RuntimeError(
+                                f"Registration did not persist the expected sect for {username}."
+                            )
                         agents = (
                             await session.scalars(
                                 select(AgentORM).where(AgentORM.sect_id == sect.id)
                             )
                         ).all()
                         if len(agents) != 5:
-                            raise RuntimeError(f"Expected five founding characters for {username}; got {len(agents)}.")
+                            raise RuntimeError(
+                                f"Expected five founding characters "
+                                f"for {username}; got {len(agents)}."
+                            )
                         for agent in agents:
                             traits = copy.deepcopy(agent.traits or [])
                             if not traits or not isinstance(traits[0], dict):
@@ -201,7 +217,10 @@ async def main() -> None:
         variant_manifest("A", args.variant_a_seed, args.cast_generation_version),
         variant_manifest("B", args.variant_b_seed, args.cast_generation_version),
     ]
-    if variants[0][0]["names"] == variants[1][0]["names"] or variants[0][0]["opening_scene"] == variants[1][0]["opening_scene"]:
+    if (
+        variants[0][0]["names"] == variants[1][0]["names"]
+        or variants[0][0]["opening_scene"] == variants[1][0]["opening_scene"]
+    ):
         raise ValueError("The selected seeds do not produce distinct names and opening scenes.")
 
     print_manifests([item[0] for item in variants])

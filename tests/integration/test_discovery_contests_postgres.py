@@ -13,22 +13,24 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.application.discovery_contest_service import DiscoveryContestService
+from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.discoveries.contests import ContestOutcome
 from wuxia.domain.discoveries.lifecycle import DiscoveryLifecycleState
-from wuxia.domain.event_sourcing.events import (
-    CanonicalDiscoveryEvent,
-    EventMetadata,
-)
+from wuxia.domain.event_sourcing.events import CanonicalDiscoveryEvent, EventMetadata
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectTier
 from wuxia.infrastructure.database.base import Base
+from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.discovery_contests import (
     DiscoveryContestORM,
     DiscoveryContestResolutionORM,
     InterpretationCandidateORM,
     InterpretationEvidenceORM,
 )
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.lost_discoveries import LostDiscoveryORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
+from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
@@ -79,21 +81,44 @@ async def _sect(session: AsyncSession) -> SectORM:
     return sect
 
 
-async def _append_event(factory, *, event_class, sect, payload, event_id=None):
+async def _append_event(factory, *, event_class, sect, actor_id, payload, event_id=None):
     event_id = event_id or uuid.uuid4()
-    store = PostgresEventStore(factory, outbox=EventOutbox(factory))
-    await store.append(
-        event_class(
-            meta=EventMetadata(
-                event_id=event_id,
-                stream_id=sect.id,
-                actor_id=sect.player_id,
-                sect_id=sect.id,
-                occurred_at=datetime.now(UTC),
-            ),
-            payload=payload,
-        )
+    occurred_at = datetime.now(UTC)
+    simulation_date = occurred_at.date()
+    event = event_class(
+        meta=EventMetadata(
+            event_id=event_id,
+            stream_id=sect.id,
+            actor_id=actor_id,
+            sect_id=sect.id,
+            occurred_at=occurred_at,
+            simulation_date=simulation_date,
+        ),
+        payload=payload,
     )
+    async with factory() as session:
+        session.add(
+            EventORM(
+                id=event_id,
+                sect_id=sect.id,
+                event_type=EventType.DISCOVERY,
+                severity=0.5,
+                context=payload,
+                occurred_at=occurred_at,
+                simulation_date=simulation_date,
+            )
+        )
+        session.add(
+            EventParticipantORM(
+                event_id=event_id,
+                agent_id=actor_id,
+                role=EventParticipantRole.INITIATOR,
+            )
+        )
+        await session.flush()
+        store = PostgresEventStore(factory, outbox=EventOutbox(factory))
+        await store.append_many_in_session(session, [event])
+        await session.commit()
     return event_id
 
 
@@ -102,6 +127,27 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
     sect = await _sect(session)
     discovery_id = uuid.uuid4()
     now = datetime.now(UTC)
+    reader_a, reader_b = AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Elder A",
+        cultivation_stage=CultivationStage.FOUNDATION,
+        qi_affinity=0.8,
+        loyalty=0.8,
+        traits=[],
+        goals=[],
+        created_at=now,
+    ), AgentORM(
+        id=uuid.uuid4(),
+        sect_id=sect.id,
+        name="Disciple B",
+        cultivation_stage=CultivationStage.QI_CONDENSATION,
+        qi_affinity=0.7,
+        loyalty=0.8,
+        traits=[],
+        goals=[],
+        created_at=now,
+    )
     session.add(
         LostDiscoveryORM(
             id=discovery_id,
@@ -115,6 +161,7 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
             updated_at=now,
         )
     )
+    session.add_all((reader_a, reader_b))
     await session.commit()
 
     factory = async_sessionmaker(session.bind, expire_on_commit=False)
@@ -126,6 +173,7 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
                     factory,
                     event_class=CanonicalDiscoveryEvent,
                     sect=sect,
+                    actor_id=reader_a.id if candidate_key == "reading_a" else reader_b.id,
                     payload={
                         "interpretation_evidence": [
                             {
@@ -161,6 +209,48 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
     assert candidate_b.id != candidate_a.id
 
     contest_id = uuid.uuid5(discovery_id, "discovery-contest-v1")
+    contest_row = await session.get(DiscoveryContestORM, contest_id)
+    assert contest_row is not None
+    assert contest_row.status == "open"
+    assert contest_row.outcome is None
+    reader_events = (
+        await session.scalars(
+            select(WorldEventORM).where(
+                WorldEventORM.event_id.in_(
+                    source_ids["reading_a"] + source_ids["reading_b"]
+                )
+            )
+        )
+    ).all()
+    actors_by_reading = {
+        "reading_a": {
+            event.actor_id
+            for event in reader_events
+            if event.event_id in source_ids["reading_a"]
+        },
+        "reading_b": {
+            event.actor_id
+            for event in reader_events
+            if event.event_id in source_ids["reading_b"]
+        },
+    }
+    assert actors_by_reading == {"reading_a": {reader_a.id}, "reading_b": {reader_b.id}}
+    participant_rows = (
+        await session.execute(
+            select(
+                EventParticipantORM.event_id,
+                EventParticipantORM.agent_id,
+                EventParticipantORM.role,
+            ).where(
+                EventParticipantORM.event_id.in_(
+                    source_ids["reading_a"] + source_ids["reading_b"]
+                )
+            )
+        )
+    ).all()
+    assert len(participant_rows) == 4
+    assert all(role == EventParticipantRole.INITIATOR for _, _, role in participant_rows)
+
     resolution_args = dict(
         contest_id=contest_id,
         actor_id=sect.player_id,
@@ -184,6 +274,7 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
     assert replay == resolution
     assert resolution.outcome is ContestOutcome.PERMANENT_DISPUTE
     assert resolution.candidate_keys == ("reading_a", "reading_b")
+    assert all(score.independently_supported for score in resolution.scores)
     assert len(resolution.evidence_event_ids) == 4
     assert (
         await session.scalar(
@@ -208,6 +299,14 @@ async def test_candidates_and_permanent_dispute_replay_with_canonical_citations(
             .where(DiscoveryContestResolutionORM.event_id == resolution.id)
         )
         == 1
+    )
+    assert (
+        await session.scalar(
+            select(func.count()).select_from(RelationshipChangeORM).where(
+                RelationshipChangeORM.sect_id == sect.id
+            )
+        )
+        == 0
     )
     assert (
         await session.scalar(

@@ -60,7 +60,7 @@ class EvidenceRecord:
     schema_version: int = EVIDENCE_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, object]:
-        result = {
+        result: dict[str, object] = {
             "evidence_id": self.evidence_id,
             "kind": self.kind.value,
             "event_id": self.event_id,
@@ -105,7 +105,7 @@ class ProfileContribution:
     attributes: Mapping[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:
-        result = {
+        result: dict[str, object] = {
             "profile_field": self.profile_field,
             "source_type": self.source_type,
             "source_id": self.source_id,
@@ -414,7 +414,12 @@ def build_sect_evolution_profile(
     ]
     simulation_dates.extend(
         source.simulation_date
-        for source in (*contributions, *mentorship_sources, *discovery_sources, *fulfillment_sources)
+        for source in (
+            *contributions,
+            *mentorship_sources,
+            *discovery_sources,
+            *fulfillment_sources,
+        )
         if source.simulation_date is not None
     )
     return SectEvolutionProfile(
@@ -625,6 +630,8 @@ def extract_event_evidence(
 
 
 def _is_participant_role(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
     try:
         EventParticipantRole(value)
     except (TypeError, ValueError):

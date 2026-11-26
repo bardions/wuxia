@@ -6,14 +6,14 @@ Revises: 2026_10_14_0034
 Forward-only expand migration. Existing pending submissions remain pending until
 the site profile and source-backed resolver inputs are available.
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_20_0035"
-down_revision: Union[str, None] = "2026_10_14_0034"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_10_14_0034"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 

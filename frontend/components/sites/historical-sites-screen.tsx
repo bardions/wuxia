@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Compass, LoaderCircle, MapPin, Send } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -42,6 +43,10 @@ export function HistoricalSitesScreen() {
   const sortedExpeditions = useMemo(
     () => [...(expeditions.data ?? [])].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)),
     [expeditions.data],
+  );
+  const agentsById = useMemo(
+    () => new Map((agents.data ?? []).map((agent) => [agent.id, agent])),
+    [agents.data],
   );
 
   useEffect(() => {
@@ -97,7 +102,7 @@ export function HistoricalSitesScreen() {
               <h1 className="font-serif text-xl text-[var(--text-primary)]">No sites recorded</h1>
             </div>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-              Complete a sect expedition from Decisions. A verified survey can uncover a frontier ruin; it will appear here when the worker records the result.
+              No qualifying site source has been recorded for this sect. Expeditions can visit existing eligible sites; they do not create new sites.
             </p>
           </section>
         )}
@@ -194,6 +199,16 @@ export function HistoricalSitesScreen() {
             {sortedExpeditions.map((expedition) => {
               const site = sites.data?.find((item) => item.id === expedition.site_id);
               const resolved = expedition.resolution_status === "resolved";
+              const outcome = expedition.outcome;
+              const summary = readString(outcome, "summary");
+              const returningPeople = expedition.member_agent_ids
+                .map((agentId) => agentsById.get(agentId)?.name)
+                .filter((name): name is string => Boolean(name));
+              const artifactNames = readRecords(outcome?.artifacts_acquired)
+                .map((artifact) => readString(artifact, "name"))
+                .filter((name): name is string => Boolean(name));
+              const relationshipImpact = readRecord(outcome?.relationship_impact);
+              const relationshipPairs = readRecords(relationshipImpact?.pairs);
               return (
                 <li key={expedition.id} className="py-4">
                   <div className="flex items-start gap-3">
@@ -201,7 +216,74 @@ export function HistoricalSitesScreen() {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium capitalize text-[var(--text-primary)]">{site?.site_kind.replaceAll("_", " ") ?? "Historical site"} · {resolved ? (expedition.outcome?.success ? "Success" : "Setback") : "Pending resolution"}</p>
                       {!resolved && expedition.resolution_blockers.length > 0 && <p className="mt-1 text-sm text-[var(--cinnabar)]">{expedition.resolution_blockers.map((item) => blockerCopy[item] ?? "The expedition is waiting for a required condition.").join(" ")}</p>}
-                      {resolved && <p className="mt-1 text-sm text-[var(--text-secondary)]">{expedition.strategy} strategy · {expedition.member_agent_ids.length} disciples · {String(expedition.outcome?.effective_power ?? "Power unrecorded")} effective power</p>}
+                      {resolved && (
+                        <div className="mt-2 space-y-2 text-sm text-[var(--text-secondary)]" data-testid={`expedition-return-${expedition.id}`}>
+                          <p>
+                            <span className="font-medium text-[var(--text-primary)]">Returned:</span>{" "}
+                            {returningPeople.length > 0
+                              ? expedition.member_agent_ids.map((agentId, index) => {
+                                  const name = agentsById.get(agentId)?.name;
+                                  return name ? (
+                                    <span key={agentId}>
+                                      {index > 0 ? ", " : ""}
+                                      <Link href={`/agents/${agentId}`} className="font-medium text-[var(--text-primary)] hover:underline">{name}</Link>
+                                    </span>
+                                  ) : null;
+                                })
+                              : `${expedition.member_agent_ids.length} recorded members; names unavailable`}
+                          </p>
+                          {summary && <p>{summary}</p>}
+                          {artifactNames.length > 0 && (
+                            <p><span className="font-medium text-[var(--text-primary)]">Recovered:</span> {artifactNames.join(", ")}</p>
+                          )}
+                          {expedition.outcome?.success === true && artifactNames.length === 0 && (
+                            <p>No artifact was recorded from this successful expedition.</p>
+                          )}
+                          {relationshipPairs.length > 0 ? (
+                            <ul className="space-y-2 border-l border-[var(--border-subtle)] pl-3">
+                              {relationshipPairs.map((pair) => {
+                                const sourceId = readString(pair, "source_agent_id");
+                                const targetId = readString(pair, "target_agent_id");
+                                const sourceName = sourceId ? agentsById.get(sourceId)?.name : undefined;
+                                const targetName = targetId ? agentsById.get(targetId)?.name : undefined;
+                                const eventId = readString(pair, "event_id");
+                                const sourceTypeBefore = readString(pair, "source_type_before");
+                                const sourceTypeAfter = readString(pair, "source_type_after");
+                                const targetTypeBefore = readString(pair, "target_type_before");
+                                const targetTypeAfter = readString(pair, "target_type_after");
+                                const sourceDelta = readNumber(pair, "source_delta");
+                                const targetDelta = readNumber(pair, "target_delta");
+                                return (
+                                  <li key={eventId ?? `${sourceId}:${targetId}`}>
+                                    <p>
+                                      Recorded relationship interaction: {sourceName && sourceId
+                                        ? <Link href={`/agents/${sourceId}`} className="font-medium text-[var(--text-primary)] hover:underline">{sourceName}</Link>
+                                        : "one returning member"} and {targetName && targetId
+                                          ? <Link href={`/agents/${targetId}`} className="font-medium text-[var(--text-primary)] hover:underline">{targetName}</Link>
+                                          : "another returning member"}.
+                                      {sourceTypeBefore && sourceTypeAfter && sourceTypeBefore !== sourceTypeAfter
+                                        ? ` ${sourceName ?? "Their"}: ${sourceTypeBefore} to ${sourceTypeAfter}.`
+                                        : ""}
+                                      {targetTypeBefore && targetTypeAfter && targetTypeBefore !== targetTypeAfter
+                                        ? ` ${targetName ?? "Their companion"}: ${targetTypeBefore} to ${targetTypeAfter}.`
+                                        : ""}
+                                    </p>
+                                    {(sourceDelta !== null || targetDelta !== null) && (
+                                      <ul className="mt-1 space-y-1 text-xs">
+                                        {sourceDelta !== null && <li>{describeRelationshipChange(sourceName, sourceDelta, sourceTypeBefore, sourceTypeAfter)}</li>}
+                                        {targetDelta !== null && <li>{describeRelationshipChange(targetName, targetDelta, targetTypeBefore, targetTypeAfter)}</li>}
+                                      </ul>
+                                    )}
+                                    {eventId && <EventSourceLink eventId={eventId}>View relationship record</EventSourceLink>}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : (
+                            <p>No relationship change was recorded for this result.</p>
+                          )}
+                        </div>
+                      )}
                       {resolved && expedition.resolution_event_id && <div className="mt-2"><EventSourceLink eventId={expedition.resolution_event_id}>View expedition consequence</EventSourceLink></div>}
                       <p className="mt-1 font-mono text-xs text-[var(--text-secondary)]">{new Date(expedition.submitted_at).toLocaleString()}</p>
                     </div>
@@ -214,4 +296,45 @@ export function HistoricalSitesScreen() {
       </div>
     </AppShell>
   );
+}
+
+function readRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function readRecords(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.map(readRecord).filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+}
+
+function readString(record: Record<string, unknown> | null | undefined, key: string): string | null {
+  const value = record?.[key];
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function readNumber(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function describeRelationshipChange(
+  name: string | undefined,
+  delta: number,
+  typeBefore: string | null,
+  typeAfter: string | null,
+): string {
+  const scoreChange = delta > 0
+    ? `rose by ${delta}`
+    : delta < 0
+      ? `fell by ${Math.abs(delta)}`
+      : "did not change";
+  const typeChange = typeBefore && typeAfter
+    ? typeBefore === typeAfter
+      ? `; type remained ${typeAfter}`
+      : `; type changed from ${typeBefore} to ${typeAfter}`
+    : "";
+  return `${name ?? "Member"}'s recorded relationship score ${scoreChange}${typeChange}.`;
 }

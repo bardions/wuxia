@@ -2,15 +2,19 @@
 
 import uuid
 from datetime import date, datetime
+from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import Date, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy import Enum as PgEnum
-from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sect.rival_sects import RivalSectDisposition, RivalSectEventType
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class RivalSectORM(Base):
@@ -36,10 +40,10 @@ class RivalSectORM(Base):
     preferred_locale: Mapped[str] = mapped_column(String(16), nullable=False, default="en-US")
     created_at: Mapped[datetime] = mapped_column(nullable=False)
 
-    relations: Mapped[list["InterSectRelationORM"]] = relationship(  # noqa: F821
+    relations: Mapped[list["InterSectRelationORM"]] = relationship(
         "InterSectRelationORM", back_populates="rival_sect", cascade="all, delete-orphan"
     )
-    daily_events: Mapped[list["RivalSectDailyEventORM"]] = relationship(  # noqa: F821
+    daily_events: Mapped[list["RivalSectDailyEventORM"]] = relationship(
         "RivalSectDailyEventORM", back_populates="rival_sect", cascade="all, delete-orphan"
     )
 
@@ -75,11 +79,14 @@ class InterSectRelationORM(Base):
     updated_at: Mapped[datetime] = mapped_column(nullable=False)
 
     rival_sect: Mapped[RivalSectORM] = relationship("RivalSectORM", back_populates="relations")
-    player_sect: Mapped["SectORM"] = relationship("SectORM")  # noqa: F821
+    player_sect: Mapped["SectORM"] = relationship("SectORM")
 
 
 class RivalSectDailyEventORM(Base):
     __tablename__ = "rival_sect_daily_events"
+    __table_args__ = (
+        Index("ix_rival_daily_events_chronology", "player_sect_id", "simulation_date", "id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     player_sect_id: Mapped[uuid.UUID] = mapped_column(
@@ -103,9 +110,9 @@ class RivalSectDailyEventORM(Base):
     severity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     headline: Mapped[str] = mapped_column(String(180), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
-    payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
-    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     rival_sect: Mapped[RivalSectORM] = relationship("RivalSectORM", back_populates="daily_events")
-    player_sect: Mapped["SectORM"] = relationship("SectORM")  # noqa: F821
+    player_sect: Mapped["SectORM"] = relationship("SectORM")

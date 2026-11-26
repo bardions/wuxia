@@ -3,7 +3,7 @@
 import hashlib
 import json
 import time
-import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -492,8 +492,8 @@ async def dismiss_notifications_batch(
     return response
 
 
-def _mutation_request_hash(payload: dict[str, object]) -> str:
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+def _mutation_request_hash(payload: Mapping[str, object]) -> str:
+    canonical = json.dumps(dict(payload), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -503,7 +503,7 @@ async def _get_player_mutation_replay(
     player_id: UUID,
     operation: str,
     idempotency_key: str,
-    request_payload: dict[str, object],
+    request_payload: Mapping[str, object],
 ) -> dict[str, object] | None:
     started_at = time.perf_counter()
     lock_identity = f"{player_id}:{operation}:{idempotency_key}"
@@ -542,7 +542,7 @@ async def _store_player_mutation_response(
     player_id: UUID,
     operation: str,
     idempotency_key: str,
-    request_payload: dict[str, object],
+    request_payload: Mapping[str, object],
     response_payload: dict[str, object],
 ) -> None:
     _record_player_mutation_metric(session, operation, "first_commit", time.perf_counter())
@@ -1168,15 +1168,15 @@ async def record_founding_situation_response(
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> SectActionRead:
     if not settings.story_issues_enabled:
-        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+        raise ApiError(
+            code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404
+        )
     await enforce_sect_ownership(
         service=auth_service,
         principal=principal,
         sect_id=payload.sect_id,
     )
-    response = FoundingSituationResponse.model_validate(
-        payload.model_dump(exclude={"sect_id"})
-    )
+    response = FoundingSituationResponse.model_validate(payload.model_dump(exclude={"sect_id"}))
     result = await FoundingSituationService(session).record_response(
         actor_id=principal.player_id,
         sect_id=payload.sect_id,
@@ -1200,6 +1200,10 @@ async def list_active_sect_actions(
         payload = row.response_payload or {}
         target_agent_id = payload.get("target_agent_id")
         event_id = payload.get("event_id")
+        if target_agent_id is not None and not isinstance(target_agent_id, str):
+            raise ValueError("Stored action target_agent_id must be a UUID string.")
+        if event_id is not None and not isinstance(event_id, str):
+            raise ValueError("Stored action event_id must be a UUID string.")
         result.append(
             SectActionLifecycleRead(
                 id=row.id,
@@ -1210,8 +1214,8 @@ async def list_active_sect_actions(
                 submitted_at=row.created_at,
                 expected_return_at=row.expected_return_at,
                 completed_at=row.completed_at,
-                target_agent_id=UUID(target_agent_id) if target_agent_id else None,
-                event_id=UUID(event_id) if event_id else None,
+                target_agent_id=UUID(target_agent_id) if target_agent_id is not None else None,
+                event_id=UUID(event_id) if event_id is not None else None,
                 consequence=payload.get("consequence"),
             )
         )

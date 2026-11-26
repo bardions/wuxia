@@ -110,6 +110,7 @@ These reads are reused across routes. `sect_id` is optional on the client for ch
 | Event consequences | `GET /api/v1/events/{event_id}/consequences` | Runtime-validated; only returned, same-scope linked evidence is presented. |
 | Agent memories | `GET /api/v1/agents/{agent_id}/memories?limit={limit}&offset={offset}` | Defaults to `limit=50`, `offset=0`. |
 | Sect evolution | `GET /api/v1/sects/{sect_id}/evolution` | Sect-scoped, server-declared projection. |
+| Public sect dossier | `GET /api/v1/sects/{sect_id}/public-dossier` | Identity, historical title, and stage may be absent; traditions include only explicitly discovered traditions. Mastery, halls, and schools are not substitutes for tradition lineage. |
 | Sect culture | `GET /api/v1/sects/culture?sect_id={sect_id}` | Optional presentation data; failures fall back without changing simulation facts. |
 | Sect terms | `GET /api/v1/sects/{sect_id}/terms` | Optional presentation wording; defaults are used if unavailable. |
 | Notifications | `GET /api/v1/notifications` | Unpaged list used by Dashboard fallback. |

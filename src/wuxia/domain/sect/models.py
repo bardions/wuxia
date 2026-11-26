@@ -301,7 +301,8 @@ class Sect:
             and self.specialization == SectSpecialization.BALANCED
         ):
             raise DomainError(
-                "Sect specialization change requires prior specialization history or clear evidence. "
+                "Sect specialization change requires prior specialization history "
+                "or clear evidence. "
                 "Choose a specialization first and build identity through events and relationships."
             )
         self.specialization = specialization
@@ -320,7 +321,8 @@ class Sect:
         idx = tiers.index(self.specialization_tier)
         if idx >= len(tiers) - 1:
             raise DomainError(
-                f"Sect '{self.name}' has already reached the highest specialization tier: {self.specialization_tier}."
+                f"Sect '{self.name}' has already reached the highest specialization tier: "
+                f"{self.specialization_tier}."
             )
         self.specialization_tier = tiers[idx + 1]
         return self.specialization_tier
@@ -592,9 +594,9 @@ class Sect:
         }
         return max(
             (
-                self.mastery_states.get(item).score
+                state.score
                 for item in opposed.get(mastery, ())
-                if item in self.mastery_states
+                if (state := self.mastery_states.get(item)) is not None
             ),
             default=0.0,
         )
@@ -650,7 +652,7 @@ class Sect:
     def _derive_composite_identity(self, masteries: list[SectMasteryKind]) -> str | None:
         if len(masteries) < 2:
             return None
-        pair = tuple(masteries[:2])
+        first, second = masteries[:2]
         combo_names: dict[tuple[SectMasteryKind, SectMasteryKind], str] = {
             (SectMasteryKind.SWORD, SectMasteryKind.FIRE): "Blazing Blade Sect",
             (SectMasteryKind.SPEAR, SectMasteryKind.FIRE): "Blazing Lance Sect",
@@ -662,7 +664,7 @@ class Sect:
             (SectMasteryKind.SHADOW, SectMasteryKind.BEAST): "Night Hunt Masters",
             (SectMasteryKind.SHADOW, SectMasteryKind.FIRE): "Ashen Veil Sect",
         }
-        return combo_names.get(pair) or combo_names.get((pair[1], pair[0]))
+        return combo_names.get((first, second)) or combo_names.get((second, first))
 
     def _mastery_identity_name(self, mastery: SectMasteryKind) -> str:
         labels = {

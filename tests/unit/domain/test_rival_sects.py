@@ -234,6 +234,7 @@ def test_create_feud_resolution_event_and_daily_event():
         rival_sect_name="Iron Lotus Sect",
         resolution=resolution,
         occurred_at=now,
+        simulation_date=now.date(),
     )
 
     assert daily_event.event_type is RivalSectEventType.FEUD

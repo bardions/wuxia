@@ -26,6 +26,7 @@ from wuxia.domain.discoveries.contests import (
 )
 from wuxia.domain.discoveries.lifecycle import DiscoveryLifecycleState
 from wuxia.domain.event_sourcing.events import (
+    RECORD_REVIEW_EVENT_KINDS,
     DiscoveryContestCandidateEvent,
     DiscoveryContestConsensusEvidenceEvent,
     DiscoveryContestDisputeEvidenceEvent,
@@ -33,7 +34,6 @@ from wuxia.domain.event_sourcing.events import (
     DiscoveryContestSchismEvidenceEvent,
     DiscoveryContestSynthesisEvidenceEvent,
     EventMetadata,
-    RECORD_REVIEW_EVENT_KINDS,
 )
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -135,10 +135,15 @@ class DiscoveryContestService:
         )
         if contest_row.status != "open" and existing_directive is None:
             raise ValueError("resolved contests cannot accept a new resolution directive")
+        evidence_dates = []
         for evidence_event_id in preview.evidence_event_ids:
             cited_event = await self._require_world_event(evidence_event_id)
             if cited_event.sect_id != contest_row.sect_id:
                 raise ValueError("resolution evidence must cite events in the same sect")
+            if cited_event.simulation_date is None:
+                raise ValueError("resolution evidence requires canonical simulation dates")
+            evidence_dates.append(cited_event.simulation_date)
+        resolution_date = max(evidence_dates)
 
         payload = {
             "resolution_kind": f"discovery.contest.resolution.{outcome.value}",
@@ -161,6 +166,7 @@ class DiscoveryContestService:
                         actor_id=actor_id,
                         sect_id=contest_row.sect_id,
                         occurred_at=occurred_at,
+                        simulation_date=resolution_date,
                     ),
                     payload=payload,
                 )

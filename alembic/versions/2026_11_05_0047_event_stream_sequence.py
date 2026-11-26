@@ -45,5 +45,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     raise NotImplementedError(
-        "Canonical event ordering is forward-only; restore via backup/PITR or a corrective migration."
+        "Canonical event ordering is forward-only; restore via backup/PITR or a corrective "
+        "migration."
     )

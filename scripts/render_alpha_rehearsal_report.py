@@ -109,7 +109,9 @@ def _summarize(
 
         max_queue_pending = max(max_queue_pending, int(dashboard.get("queue_pending", 0)))
         max_queue_failed = max(max_queue_failed, int(dashboard.get("queue_failed", 0)))
-        max_queue_dead_letter = max(max_queue_dead_letter, int(dashboard.get("queue_dead_letter", 0)))
+        max_queue_dead_letter = max(
+            max_queue_dead_letter, int(dashboard.get("queue_dead_letter", 0))
+        )
         max_queue_oldest_pending_age_seconds = max(
             max_queue_oldest_pending_age_seconds,
             int(dashboard.get("queue_oldest_pending_age_seconds", 0)),
@@ -117,7 +119,11 @@ def _summarize(
         chronicle_attempts = int(dashboard.get("chronicle_attempts", 0))
         if chronicle_attempts > 0:
             had_any_chronicle_attempts = True
-            min_chronicle_attempts = chronicle_attempts if min_chronicle_attempts == 0 else min(min_chronicle_attempts, chronicle_attempts)
+            min_chronicle_attempts = (
+                chronicle_attempts
+                if min_chronicle_attempts == 0
+                else min(min_chronicle_attempts, chronicle_attempts)
+            )
             min_chronicle_success_rate = min(
                 min_chronicle_success_rate,
                 float(dashboard.get("chronicle_success_rate", 0.0)),
@@ -162,10 +168,18 @@ def _summarize(
             first_thresholds = dashboard.get("thresholds", {})
             thresholds = {
                 "outbox_lag_seconds": float(first_thresholds.get("outbox_lag_seconds", 0.0)),
-                "outbox_failed_messages": float(first_thresholds.get("outbox_failed_messages", 0.0)),
-                "outbox_dead_letter_messages": float(first_thresholds.get("outbox_dead_letter_messages", 0.0)),
-                "max_chronicle_failure_rate": float(first_thresholds.get("max_chronicle_failure_rate", 0.0)),
-                "max_chronicle_latency_seconds": float(first_thresholds.get("max_chronicle_latency_seconds", 0.0)),
+                "outbox_failed_messages": float(
+                    first_thresholds.get("outbox_failed_messages", 0.0)
+                ),
+                "outbox_dead_letter_messages": float(
+                    first_thresholds.get("outbox_dead_letter_messages", 0.0)
+                ),
+                "max_chronicle_failure_rate": float(
+                    first_thresholds.get("max_chronicle_failure_rate", 0.0)
+                ),
+                "max_chronicle_latency_seconds": float(
+                    first_thresholds.get("max_chronicle_latency_seconds", 0.0)
+                ),
                 "max_chronicle_p95_latency_seconds": float(p95_threshold_seconds),
                 "max_simulation_failures": float(max_simulation_failures),
                 "max_worker_failures": float(max_worker_failures_threshold),
@@ -230,7 +244,8 @@ def _summarize(
             label="P95 chronicle latency",
             observed=f"{max_p95_chronicle_latency_seconds:.2f}s",
             threshold=f"<= {thresholds['max_chronicle_p95_latency_seconds']:.2f}s",
-            passed=max_p95_chronicle_latency_seconds <= thresholds["max_chronicle_p95_latency_seconds"],
+            passed=max_p95_chronicle_latency_seconds
+            <= thresholds["max_chronicle_p95_latency_seconds"],
         ),
         GateResult(
             label="Simulation failures",
@@ -309,7 +324,8 @@ def _render_markdown(
     ]
     for result in results:
         lines.append(
-            f"| {result.label} | {result.observed} | {result.threshold} | {'PASS' if result.passed else 'FAIL'} |"
+            f"| {result.label} | {result.observed} | {result.threshold} "
+            f"| {'PASS' if result.passed else 'FAIL'} |"
         )
 
     lines.extend(
@@ -343,8 +359,14 @@ def _render_markdown(
             f"- Chronicles opened: {summary.funnel_peaks['chronicle_open_players']}",
             f"- Historical sites viewed: {summary.funnel_peaks['historical_sites_viewed_players']}",
             f"- Expeditions submitted: {summary.funnel_peaks['expeditions_submitted_players']}",
-            f"- Expedition results viewed: {summary.funnel_peaks['expedition_results_viewed_players']}",
-            f"- Max average registration-to-first-Chronicle time: {summary.max_time_to_first_chronicle_seconds:.2f}s",
+            (
+                f"- Expedition results viewed: "
+                f"{summary.funnel_peaks['expedition_results_viewed_players']}"
+            ),
+            (
+                f"- Max average registration-to-first-Chronicle time: "
+                f"{summary.max_time_to_first_chronicle_seconds:.2f}s"
+            ),
             "",
             "## Lowest Same-Day Funnel Conversion Rates",
             "",
@@ -376,9 +398,15 @@ def _render_markdown(
             "## Recommendation",
             "",
             (
-                "- Rehearsal gate passed. Continue with threshold review, live alert tuning, and alpha go/no-go evidence capture."
+                (
+                    "- Rehearsal gate passed. Continue with threshold review, live alert "
+                    "tuning, and alpha go/no-go evidence capture."
+                )
                 if overall_passed
-                else "- Rehearsal gate failed. Tune worker cadence, queue thresholds, or chronicle throughput before widening alpha exposure."
+                else (
+                    "- Rehearsal gate failed. Tune worker cadence, queue thresholds, or "
+                    "chronicle throughput before widening alpha exposure."
+                )
             ),
         ]
     )
@@ -386,7 +414,11 @@ def _render_markdown(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Render an alpha rehearsal threshold report from sampled operational-dashboard output.")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Render an alpha rehearsal threshold report from sampled operational-dashboard output."
+        )
+    )
     parser.add_argument("--samples", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--environment", required=True)

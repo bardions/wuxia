@@ -89,10 +89,16 @@ EVENT_CUES: dict[EventType, str] = {
     EventType.BREAKTHROUGH: r"breakthrough\w*|broke through|ascend\w*|transcend\w*|new realm",
     EventType.BETRAYAL: r"betray\w*|treacher\w*|treason\w*|backstab\w*",
     EventType.DISCOVERY: r"discover\w*|uncover\w*|unearth\w*|revelation\w*",
-    EventType.RECORD_REVIEW_REQUESTED: r"request\w*.*review|request\w*.*record|asked for (?:a )?review",
+    EventType.RECORD_REVIEW_REQUESTED: (
+        r"request\w*.*review|request\w*.*record|asked for (?:a )?review"
+    ),
     EventType.RECORD_REVIEW_COMPLETED: r"review (?:process )?completed|completed the review",
-    EventType.RECORD_REVIEW_BLOCKED: r"review (?:process )?(?:was )?blocked|blocked the review|review could not proceed",
-    EventType.RECORD_REVIEW_ABANDONED: r"review (?:process )?(?:was )?abandoned|abandoned the review",
+    EventType.RECORD_REVIEW_BLOCKED: (
+        r"review (?:process )?(?:was )?blocked|blocked the review|review could not proceed"
+    ),
+    EventType.RECORD_REVIEW_ABANDONED: (
+        r"review (?:process )?(?:was )?abandoned|abandoned the review"
+    ),
     EventType.RITUAL: r"ritual\w*|ceremon\w*|rites?|consecrat\w*",
     EventType.TRAINING: r"train(?:ed|ing|s)?|drill\w*|lessons?|instruct\w*",
     EventType.DEATH: r"died|dies|dying|death\w*|dead|perish\w*|slain|kill\w*|funeral\w*|mourn\w*"

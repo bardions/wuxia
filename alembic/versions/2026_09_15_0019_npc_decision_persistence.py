@@ -3,15 +3,15 @@
 Revision ID: 2026_09_15_0019
 Revises: 2026_09_15_0018
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
-
 revision: str = "2026_09_15_0019"
-down_revision: Union[str, None] = "2026_09_15_0018"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_15_0018"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -49,9 +49,18 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_npc_sect_id ON npc_sect_decisions (npc_sect_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_target_sect_id ON npc_sect_decisions (target_sect_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_simulation_day ON npc_sect_decisions (simulation_day)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_npc_sect_id ON "
+        "npc_sect_decisions (npc_sect_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_target_sect_id ON "
+        "npc_sect_decisions (target_sect_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_npc_sect_decisions_simulation_day ON "
+        "npc_sect_decisions (simulation_day)"
+    )
     op.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_npc_decision_sect_day "
         "ON npc_sect_decisions (npc_sect_id, target_sect_id, simulation_day)"
@@ -59,4 +68,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

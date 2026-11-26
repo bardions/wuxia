@@ -16,12 +16,8 @@ FORWARD_ONLY: bool = True
 
 
 def upgrade() -> None:
-    op.execute(
-        "ALTER TABLE world_history_evidence ADD COLUMN IF NOT EXISTS simulation_date DATE"
-    )
-    op.execute(
-        "ALTER TABLE world_history_legacy ADD COLUMN IF NOT EXISTS simulation_date DATE"
-    )
+    op.execute("ALTER TABLE world_history_evidence ADD COLUMN IF NOT EXISTS simulation_date DATE")
+    op.execute("ALTER TABLE world_history_legacy ADD COLUMN IF NOT EXISTS simulation_date DATE")
     op.execute(
         "ALTER TABLE future_generation_impacts ADD COLUMN IF NOT EXISTS simulation_date DATE"
     )
@@ -53,5 +49,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     raise NotImplementedError(
-        "World-history chronology is forward-only; restore via backup/PITR or a corrective migration."
+        "World-history chronology is forward-only; restore via backup/PITR or a corrective "
+        "migration."
     )

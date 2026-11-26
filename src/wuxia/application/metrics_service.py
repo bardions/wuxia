@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import TypedDict
 
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -87,6 +88,15 @@ class SectEvolutionSectSummary:
     composite_reveals: int
     latest_event_at: datetime | None
     trend_direction: str
+
+
+class _SectEvolutionBucket(TypedDict):
+    sect_id: str
+    sect_name: str
+    discoveries: int
+    drifts: int
+    composite_reveals: int
+    latest_event_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -248,7 +258,7 @@ class MetricsService:
             )
         ).all()
 
-        by_sect: dict[str, dict[str, object]] = {}
+        by_sect: dict[str, _SectEvolutionBucket] = {}
         for sect_id, sect_name, occurred_at, context in rows:
             key = str(sect_id)
             bucket = by_sect.setdefault(
@@ -262,8 +272,9 @@ class MetricsService:
                     "latest_event_at": occurred_at,
                 },
             )
-            if bucket["latest_event_at"] is None or (
-                occurred_at is not None and occurred_at > bucket["latest_event_at"]
+            latest_event_at = bucket["latest_event_at"]
+            if latest_event_at is None or (
+                occurred_at is not None and occurred_at > latest_event_at
             ):
                 bucket["latest_event_at"] = occurred_at
             is_drift = isinstance(context, dict) and bool(context.get("is_drift", False))

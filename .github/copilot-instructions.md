@@ -21,6 +21,7 @@ Canonical AI policy: `docs/ai/wuxia-ai-operating-contract.md`. Read it when the 
 - **Sect Identity & Progression**: Use the owning deterministic domain service first; use `sect-evolution` or `sect-specialization` only for design review.
 - **History Interpretation**: Start with `src/wuxia/domain/sect/evidence.py`, `docs/architecture/emergent-sect-identity.md`, and `.github/skills/sect-evolution/SKILL.md`; the owner-scoped evolution API and Sect Evolution UI expose the current bounded Memory interpretation without resolving contested candidates.
 - **Historical Sites & Expeditions**: Start with `docs/architecture/historical-sites-discoveries-and-expeditions.md` and `.github/skills/post-alpha-shared-world/SKILL.md`; distinguish the pure ruins resolver from production persistence/materialization.
+- **Figma & Frontend**: Route Figma work to the focused `.github/skills/figma-*/SKILL.md`; preserve `docs/design/figma-ai-feature-brief.md`, `docs/design/frontend-handoff-map.md`, and the current API/auth contracts. Figma is a visual reference, not gameplay authority.
 - **Ops & Deployment**: Use `wuxia-ops` for Postgres, migrations, and Azure Container Apps troubleshooting.
 - **Token Efficiency**: Use `token-sentry-wuxia` for bounded evidence rounds (max 2 files/round) and delta-only handoffs.
 

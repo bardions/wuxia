@@ -1,5 +1,7 @@
 """Async SQLAlchemy session factory."""
 
+from collections.abc import AsyncIterator
+
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -24,7 +26,7 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-async def get_session() -> AsyncSession:
+async def get_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency — yields a database session per request."""
     async with AsyncSessionLocal() as session:
         try:

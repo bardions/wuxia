@@ -79,7 +79,9 @@ async def test_story_issue_read_is_bounded_and_anchored_to_committed_simulation_
                 agents = list(
                     (
                         await session.scalars(
-                            select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.id)
+                            select(AgentORM)
+                            .where(AgentORM.sect_id == sect_id)
+                            .order_by(AgentORM.id)
                         )
                     ).all()
                 )
@@ -236,7 +238,7 @@ async def test_story_issue_read_is_bounded_and_anchored_to_committed_simulation_
 
 
 @pytest.mark.asyncio
-async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_roots() -> None:
+async def test_distinct_roots_keep_distinct_threads_and_linked_dormant_thread_reactivates() -> None:
     engine = create_async_engine(URL)
     try:
         async with engine.connect() as connection:
@@ -280,7 +282,9 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                 agents = list(
                     (
                         await session.scalars(
-                            select(AgentORM).where(AgentORM.sect_id == sect_id).order_by(AgentORM.id)
+                            select(AgentORM)
+                            .where(AgentORM.sect_id == sect_id)
+                            .order_by(AgentORM.id)
                         )
                     ).all()
                 )
@@ -317,6 +321,7 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                             severity=0.6,
                             context={"system": "relationship"},
                             occurred_at=occurred_at,
+                            simulation_date=simulation_date,
                         )
                     )
                     await session.flush()
@@ -340,13 +345,6 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         event_severity=0.6,
                         steps=steps,
                     )
-                    if index == 0:
-                        active_thread_id = await projection._find_relationship_thread(
-                            sect_id=sect_id,
-                            participant_ids=(agents[0].id, agents[1].id),
-                        )
-                        assert active_thread_id is not None
-
                 threads = list(
                     (
                         await session.scalars(
@@ -356,22 +354,16 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         )
                     ).all()
                 )
-                linked_events = list(
-                    (
-                        await session.scalars(
-                            select(StoryIssueThreadEventORM.event_id).where(
-                                StoryIssueThreadEventORM.thread_id == threads[0].id
-                            )
-                        )
-                    ).all()
-                )
-                assert len(threads) == 1
-                assert threads[0].status == StoryThreadStatus.ACTIVE.value
-                assert threads[0].root_event_id == root_ids[0]
-                assert threads[0].latest_event_id == root_ids[1]
-                assert set(linked_events) == set(root_ids)
+                assert len(threads) == 2
+                threads_by_root = {thread.root_event_id: thread for thread in threads}
+                assert set(threads_by_root) == set(root_ids)
+                assert all(thread.status == StoryThreadStatus.OPEN.value for thread in threads)
+                assert threads_by_root[root_ids[0]].id != threads_by_root[root_ids[1]].id
 
                 dormant_dates = [simulation_date + timedelta(days=index) for index in (1, 2, 3)]
+                continuation_dates = [
+                    dormant_dates[-1] + timedelta(days=index) for index in (1, 2, 3)
+                ]
                 session.add_all(
                     [
                         DailySimulationRunORM(
@@ -387,14 +379,29 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         )
                         for index, run_date in enumerate(dormant_dates, start=3)
                     ]
+                    + [
+                        DailySimulationRunORM(
+                            id=uuid4(),
+                            sect_id=sect_id,
+                            simulation_date=run_date,
+                            run_key=str(uuid4()),
+                            status="completed",
+                            deterministic_seed=index,
+                            committed_at=now,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                        for index, run_date in enumerate(continuation_dates, start=6)
+                    ]
                 )
                 await session.flush()
                 await projection.mark_dormant(
                     sect_id=sect_id,
                     as_of_simulation_date=dormant_dates[-1],
                 )
-                await session.refresh(threads[0])
-                assert threads[0].status == StoryThreadStatus.DORMANT.value
+                for thread in threads:
+                    await session.refresh(thread)
+                    assert thread.status == StoryThreadStatus.DORMANT.value
 
                 reactivation_event_id = uuid4()
                 reactivation_occurred_at = simulation_start + timedelta(days=4)
@@ -406,52 +413,55 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         severity=0.7,
                         context={"system": "relationship_interaction"},
                         occurred_at=reactivation_occurred_at,
+                        simulation_date=continuation_dates[0],
                     )
                 )
                 await session.flush()
-                reactivation_steps = build_story_chain_steps(
-                    root_event_id=reactivation_event_id,
+                await projection.apply_chain_event(
+                    root_event_id=root_ids[0],
+                    event_id=reactivation_event_id,
                     sect_id=sect_id,
-                    interaction_kind="humiliation",
-                    opportunities=[
-                        {
-                            "source_agent_id": str(agents[0].id),
-                            "target_agent_id": str(agents[1].id),
-                            "delta": -15,
-                        }
-                    ],
                     occurred_at=reactivation_occurred_at,
-                )
-                await projection.open_relationship_tensions(
-                    sect_id=sect_id,
-                    root_event_id=reactivation_event_id,
-                    occurred_at=reactivation_occurred_at,
+                    transition=StoryThreadTransition.ADVANCE,
+                    participant_ids=(agents[0].id, agents[1].id),
                     event_severity=0.7,
-                    steps=reactivation_steps,
+                    relationship_impact=15,
                 )
-                await session.refresh(threads[0])
-                assert threads[0].status == StoryThreadStatus.ACTIVE.value
-                assert threads[0].latest_event_id == reactivation_event_id
+                await session.refresh(threads_by_root[root_ids[0]])
+                await session.refresh(threads_by_root[root_ids[1]])
+                assert threads_by_root[root_ids[0]].status == StoryThreadStatus.ACTIVE.value
+                assert threads_by_root[root_ids[0]].latest_event_id == reactivation_event_id
+                assert threads_by_root[root_ids[1]].status == StoryThreadStatus.DORMANT.value
 
                 outcome_service = StoryIssueOutcomeService(session)
                 outcome_args = dict(
                     actor_id=player_id,
-                    thread_id=threads[0].id,
+                    thread_id=threads_by_root[root_ids[0]].id,
                     root_event_id=root_ids[0],
-                    evidence_event_ids=tuple(root_ids),
+                    evidence_event_ids=(root_ids[0], reactivation_event_id),
                     sect_id=sect_id,
                     transition=StoryThreadTransition.RESOLVE,
                     idempotency_key="explicit-resolution",
                     occurred_at=simulation_start + timedelta(days=5),
                 )
                 with pytest.raises(ValueError, match="owning player"):
-                    await outcome_service.record_relationship_outcome(**{**outcome_args, "actor_id": uuid4()})
-                resolution_event_id = await outcome_service.record_relationship_outcome(**outcome_args)
-                assert await outcome_service.record_relationship_outcome(**outcome_args) == resolution_event_id
+                    await outcome_service.record_relationship_outcome(
+                        **{**outcome_args, "actor_id": uuid4()}
+                    )
+                resolution_event_id = await outcome_service.record_relationship_outcome(
+                    **outcome_args
+                )
+                assert (
+                    await outcome_service.record_relationship_outcome(**outcome_args)
+                    == resolution_event_id
+                )
                 with pytest.raises(ValueError, match="Conflicting"):
-                    await outcome_service.record_relationship_outcome(**{
-                        **outcome_args, "evidence_event_ids": (root_ids[0],),
-                    })
+                    await outcome_service.record_relationship_outcome(
+                        **{
+                            **outcome_args,
+                            "evidence_event_ids": (root_ids[0],),
+                        }
+                    )
 
                 later_root_id = uuid4()
                 later_occurred_at = simulation_start + timedelta(days=6)
@@ -463,6 +473,7 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         severity=0.6,
                         context={"system": "relationship"},
                         occurred_at=later_occurred_at,
+                        simulation_date=continuation_dates[1],
                     )
                 )
                 await session.flush()
@@ -491,16 +502,24 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         await session.scalars(
                             select(StoryIssueThreadORM)
                             .where(StoryIssueThreadORM.sect_id == sect_id)
-                            .order_by(StoryIssueThreadORM.opened_simulation_date, StoryIssueThreadORM.id)
+                            .order_by(
+                                StoryIssueThreadORM.opened_simulation_date, StoryIssueThreadORM.id
+                            )
                         )
                     ).all()
                 )
                 threads_by_root = {thread.root_event_id: thread for thread in all_threads}
-                assert len(all_threads) == 2
+                assert len(all_threads) == 3
                 assert threads_by_root[root_ids[0]].status == StoryThreadStatus.RESOLVED.value
-                assert threads_by_root[root_ids[0]].last_advanced_simulation_date == dormant_dates[-1]
+                assert (
+                    threads_by_root[root_ids[0]].last_advanced_simulation_date
+                    == continuation_dates[-1]
+                )
+                assert threads_by_root[root_ids[1]].status == StoryThreadStatus.DORMANT.value
                 assert threads_by_root[later_root_id].status == StoryThreadStatus.OPEN.value
-                assert threads_by_root[later_root_id].opened_simulation_date == dormant_dates[-1]
+                assert (
+                    threads_by_root[later_root_id].opened_simulation_date == continuation_dates[1]
+                )
                 assert threads_by_root[later_root_id].id != threads_by_root[root_ids[0]].id
 
                 replacement_root_id = uuid4()
@@ -513,6 +532,7 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                         severity=0.6,
                         context={"system": "relationship"},
                         occurred_at=replacement_occurred_at,
+                        simulation_date=continuation_dates[2],
                     )
                 )
                 await session.flush()
@@ -553,11 +573,14 @@ async def test_relationship_pair_keeps_one_thread_across_distinct_canonical_root
                     transition=StoryThreadTransition.SUPERSEDE,
                     replacement_thread_id=replacement_thread.id,
                     idempotency_key="explicit-absorption",
-                    occurred_at=simulation_start + timedelta(days=8),
+                    occurred_at=datetime.combine(continuation_dates[-1], time(hour=12), tzinfo=UTC),
                 )
                 await session.refresh(threads_by_root[later_root_id])
                 assert threads_by_root[later_root_id].status == StoryThreadStatus.SUPERSEDED.value
-                assert threads_by_root[later_root_id].superseded_by_thread_id == replacement_thread.id
+                assert (
+                    threads_by_root[later_root_id].superseded_by_thread_id == replacement_thread.id
+                )
+                assert replacement_thread.status == StoryThreadStatus.OPEN.value
             await transaction.rollback()
     finally:
         await engine.dispose()

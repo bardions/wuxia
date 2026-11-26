@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -346,6 +346,9 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             return elder
 
     class _EventRepo:
+        async def founding_simulation_date(self, *, sect_id: uuid.UUID):
+            return date(2026, 1, 1)
+
         async def list(
             self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int
         ):
@@ -359,6 +362,7 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             context: dict,
             severity: float,
             occurred_at,
+            simulation_date,
         ):
             event_contexts.append(context)
             return SimpleNamespace(id=training_event_id)
@@ -387,6 +391,11 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
             idempotency_key: str,
             request_hash: str,
             response_payload: dict,
+            status: str = "committed",
+            timing_era: str = "developing_sect",
+            expected_return_at: datetime | None = None,
+            completed_at: datetime | None = None,
+            resolution_event_id: uuid.UUID | None = None,
         ):
             record = SimpleNamespace(
                 player_id=player_id,
@@ -394,6 +403,11 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
                 idempotency_key=idempotency_key,
                 request_hash=request_hash,
                 response_payload=response_payload,
+                status=status,
+                timing_era=timing_era,
+                expected_return_at=expected_return_at,
+                completed_at=completed_at,
+                resolution_event_id=resolution_event_id,
             )
             self._records[(player_id, idempotency_key)] = record
             return record
@@ -493,6 +507,11 @@ def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload(
             idempotency_key: str,
             request_hash: str,
             response_payload: dict,
+            status: str = "committed",
+            timing_era: str = "developing_sect",
+            expected_return_at: datetime | None = None,
+            completed_at: datetime | None = None,
+            resolution_event_id: uuid.UUID | None = None,
         ):
             record = SimpleNamespace(
                 player_id=player_id,
@@ -500,6 +519,11 @@ def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload(
                 idempotency_key=idempotency_key,
                 request_hash=request_hash,
                 response_payload=response_payload,
+                status=status,
+                timing_era=timing_era,
+                expected_return_at=expected_return_at,
+                completed_at=completed_at,
+                resolution_event_id=resolution_event_id,
             )
             self._records[(player_id, idempotency_key)] = record
             return record
@@ -659,6 +683,9 @@ def test_sect_action_service_writes_deterministic_reaction_fields(
             return elder
 
     class _EventRepo:
+        async def founding_simulation_date(self, *, sect_id: uuid.UUID):
+            return date(2026, 1, 1)
+
         async def list(
             self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int
         ):
@@ -672,6 +699,7 @@ def test_sect_action_service_writes_deterministic_reaction_fields(
             context: dict,
             severity: float,
             occurred_at,
+            simulation_date,
         ):
             created_context.update(context)
             return SimpleNamespace(id=uuid.uuid4())

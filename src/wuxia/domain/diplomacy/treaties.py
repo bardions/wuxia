@@ -1,5 +1,6 @@
 """
-Inter-sect diplomacy treaty contracts, lifecycle state machine, and regional influence engine (ALPHA-24).
+Inter-sect diplomacy treaty contracts, lifecycle state machine, and regional influence
+engine (ALPHA-24).
 
 Treaty Lifecycle:
   PROPOSED -> ACTIVE -> FULFILLED (on clean expiry)
@@ -95,7 +96,8 @@ def propose_treaty(
     min_trust = _TREATY_MIN_TRUST[kind]
     if current_trust < min_trust:
         raise ValueError(
-            f"Cannot propose {kind.value}: requires trust >= {min_trust}, current trust is {current_trust}."
+            f"Cannot propose {kind.value}: requires trust >= {min_trust}, "
+            f"current trust is {current_trust}."
         )
 
     # Convert duration to seconds for exact timedelta
@@ -164,7 +166,10 @@ def evaluate_treaty_breach(
         breached_by_sect_id=aggressor_sect_id,
         breached_at=occurred_at,
         fulfilled_at=None,
-        notes=f"Breached by {aggressor_sect_id} via {hostile_event_type} on {occurred_at.isoformat()}.",
+        notes=(
+            f"Breached by {aggressor_sect_id} via {hostile_event_type} "
+            f"on {occurred_at.isoformat()}."
+        ),
     )
 
     trust_penalty = -treaty.breach_penalty_score
@@ -172,7 +177,8 @@ def evaluate_treaty_breach(
     prestige_loss = -50.0
 
     narrative = (
-        f"The {treaty.kind.value.replace('_', ' ')} was perfidiously breached through {hostile_event_type}. "
+        f"The {treaty.kind.value.replace('_', ' ')} was perfidiously breached "
+        f"through {hostile_event_type}. "
         f"Trust collapsed by {abs(trust_penalty)} points and public prestige suffered."
     )
 
@@ -240,7 +246,8 @@ def evaluate_treaty_lifecycle(
 
     narrative = (
         f"The {treaty.kind.value.replace('_', ' ')} reached its honorable conclusion. "
-        f"Both sects gained +{prestige_gain:.1f} prestige and deepened mutual trust (+{trust_bonus})."
+        f"Both sects gained +{prestige_gain:.1f} prestige and deepened mutual trust "
+        f"(+{trust_bonus})."
     )
 
     return TreatyEvaluationResult(

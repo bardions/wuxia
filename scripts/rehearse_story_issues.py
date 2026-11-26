@@ -19,9 +19,19 @@ from wuxia.application.story_issue_service import get_story_issue_snapshot
 
 def sanitize_plan(value: dict) -> dict:
     allowed = {
-        "Node Type", "Relation Name", "Index Name", "Plan Rows", "Actual Rows",
-        "Actual Loops", "Actual Total Time", "Planning Time", "Execution Time",
-        "Shared Hit Blocks", "Shared Read Blocks", "Sort Method", "Sort Space Used",
+        "Node Type",
+        "Relation Name",
+        "Index Name",
+        "Plan Rows",
+        "Actual Rows",
+        "Actual Loops",
+        "Actual Total Time",
+        "Planning Time",
+        "Execution Time",
+        "Shared Hit Blocks",
+        "Shared Read Blocks",
+        "Sort Method",
+        "Sort Space Used",
     }
     result = {key: item for key, item in value.items() if key in allowed}
     for key in ("Plan", "Plans"):
@@ -29,7 +39,8 @@ def sanitize_plan(value: dict) -> dict:
             nested = value[key]
             result[key] = (
                 [sanitize_plan(item) for item in nested]
-                if isinstance(nested, list) else sanitize_plan(nested)
+                if isinstance(nested, list)
+                else sanitize_plan(nested)
             )
     return result
 
@@ -74,12 +85,11 @@ async def rehearse(
         semaphore = asyncio.Semaphore(concurrency)
 
         async def sample() -> float:
-            async with semaphore:
-                async with AsyncSession(engine) as session:
-                    await session.execute(text("SET TRANSACTION READ ONLY"))
-                    started = perf_counter()
-                    await get_story_issue_snapshot(session, sect_id=sect_id)
-                    return (perf_counter() - started) * 1000
+            async with semaphore, AsyncSession(engine) as session:
+                await session.execute(text("SET TRANSACTION READ ONLY"))
+                started = perf_counter()
+                await get_story_issue_snapshot(session, sect_id=sect_id)
+                return (perf_counter() - started) * 1000
 
         durations = sorted(await asyncio.gather(*(sample() for _sample in range(samples))))
 
@@ -87,7 +97,10 @@ async def rehearse(
             return round(durations[math.ceil(fraction * len(durations)) - 1], 3)
 
         return {
-            "scope": "read-only local-or-staging service rehearsal; not HTTP or production acceptance",
+            "scope": (
+                'read-only local-or-staging service rehearsal; not HTTP or production '
+                'acceptance'
+            ),
             "policy_version": snapshot.selection.policy_version,
             "samples": samples,
             "concurrency": concurrency,
@@ -99,7 +112,8 @@ async def rehearse(
             },
             "query_budget_met": (
                 statistics.median(durations) <= 100
-                and percentile(0.95) <= 250 and percentile(0.99) <= 500
+                and percentile(0.95) <= 250
+                and percentile(0.99) <= 500
             ),
             "selected_counts": {
                 "main": int(snapshot.selection.main_story is not None),
@@ -108,8 +122,11 @@ async def rehearse(
             },
             "sanitized_query_plans": plans,
             "unverified": [
-                "authenticated HTTP latency", "fixture representativeness",
-                "concurrent simulation writes", "player comprehension", "rollout acceptance",
+                "authenticated HTTP latency",
+                "fixture representativeness",
+                "concurrent simulation writes",
+                "player comprehension",
+                "rollout acceptance",
             ],
         }
     finally:
@@ -125,9 +142,14 @@ def main() -> None:
     database_url = os.environ.get("POSTGRES_INTEGRATION_URL")
     if not database_url:
         parser.error("Set POSTGRES_INTEGRATION_URL in the terminal; the URL is never printed.")
-    report = asyncio.run(rehearse(
-        database_url, args.sect_id, samples=args.samples, concurrency=args.concurrency,
-    ))
+    report = asyncio.run(
+        rehearse(
+            database_url,
+            args.sect_id,
+            samples=args.samples,
+            concurrency=args.concurrency,
+        )
+    )
     print(json.dumps(report, indent=2))
 
 

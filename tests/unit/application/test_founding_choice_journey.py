@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -201,6 +201,9 @@ def _service(*, with_memory: bool = True, elder_is_target: bool = False):
             return elder
 
     class _Events:
+        async def founding_simulation_date(self, *, sect_id):
+            return date(2026, 1, 1)
+
         async def list(self, **_):
             return []
 
@@ -234,6 +237,7 @@ def _service(*, with_memory: bool = True, elder_is_target: bool = False):
         founding=founding,
         memories=memory_calls,
         relationship_event_id=relationship_event_id,
+        sect_row=sect_row,
     )
 
 
@@ -256,6 +260,19 @@ def test_the_founding_event_links_to_its_relationship_event() -> None:
     assert context["relationship_event_id"] == str(ctx.relationship_event_id)
     assert context["relationship_consequence"] == result["relationship_consequence"]
     assert "Mei" in context["relationship_consequence"]
+
+
+def test_founding_response_requires_canonical_date_before_spending(monkeypatch) -> None:
+    service, ctx = _service()
+
+    async def missing_date(*, sect_id):
+        return None
+
+    monkeypatch.setattr(service._event_repository, "founding_simulation_date", missing_date)
+    with pytest.raises(DomainError, match="canonical simulation-date provenance"):
+        _choose(service, ctx)
+    assert ctx.founding.context == {"system": "founding_era"}
+    assert ctx.sect_row.momentum_current == 80.0
 
 
 def test_the_choice_writes_memories_tied_to_the_founding_event() -> None:

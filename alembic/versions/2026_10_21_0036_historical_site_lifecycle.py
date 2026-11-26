@@ -3,14 +3,15 @@
 Revision ID: 2026_10_21_0036
 Revises: 2026_10_20_0035
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_21_0036"
-down_revision: Union[str, None] = "2026_10_20_0035"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_10_20_0035"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -47,7 +48,9 @@ def upgrade() -> None:
             occurred_at TIMESTAMPTZ NOT NULL,
             CONSTRAINT uq_site_evolution_replay UNIQUE (site_id, source_event_id, to_state),
             CONSTRAINT ck_site_evolution_from_state CHECK (
-                from_state IS NULL OR from_state IN ('active', 'declining', 'ruined', 'lost', 'recovered')
+                from_state IS NULL OR from_state IN (
+                    'active', 'declining', 'ruined', 'lost', 'recovered'
+                )
             ),
             CONSTRAINT ck_site_evolution_to_state CHECK (
                 to_state IN ('active', 'declining', 'ruined', 'lost', 'recovered')
@@ -59,8 +62,13 @@ def upgrade() -> None:
         """
     )
     op.execute("CREATE INDEX IF NOT EXISTS ix_site_evolutions_site_id ON site_evolutions (site_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_site_evolutions_source_event_id ON site_evolutions (source_event_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_site_evolutions_event_id ON site_evolutions (event_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_site_evolutions_source_event_id ON site_evolutions "
+        "(source_event_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_site_evolutions_event_id ON site_evolutions (event_id)"
+    )
 
 
 def downgrade() -> None:

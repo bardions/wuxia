@@ -87,7 +87,10 @@ class GoalEngine:
                         conflicting_goal_type=right.goal_type,
                         conflict_type="goal_conflict",
                         severity=round(tension, 4),
-                        summary=f"{left.goal_type.value.replace('_', ' ')} conflicts with {right.goal_type.value.replace('_', ' ')}",
+                        summary=(
+                            f"{left.goal_type.value.replace('_', ' ')} conflicts with "
+                            f"{right.goal_type.value.replace('_', ' ')}"
+                        ),
                     )
                 )
         return conflicts
@@ -288,6 +291,8 @@ class GoalEngine:
                 return 0.35
             return 0.20
 
+        if left.goal_category is None or right.goal_category is None:
+            return 0.0
         conflict_pairs = {
             (GoalCategory.POWER, GoalCategory.RECOGNITION): 0.8,
             (GoalCategory.POWER, GoalCategory.PERSONAL_GROWTH): 0.5,

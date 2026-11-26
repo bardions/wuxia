@@ -39,7 +39,7 @@ class CastPackCoverageError(PackError):
 
 
 def missing_realizations(pack: PackManifest) -> tuple[str, ...]:
-    missing = []
+    missing: list[str] = []
     for category, ids in tax.required_realizations().items():
         missing.extend(f"{category}.{i}" for i in ids if not pack.realization(category, i))
     return tuple(missing)
@@ -112,6 +112,12 @@ class FoundingCastComposerV2:
         members = []
         for order, archetype in enumerate(archetypes):
             role = ROLES[order]
+            member_name = names[order]["display"]
+            if member_name is None:
+                raise CastPackCoverageError(
+                    f"Pack {pack.key}@{pack.version} produced no display name "
+                    f"for cast member {order}"
+                )
             canonical = {cat: trait_ids[cat][order] for cat, _ in tax.TRAIT_CATEGORIES}
             realized = {
                 "label": text_rng.choose(pack.realization("archetype_label", archetype.id)),
@@ -155,7 +161,7 @@ class FoundingCastComposerV2:
                     order=order,
                     role=role,
                     stage=STAGES[order],
-                    name=names[order]["display"],
+                    name=member_name,
                     traits=traits,
                 )
             )

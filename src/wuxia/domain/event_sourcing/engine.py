@@ -1,5 +1,6 @@
 """Event sourcing engine: append, publish, replay."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from wuxia.domain.event_sourcing.events import EventKind, WorldEvent
@@ -74,7 +75,7 @@ class EventSourcingEngine:
         return len(events)
 
 
-def register_handlers(bus: InProcessEventBus, handlers: list[IEventHandler]) -> None:
+def register_handlers(bus: InProcessEventBus, handlers: Sequence[IEventHandler]) -> None:
     """Register typed handlers to the in-process bus."""
     for handler in handlers:
         bus.subscribe(handler.event_kind, handler.handle)

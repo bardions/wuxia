@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -63,6 +63,7 @@ def _meta(
         actor_id=actor_id,
         sect_id=sect_id,
         occurred_at=datetime.now(tz=UTC),
+        simulation_date=date.today(),
     )
 
 

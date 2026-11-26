@@ -1,6 +1,14 @@
+import hashlib
+import hmac
+import json
 import uuid
 
+import pytest
+
+from wuxia.core.config import settings
 from wuxia.core.security import (
+    TokenError,
+    _b64url_encode,
     decode_access_token,
     hash_password,
     hash_request_fingerprint,
@@ -35,6 +43,17 @@ def test_access_token_round_trip() -> None:
     assert payload["pid"] == str(player_id)
     assert payload["sid"] == str(session_id)
     assert payload["jti"] == jti
+
+
+@pytest.mark.parametrize("payload", [[], None, "invalid", 1])
+def test_access_token_rejects_non_object_payload(payload: object) -> None:
+    encoded_payload = _b64url_encode(json.dumps(payload).encode())
+    signed = f"header.{encoded_payload}"
+    signature = hmac.new(
+        settings.secret_key.encode(), signed.encode(), hashlib.sha256
+    ).digest()
+    with pytest.raises(TokenError, match="Malformed token payload"):
+        decode_access_token(f"{signed}.{_b64url_encode(signature)}")
 
 
 def test_request_fingerprint_hash_is_deterministic() -> None:

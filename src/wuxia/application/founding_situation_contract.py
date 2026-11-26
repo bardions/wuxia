@@ -6,9 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from wuxia.domain.event_sourcing.events import RECORD_REVIEW_EVENT_KINDS, EventKind
+from wuxia.domain.event_sourcing.events import RECORD_REVIEW_EVENT_KINDS
 from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
-
 
 SituationKey = Literal["founding.courtyard_record.v1"]
 FoundingResponseKind = Literal[
@@ -18,9 +17,7 @@ FoundingResponseKind = Literal[
     "dispute_preserved",
     "abandon_review",
 ]
-ReviewDisposition = Literal[
-    "dispute_preserved",
-]
+ReviewDisposition = Literal["dispute_preserved",]
 RecordReviewEventType = Literal[
     EventType.RECORD_REVIEW_REQUESTED,
     EventType.RECORD_REVIEW_COMPLETED,
@@ -50,7 +47,9 @@ class FoundingSituationRoot(BaseModel):
     elder_agent_id: uuid.UUID
     claim_kind: Literal["important_detail_omitted"]
     elder_position: Literal["review_before_amendment"]
-    unresolved_question: Literal["Should the shared courtyard account include the disciple's correction?"]
+    unresolved_question: Literal[
+        "Should the shared courtyard account include the disciple's correction?"
+    ]
     follow_up_policy: Literal["claimant_requests_review_once"] | None = None
     follow_up_policy_version: StrictInt | None = Field(default=None, ge=1, le=1)
 
@@ -120,7 +119,10 @@ class ValidatedEvidenceV1(BaseModel):
             raise ValueError("Validated evidence source event IDs must be unique.")
         if len(self.source_families) != len(self.source_event_ids):
             raise ValueError("Validated evidence must name each resolved source family.")
-        if any(family in {item.value for item in _REVIEW_EVENT_FAMILIES} for family in self.source_families):
+        if any(
+            family in {item.value for item in _REVIEW_EVENT_FAMILIES}
+            for family in self.source_families
+        ):
             raise ValueError("Review lifecycle events cannot be evidence source families.")
         return self
 

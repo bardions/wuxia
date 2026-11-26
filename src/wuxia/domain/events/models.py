@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 from wuxia.core.exceptions import DomainError
 
@@ -92,7 +93,7 @@ class Event:
     sect_id: uuid.UUID
     event_type: EventType
     severity: float  # 0.0 trivial → 1.0 world-altering
-    context: dict  # structured facts passed to storyteller
+    context: dict[str, Any]  # structured facts passed to storyteller
     occurred_at: datetime
     participants: list[EventParticipant] = field(default_factory=list)
     story_id: uuid.UUID | None = None

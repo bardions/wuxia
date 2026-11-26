@@ -14,12 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.application.legendary_discovery_service import LegendaryDiscoveryService
 from wuxia.application.world_history_service import WorldHistoryService
+from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.discoveries.legendary import LegendaryConcept, LegendaryStatus
-from wuxia.domain.events.models import EventType
+from wuxia.domain.event_sourcing.events import CanonicalDiscoveryEvent, EventMetadata
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sites.source_predicates import DestructionLevel, KnowledgeLossProfile
 from wuxia.infrastructure.database.base import Base
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.legendary_discoveries import (
     LegendaryDiscoveryORM,
     LegendaryEvaluationORM,
@@ -27,6 +30,7 @@ from wuxia.infrastructure.database.orm.legendary_discoveries import (
 )
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
@@ -100,6 +104,73 @@ async def test_legendary_discovery_replays_from_multi_generation_history(
     generation_ids = [uuid.uuid4() for _ in range(3)]
     source_ids: list[uuid.UUID] = []
     now = datetime.now(UTC)
+    simulation_date = now.date()
+    archive_id, record_id = uuid.uuid4(), uuid.uuid4()
+    reader_id, record_source_event_id, run_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    record_payload = {
+        "archive_record": {"archive_id": str(archive_id), "record_id": str(record_id)}
+    }
+    session.add(
+        DailySimulationRunORM(
+            id=run_id,
+            sect_id=sect.id,
+            simulation_date=simulation_date,
+            run_key=f"{sect.id}:{simulation_date.isoformat()}:{run_id}",
+            status="completed",
+            deterministic_seed=1,
+            committed_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    session.add_all(
+        [
+            AgentORM(
+                id=reader_id,
+                sect_id=sect.id,
+                name="Archive reader",
+                cultivation_stage=CultivationStage.QI_CONDENSATION,
+                qi_affinity=0.8,
+                loyalty=0.8,
+                traits=[],
+                goals=[],
+                created_at=now,
+            ),
+            EventORM(
+                id=record_source_event_id,
+                sect_id=sect.id,
+                event_type=EventType.DISCOVERY,
+                severity=0.5,
+                context=record_payload,
+                occurred_at=now,
+                simulation_date=simulation_date,
+            ),
+            EventParticipantORM(
+                event_id=record_source_event_id,
+                agent_id=reader_id,
+                role=EventParticipantRole.INITIATOR,
+            ),
+        ]
+    )
+    await session.flush()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+    await PostgresEventStore(factory, outbox=EventOutbox(factory)).append_many_in_session(
+        session,
+        [
+            CanonicalDiscoveryEvent(
+                meta=EventMetadata(
+                    event_id=record_source_event_id,
+                    stream_id=sect.id,
+                    actor_id=reader_id,
+                    sect_id=sect.id,
+                    occurred_at=now,
+                    simulation_date=simulation_date,
+                ),
+                payload=record_payload,
+            )
+        ],
+    )
+    await session.commit()
 
     for label, generation_id in zip(("old", "middle", "recent"), generation_ids, strict=True):
         source_id = uuid.uuid4()
@@ -117,6 +188,7 @@ async def test_legendary_discovery_replays_from_multi_generation_history(
                     "legendary_evidence": [_fact("rebirth", generation_id, "tradition")],
                 },
                 occurred_at=now,
+                simulation_date=simulation_date,
             )
         )
 
@@ -137,23 +209,25 @@ async def test_legendary_discovery_replays_from_multi_generation_history(
                     "legendary_evidence": [_fact("rebirth", generation_id, "discovery")],
                 },
                 occurred_at=now,
+                simulation_date=simulation_date,
             )
         )
 
-    factory = async_sessionmaker(session.bind, expire_on_commit=False)
     store = PostgresEventStore(factory, outbox=EventOutbox(factory))
     recorded_fire = await WorldHistoryService(factory, store).record_archive_fire(
         actor_id=sect.player_id,
         sect_id=sect.id,
         idempotency_key=f"legendary-scar-{uuid.uuid4()}",
-        archive_id=uuid.uuid4(),
+        archive_id=archive_id,
         region_id=uuid.uuid4(),
         site_id=None,
         occurred_at=now,
+        simulation_date=simulation_date,
         destruction_level=DestructionLevel.PARTIAL,
         records_lost=3,
         records_recovered=0,
-        knowledge_loss_profile=KnowledgeLossProfile(),
+        knowledge_loss_profile=KnowledgeLossProfile(discoveries_lost=(record_id,)),
+        record_source_event_id=record_source_event_id,
         historical_generation_id=generation_ids[2],
     )
     scar_event_id = recorded_fire.impact_event_id
@@ -179,6 +253,7 @@ async def test_legendary_discovery_replays_from_multi_generation_history(
                 ],
             },
             occurred_at=now,
+            simulation_date=simulation_date,
         )
     )
     source_ids.append(counter_id)
@@ -271,6 +346,7 @@ async def test_missing_generation_or_counterevidence_stays_insufficient(session:
                     "legendary_evidence": [_fact("fate", generation, kind)],
                 },
                 occurred_at=now,
+                simulation_date=now.date(),
             )
         )
     await session.commit()

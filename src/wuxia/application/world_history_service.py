@@ -16,6 +16,7 @@ from wuxia.domain.event_sourcing.events import (
     WorldDisasterOccurredEvent,
 )
 from wuxia.domain.event_sourcing.store import IEventStore
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sites.source_predicates import (
     DestructionLevel,
     DisasterType,
@@ -24,8 +25,11 @@ from wuxia.domain.sites.source_predicates import (
     SiteResolutionProfile,
     VisibilityScope,
 )
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,7 @@ class WorldHistoryService:
         records_lost: int,
         records_recovered: int,
         knowledge_loss_profile: KnowledgeLossProfile,
+        record_source_event_id: uuid.UUID,
         historical_generation_id: uuid.UUID | None = None,
         resolution_profile: SiteResolutionProfile | None = None,
         visibility_scope: VisibilityScope = VisibilityScope.PRIVATE,
@@ -91,6 +96,51 @@ class WorldHistoryService:
             )
             if latest_simulation_date != simulation_date:
                 raise ValueError("archive fire date must match the latest committed simulation run")
+            record_source = await session.scalar(
+                select(WorldEventORM).where(
+                    WorldEventORM.event_id == record_source_event_id,
+                    WorldEventORM.sect_id == sect_id,
+                )
+            )
+            record_projection = await session.get(EventORM, record_source_event_id)
+            if (
+                record_source is None
+                or record_projection is None
+                or record_source.kind != EventType.DISCOVERY.value
+                or record_projection.event_type != EventType.DISCOVERY
+                or record_source.simulation_date is None
+                or record_source.simulation_date > simulation_date
+                or record_projection.simulation_date != record_source.simulation_date
+            ):
+                raise ValueError(
+                    "archive loss requires a prior same-sect canonical record discovery"
+                )
+            archive_record = record_source.payload.get("archive_record")
+            if (
+                not isinstance(archive_record, dict)
+                or archive_record.get("archive_id") != str(archive_id)
+            ):
+                raise ValueError("record discovery must identify the affected archive")
+            try:
+                record_id = uuid.UUID(str(archive_record["record_id"]))
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError("record discovery must identify the affected record") from error
+            if record_id not in knowledge_loss_profile.discoveries_lost:
+                raise ValueError("archive loss must cite the previously discovered record")
+            initiator_id = await session.scalar(
+                select(EventParticipantORM.agent_id)
+                .join(AgentORM, AgentORM.id == EventParticipantORM.agent_id)
+                .where(
+                    EventParticipantORM.event_id == record_source_event_id,
+                    EventParticipantORM.agent_id == record_source.actor_id,
+                    EventParticipantORM.role == EventParticipantRole.INITIATOR,
+                    AgentORM.sect_id == sect_id,
+                )
+            )
+            if initiator_id is None:
+                raise ValueError(
+                    "record discovery requires a persisted same-sect initiating person"
+                )
 
         disaster_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
@@ -106,6 +156,9 @@ class WorldHistoryService:
             "visibility_scope": visibility_scope.value,
             "public_exposure": public_exposure,
             "root_event_id": str(disaster_id),
+            "record_source_event_id": str(record_source_event_id),
+            "record_person_id": str(record_source.actor_id),
+            "record_id": str(record_id),
             "site_origin_facts": {
                 "family": "disaster",
                 "subject_id": str(archive_id),
@@ -114,6 +167,7 @@ class WorldHistoryService:
                 "visibility_scope": visibility_scope.value,
                 "public_exposure": public_exposure,
                 "impact_state": ImpactState.COMMITTED.value,
+                "record_source_event_id": str(record_source_event_id),
                 "site_impact": (
                     "damage" if destruction_level is DestructionLevel.PARTIAL else "destruction"
                 ),
@@ -122,6 +176,9 @@ class WorldHistoryService:
         archive_impact = {
             "archive_id": str(archive_id),
             "root_disaster_id": str(disaster_id),
+            "record_source_event_id": str(record_source_event_id),
+            "record_person_id": str(record_source.actor_id),
+            "record_id": str(record_id),
             "destruction_level": destruction_level.value,
             "records_lost": records_lost,
             "records_recovered": records_recovered,

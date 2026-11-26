@@ -160,10 +160,11 @@ class SiteLifecycle:
         source = facts.source_facts
         state: SiteLifecycleState | None = None
         if facts.family is SiteOriginFamily.DISASTER and source.get("impact_state") == "committed":
+            impact = source.get("site_impact")
             state = {
                 "damage": SiteLifecycleState.DECLINING,
                 "destruction": SiteLifecycleState.RUINED,
-            }.get(source.get("site_impact"))
+            }.get(impact) if isinstance(impact, str) else None
         elif (
             facts.family is SiteOriginFamily.DISCOVERY
             and source.get("verification_state") == "verified"
@@ -181,10 +182,11 @@ class SiteLifecycle:
         ):
             state = SiteLifecycleState.RUINED
         elif facts.family is SiteOriginFamily.WAR and source.get("resolution_state") == "committed":
+            impact = source.get("site_impact")
             state = {
                 "damage": SiteLifecycleState.DECLINING,
                 "destruction": SiteLifecycleState.RUINED,
-            }.get(source.get("site_impact"))
+            }.get(impact) if isinstance(impact, str) else None
         elif (
             facts.family is SiteOriginFamily.MIGRATION
             and source.get("settlement_state") == "established"

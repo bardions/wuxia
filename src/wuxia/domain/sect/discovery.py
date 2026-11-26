@@ -1,5 +1,6 @@
 """
-Domain model for Realm Discovery and Sect Recognition State Machine (Living Realm Phase 3 / ALPHA-21).
+Domain model for Realm Discovery and Sect Recognition State Machine
+(Living Realm Phase 3 / ALPHA-21).
 
 Progression States:
   UNKNOWN -> RUMOR -> RECOGNITION -> DISCOVERY -> CONTACT -> RELATIONSHIP

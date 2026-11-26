@@ -124,19 +124,15 @@ export function SectOverviewScreen() {
     sect?.identity_summary?.identity_name,
   ].filter((value): value is string => Boolean(value && value.trim()));
 
-  const traditions = (
-    evolution.data?.identity_summary?.dominant_masteries?.length
-      ? evolution.data.identity_summary.dominant_masteries
-      : dossier.data?.active_traditions?.length
-        ? dossier.data.active_traditions
-        : [
-            evolution.isError || dossier.isError
-              ? "Traditions could not be loaded."
-              : evolution.isPending || dossier.isPending
-                ? "Loading traditions…"
-                : "No tradition has entered the record yet.",
-          ]
-  ) as string[];
+  const traditions = dossier.data?.active_traditions?.length
+    ? dossier.data.active_traditions
+    : [
+        evolution.isError || dossier.isError
+          ? "Traditions could not be loaded."
+          : evolution.isPending || dossier.isPending
+            ? "Loading traditions…"
+            : "No tradition has entered the record yet.",
+      ];
 
   const institutions = dossier.data?.active_traditions?.length
     ? ["No institution has been separately recorded yet."]

@@ -26,7 +26,8 @@ def _root() -> FoundingSituationRoot:
         elder_agent_id=uuid.uuid4(),
         claim_kind="important_detail_omitted",
         elder_position="review_before_amendment",
-        unresolved_question="Should the shared courtyard account include the disciple's correction?",
+        unresolved_question="Should the shared courtyard account include the disciple's "
+        'correction?',
     )
 
 
@@ -211,7 +212,12 @@ def test_blocked_lifecycle_payload_requires_request() -> None:
     [
         ("record_both_accounts", None, "disputed_accounts_preserved", "neither claim is confirmed"),
         ("defer_for_review", None, "correction_pending_review", "it is not rejected"),
-        ("complete_review", "dispute_preserved", "review_completed", "disagreement remains unresolved"),
+        (
+            "complete_review",
+            "dispute_preserved",
+            "review_completed",
+            "disagreement remains unresolved",
+        ),
     ],
 )
 def test_record_response_facts_preserve_uncertainty(

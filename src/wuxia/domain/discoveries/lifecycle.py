@@ -146,11 +146,11 @@ class DiscoveryLifecycle:
             return DiscoveryLifecycleRejection.SOURCE_EVENT_REQUIRED
         if to_state not in _ALLOWED_TRANSITIONS[from_state]:
             return DiscoveryLifecycleRejection.INVALID_TRANSITION
-        if to_state is DiscoveryLifecycleState.FRAGMENTED:
-            if not fragments or any(
-                fragment.discovery_id != discovery_id for fragment in fragments
-            ):
-                return DiscoveryLifecycleRejection.FRAGMENT_REQUIRED
+        if to_state is DiscoveryLifecycleState.FRAGMENTED and (
+            not fragments
+            or any(fragment.discovery_id != discovery_id for fragment in fragments)
+        ):
+            return DiscoveryLifecycleRejection.FRAGMENT_REQUIRED
         if to_state is DiscoveryLifecycleState.REDISCOVERED:
             if not recovery_evidence:
                 return DiscoveryLifecycleRejection.RECOVERY_EVIDENCE_REQUIRED

@@ -41,7 +41,7 @@ def build_story_chain_steps(
     root_event_id: uuid.UUID,
     sect_id: uuid.UUID,
     interaction_kind: str,
-    opportunities: list[dict],
+    opportunities: list[dict[str, object]],
     occurred_at: datetime,
     specialization: SectSpecialization | str | None = None,
 ) -> list[StoryChainStep]:
@@ -77,7 +77,7 @@ def build_story_chain_steps(
         summary_note = _specialization_summary_note(specialization_key)
         steps.extend(
             [
-                _step(
+                StoryChainStep(
                     chain_id=chain_id,
                     root_event_id=root_event_id,
                     sect_id=sect_id,
@@ -93,7 +93,7 @@ def build_story_chain_steps(
                     scheduled_for=base_time + timedelta(days=1),
                     payload={"days_after": 1, "interaction_kind": interaction_kind, "delta": delta},
                 ),
-                _step(
+                StoryChainStep(
                     chain_id=chain_id,
                     root_event_id=root_event_id,
                     sect_id=sect_id,
@@ -109,7 +109,7 @@ def build_story_chain_steps(
                     scheduled_for=base_time + timedelta(days=5),
                     payload={"days_after": 5, "interaction_kind": interaction_kind, "delta": delta},
                 ),
-                _step(
+                StoryChainStep(
                     chain_id=chain_id,
                     root_event_id=root_event_id,
                     sect_id=sect_id,
@@ -135,10 +135,6 @@ def build_story_chain_steps(
     return steps
 
 
-def _step(**kwargs) -> StoryChainStep:
-    return StoryChainStep(**kwargs)
-
-
 def _chain_id(
     *,
     root_event_id: uuid.UUID,
@@ -157,6 +153,8 @@ def _parse_uuid(value: object) -> uuid.UUID | None:
 
 
 def _as_int(value: object) -> int:
+    if not isinstance(value, (int, float, str)):
+        return 0
     try:
         return int(value)
     except (TypeError, ValueError):

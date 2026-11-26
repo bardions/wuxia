@@ -15,13 +15,13 @@ const agents: Agent[] = [
 ];
 
 const events: Event[] = [
-  { id: "old", event_type: "training", severity: 0.2, occurred_at: "2026-10-01T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }] },
-  { id: "new", event_type: "discovery", severity: 0.4, occurred_at: "2026-10-02T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }, { agent_id: "jun", role: "witness" }] },
+  { id: "old", event_type: "training", severity: 0.2, simulation_date: "2026-10-01", occurred_at: "2026-10-01T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }, { agent_id: "elder", role: "initiator" }] },
+  { id: "new", event_type: "teaching", severity: 0.4, simulation_date: "2026-10-02", occurred_at: "2026-10-02T08:00:00Z", participants: [{ agent_id: "mei", role: "student" }, { agent_id: "jun", role: "teacher" }] },
 ];
 
 const relationships: RelationshipHistoryEntry[] = [
-  { id: "bond-old", sect_id: "sect-1", source_agent_id: "mei", target_agent_id: "elder", relationship_event_id: "old-bond", interaction_kind: "training", score_before: 10, score_after: 12, delta: 2, old_type: "distant", new_type: "distant", story_hook: "Older account.", occurred_at: "2026-10-01T08:00:00Z" },
-  { id: "bond-new", sect_id: "sect-1", source_agent_id: "jun", target_agent_id: "mei", relationship_event_id: "new-bond", interaction_kind: "teaching", score_before: 12, score_after: 16, delta: 4, old_type: "neutral", new_type: "friendly", story_hook: "Newer account.", occurred_at: "2026-10-02T08:00:00Z" },
+  { id: "bond-old", sect_id: "sect-1", source_agent_id: "mei", target_agent_id: "elder", relationship_event_id: "old", interaction_kind: "training", score_before: 10, score_after: 12, delta: 2, old_type: "distant", new_type: "distant", story_hook: "Older account.", occurred_at: "2026-10-01T08:00:00Z" },
+  { id: "bond-new", sect_id: "sect-1", source_agent_id: "jun", target_agent_id: "mei", relationship_event_id: "new", interaction_kind: "teaching", score_before: 12, score_after: 16, delta: 4, old_type: "neutral", new_type: "friendly", story_hook: "Newer account.", occurred_at: "2026-10-02T08:00:00Z" },
 ];
 
 test("People selector preserves input grouping and selects latest canonical facts", () => {

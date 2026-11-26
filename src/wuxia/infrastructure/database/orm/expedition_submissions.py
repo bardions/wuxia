@@ -3,9 +3,10 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import conv
 
 from wuxia.infrastructure.database.base import Base
 
@@ -16,15 +17,16 @@ class ExpeditionSubmissionORM(Base):
         UniqueConstraint(
             "player_id", "idempotency_key", name="uq_expedition_submissions_player_key"
         ),
+        Index("ix_expedition_submissions_resolution_event", "resolution_event_id"),
         CheckConstraint(
-            "strategy IN ('split', 'grouped')", name="ck_expedition_submissions_strategy"
+            "strategy IN ('split', 'grouped')", name=conv("ck_expedition_submissions_strategy")
         ),
         CheckConstraint(
-            "status IN ('submitted', 'rejected')", name="ck_expedition_submissions_status"
+            "status IN ('submitted', 'rejected')", name=conv("ck_expedition_submissions_status")
         ),
         CheckConstraint(
             "resolution_status IN ('pending', 'resolved')",
-            name="ck_expedition_submissions_resolution",
+            name=conv("ck_expedition_submissions_resolution"),
         ),
     )
 
@@ -49,9 +51,9 @@ class ExpeditionSubmissionORM(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="submitted")
     resolution_status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    outcome: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    outcome: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     resolution_event_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True, index=True
+        UUID(as_uuid=True), nullable=True
     )
     discovery_event_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     resolution_blockers: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)

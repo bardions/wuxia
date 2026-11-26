@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -111,7 +112,7 @@ class RelationshipService:
         simulation_date: date | None = None,
         event_id: uuid.UUID | None = None,
         action_id: uuid.UUID | None = None,
-        action_context: dict | None = None,
+        action_context: Mapping[str, object] | None = None,
     ) -> RelationshipUpdateResult:
         if source_agent_id == target_agent_id:
             raise DomainError("Relationship interaction requires two different agents.")
@@ -127,7 +128,9 @@ class RelationshipService:
                 .limit(1)
             )
         if simulation_date is None:
-            raise DomainError("Relationship interaction requires canonical simulation-date provenance.")
+            raise DomainError(
+                "Relationship interaction requires canonical simulation-date provenance."
+            )
 
         await self._require_agent_in_sect(sect_id=sect_id, agent_id=source_agent_id)
         await self._require_agent_in_sect(sect_id=sect_id, agent_id=target_agent_id)

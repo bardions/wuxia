@@ -1,10 +1,10 @@
-from enum import Enum
+from enum import StrEnum
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class SimulationSchedulerMode(str, Enum):
+class SimulationSchedulerMode(StrEnum):
     LEGACY = "legacy"
     JOB = "job"
 

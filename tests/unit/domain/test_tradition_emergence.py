@@ -188,7 +188,9 @@ def test_each_channel_is_necessary() -> None:
 def test_review_lifecycle_events_cannot_form_tradition_evidence() -> None:
     events = tuple(
         EventFact(_id(900 + index), event_type, (_id(1), _id(2)))
-        for index, event_type in enumerate(sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value))
+        for index, event_type in enumerate(
+            sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)
+        )
     )
 
     assert derive_candidates(village(1, events=events)) == ()

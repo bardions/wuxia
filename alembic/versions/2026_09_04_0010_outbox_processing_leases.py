@@ -4,14 +4,15 @@ Revision ID: 2026_09_04_0010
 Revises: 2026_09_04_0009
 Create Date: 2026-09-04 18:30:00.000000
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_09_04_0010"
-down_revision: Union[str, None] = "2026_09_04_0009"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_04_0009"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -33,12 +34,21 @@ def upgrade() -> None:
         """
     )
 
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_lease_expires_at ON event_outbox (lease_expires_at);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_processing_started_at ON event_outbox (processing_started_at);")
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_event_outbox_processing_lease_scan ON event_outbox (status, lease_expires_at);"
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_lease_expires_at ON event_outbox "
+        "(lease_expires_at);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_processing_started_at ON event_outbox "
+        "(processing_started_at);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_processing_lease_scan ON event_outbox "
+        "(status, lease_expires_at);"
     )
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

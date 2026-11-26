@@ -103,17 +103,14 @@ SYSTEM_PROMPT = STATIC_SYSTEM_PROMPT  # backwards-compatible alias
 
 STYLE_INSTRUCTIONS: dict[ChronicleStyle, str] = {
     ChronicleStyle.CLASSICAL: (
-        'Write like a refined sect chronicle: elevated, lyrical, and '
-        'restrained.'
+        "Write like a refined sect chronicle: elevated, lyrical, and restrained."
     ),
     ChronicleStyle.DRAMATIC: (
-        'Write with high dramatic tension, but remain faithful to the'
-        ' facts provided.'
+        "Write with high dramatic tension, but remain faithful to the facts provided."
     ),
     ChronicleStyle.CONCISE: "Write economically, with compact sentences and minimal ornament.",
     ChronicleStyle.COURT: (
-        'Write like an official court annal: formal, composed, and re'
-        'cords-oriented.'
+        "Write like an official court annal: formal, composed, and records-oriented."
     ),
 }
 
@@ -163,7 +160,7 @@ _CONTEXT_PRIORITY = (
 _CONTEXT_NOISE = frozenset({"system", "resolution_mode", "chapter", "action"})
 
 
-def _compact_context(context: dict, max_length: int = 180) -> str:
+def _compact_context(context: dict[str, object], max_length: int = 180) -> str:
     if not context:
         return "no additional context"
     first = [(k, context[k]) for k in _CONTEXT_PRIORITY if k in context]
@@ -219,8 +216,10 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             " | ".join(
                 [
                     f"{idx}.",
-                    f"simulation_date={event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
-                    f"stream_version={event.stream_version if event.stream_version is not None else 'unknown'}",
+                    "simulation_date="
+                    f"{event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
+                    "stream_version="
+                    f"{event.stream_version if event.stream_version is not None else 'unknown'}",
                     event.event_type,
                     f"severity={event.severity:.2f}",
                     f"participants={_participant_names(event, request.participant_names_by_event)}",
@@ -244,12 +243,13 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
     style_instruction = STYLE_INSTRUCTIONS.get(
         request.style, STYLE_INSTRUCTIONS[ChronicleStyle.CLASSICAL]
     )
+    style = request.style.value if isinstance(request.style, ChronicleStyle) else request.style
 
     user_prompt = "\n".join(
         [
             "Task: Render a sect chronicle.",
             f"Locale: {locale}",
-            f"Style: {request.style.value if isinstance(request.style, ChronicleStyle) else request.style}",
+            f"Style: {style}",
             f"Maximum paragraphs: {max(request.max_paragraphs, 1)}",
             "",
             "The following facts are authoritative and complete:",
@@ -266,14 +266,14 @@ def build_daily_chronicle_prompt(request: ChronicleRequest) -> tuple[str, list[E
             "- Mention the most severe event early in the chronicle.",
             "- Preserve supplied names and event meanings.",
             (
-                '- Mention diplomacy, trade, espionage, rivalry, or outcomes '
-                'only when explicitly present.'
+                "- Mention diplomacy, trade, espionage, rivalry, or outcomes "
+                "only when explicitly present."
             ),
             "- Do not add missing motives or causal explanations.",
             "- Only use a memory in the exact attributed form: [owner] remembers: [recollection].",
             (
-                '- A memory is what its owner recalls; do not present it as i'
-                'ndependently verified fact.'
+                "- A memory is what its owner recalls; do not present it as i"
+                "ndependently verified fact."
             ),
             "",
             f"Style instruction: {style_instruction}",
@@ -295,8 +295,9 @@ def build_rival_sect_chronicle_prompt(
         " | ".join(
             [
                 f"{idx}.",
-                f"simulation_date={event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
-                f"stream_version={event.stream_version if event.stream_version is not None else 'unknown'}",
+                "simulation_date="
+                f"{event.simulation_date.isoformat() if event.simulation_date else 'unknown'}",
+                f"stream_version={getattr(event, 'stream_version', None) or 'unknown'}",
                 event.event_type,
                 f"severity={event.severity:.2f}",
                 f"headline={event.headline}",
@@ -309,11 +310,12 @@ def build_rival_sect_chronicle_prompt(
     style_instruction = STYLE_INSTRUCTIONS.get(
         request.style, STYLE_INSTRUCTIONS[ChronicleStyle.CLASSICAL]
     )
+    style = request.style.value if isinstance(request.style, ChronicleStyle) else request.style
     prompt = "\n".join(
         [
             "Task: Render an inter-sect chronicle.",
             f"Locale: {locale}",
-            f"Style: {request.style.value if isinstance(request.style, ChronicleStyle) else request.style}",
+            f"Style: {style}",
             f"Maximum paragraphs: {max(request.max_paragraphs, 1)}",
             f"Primary sect: {request.sect_name}",
             f"Rival sect: {request.rival_sect_name}",
@@ -326,8 +328,8 @@ def build_rival_sect_chronicle_prompt(
             "Requirements:",
             "- Preserve supplied names and event meanings.",
             (
-                '- Mention diplomacy, trade, espionage, rivalry, or outcomes '
-                'only when explicitly present.'
+                "- Mention diplomacy, trade, espionage, rivalry, or outcomes "
+                "only when explicitly present."
             ),
             "- Do not add missing motives or causal explanations.",
             "",
@@ -381,6 +383,10 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
         )
         raise StorytellerError(f"Azure OpenAI chronicle call failed: {exc}") from exc
 
+    usage = response.usage
+    if usage is None:
+        _logger.warning("storyteller_call_failed kind=daily error_type=MissingUsage")
+        raise StorytellerError("Azure OpenAI chronicle response did not include token usage.")
     choice = response.choices[0]
     narrative = _validate_narrative(
         choice.message.content or "",
@@ -389,17 +395,17 @@ async def generate_daily_chronicle(request: ChronicleRequest) -> ChronicleResult
     )
     _logger.info(
         (
-            'storyteller_call_succeeded kind=daily duration_ms=%d prompt_'
-            'tokens=%d completion_tokens=%d'
+            "storyteller_call_succeeded kind=daily duration_ms=%d prompt_"
+            "tokens=%d completion_tokens=%d"
         ),
         round((time.monotonic() - started_at) * 1000),
-        response.usage.prompt_tokens,
-        response.usage.completion_tokens,
+        usage.prompt_tokens,
+        usage.completion_tokens,
     )
     return ChronicleResult(
         narrative=narrative,
-        prompt_tokens=response.usage.prompt_tokens,
-        completion_tokens=response.usage.completion_tokens,
+        prompt_tokens=usage.prompt_tokens,
+        completion_tokens=usage.completion_tokens,
         model_deployment=settings.azure_openai_deployment,
         style=request.style,
         locale=locale,
@@ -448,6 +454,10 @@ async def generate_rival_sect_chronicle(
         )
         raise StorytellerError(f"Azure OpenAI rival sect chronicle call failed: {exc}") from exc
 
+    usage = response.usage
+    if usage is None:
+        _logger.warning("storyteller_call_failed kind=rival_sect error_type=MissingUsage")
+        raise StorytellerError("Azure OpenAI rival sect response did not include token usage.")
     choice = response.choices[0]
     narrative = _validate_narrative(
         choice.message.content or "",
@@ -456,17 +466,17 @@ async def generate_rival_sect_chronicle(
     )
     _logger.info(
         (
-            'storyteller_call_succeeded kind=rival_sect duration_ms=%d pr'
-            'ompt_tokens=%d completion_tokens=%d'
+            "storyteller_call_succeeded kind=rival_sect duration_ms=%d pr"
+            "ompt_tokens=%d completion_tokens=%d"
         ),
         round((time.monotonic() - started_at) * 1000),
-        response.usage.prompt_tokens,
-        response.usage.completion_tokens,
+        usage.prompt_tokens,
+        usage.completion_tokens,
     )
     return RivalSectChronicleResult(
         narrative=narrative,
-        prompt_tokens=response.usage.prompt_tokens,
-        completion_tokens=response.usage.completion_tokens,
+        prompt_tokens=usage.prompt_tokens,
+        completion_tokens=usage.completion_tokens,
         model_deployment=settings.azure_openai_deployment,
         style=request.style,
         locale=locale,

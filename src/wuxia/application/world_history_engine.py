@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
-    EventMetadata,
     RECORD_REVIEW_EVENT_KINDS,
+    EventMetadata,
     WorldGenerationOpenedEvent,
     WorldHistoryEvidenceRecordedEvent,
     WorldHistoryImpactProjectedEvent,
@@ -47,6 +49,55 @@ from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
 
+@dataclass(frozen=True)
+class GenerationLineageReadiness:
+    supported: tuple[uuid.UUID, ...]
+    unavailable: tuple[uuid.UUID, ...]
+    rejected: tuple[uuid.UUID, ...]
+    latest_simulation_date: date | None
+
+
+@dataclass(frozen=True)
+class _ValidatedGenerationLineage:
+    readiness: GenerationLineageReadiness
+    evidence: tuple[HistoryEvidence, ...]
+
+
+@dataclass(frozen=True)
+class _HistorySource:
+    event_id: uuid.UUID
+    actor_id: uuid.UUID | None
+    sect_id: uuid.UUID
+    simulation_date: date | None
+    source_type: Literal["world", "event"]
+    kind: str | None = None
+    event_type: EventType | None = None
+    payload: dict[str, Any] | None = None
+    context: dict[str, Any] | None = None
+
+
+def _normalize_history_source(source: WorldEventORM | EventORM) -> _HistorySource:
+    if isinstance(source, WorldEventORM):
+        return _HistorySource(
+            event_id=source.event_id,
+            actor_id=source.actor_id,
+            sect_id=source.sect_id,
+            simulation_date=source.simulation_date,
+            source_type="world",
+            kind=source.kind,
+            payload=source.payload,
+        )
+    return _HistorySource(
+        event_id=source.id,
+        actor_id=None,
+        sect_id=source.sect_id,
+        simulation_date=source.simulation_date,
+        source_type="event",
+        event_type=source.event_type,
+        context=source.context,
+    )
+
+
 class WorldHistoryEngine:
     """Project explicit history facts; output is future context, never direct gameplay state."""
 
@@ -59,6 +110,119 @@ class WorldHistoryEngine:
             lambda: session,
             outbox=EventOutbox(lambda: session),
         )
+
+    async def inspect_generation_lineage(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        actor_id: uuid.UUID,
+        generation_id: uuid.UUID,
+        source_generation_ids: tuple[uuid.UUID, ...],
+    ) -> GenerationLineageReadiness:
+        """Report readiness only for explicitly requested, owner-scoped generations."""
+        lineage = tuple(sorted(set(source_generation_ids), key=str))
+        if not lineage:
+            raise ValueError("generation opening requires explicit source-generation lineage")
+        sect = await self._session.get(SectORM, sect_id)
+        if sect is None or actor_id != sect.player_id:
+            raise PermissionError("generation opening requires the sect owner")
+        validated = await self._inspect_lineage(
+            sect_id=sect_id, generation_id=generation_id, lineage=lineage
+        )
+        return validated.readiness
+
+    async def _inspect_lineage(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        generation_id: uuid.UUID,
+        lineage: tuple[uuid.UUID, ...],
+    ) -> _ValidatedGenerationLineage:
+        rows = (
+            await self._session.scalars(
+                select(WorldHistoryEvidenceORM)
+                .where(
+                    WorldHistoryEvidenceORM.sect_id == sect_id,
+                    WorldHistoryEvidenceORM.generation_id.in_(lineage),
+                )
+                .order_by(
+                    WorldHistoryEvidenceORM.generation_id,
+                    WorldHistoryEvidenceORM.simulation_date.desc().nullslast(),
+                    WorldHistoryEvidenceORM.source_event_id,
+                    WorldHistoryEvidenceORM.evidence_id,
+                )
+            )
+        ).all()
+        row_generations = {row.generation_id for row in rows}
+        supported_dates: dict[uuid.UUID, date] = {}
+        validated_evidence: list[HistoryEvidence] = []
+        for row in rows:
+            if row.generation_id == generation_id:
+                continue
+            if row.simulation_date is None:
+                continue
+            try:
+                source, source_type = await self._get_source(row.source_event_id)
+                evidence = HistoryEvidence(
+                    source_event_id=row.source_event_id,
+                    entity_id=row.entity_id,
+                    generation_id=row.generation_id,
+                    evidence_kind=HistoryEvidenceKind(row.evidence_kind),
+                    polarity=HistoryPolarity(row.polarity),
+                    weight=row.weight,
+                )
+            except ValueError:
+                continue
+            if (
+                source.sect_id != sect_id
+                or source.simulation_date != row.simulation_date
+                or evidence.evidence_id != row.evidence_id
+            ):
+                continue
+            try:
+                qualifies = await self._source_qualifies(
+                    source=source,
+                    source_type=source_type,
+                    entity_id=row.entity_id,
+                    evidence_kind=evidence.evidence_kind,
+                    polarity=evidence.polarity,
+                    generation_id=row.generation_id,
+                    weight=row.weight,
+                )
+            except ValueError:
+                qualifies = False
+            if not qualifies:
+                continue
+            supported_dates.setdefault(row.generation_id, row.simulation_date)
+            validated_evidence.append(evidence)
+
+        supported = tuple(
+            item for item in lineage if item != generation_id and item in supported_dates
+        )
+        unavailable = tuple(
+            item for item in lineage if item != generation_id and item not in row_generations
+        )
+        rejected = tuple(
+            item for item in lineage
+            if item == generation_id
+            or (item in row_generations and item not in supported_dates)
+        )
+        latest = max(supported_dates.values(), default=None)
+        return _ValidatedGenerationLineage(
+            readiness=GenerationLineageReadiness(
+                supported=supported,
+                unavailable=unavailable,
+                rejected=rejected,
+                latest_simulation_date=latest,
+            ),
+            evidence=tuple(validated_evidence),
+        )
+
+    @staticmethod
+    def _require_supported_lineage(readiness: GenerationLineageReadiness) -> date:
+        if readiness.unavailable or readiness.rejected or readiness.latest_simulation_date is None:
+            raise ValueError("generation lineage requires dated evidence for every ancestor")
+        return readiness.latest_simulation_date
 
     async def open_generation(
         self,
@@ -80,18 +244,12 @@ class WorldHistoryEngine:
         sect = await self._session.get(SectORM, sect_id)
         if sect is None or actor_id != sect.player_id:
             raise PermissionError("generation opening requires the sect owner")
-        simulation_date = await self._session.scalar(
-            select(WorldHistoryEvidenceORM.simulation_date)
-            .where(
-                WorldHistoryEvidenceORM.sect_id == sect_id,
-                WorldHistoryEvidenceORM.generation_id.in_(lineage),
-                WorldHistoryEvidenceORM.simulation_date.is_not(None),
-            )
-            .order_by(WorldHistoryEvidenceORM.simulation_date.desc())
-            .limit(1)
+        validated = await self._inspect_lineage(
+            sect_id=sect_id,
+            generation_id=generation_id,
+            lineage=lineage,
         )
-        if simulation_date is None:
-            raise ValueError("generation lineage has no dated world-history evidence")
+        simulation_date = self._require_supported_lineage(validated.readiness)
         event_id = uuid.uuid5(
             generation_id,
             f"world-generation-opened-v1:{sect_id}",
@@ -117,10 +275,10 @@ class WorldHistoryEngine:
                 )
             ],
         )
-        return await self.project_generation(
+        return await self._project_validated_generation(
             sect_id=sect_id,
             generation_id=generation_id,
-            source_generation_ids=lineage,
+            validated=validated,
         )
 
     async def record_evidence(
@@ -201,7 +359,7 @@ class WorldHistoryEngine:
             "weight": weight,
             "simulation_date": source.simulation_date.isoformat(),
         }
-        source_actor_id = source.actor_id if source_type == "world" else sect.player_id
+        source_actor_id = source.actor_id if isinstance(source, WorldEventORM) else sect.player_id
         self._session.add(
             EventORM(
                 id=event_id,
@@ -244,47 +402,37 @@ class WorldHistoryEngine:
         lineage = tuple(sorted(set(source_generation_ids), key=str))
         if not lineage:
             raise ValueError("future projection requires explicit source-generation lineage")
+        if generation_id in lineage:
+            raise ValueError("new generation cannot cite itself as an ancestor")
+        validated = await self._inspect_lineage(
+            sect_id=sect_id, generation_id=generation_id, lineage=lineage
+        )
+        return await self._project_validated_generation(
+            sect_id=sect_id, generation_id=generation_id, validated=validated
+        )
+
+    async def _project_validated_generation(
+        self,
+        *,
+        sect_id: uuid.UUID,
+        generation_id: uuid.UUID,
+        validated: _ValidatedGenerationLineage,
+    ) -> tuple[LegacyProjection, FutureGenerationImpact]:
+        simulation_date = self._require_supported_lineage(validated.readiness)
         sect = await self._session.get(SectORM, sect_id)
         if sect is None:
             raise ValueError("world history projection requires an existing sect")
-        rows = (
-            await self._session.scalars(
-                select(WorldHistoryEvidenceORM)
-                .where(
-                    WorldHistoryEvidenceORM.sect_id == sect_id,
-                    WorldHistoryEvidenceORM.generation_id.in_(lineage),
-                    WorldHistoryEvidenceORM.simulation_date.is_not(None),
-                )
-                .order_by(
-                    WorldHistoryEvidenceORM.simulation_date,
-                    WorldHistoryEvidenceORM.source_event_id,
-                    WorldHistoryEvidenceORM.evidence_id,
-                )
-            )
-        ).all()
-        evidence = tuple(
-            HistoryEvidence(
-                source_event_id=row.source_event_id,
-                entity_id=row.entity_id,
-                generation_id=row.generation_id,
-                evidence_kind=HistoryEvidenceKind(row.evidence_kind),
-                polarity=HistoryPolarity(row.polarity),
-                weight=row.weight,
-            )
-            for row in rows
-        )
         reduced = self._reducer.reduce(
             sect_id=sect_id,
             generation_id=generation_id,
-            source_generation_ids=lineage,
-            evidence=evidence,
+            source_generation_ids=validated.readiness.supported,
+            evidence=validated.evidence,
         )
         legacy = self._legacy_projector.project(reduced)
         impact = self._impact_engine.project_for_generation(
             legacy=legacy,
             generation_id=generation_id,
         )
-        simulation_date = max(row.simulation_date for row in rows if row.simulation_date is not None)
         await self._persist_projection(
             sect=sect,
             legacy=legacy,
@@ -423,7 +571,9 @@ class WorldHistoryEngine:
             )
         await self._event_store.append_many_in_session(self._session, world_events)
 
-    async def _get_source(self, event_id: uuid.UUID):
+    async def _get_source(
+        self, event_id: uuid.UUID
+    ) -> tuple[WorldEventORM, Literal["world"]] | tuple[EventORM, Literal["event"]]:
         world = await self._session.scalar(
             select(WorldEventORM).where(WorldEventORM.event_id == event_id)
         )
@@ -437,20 +587,25 @@ class WorldHistoryEngine:
     async def _source_qualifies(
         self,
         *,
-        source,
-        source_type: str,
+        source: WorldEventORM | EventORM,
+        source_type: Literal["world", "event"],
         entity_id: uuid.UUID,
         evidence_kind: HistoryEvidenceKind,
         polarity: HistoryPolarity,
         generation_id: uuid.UUID,
         weight: int,
     ) -> bool:
-        if (
-            source_type == "world"
-            and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
-        ) or (source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES):
+        history_source = _normalize_history_source(source)
+        source_type = history_source.source_type
+        if source_type == "world" and history_source.kind in {
+            kind.value for kind in RECORD_REVIEW_EVENT_KINDS
+        }:
             return False
-        source_payload = source.payload if source_type == "world" else source.context
+        if source_type == "event" and history_source.event_type in RECORD_REVIEW_EVENT_TYPES:
+            return False
+        source_payload = (
+            history_source.payload if source_type == "world" else history_source.context
+        ) or {}
         declared = (
             source_payload.get("world_history_evidence")
             if isinstance(source_payload, dict)
@@ -490,8 +645,8 @@ class WorldHistoryEngine:
         if evidence_kind is HistoryEvidenceKind.SITE:
             if (
                 source_type != "world"
-                or source.kind != "historical_site.created"
-                or source.payload.get("site_id") != str(entity_id)
+                or history_source.kind != "historical_site.created"
+                or source_payload.get("site_id") != str(entity_id)
             ):
                 return False
             return (
@@ -501,9 +656,12 @@ class WorldHistoryEngine:
                 is not None
             )
         if evidence_kind is HistoryEvidenceKind.SCAR:
-            if source_type != "world" or source.kind != "world.disaster.archive_destroyed":
+            if (
+                source_type != "world"
+                or history_source.kind != "world.disaster.archive_destroyed"
+            ):
                 return False
-            payload = source.payload if isinstance(source.payload, dict) else {}
+            payload = source_payload
             impact = payload.get("archive_impact")
             try:
                 return (
@@ -517,20 +675,23 @@ class WorldHistoryEngine:
             fragment = await self._session.scalar(
                 select(DiscoveryFragmentORM).where(
                     DiscoveryFragmentORM.id == entity_id,
-                    DiscoveryFragmentORM.source_event_id == source.event_id,
+                    DiscoveryFragmentORM.source_event_id == history_source.event_id,
                 )
             )
             return fragment is not None
         if evidence_kind is HistoryEvidenceKind.LEGEND:
-            if source_type != "world" or source.kind != "legendary_discovery.evaluated":
+            if (
+                source_type != "world"
+                or history_source.kind != "legendary_discovery.evaluated"
+            ):
                 return False
             return (
                 await self._session.scalar(
                     select(LegendaryDiscoveryORM.id).where(
                         LegendaryDiscoveryORM.id == entity_id,
-                        LegendaryDiscoveryORM.sect_id == source.sect_id,
+                        LegendaryDiscoveryORM.sect_id == history_source.sect_id,
                         LegendaryDiscoveryORM.status.in_(("emergent", "contested")),
-                        LegendaryDiscoveryORM.evaluation_event_id == source.event_id,
+                        LegendaryDiscoveryORM.evaluation_event_id == history_source.event_id,
                     )
                 )
                 is not None
@@ -538,16 +699,16 @@ class WorldHistoryEngine:
         if evidence_kind is HistoryEvidenceKind.REDISCOVERY:
             if (
                 source_type != "world"
-                or source.kind != "discovery.lifecycle.transition"
-                or source.payload.get("to_state") != "rediscovered"
-                or source.payload.get("discovery_id") != str(entity_id)
+                or history_source.kind != "discovery.lifecycle.transition"
+                or source_payload.get("to_state") != "rediscovered"
+                or source_payload.get("discovery_id") != str(entity_id)
             ):
                 return False
             return (
                 await self._session.scalar(
                     select(DiscoveryTransitionORM.id).where(
                         DiscoveryTransitionORM.discovery_id == entity_id,
-                        DiscoveryTransitionORM.source_event_id == source.event_id,
+                        DiscoveryTransitionORM.source_event_id == history_source.event_id,
                         DiscoveryTransitionORM.to_state == "rediscovered",
                     )
                 )
@@ -555,18 +716,18 @@ class WorldHistoryEngine:
             )
         if evidence_kind is HistoryEvidenceKind.TRADITION:
             context = (
-                source.context
-                if source_type == "event" and isinstance(source.context, dict)
+                history_source.context
+                if source_type == "event" and isinstance(history_source.context, dict)
                 else {}
             )
             return (
                 source_type == "event"
-                and source.event_type.value == "discovery"
+                and history_source.event_type is EventType.DISCOVERY
                 and context.get("system") == "tradition"
                 and context.get("stage") == "established"
                 and isinstance(context.get("tradition_key"), str)
                 and entity_id
-                == tradition_history_entity_id(source.sect_id, context["tradition_key"])
+                == tradition_history_entity_id(history_source.sect_id, context["tradition_key"])
             )
         return False
 

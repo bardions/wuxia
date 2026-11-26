@@ -363,6 +363,8 @@ class DailySimulationProducer:
                 )
                 await self._session.flush()
             elif decision.action.action_type == ActionType.FORGE_ALLIANCE:
+                if decision.action.target_id is None:
+                    raise ValueError("Alliance action requires a target agent.")
                 interaction = await self._relationships.apply_interaction(
                     sect_id=sect_id,
                     source_agent_id=agent.id,
@@ -445,6 +447,8 @@ class DailySimulationProducer:
                         ]
                     )
             recorded = await self._session.get(EventORM, event_id)
+            if recorded is None:
+                raise RuntimeError("Daily agent action did not persist its canonical event.")
             event_class = (
                 RecordReviewRequestedEvent
                 if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW
@@ -465,6 +469,7 @@ class DailySimulationProducer:
                             causation_id=(
                                 pending_review.deferred_response_event_id
                                 if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW
+                                and pending_review is not None
                                 else None
                             ),
                         ),
@@ -476,6 +481,8 @@ class DailySimulationProducer:
                 ],
             )
             if decision.action.action_type == ActionType.REQUEST_RECORD_REVIEW:
+                if pending_review is None:
+                    raise ValueError("Review action requires an eligible founding review.")
                 await self._story_issues.apply_founding_record_review_request(
                     root_event_id=pending_review.root_event_id,
                     deferred_response_event_id=pending_review.deferred_response_event_id,
@@ -516,7 +523,9 @@ class DailySimulationProducer:
         )
         roots: dict[uuid.UUID, FoundingSituationRoot] = {}
         for event in founding_events:
-            if event.event_type != EventType.RITUAL or "founding_situation" not in (event.context or {}):
+            if event.event_type != EventType.RITUAL or "founding_situation" not in (
+                event.context or {}
+            ):
                 continue
             try:
                 roots[event.id] = FoundingSituationRoot.model_validate(
@@ -527,9 +536,7 @@ class DailySimulationProducer:
         deferred = [
             event
             for event in founding_events
-            if (event.context or {}).get("founding_situation_response", {}).get(
-                "response_kind"
-            )
+            if (event.context or {}).get("founding_situation_response", {}).get("response_kind")
             == "defer_for_review"
         ]
         if not roots or not deferred:
@@ -573,9 +580,7 @@ class DailySimulationProducer:
         roots_with_lifecycle = {
             uuid.UUID(str(payload["root_event_id"]))
             for event in lifecycle_events
-            if isinstance(
-                payload := (event.context or {}).get("record_review_lifecycle"), dict
-            )
+            if isinstance(payload := (event.context or {}).get("record_review_lifecycle"), dict)
             and payload.get("root_event_id")
         }
         participant_rows = list(
@@ -596,9 +601,7 @@ class DailySimulationProducer:
         for response_event in deferred:
             response_context = response_event.context or {}
             try:
-                root_event_id = uuid.UUID(
-                    str(response_context["founding_situation_root_event_id"])
-                )
+                root_event_id = uuid.UUID(str(response_context["founding_situation_root_event_id"]))
             except (KeyError, TypeError, ValueError):
                 continue
             root = roots.get(root_event_id)
@@ -641,7 +644,7 @@ class DailySimulationProducer:
             goal_type = {
                 "sect_master": GoalType.LEAD_SECT,
                 "founding_elder": GoalType.BUILD_ALLIANCE,
-            }.get(role, GoalType.LEARN_SKILL)
+            }.get(role or "", GoalType.LEARN_SKILL)
             category = {
                 GoalType.LEAD_SECT: GoalCategory.STATUS,
                 GoalType.BUILD_ALLIANCE: GoalCategory.STATUS,
@@ -661,8 +664,10 @@ class DailySimulationProducer:
 
 def _founding_role(row: AgentORM) -> str | None:
     for trait in row.traits or []:
-        if isinstance(trait, dict) and isinstance(trait.get("role"), str):
-            return trait["role"]
+        if isinstance(trait, dict):
+            role = trait.get("role")
+            if isinstance(role, str):
+                return role
     return None
 
 

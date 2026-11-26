@@ -3,8 +3,22 @@
 **Date:** 2026-11-04
 **Status:** Proposed execution backlog. The clean-account local walkthrough is complete and the bounded courtyard-response UI is functional. Moderated player acceptance and staging remain outstanding. This document does not claim product acceptance or deployment authorization.
 **Strategy:** [Living Chronicle Next Evolution Implementation Plan](living-chronicle-next-evolution-implementation-plan.md).
-**Immediate commitment recommendation:** Sprint 0, then Sprints 1-3. Sprints 4-9 remain conditional backlog, not promised scope.
+**Immediate commitment recommendation:** Continue the existing Phase 1 path through product review, Sprint 2 verification, and Sprint 3 player validation. In parallel, close the lineage-integrity finding before any Sprint 10 history exposure. Sprints 4-10 remain conditional backlog, not promised scope.
 **Sprint 0 execution record:** [Readiness audit and exit decision](living-chronicle-sprint-0-readiness-record.md). Current technical recommendation is `READY WITH NAMED BLOCKERS`; moderated acceptance and staging remain gates. The original rework recommendation is retained as history.
+
+## Current Assessment Addendum (2026-11-17)
+
+This addendum records a read-only project review; it does not mark a sprint accepted.
+
+- **World-history lineage was not strict enough for exposure at this review.** `WorldHistoryEngine.open_generation` checked only whether any caller-supplied ancestor had dated evidence. A mocked execution confirmed that an unsupported ID could be recorded beside a supported one. Sprint 11's local implementation now rejects that case; its production source-readiness result remains unavailable.
+- **Local verification is incomplete.** The review ran 78 focused unit tests successfully, but one PostgreSQL test was skipped because `POSTGRES_INTEGRATION_URL` was unset; Docker/PostgreSQL was unavailable. Frontend typecheck passed. Current full-repository checks reported 622 Ruff diagnostics and 323 MyPy diagnostics; these are triage counts, not a claim that every diagnostic is new or a distinct product defect.
+- **Staging is not deployed.** A read-only Azure preflight found the staging resource group but not the expected `wuxia-api-staging` app. No resources were provisioned. Staging, rollback, provider failure, and capacity rehearsal remain unverified.
+- **Player acceptance is still open.** The V2 situation rollout is default-off. Its earlier clean-account walkthrough predates the paired flags; Product/Narrative review, an enabled-flag walkthrough, and moderated comprehension/next-day follow-up remain outstanding. Existing planning documents also specify different proposed study sizes; reconcile the approved protocol before recruitment.
+- **One account-recovery message overstates behavior.** The forgot-password page accepts an address locally and shows copy implying instructions are on the way, but sends no recovery request. Correct the message or implement the real flow before player study.
+- **Worker capacity is unknown.** Finalization uses a global advisory lock. Measure the intended rehearsal cohort before changing lock scope or claiming multi-worker scaling.
+- **Review-state caveat:** the reviewed working tree contained uncommitted changes, including two new migrations. All release claims must be re-run against a reviewed candidate commit and disposable database; this addendum does not certify that working tree.
+
+The findings and the closeout sequence below are readiness work, not permission to provision cloud resources, expose conditional features, or claim retention or monetization results.
 
 ## Working Agreement
 
@@ -32,6 +46,11 @@
 | 7 | Phase 3 | Recover part of a history the player remembers | A/B, conditional | Sprint 6 | Qualified loss -> fragment -> independently verified rediscovery |
 | 8 | Phase 4 | Recognize transmission and earned identity | B with visible payoff | Sprint 7 product gate and real lineage | Named contributors and source-cited legacy, no class picker |
 | 9 | Phase 4 | Evaluate whether legendary recognition adds value | B, conditional | Sprint 8 and retained player interest | Offline evidence first; expose only after a separate product decision |
+| 10 | Phase 4 | Validate and conditionally integrate world-history context | B, conditional | Sprint 9 decision, real explicit lineage sources, and cohort approval | Source-cited history remains context-only; defer if provenance or player value is absent |
+| 11 | Readiness | Enforce exact, fully supported generation lineage | B, integrity gate | Sprint 10 engine; before any history exposure | Every declared ancestor has qualifying same-sect dated evidence; replay and rollback pass |
+| 12 | Readiness | Establish a passing code, migration, and PostgreSQL baseline | B, release gate | Reviewed candidate changes; Sprint 11 tests | Required CI checks and clean-database migration/integration gates pass on one commit |
+| 13 | Readiness | Deploy and rehearse the approved staging environment | B, release gate | Sprint 12; explicit infrastructure approval | Fresh-account daily-loop, worker recovery, rollback, and threshold report pass |
+| 14 | Readiness | Validate player value and make an alpha go/no-go decision | A/B, release gate | Sprint 12; Sprint 13 for staging acceptance | Approved protocol, enabled-flag walkthrough, participant evidence, and separate product/operations decisions |
 
 Engineering may prepare a later sprint's fixture or estimate, but must not build its subsystem before its entry gate. Operations can investigate staging in parallel with Sprints 0-2; unavailable staging blocks staging acceptance and rollout, not local deterministic tests.
 
@@ -581,6 +600,122 @@ Run each allow and deny test at that consumer's service boundary, not only in th
 
 **Not in scope:** New legendary concepts, mechanical cosmology, public evidence theft/destruction, or any guarantee of a rare output.
 
+## Sprint 10: Validate World-History Context
+
+**Player promise:** A successor can inspect the history they explicitly inherit without that history silently changing their capabilities.
+**Value / complexity:** B, conditional; the World History Engine already exists. **Owners:** World/History Systems and Backend; Product/UX Research gate any player exposure.
+**Depends on:** Sprint 8 lineage approval, Sprint 9 ship/defer decision, real canonical source evidence with explicit generation IDs, and a predeclared cohort/research protocol. This sprint may end with offline validation and no player-facing feature.
+
+| Task | Deliverable | Acceptance |
+| --- | --- | --- |
+| `LC-S10-01` | Source and generation readiness inventory | Count only real, same-sect canonical sources with owner-declared generation IDs; list missing predicates as unavailable. Never derive generations from dates, names, fixtures, or elapsed time |
+| `LC-S10-02` | Bounded generation-opening integration | Reuse `WorldHistoryEngine.open_generation`; require owner authorization and explicit ancestor IDs. Preserve stable replay and reject empty, self-referential, or unsupported lineage. Do not add automatic generation scheduling |
+| `LC-S10-03` | Conditional owner-scoped history read | If Product approves a player use case, expose the existing legacy/impact projections with source IDs, generation lineage, digest/as-of scope, uncertainty, and vulnerabilities. Keep private evidence owner-scoped and out of offline caches |
+| `LC-S10-04` | Counterfactual and no-mutation proof | Equal capability totals with different supported histories may produce different or contested context. Verify source-generation filtering, replay, rollback, and unchanged Momentum, Qi, mastery, identity, ownership, and progression |
+| `LC-S10-05` | Staging/research ship-defer decision | Players identify contributors and source events before interpreting inherited context. Use retention measures only with the predeclared cohort and sufficient observations. If source evidence or comprehension is inadequate, defer exposure |
+
+**Agent / Relationship / Memory / Event:** Name agents only from canonical participants; relationship facts may contextualize but do not alone prove inheritance; memories stay attributed; generation opening, evidence, legacy, and impact remain separate canonical events/projections.
+
+**Demo:** Open a generation from approved explicit ancestors, inspect source-linked history and vulnerabilities, then show that the same sect capability/gameplay state is unchanged. Include a history that correctly remains unavailable or insufficient.
+
+**Definition of done:** A reproducible source-readiness report, passing replay/near-miss/no-mutation checks, and an explicit Product decision exist. Shipping is not required. No duplicate history engine, new progression ladder, automatic generation, gameplay modifier, or public claim is introduced without separate approval.
+
+**Not in scope:** Rebuilding `HistoryReducer`, `LegacyProjector`, or `HistoricalImpactEngine`; inferring lineage; creating production source facts; world-history dashboards; direct combat/economy/ownership effects; public evidence exposure without authorization.
+
+## Readiness Follow-Through: Sprints 11-14
+
+These are ordered closeout sprints for the findings above, not an expansion of the conditional content roadmap. Keep Sprints 4-10 gated by their existing product and evidence prerequisites. Local product research may proceed when its approved protocol and consent requirements are met, but it does not substitute for staging acceptance.
+
+### Sprint 11: Admit Only Supported World-History Lineage
+
+**Goal:** A generation can cite only ancestor generations that have individually supported, dated, same-sect canonical evidence. One valid ancestor must not legitimize unsupported IDs listed beside it.
+**Priority / severity:** P1 integrity fix; high risk to provenance and player trust if history is exposed. **Owners:** Backend/World History; Operations supplies a disposable PostgreSQL environment.
+**Effort:** Small-to-medium engineering slice; re-estimate after reproducing on PostgreSQL.
+**Depends on:** Existing Sprint 10 engine. No UI or product exposure is authorized by this sprint.
+
+**Implementation update (2026-11-19):** The mixed-lineage defect was reproduced against disposable PostgreSQL, then fixed at both opening and direct projection boundaries. Readiness now revalidates canonical source ownership, simulation date, evidence identity, exact declaration, and family predicate; projections consume only validated evidence. Owner-scoped readiness inspection classifies explicit IDs as supported, unavailable, or rejected; [the operator command](historical-sites-discoveries-and-expeditions.md#u8-world-history-engine-v1) uses a read-only transaction. Focused PostgreSQL/domain tests verify invalid source evidence is rejected and excluded from projections, alongside authorization, injected rollback, replay, and unchanged gameplay state. These are fixture results, not production lineage evidence. No authorized production database or real ancestor IDs were supplied, so the actual supported/unavailable/rejected production inventory is **not measured**; do not treat empty or fixture results as a production report.
+
+| Task | Deliverable | Acceptance |
+| --- | --- | --- |
+| `LC-S11-01` | Explicit ancestor validation at generation opening | Reject each unsupported, undated, foreign-sect, or otherwise ineligible ancestor independently; do not infer lineage or silently filter invalid IDs |
+| `LC-S11-02` | Negative-path and mixed-lineage tests | Cover empty/self lineage, one valid plus one unsupported ancestor, wholly unsupported IDs, wrong-sect evidence, and evidence without a simulation date; rejection persists no partial opening or projection |
+| `LC-S11-03` | Replay, rollback, and no-gameplay-mutation proof | Repeated valid openings remain stable and idempotent; injected failure rolls back the canonical opening and projections; Qi, Momentum, mastery, identity, ownership, and progression remain unchanged |
+| `LC-S11-04` | Source-readiness result | Report supported, unavailable, and rejected generation IDs from canonical rows only; fixtures and prose do not count as production lineage |
+
+**Definition of done:** The mixed-validity reproduction fails closed, every accepted ancestor is independently evidenced, and focused unit plus disposable-PostgreSQL replay/rollback tests pass. No generation UI ships from this sprint.
+**Not in scope:** Automatic ancestry, deriving generations from dates/names, producing lineage facts, or gameplay effects.
+
+### Sprint 12: Restore a Verifiable Code and Database Baseline
+
+**Goal:** A reviewed candidate commit passes the repository's required quality and database gates without masking diagnostics or risking developer data.
+**Priority / severity:** P0 release gate; currently unverified locally. **Owners:** Backend and Frontend, with Operations support for isolated PostgreSQL.
+**Effort:** Medium-to-large; the current local diagnostic counts are triage inputs, not an estimate.
+**Depends on:** Sprint 11 regression tests and an agreed candidate change set.
+
+| Task | Deliverable | Acceptance |
+| --- | --- | --- |
+| `LC-S12-01` | Diagnostic baseline and triage | Re-run the exact CI commands on the candidate commit; fix code-owned failures, including undefined-name diagnostics; record any explicitly accepted baseline with owner and reason rather than loosening rules |
+| `LC-S12-02` | Migration review and clean-database proof | Review every candidate migration for forward-only, idempotent behavior; verify one Alembic head, fresh-database upgrade, `alembic check`, and relevant PostgreSQL tests using a disposable database |
+| `LC-S12-03` | Targeted and regression verification | Run focused affected tests, the relevant backend unit/API gates, and frontend typecheck/build; record exact commands and results for the same commit |
+| `LC-S12-04` | Scope and handoff hygiene | Confirm all intended edits are reviewed and no unrelated working-tree changes are accidentally included; do not reset, discard, or test against valuable/shared databases |
+
+**Definition of done:** Required CI checks pass (or an explicitly approved baseline is documented without claiming green), migrations apply cleanly to a disposable database, and PostgreSQL tests do not silently skip. Findings from an earlier commit do not count as evidence for the candidate.
+
+**Implementation status (2026-11-19):** Partial; the owner accepted all current worktree changes as the candidate scope, but no reviewed candidate SHA exists.
+
+- Completed: repository-wide Ruff and MyPy diagnostics now pass, alongside fixes for three undefined `date` annotations, duplicate outbox metadata and event schema fields, and ORM forward-reference types; supplied canonical simulation dates and a committed run in replay fixtures, and applied safe lint fixes. Backend unit tests passed (1,216); the world-history engine integration suite passed (7) on a disposable PostgreSQL cluster. Earlier focused authentication, legendary, and event API/realm tests also passed.
+- Database proof: fresh upgrade and repeated upgrade passed on a disposable PostgreSQL cluster; `alembic heads` reports the single head `2026_11_10_0053_event_type_column_enum.py`. Focused PostgreSQL suites passed (lineage 7, admin metrics 5, auth abuse 8, replay/idempotency 22, and event-store/outbox 4). After earlier lint-only migration edits, all 42 edited upgrade/downgrade ASTs matched the staged snapshot; this comparison predates later SQL whitespace wrapping, which was verified by fresh/repeated upgrades and 16 replay/site tests. `alembic check` still fails on schema/model drift, also reproduced at committed HEAD.
+- The targeted Ruff `F821` check and ORM mapper configuration passed. Founding review and Story Issue SQL row types were corrected; their focused unit tests and the disposable-PostgreSQL founding review replay passed. Signed tokens with non-object JSON payloads now raise `TokenError` explicitly. Treaty shared mastery is parsed as its canonical enum and invalid values are rejected; the targeted unit and disposable-PostgreSQL replay tests passed. See the latest verification below for the current gate status.
+- A MyPy diagnostic exposed a real sect-action lifecycle defect: the production repository rejected the event-ID argument and the fallback discarded status and timing. The repository and port now persist those fields without the fallback. On disposable PostgreSQL, scheduled and immediate actions preserve their submitted lifecycle, scheduled completion runs once only when due, and replay is stable. Daily production now explicitly rejects an alliance without a target and a missing canonical action event. The affected daily, lifecycle, Story Issue, outbox, site, legendary, and relationship suites passed (43). Existing affected lifecycle rows require canonical-event review before any repair or rollout; no backfill has been made.
+- Stored action UUIDs now reject malformed values explicitly. The event-store session append accepts a read-only sequence, and mixed site/expedition event lists are typed as canonical events. Focused lifecycle/action tests passed (53), site/expedition tests passed (23), and disposable PostgreSQL passed action lifecycle (4) and migrated event-store/site tests (19); changed-file Ruff passed.
+- The fresh-account founding journey previously failed because its first response did not pass a simulation date to relationship processing. The response and next scene now use the latest committed simulation date or the unique canonical opening event's stored date, consistent with the founding-situation policy; missing or ambiguous opening provenance fails before Momentum is spent. The full journey and its missing/ambiguous/committed-date cases passed with 31 founding, auth, site, and admin-metrics tests on disposable migrated PostgreSQL; 43 focused unit tests also passed. A later daily-world/founding PostgreSQL run passed 14 tests. No simulation date is inferred from a timestamp.
+- Storyteller responses without token usage now log and raise an explicit `StorytellerError` instead of crashing on a missing object or fabricating counts; the existing daily failure fallback remains available. Prompt expressions were checked against the staged AST after inlining a local style variable.
+- Frontend typecheck and production build passed on CI's Node 22. Fixed browser fixtures to include canonical simulation dates and source events, corrected the notification Story Issue mock, and gave the sequential guest-route matrix a bounded timeout. CI-mode E2E passed (143 passed, 1 skipped); the notification slice passed (2). The visual gate passed (54) after using the existing Story Issue-enabled validation build; CI now runs that build separately after the normal production build.
+- Go/no-go: Sprint 12 is not complete. Obtain explicit feature-freeze approval for the protected candidate changes and resolve the failing gates or obtain owner approval for a documented non-green baseline; review the candidate and rerun the exact CI gates on that candidate. Do not treat this worktree as a green baseline.
+
+- Latest verification supersedes the earlier diagnostic counts above: full Ruff/MyPy, forward-only migration policy, deployment hardening, and both `git diff HEAD --check` and `git diff --cached --check` passed. Backend unit tests: 1,220 passed. All PostgreSQL integration tests on a private disposable PostgreSQL 16 cluster: 93 passed, zero skipped. Fresh upgrade and `alembic check` passed; a populated partial-to-head upgrade from `2026_09_02_0005` preserved seeded data and UTC instants. Frontend typecheck, production build and validation build passed; visual tests 54 passed, notifications 2 passed, and the full browser suite 143 passed / 1 skipped. The one browser skip is not PostgreSQL acceptance evidence.
+- Schema-drift investigation initially found 237 operations; no Alembic operations remain on a freshly migrated disposable database. ORM metadata now matches the migrated JSONB and VARCHAR contracts; the added `UTCNaiveDateTime` adapter preserves the application's naive-UTC interface while persisting TIMESTAMPTZ instants. No physical schema migration was applied. Populated partial-to-head and focused replay/rollback/idempotency tests passed. Deployed schema remains unknown.
+- **Go/no-go remains blocked:** `scripts/check_feature_freeze.sh HEAD` still reports 33 protected paths. Explicit freeze-owner approval and enforcement, authorization to create a candidate commit, and a full review of that stable candidate SHA remain outstanding. Do not bypass the blocklist, create a commit without authorization, or mark Sprint 12 complete before approval and exact-SHA review.
+- Fixed the CI LLM import-boundary command: its previous `grep --exclude-dir infrastructure/ai` did not exclude that nested directory and rejected the legitimate storyteller import. The replacement prunes exactly `src/wuxia/infrastructure/ai` and was verified against both permitted and forbidden nested `ai` paths.
+- Candidate review found that a foreign-owned public site's source cannot be used directly as a same-sect expedition causal parent. Foreign-origin expeditions now remain pending with an explicit profile-disclosure blocker; same-sect expeditions still resolve and replay. Missing, undated, or future-dated site origins remain pending rather than rolling back the daily run. Canonical submission-date and later site-state eligibility remain unresolved; do not infer them from timestamps or treat this limited review as candidate approval.
+
+**Not in scope:** Blanket lint suppressions, relaxing MyPy/Ruff strictness to manufacture a pass, destructive schema resets on shared data, or unrelated refactors.
+
+### Sprint 13: Deploy and Rehearse Staging
+
+**Goal:** Prove that the actual hosted configuration can run the daily player loop and recover safely before inviting a closed-alpha cohort.
+**Priority / severity:** P0 release gate; staging API was absent in the read-only review preflight. **Owners:** Operations, Backend, Frontend.
+**Effort:** Medium-to-large, dependent on approved infrastructure and access.
+**Depends on:** Sprint 12; explicit owner approval for any provisioning or paid resources. Missing approval means `blocked`, not permission to create resources.
+
+| Task | Deliverable | Acceptance |
+| --- | --- | --- |
+| `LC-S13-01` | Approved environment inventory and deployment | Locate or provision only with explicit approval; verify API, worker, database, migration job, secrets, scheduler mode, frontend BFF URL, and feature flags |
+| `LC-S13-02` | Fresh-account daily-loop rehearsal | Without manual database edits, exercise registration, onboarding, supported action, multiple simulated days, worker completion, Chronicle persistence, and Chronicle read |
+| `LC-S13-03` | Recovery and rollback evidence | Rehearse worker restart, idempotent replay, stale outbox recovery, storyteller failure/fallback, database backup/restore or approved rollback, and flag-off behavior |
+| `LC-S13-04` | Threshold and capacity report | Run the approved 50-100-account rehearsal; include raw samples, `chronicle_attempts > 0`, zero simulation failures, zero dead-letter backlog, outbox/latency thresholds, and measured queue-drain capacity. Preserve the finalization lock until measurements justify a separate change |
+
+**Definition of done:** A dated, revision-specific staging report passes every required threshold and documents recovery/rollback. Local mocks, CI, or a zero-attempt metrics window cannot substitute. If infrastructure is still unavailable, report the exact blocker and leave the sprint blocked.
+**Not in scope:** Unapproved cloud provisioning, production rollout, lock-scope changes without measurements, or treating synthetic throughput as player retention.
+
+### Sprint 14: Validate Player Value and Decide Alpha Readiness
+
+**Goal:** Confirm that players understand the supported experience and that operational readiness is not mistaken for product acceptance.
+**Priority / severity:** P0 go/no-go gate; human and Product/Narrative evidence is currently absent. **Owners:** Product/Narrative, UX Research, Frontend, Operations.
+**Effort:** Medium engineering/research preparation plus external recruitment and follow-up.
+**Depends on:** Sprint 1 semantic review; Sprint 12 candidate verification; Sprint 13 before any staging-release decision. Local moderated sessions may diagnose usability earlier but cannot pass the staging gate.
+
+| Task | Deliverable | Acceptance |
+| --- | --- | --- |
+| `LC-S14-01` | One approved research protocol | Resolve the competing 5-10 and 8-12 session planning targets against the current owner-approved protocol before recruitment; freeze prompts, eligibility, consent, denominators, missing-follow-up handling, and pass/rework thresholds |
+| `LC-S14-02` | Paired-flag clean-account walkthrough | Build/run with both `STORY_ISSUES_ENABLED=true` and `NEXT_PUBLIC_STORY_ISSUES_ENABLED=true`; exercise both branches, retries, source links, and legacy flag-off behavior against disposable PostgreSQL |
+| `LC-S14-03` | Honest account-recovery state | Either connect a real authorized recovery flow or make the unsupported state explicit; never tell a player that instructions were sent when no request occurred |
+| `LC-S14-04` | Moderated comprehension and recall report | Record actual participant counts, supported-person/consequence comprehension, causal attribution, next-day recall, exclusions, and missing follow-ups. Treat clicks and self-reported clarity as diagnostics, not retention proof |
+| `LC-S14-05` | Separate product and operations go/no-go | Product accepts, reworks, or defers the experience independently of a passing staging report; no expansion into Sprints 4-10 without their evidence gates |
+
+**Definition of done:** Product/Narrative signs the branch meanings; the approved protocol results meet or explicitly fail the declared gates; staging evidence is current; and a dated go/no-go records limitations and the next permitted sprint. Small usability studies do not establish retention or monetization.
+**Not in scope:** Revenue experiments before a validated player-value/cohort basis, public rollout, or feature breadth used to compensate for a failed comprehension gate.
+
 ## UI Workstream By Sprint
 
 These are part of each owning sprint, not a separate visual redesign phase. `LC-Sn-UI` IDs can be tracked alongside the existing backend/product tasks.
@@ -597,6 +732,11 @@ These are part of each owning sprint, not a separate visual redesign phase. `LC-
 | 7 | `LC-S7-UI` | Known-loss, surviving-fragment, recovery, and rediscovery states for the same record | Preserves the original record and clearly marks partial/irrecoverable states; no collectible progress bar, missed-login penalty, or fabricated reunion |
 | 8 | `LC-S8-UI` | Late lineage/legacy interpretation in existing identity/history surfaces | Names contributing people and linked sources; absent and contested lineage remain explicit. No class selector or unsupported identity label |
 | 9 | `LC-S9-UI` | Conditional legendary-history presentation only if Product approves the evaluator result | If shipped, show citations, uncertainty, and paired vulnerability. Otherwise keep results offline and expose no unlock meter or public claim |
+| 10 | `LC-S10-UI` | Conditional context-only generation history in the existing Sect Evolution surface | Only after Product approval and valid lineage sources; show cited generations, contributors, uncertainty, and vulnerabilities. No gameplay effects or private/offline evidence exposure |
+| 11 | `LC-S11-UI` | No player-facing generation-history UI in the integrity sprint | Keep unsupported lineage unavailable; no UI may make unverified generations look established |
+| 12 | `LC-S12-UI` | Verify the candidate build and its documented configuration | Build/typecheck pass on the same reviewed commit; do not turn a build-only check into visual or product acceptance |
+| 13 | `LC-S13-UI` | Exercise the deployed same-origin BFF and player paths in staging | Confirm actual environment values and server responses; no mock-only or frontend-demo result counts as staging proof |
+| 14 | `LC-S14-UI` | Present account recovery and founding rollout states truthfully | Never imply a reset was sent when no request occurred; preserve explicit enabled/disabled, pending, failure, and retry states |
 
 ## Shared Definition Of Done
 
@@ -641,6 +781,9 @@ Report changed files, verification, remaining risks, and the next task.
 
 ## First Commitment
 
-The next step is Product/Narrative review of the two implemented record dispositions and their player-facing meaning. If approved, complete Sprint 2's branch-conditioned daily continuation, then integrate the Figma AI refinement described by `LC-S3-UI` before the moderated Phase 1 study. If the review changes the meaning or closure rule, update the contract and rerun focused verification before recruitment. Keep Phase 2-4 work gated on the Phase 1 player-value result.
+1. Keep generation-history exposure disabled. `LC-S11-01` through `LC-S11-03` have local PostgreSQL proof; obtain the real, authorized source-readiness inventory before making any exposure decision.
+2. In parallel, obtain Product/Narrative review of the two founding dispositions and reconcile the existing Sprint 2 implementation against its acceptance table. The daily producer and a PostgreSQL test path are present in code, but this review did not have a PostgreSQL integration URL; do not call Sprint 2 accepted until its required database/replay tests pass on the candidate commit.
+3. Execute Sprints 12-14 in dependency order. Do not provision staging without explicit approval; do not claim alpha readiness from local tests or unreconciled participant targets.
+4. Keep Sprints 4-10 conditional on the Phase 1 player-value gates. Revisit monetization only after measured player value and a suitable cohort exist.
 
 The objective is not to finish ten sprints. It is to find the smallest causal human experience players remember, validate it, and expand only while evidence supports doing so.

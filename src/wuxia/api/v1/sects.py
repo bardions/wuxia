@@ -15,20 +15,20 @@ from sqlalchemy.orm import aliased
 
 from wuxia.api.dependencies import DB, AuthSvc, CurrentPrincipal, enforce_sect_ownership
 from wuxia.api.schemas import (
-    StoryIssueCharacterUpdateRead,
-    StoryIssueRead,
-    StoryIssueThreadRead,
     SectEvolutionDiscoveryRead,
     SectEvolutionRead,
     SectSummary,
+    StoryIssueCharacterUpdateRead,
+    StoryIssueRead,
+    StoryIssueThreadRead,
     build_sect_evolution_read,
     build_sect_summary,
 )
 from wuxia.application.engagement_telemetry import (
     record_engagement_event as _record_engagement_event,
 )
-from wuxia.application.term_service import resolve_sect_terms
 from wuxia.application.story_issue_service import get_story_issue_snapshot
+from wuxia.application.term_service import resolve_sect_terms
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
 from wuxia.domain.agents.models import RelationshipType
@@ -40,6 +40,7 @@ from wuxia.domain.sect.evidence import (
     ConfirmedTreatyFulfillment,
 )
 from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
+from wuxia.domain.story_prioritization import StoryIssueCandidate
 from wuxia.infrastructure.database.expedition_submissions_repository import (
     list_expedition_submissions,
     record_expedition_submission,
@@ -63,7 +64,7 @@ router = APIRouter()
 
 
 def _story_issue_thread_read(
-    candidate,
+    candidate: StoryIssueCandidate,
     latest_event: EventORM,
     source_event_ids: tuple[uuid.UUID, ...],
 ) -> StoryIssueThreadRead:
@@ -108,9 +109,9 @@ class PublicSectDossierRead(BaseModel):
     sect_name: str
     tier: str
     specialization: str
-    historical_title: str
-    identity_name: str
-    tradition_stage: str
+    historical_title: str | None
+    identity_name: str | None
+    tradition_stage: str | None
     accumulated_prestige: float
     dominant_masteries: list[str] = Field(default_factory=list)
     active_traditions: list[str] = Field(default_factory=list)
@@ -191,7 +192,7 @@ class ExpeditionSubmissionRead(BaseModel):
     status: str
     resolution_status: str
     submitted_at: datetime
-    outcome: dict | None = None
+    outcome: dict[str, object] | None = None
     resolution_event_id: uuid.UUID | None = None
     discovery_event_ids: list[uuid.UUID] = Field(default_factory=list)
     resolution_blockers: list[str] = Field(default_factory=list)
@@ -524,7 +525,6 @@ async def get_sect_evolution(
         .all()
     )
 
-
     recent_discoveries = [
         _build_discovery_read(event)
         for event in recent_events
@@ -550,12 +550,14 @@ async def get_story_issue(
     auth_service: AuthSvc,
 ) -> StoryIssueRead:
     if not settings.story_issues_enabled:
-        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+        raise ApiError(
+            code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404
+        )
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
     snapshot = await get_story_issue_snapshot(session, sect_id=sect_id)
     selection = snapshot.selection
 
-    def to_thread_read(candidate):
+    def to_thread_read(candidate: StoryIssueCandidate) -> StoryIssueThreadRead | None:
         event = snapshot.latest_events.get(candidate.latest_event_id)
         source_event_ids = snapshot.source_event_ids_by_thread.get(
             candidate.thread.thread_id,
@@ -567,9 +569,7 @@ async def get_story_issue(
             else None
         )
 
-    main_story = (
-        to_thread_read(selection.main_story) if selection.main_story is not None else None
-    )
+    main_story = to_thread_read(selection.main_story) if selection.main_story is not None else None
     secondary_stories = [
         story
         for candidate in selection.secondary_stories
@@ -611,7 +611,9 @@ async def record_story_issue_interaction(
     auth_service: AuthSvc,
 ) -> dict[str, bool]:
     if not settings.story_issues_enabled:
-        raise ApiError(code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404)
+        raise ApiError(
+            code="FEATURE_NOT_FOUND", message="Story Issues are not enabled.", status=404
+        )
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
     _record_engagement_event(
         session=session,
@@ -664,6 +666,7 @@ async def _profile_sect_discoveries(
             source_id = uuid.UUID(source_event_id)
         except ValueError:
             continue
+        simulation_date = getattr(event, "simulation_date", None)
         discoveries.append(
             ConfirmedSectDiscovery(
                 event_id=event.id,
@@ -672,11 +675,7 @@ async def _profile_sect_discoveries(
                 stage=stage,
                 is_drift=bool(context.get("is_drift", False)),
                 occurred_at=event.occurred_at.isoformat(),
-                    simulation_date=(
-                        event.simulation_date.isoformat()
-                        if getattr(event, "simulation_date", None)
-                        else None
-                    ),
+                simulation_date=simulation_date.isoformat() if simulation_date else None,
             )
         )
     return tuple(discoveries)
@@ -721,6 +720,7 @@ async def _profile_treaty_fulfillments(
             treaty_kind = str(context["treaty_kind"])
         except (KeyError, ValueError, TypeError):
             continue
+        simulation_date = getattr(event, "simulation_date", None)
         fulfillments.append(
             ConfirmedTreatyFulfillment(
                 treaty_id=treaty_id,
@@ -729,11 +729,7 @@ async def _profile_treaty_fulfillments(
                 counterpart_sect_id=counterpart_id,
                 treaty_kind=treaty_kind,
                 occurred_at=event.occurred_at.isoformat(),
-                    simulation_date=(
-                        event.simulation_date.isoformat()
-                        if getattr(event, "simulation_date", None)
-                        else None
-                    ),
+                simulation_date=simulation_date.isoformat() if simulation_date else None,
             )
         )
     return tuple(fulfillments)
@@ -799,10 +795,7 @@ def _is_sect_evolution_discovery(event: EventORM) -> bool:
 
 def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
     stage_raw = event.context.get("stage") if isinstance(event.context, dict) else None
-    try:
-        stage = SectEvolutionStage(stage_raw)
-    except (TypeError, ValueError):
-        stage = SectEvolutionStage.LATENT
+    stage = _parse_stage(stage_raw) or SectEvolutionStage.LATENT
     return SectEvolutionDiscoveryRead(
         event_id=event.id,
         occurred_at=event.occurred_at,
@@ -860,7 +853,7 @@ def _build_discovery_read(event: EventORM) -> SectEvolutionDiscoveryRead:
 
 
 def _parse_stage(value: object) -> SectEvolutionStage | None:
-    if value is None:
+    if not isinstance(value, str):
         return None
     try:
         return SectEvolutionStage(value)
@@ -869,6 +862,8 @@ def _parse_stage(value: object) -> SectEvolutionStage | None:
 
 
 def _parse_mastery_tier(value: object) -> MasteryEvolutionTier:
+    if not isinstance(value, str):
+        return MasteryEvolutionTier.INDIVIDUAL
     try:
         return MasteryEvolutionTier(value)
     except (TypeError, ValueError):
@@ -876,7 +871,7 @@ def _parse_mastery_tier(value: object) -> MasteryEvolutionTier:
 
 
 def _parse_optional_mastery_tier(value: object) -> MasteryEvolutionTier | None:
-    if value is None:
+    if not isinstance(value, str):
         return None
     try:
         return MasteryEvolutionTier(value)
@@ -948,28 +943,18 @@ async def get_public_sect_dossier(
             for kind, state in mastery_states.items()
             if isinstance(state, dict) and state.get("score", 0) > 20
         ]
-    if not dominant_masteries:
-        dominant_masteries = ["scholar"]
 
-    active_traditions = [
-        str(h)
-        for h in (
-            identity_summary.get("discovered_traditions")
-            or identity_summary.get("discovered_schools")
-            or identity_summary.get("discovered_halls")
-            or []
-        )
-    ]
-    if not active_traditions:
-        active_traditions = [f"The {m.capitalize()} Tradition" for m in dominant_masteries]
+    active_traditions = [str(value) for value in identity_summary.get("discovered_traditions", [])]
 
+    identity_value = identity_summary.get("identity_name") or identity_summary.get(
+        "composite_identity"
+    )
     identity_name = (
-        identity_summary.get("identity_name")
-        or identity_summary.get("composite_identity")
-        or f"The {sect.name} Heritage"
+        str(identity_value) if isinstance(identity_value, str) and identity_value else None
     )
 
-    stage = str(identity_summary.get("stage") or "tradition")
+    stage_value = identity_summary.get("stage")
+    stage = str(stage_value) if isinstance(stage_value, str) and stage_value else None
     prestige = float(
         getattr(sect, "momentum_lifetime_total", 0.0) or getattr(sect, "prestige", 45.0) or 45.0
     )
@@ -1056,26 +1041,18 @@ async def get_public_sect_dossier(
             )
         )
 
-    historical_title = (
-        "Legendary Immortal Sanctuary"
-        if prestige > 500
-        else "Renowned Regional Sect"
-        if prestige > 250
-        else "Established Provincial Power"
-        if prestige > 100
-        else "Emerging Local Sect"
-        if prestige > 30
-        else "Cloistered Mountain Hermitage"
-    )
+    historical_title = identity_name
 
-    legacy_milestones = [
-        f"Chartered under {identity_name}",
-        (
+    legacy_milestones = []
+    if identity_name is not None:
+        legacy_milestones.append(f"Identity recorded as {identity_name}")
+    if active_treaties_count > 0:
+        legacy_milestones.append(
             f"Maintains {active_treaties_count} active diplomatic "
             f"pact{'s' if active_treaties_count != 1 else ''} across the province"
-        ),
-        f"Mastered core tenets of {', '.join(dominant_masteries).title()} cultivation",
-    ]
+        )
+    if dominant_masteries:
+        legacy_milestones.append(f"Recorded mastery focus: {', '.join(dominant_masteries).title()}")
     if landmarks_controlled_count > 0:
         legacy_milestones.append(
             f"Exerts prevailing hegemony across {landmarks_controlled_count} regional "
@@ -1085,14 +1062,14 @@ async def get_public_sect_dossier(
         legacy_milestones.append(f"Claimed {tournaments_won_count} tournament championship laurels")
 
     alliance_rivalry_summary = (
-        f"Recognized across the Nine Provinces as a {stage} power. "
+        f"Identity stage: {stage or 'not recorded'}. "
         f"Maintains {active_treaties_count} active accords while defending "
         "territorial influence against regional rivals."
     )
     world_reputation_summary = (
-        f"The sect's renown is recognized as '{historical_title}'. "
-        "Disciples and wandering cultivators associate its halls with "
-        f"{', '.join(active_traditions)}."
+        f"Recorded traditions: {', '.join(active_traditions)}."
+        if active_traditions
+        else "No supported tradition lineage is recorded yet."
     )
 
     return PublicSectDossierRead(

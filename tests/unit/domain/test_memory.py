@@ -354,6 +354,11 @@ class TestAgentActiveMemories:
 
     def test_limit_respected(self):
         now = datetime.now(UTC)
+        agent = _agent_with(
+            _mem(importance=0.9, created_at=now),
+            _mem(importance=0.2, created_at=now),
+        )
+        assert len(agent.active_memories(now, limit=1)) == 1
 
 
 class TestMemoryHookClassification:

@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class EventKind(StrEnum):
@@ -19,6 +20,7 @@ class EventKind(StrEnum):
     RECORD_REVIEW_COMPLETED = "founding.record_review.completed"
     RECORD_REVIEW_BLOCKED = "founding.record_review.blocked"
     RECORD_REVIEW_ABANDONED = "founding.record_review.abandoned"
+    TREATY_FULFILLED = "diplomacy.treaty_fulfilled"
     TRAINING = "training"
     EXPLORATION = "exploration"
     CONFLICT = "conflict"
@@ -92,7 +94,7 @@ class WorldEvent:
 
     kind: EventKind
     meta: EventMetadata
-    payload: dict = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,6 +135,11 @@ class RecordReviewBlockedEvent(WorldEvent):
 @dataclass(frozen=True, kw_only=True)
 class RecordReviewAbandonedEvent(WorldEvent):
     kind: EventKind = EventKind.RECORD_REVIEW_ABANDONED
+
+
+@dataclass(frozen=True, kw_only=True)
+class TreatyFulfilledEvent(WorldEvent):
+    kind: EventKind = EventKind.TREATY_FULFILLED
 
 
 @dataclass(frozen=True, kw_only=True)

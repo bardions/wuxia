@@ -201,30 +201,30 @@ def _score_action(
 
     # 1. Stimulus affinity
     for ss in evaluation.scored_stimuli:
-        key = (ss.stimulus.stimulus_type, action_type)
-        if key in _STIMULUS_ACTION:
-            score += _STIMULUS_ACTION[key] * ss.salience
+        stimulus_key = (ss.stimulus.stimulus_type, action_type)
+        if stimulus_key in _STIMULUS_ACTION:
+            score += _STIMULUS_ACTION[stimulus_key] * ss.salience
 
     # 2. Goal alignment
     for goal in agent.active_goals():
-        key = (goal.goal_type, action_type)
-        if key in _GOAL_ACTION:
-            score += _GOAL_ACTION[key] * goal.priority
+        goal_key = (goal.goal_type, action_type)
+        if goal_key in _GOAL_ACTION:
+            score += _GOAL_ACTION[goal_key] * goal.priority
 
     # 3. Category-aware conflict penalty
     score -= _goal_conflict_penalty(agent, action_type)
 
     # 4. Trait drive
     for trait in agent.traits:
-        key = (trait.name, action_type)
-        if key in _TRAIT_ACTION:
-            score += _TRAIT_ACTION[key] * trait.value
+        trait_key = (trait.name, action_type)
+        if trait_key in _TRAIT_ACTION:
+            score += _TRAIT_ACTION[trait_key] * trait.value
 
     # 5. Memory pressure
     for mem, strength in agent.active_memories(now, limit=5):
-        key = (mem.memory_type, action_type)
-        if key in _MEMORY_ACTION:
-            score += _MEMORY_ACTION[key] * mem.emotional_weight * strength
+        memory_key = (mem.memory_type, action_type)
+        if memory_key in _MEMORY_ACTION:
+            score += _MEMORY_ACTION[memory_key] * mem.emotional_weight * strength
 
         recall_boost = _RECALL_PRESSURE.get(mem.memory_type, 0.0)
         if recall_boost > 0:

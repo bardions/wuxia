@@ -48,6 +48,8 @@ class PackPin:
         key, version, content_hash = data.get("key"), data.get("version"), data.get("content_hash")
         if not isinstance(key, str) or not key:
             raise PackValidationError(["pin.key: required string"])
+        if not isinstance(version, str):
+            raise PackValidationError(["pin.version: required string"])
         if not isinstance(content_hash, str) or not _HASH.match(content_hash):
             raise PackValidationError(["pin.content_hash: expected 64 hex characters"])
         return cls(key=key, version=PackVersion.parse(version), content_hash=content_hash)

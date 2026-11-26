@@ -4,14 +4,15 @@ Revision ID: 2026_09_04_0009
 Revises: 2026_09_04_0008
 Create Date: 2026-09-04 00:30:00.000000
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_09_04_0009"
-down_revision: Union[str, None] = "2026_09_04_0008"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_04_0008"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -50,4 +51,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

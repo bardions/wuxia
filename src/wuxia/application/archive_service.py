@@ -1,5 +1,6 @@
 """
-Application service for Historical Archive materialization, seasonal snapshotting, and epoch summarization.
+Application service for Historical Archive materialization, seasonal snapshotting,
+and epoch summarization.
 """
 
 from __future__ import annotations
@@ -144,7 +145,8 @@ class ArchiveService:
                     else f"The Rising {sect.name}",
                     seasonal_legacy_summary=(
                         f"Sect {sect.name} recorded {tournaments_won} tournament victories, "
-                        f"{ruins_conquered} successful ruin expeditions, and {fulfilled_treaties} fulfilled treaties."
+                        f"{ruins_conquered} successful ruin expeditions, "
+                        f"and {fulfilled_treaties} fulfilled treaties."
                     ),
                 )
             )

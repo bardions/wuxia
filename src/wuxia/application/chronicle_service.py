@@ -14,6 +14,7 @@ from wuxia.application.chronicle_pipeline import (
 from wuxia.core.config import settings
 from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.events.models import Event
+from wuxia.domain.sect.models import SectSpecialization
 from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
@@ -67,7 +68,7 @@ class ChronicleService:
         locale: str | None = None,
         allow_llm: bool = True,
         culture_slug: str | None = None,
-        sect_specialization: object | None = None,
+        sect_specialization: SectSpecialization | str | None = None,
         sect_evolution: SectEvolutionSignal | object | None = None,
         voice: VoiceDirective | None = None,
     ) -> ChroniclePipelineResult:

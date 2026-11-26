@@ -25,6 +25,7 @@ Rules
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from typing import NamedTuple
 
 from wuxia.domain.agents.models import Agent, Relationship, RelationshipType
@@ -125,7 +126,7 @@ def initialise_relationship(
     source_agent: Agent,
     target_agent_id: uuid.UUID,
     relationship_type: RelationshipType = RelationshipType.NEUTRAL,
-    now_utc: object = None,
+    now_utc: datetime | None = None,
 ) -> Relationship:
     """
     Create a new Relationship and register it on the source agent.

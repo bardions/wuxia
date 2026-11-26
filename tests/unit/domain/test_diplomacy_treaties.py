@@ -1,5 +1,6 @@
 """
-Unit tests for inter-sect diplomacy treaties, lifecycle state machine, and regional influence engine (ALPHA-24).
+Unit tests for inter-sect diplomacy treaties, lifecycle state machine, and regional
+influence engine (ALPHA-24).
 """
 
 import uuid

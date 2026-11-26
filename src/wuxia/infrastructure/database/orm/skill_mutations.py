@@ -1,6 +1,7 @@
 """SkillMutation ORM model."""
 
 import uuid
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Enum as PgEnum
 from sqlalchemy import ForeignKey, Integer, String, Text
@@ -9,6 +10,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.domain.agents.models import MutationTrigger
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.agent_skill_mutations import AgentSkillMutationORM
+    from wuxia.infrastructure.database.orm.skills import SkillORM
 
 
 class SkillMutationORM(Base):
@@ -30,9 +35,9 @@ class SkillMutationORM(Base):
         ),
         nullable=False,
     )
-    modifiers: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    modifiers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
-    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="mutations")  # noqa: F821
-    agent_skill_states: Mapped[list["AgentSkillMutationORM"]] = relationship(  # noqa: F821
+    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="mutations")
+    agent_skill_states: Mapped[list["AgentSkillMutationORM"]] = relationship(
         "AgentSkillMutationORM", back_populates="mutation", cascade="all, delete-orphan"
     )

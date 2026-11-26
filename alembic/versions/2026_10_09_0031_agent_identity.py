@@ -14,14 +14,15 @@ Strategy (expand / backfill / dual-write / switch reads / contract):
 5. Contract: replacing `uq_agents_sect_id_name` is a separate forward revision, once nothing
    treats a display name as a key. Later work.
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_09_0031"
-down_revision: Union[str, None] = "2026_09_29_0030"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_29_0030"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 BACKFILL_SQL = r"""
@@ -53,7 +54,8 @@ SET identity = jsonb_build_object(
     'display_forms', jsonb_build_object(
         'formal', s.formal,
         'casual', CASE WHEN s.composed THEN s.given ELSE s.formal END,
-        'title_form', CASE WHEN s.title IS NOT NULL THEN s.title || ' ' || s.formal ELSE s.formal END
+        'title_form', CASE WHEN s.title IS NOT NULL
+            THEN s.title || ' ' || s.formal ELSE s.formal END
     )
 )
 FROM shaped s
@@ -67,4 +69,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

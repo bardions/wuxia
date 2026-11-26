@@ -55,7 +55,7 @@ def test_lost_discovery_full_lifecycle_replays_with_stable_ids():
         DiscoveryLifecycleState.LOST,
     ]
     transitions = []
-    for from_state, to_state in zip(states, states[1:]):
+    for from_state, to_state in zip(states, states[1:], strict=False):
         transitions.append(_transition(discovery_id, uuid.uuid4(), from_state, to_state))
 
     fragment_source = uuid.uuid4()

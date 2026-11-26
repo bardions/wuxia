@@ -152,7 +152,8 @@ def evaluate_expedition_outcome(
 ) -> ExpeditionOutcome:
     """
     Deterministic Expedition Evaluator:
-    - Grouped Strategy: +15% mentor protection, +20% boss power, -60% casualty/injury risk, high bond cohesion (+15).
+    - Grouped Strategy: +15% mentor protection, +20% boss power, -60% casualty/injury risk,
+      high bond cohesion (+15).
     - Split Strategy: +50% artifact salvage rate, +30% danger/injury risk, pair-level trust (+5).
     - Mastery Match: +15% tactical effectiveness in ruin's affinity domain.
     """
@@ -204,7 +205,8 @@ def evaluate_expedition_outcome(
 
         bond_delta = 15 if strategy == ExpeditionStrategy.GROUPED else 6
         chronicle = (
-            f"The expedition to {ruin.name} triumphed with {effective_power:.1f} effective combat force. "
+            f"The expedition to {ruin.name} triumphed with {effective_power:.1f} "
+            f"effective combat force. "
             f"The sect recovered ancient secrets and secured {prestige_gain:.1f} prestige."
         )
         next_stage = RuinStage.RESOLVED

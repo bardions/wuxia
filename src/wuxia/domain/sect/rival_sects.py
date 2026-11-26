@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 from wuxia.domain.events.models import Event, EventParticipant, EventParticipantRole, EventType
 from wuxia.domain.sect.models import SectTier
@@ -84,7 +85,7 @@ class RivalSectDailyEvent:
     severity: float
     headline: str
     summary: str
-    payload: dict
+    payload: dict[str, Any]
     occurred_at: datetime
     simulation_date: date | None = None
 
@@ -96,7 +97,7 @@ class AgentInteraction:
     interaction_type: AgentInteractionType
     title: str
     priority: float
-    details: dict = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class FeudResolution:
     elder_progression_chance: float
     disciple_progression_chance: float
     recruit_tier: str
-    payload: dict
+    payload: dict[str, Any]
 
 
 def resolve_feud_outcome(
@@ -130,10 +131,11 @@ def resolve_feud_outcome(
     - truce if abs(recognition_delta) <= 12 and pressure >= 0.6
     - longer feud otherwise
 
-    Prestige gain is computed from recognition delta, event severity, pressure, and relative sect tier.
-    Elder and disciple progression chances are deterministic percentages tied to the same pressure/state.
-    The recruit tier reflects the public recognition and pressure signal projected through the existing prestige
-    model so new disciples inherit a more elevated status after a public win.
+    Prestige gain is computed from recognition delta, event severity, pressure, and relative sect
+    tier. Elder and disciple progression chances are deterministic percentages tied to the same
+    pressure/state. The recruit tier reflects the public recognition and pressure signal projected
+    through the existing prestige model so new disciples inherit a more elevated status after a
+    public win.
     """
     pressure = max(float(espionage_pressure), float(competition_focus))
     recognition_delta = float(player_recognition) - float(rival_recognition)
@@ -538,7 +540,9 @@ def generate_daily_rival_events(
                 rival_sect_id=rival_sect.id,
                 event_type=RivalSectEventType.FEUD,
                 severity=severity,
-                headline=f"A public feud with {rival_sect.name} now defines the sect's daily reputation",
+                headline=(
+                    f"A public feud with {rival_sect.name} now defines the sect's daily reputation"
+                ),
                 summary=(
                     'The rivalry has moved beyond whispers into a public feud ove'
                     'r standing, honor, and doctrine.'

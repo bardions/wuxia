@@ -1,12 +1,16 @@
 """SkillModifier ORM model."""
 
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Float, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.skills import SkillORM
 
 
 class SkillModifierORM(Base):
@@ -20,4 +24,4 @@ class SkillModifierORM(Base):
     additive: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     multiplicative: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
 
-    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="base_modifiers")  # noqa: F821
+    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="base_modifiers")

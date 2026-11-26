@@ -5,14 +5,15 @@ Revises: 2026_10_13_0032
 
 Forward-only expand migration. Resolution remains pending until canonical resolver inputs exist.
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_13_0033"
-down_revision: Union[str, None] = "2026_10_13_0032"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_10_13_0032"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -35,13 +36,24 @@ def upgrade() -> None:
             CONSTRAINT uq_expedition_submissions_player_key UNIQUE (player_id, idempotency_key),
             CONSTRAINT ck_expedition_submissions_strategy CHECK (strategy IN ('split', 'grouped')),
             CONSTRAINT ck_expedition_submissions_status CHECK (status IN ('submitted', 'rejected')),
-            CONSTRAINT ck_expedition_submissions_resolution CHECK (resolution_status IN ('pending', 'resolved'))
+            CONSTRAINT ck_expedition_submissions_resolution CHECK (
+                resolution_status IN ('pending', 'resolved')
+            )
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_expedition_submissions_player_id ON expedition_submissions (player_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_expedition_submissions_sect_id ON expedition_submissions (sect_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_expedition_submissions_site_id ON expedition_submissions (site_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_expedition_submissions_player_id ON "
+        "expedition_submissions (player_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_expedition_submissions_sect_id ON "
+        "expedition_submissions (sect_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_expedition_submissions_site_id ON "
+        "expedition_submissions (site_id)"
+    )
 
 
 def downgrade() -> None:

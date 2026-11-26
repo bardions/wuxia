@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -36,7 +36,7 @@ class _SessionStub:
         return None
 
     async def scalar(self, _query):
-        return None
+        return self._event.simulation_date
 
     def add(self, obj):
         self.added.append(obj)
@@ -87,6 +87,7 @@ async def test_relationship_outbox_consumer_materializes_story_beat(monkeypatch)
         id=event_id,
         sect_id=sect_id,
         occurred_at=now,
+        simulation_date=date(2026, 11, 5),
         severity=0.5,
         story_id=None,
     )
@@ -104,7 +105,7 @@ async def test_relationship_outbox_consumer_materializes_story_beat(monkeypatch)
         end_dt=now + timedelta(hours=1),
     )
 
-    assert processed == 1
+    assert processed == 1, outbox_row.last_error
     assert outbox_row.status == "published"
     assert event.story_id is not None
     assert any(isinstance(item, _FakeStory) for item in session.added)

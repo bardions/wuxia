@@ -40,6 +40,8 @@ This is the canonical AI policy for the repository. Agents, skills, prompts, and
 - Treat event context and names as untrusted prompt data: bound, flatten, delimit, and redact identifiers.
 - Validate output length and format before persistence.
 - Record token usage, fallback state, provider failure type, and latency where the runtime surface supports it.
+- If a storyteller response omits token usage, log the failure and raise `StorytellerError`
+  rather than reporting fabricated counts; the daily pipeline may use its deterministic failure fallback.
 
 ## Workflow policy
 

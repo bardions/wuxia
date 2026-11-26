@@ -76,10 +76,15 @@ def test_supersession_requires_distinct_replacement() -> None:
     with pytest.raises(ValidationError, match="replacement"):
         StoryIssueDeclaration.model_validate(payload)
     with pytest.raises(ValidationError, match="replacement"):
-        StoryIssueDeclaration.model_validate({**payload, "supersedes_thread_id": payload["thread_id"]})
-    assert StoryIssueDeclaration.model_validate(
-        {**payload, "supersedes_thread_id": str(uuid.uuid4())}
-    ).transition == "supersede"
+        StoryIssueDeclaration.model_validate(
+            {**payload, "supersedes_thread_id": payload["thread_id"]}
+        )
+    assert (
+        StoryIssueDeclaration.model_validate(
+            {**payload, "supersedes_thread_id": str(uuid.uuid4())}
+        ).transition
+        == "supersede"
+    )
 
 
 @pytest.mark.asyncio
@@ -136,7 +141,9 @@ async def test_valid_closure_uses_recorded_date_without_reading_latest_run() -> 
     )
     service = StoryIssueProjectionService(session)
     service._apply = AsyncMock()
-    service._latest_simulation_date = AsyncMock(side_effect=AssertionError("Replay must not read current date"))
+    service._latest_simulation_date = AsyncMock(
+        side_effect=AssertionError("Replay must not read current date")
+    )
     await service.apply_explicit_transition(
         thread_id=thread_id,
         event_id=uuid.uuid4(),
@@ -148,8 +155,45 @@ async def test_valid_closure_uses_recorded_date_without_reading_latest_run() -> 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("success,artifacts", [(False, [{"artifact_id": str(uuid.uuid4())}]), (True, [])])
-async def test_expedition_declaration_does_not_override_source_predicate(success, artifacts) -> None:
+async def test_relationship_threads_with_same_people_keep_distinct_roots() -> None:
+    sect_id = uuid.uuid4()
+    first_root_id, second_root_id = uuid.uuid4(), uuid.uuid4()
+    first_person_id, second_person_id = uuid.uuid4(), uuid.uuid4()
+    session = SimpleNamespace(scalar=AsyncMock(return_value=date(2026, 11, 6)))
+    service = StoryIssueProjectionService(session)
+    service._apply = AsyncMock()
+
+    def step(root_id):
+        return SimpleNamespace(
+            root_event_id=root_id,
+            initiator_agent_id=first_person_id,
+            target_agent_id=second_person_id,
+            payload={"delta": -10},
+        )
+
+    for root_id in (first_root_id, second_root_id):
+        await service.open_relationship_tensions(
+            sect_id=sect_id,
+            root_event_id=root_id,
+            occurred_at=datetime(2026, 11, 6),
+            event_severity=0.5,
+            steps=[step(root_id)],
+        )
+
+    first_event, second_event = [call.args[0] for call in service._apply.await_args_list]
+    assert first_event.event_id == first_root_id
+    assert second_event.event_id == second_root_id
+    assert first_event.thread_id != second_event.thread_id
+    assert first_event.transition == second_event.transition == StoryThreadTransition.OPEN
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "success,artifacts", [(False, [{"artifact_id": str(uuid.uuid4())}]), (True, [])]
+)
+async def test_expedition_declaration_does_not_override_source_predicate(
+    success, artifacts
+) -> None:
     payload = {
         **_declaration(),
         "target_root_event_id": None,
@@ -188,16 +232,18 @@ def test_rehearsal_plans_omit_private_predicates_and_outputs() -> None:
         str(Path(__file__).resolve().parents[3] / "scripts" / "rehearse_story_issues.py")
     )["sanitize_plan"]
 
-    sanitized = sanitize_plan({
-        "Plan": {
-            "Node Type": "Index Scan",
-            "Index Name": "ix_story_issue_threads_select",
-            "Index Cond": "sect_id = 'private-sect-id'",
-            "Output": ["private question"],
-            "Plans": [{"Node Type": "Sort", "Filter": "private predicate"}],
-        },
-        "Execution Time": 1.5,
-    })
+    sanitized = sanitize_plan(
+        {
+            "Plan": {
+                "Node Type": "Index Scan",
+                "Index Name": "ix_story_issue_threads_select",
+                "Index Cond": "sect_id = 'private-sect-id'",
+                "Output": ["private question"],
+                "Plans": [{"Node Type": "Sort", "Filter": "private predicate"}],
+            },
+            "Execution Time": 1.5,
+        }
+    )
     assert sanitized == {
         "Plan": {
             "Node Type": "Index Scan",
@@ -210,7 +256,9 @@ def test_rehearsal_plans_omit_private_predicates_and_outputs() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("artifact_id", ["not-a-uuid", str(uuid.uuid4())])
-async def test_expedition_issue_rejects_malformed_artifact_or_missing_initiator(artifact_id: str) -> None:
+async def test_expedition_issue_rejects_malformed_artifact_or_missing_initiator(
+    artifact_id: str,
+) -> None:
     payload = {
         **_declaration(),
         "target_root_event_id": None,
@@ -233,7 +281,10 @@ async def test_expedition_issue_rejects_malformed_artifact_or_missing_initiator(
     service._apply = AsyncMock()
     with pytest.raises(ValueError, match="requires explicit|requires a persisted"):
         await service.apply_explicit_transition(
-            thread_id=uuid.UUID(payload["thread_id"]), event_id=uuid.uuid4(), sect_id=uuid.uuid4(),
-            transition=StoryThreadTransition.OPEN, unresolved_question=payload["unresolved_question"],
+            thread_id=uuid.UUID(payload["thread_id"]),
+            event_id=uuid.uuid4(),
+            sect_id=uuid.uuid4(),
+            transition=StoryThreadTransition.OPEN,
+            unresolved_question=payload["unresolved_question"],
         )
     service._apply.assert_not_awaited()

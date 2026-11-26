@@ -9,33 +9,33 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.founding_review_evidence import EvidenceValidator
 from wuxia.application.founding_situation_contract import (
     EvidenceCandidateV1,
-    RecordReviewLifecyclePayload,
     FoundingSituationResponse,
     FoundingSituationRoot,
+    RecordReviewLifecyclePayload,
     ReviewBlockerCode,
 )
-from wuxia.application.founding_review_evidence import EvidenceValidator
 from wuxia.application.story_issue_projection import StoryIssueProjectionService
 from wuxia.core.exceptions import (
     DomainError,
     RequestIdempotencyConflictError,
     SectNotFoundError,
 )
-from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.event_sourcing.events import (
     EventMetadata,
     RecordReviewAbandonedEvent,
     RecordReviewBlockedEvent,
     RecordReviewCompletedEvent,
 )
-from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
-from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
 
 def founding_response_facts(
@@ -46,24 +46,35 @@ def founding_response_facts(
     if response.response_kind == "record_both_accounts":
         return {
             "record_status": "disputed_accounts_preserved",
-            "consequence": (
-                "Both accounts are preserved as disputed; neither claim is confirmed."
-            ),
+            "consequence": ("Both accounts are preserved as disputed; neither claim is confirmed."),
             "what_changed": (
-                "The shared record now keeps the current entry and the disciple's correction side by side."
+                "The shared record now keeps the current entry and the disciple's "
+                "correction side by side."
             ),
-            "why_it_matters": "The record distinguishes an attributed claim from a verified detail.",
-            "what_happens_next": "The circle carries the disputed record forward without a truth finding.",
+            "why_it_matters": "The record distinguishes an attributed claim from a verified "
+            "detail.",
+            "what_happens_next": "The circle carries the disputed record forward without a "
+            "truth finding.",
         }
     if response.response_kind == "defer_for_review":
         return {
             "record_status": "correction_pending_review",
             "consequence": (
-                "The entry remains unchanged and the correction stays pending review; it is not rejected."
+                "The entry remains unchanged and the correction stays pending review; it "
+                "is not rejected."
             ),
-            "what_changed": f"{claimant_name}'s correction is left open for review without being entered as fact.",
-            "why_it_matters": "The account remains incomplete while its disputed detail stays visible as unresolved.",
-            "what_happens_next": "The player can close the review by preserving the disagreement without choosing a winner.",
+            "what_changed": (
+                f"{claimant_name}'s correction is left open "
+                f"for review without being entered as fact."
+            ),
+            "why_it_matters": (
+                "The account remains incomplete while its disputed detail stays visible as "
+                "unresolved."
+            ),
+            "what_happens_next": (
+                "The player can close the review by preserving the disagreement without "
+                "choosing a winner."
+            ),
         }
     if response.response_kind == "complete_review":
         return {
@@ -71,9 +82,12 @@ def founding_response_facts(
             "consequence": (
                 "The review process is complete; the recorded disagreement remains unresolved."
             ),
-            "what_changed": "The review process ended without changing either account into verified fact.",
-            "why_it_matters": "Process completion is distinct from resolving the factual disagreement.",
-            "what_happens_next": "The record remains contested unless a separate disposition is recorded.",
+            "what_changed": "The review process ended without changing either account into "
+            "verified fact.",
+            "why_it_matters": "Process completion is distinct from resolving the factual "
+            "disagreement.",
+            "what_happens_next": "The record remains contested unless a separate disposition is "
+            "recorded.",
         }
     if response.response_kind == "abandon_review":
         return {
@@ -85,12 +99,14 @@ def founding_response_facts(
         }
     return {
         "record_status": "disputed_accounts_preserved",
-        "consequence": (
-            "Both accounts are preserved as disputed; neither claim is confirmed."
+        "consequence": ("Both accounts are preserved as disputed; neither claim is confirmed."),
+        "what_changed": (
+            "The circle closes the Story Issue while keeping the factual disagreement unresolved."
         ),
-        "what_changed": "The circle closes the Story Issue while keeping the factual disagreement unresolved.",
         "why_it_matters": "Preserving the dispute does not mean a review operation completed.",
-        "what_happens_next": "The founding record retains both accounts without declaring which sequence occurred.",
+        "what_happens_next": (
+            "The founding record retains both accounts without declaring which sequence occurred."
+        ),
     }
 
 
@@ -180,9 +196,7 @@ class FoundingSituationService:
                 await self._session.scalars(
                     select(AgentORM).where(
                         AgentORM.sect_id == sect_id,
-                        AgentORM.id.in_(
-                            [situation.claimant_agent_id, situation.elder_agent_id]
-                        ),
+                        AgentORM.id.in_([situation.claimant_agent_id, situation.elder_agent_id]),
                     )
                 )
             ).all()
@@ -257,9 +271,7 @@ class FoundingSituationService:
                 "resolution_mode": "immediate",
                 "source_event_id": str(root.id),
                 "founding_situation_root_event_id": str(root.id),
-                "founding_situation_response": response.model_dump(
-                    mode="json", exclude_none=True
-                ),
+                "founding_situation_response": response.model_dump(mode="json", exclude_none=True),
                 "record_status": facts["record_status"],
                 "simulation_date": simulation_date.isoformat(),
                 "issue_disposition": response.review_disposition,
@@ -303,9 +315,8 @@ class FoundingSituationService:
                     elder_agent_id=situation.elder_agent_id,
                     validated_evidence=validated_evidence,
                 )
-                event_context["record_review_lifecycle"] = lifecycle_payload.model_dump(
-                    mode="json"
-                )
+                lifecycle_payload_data = lifecycle_payload.model_dump(mode="json")
+                event_context["record_review_lifecycle"] = lifecycle_payload_data
             event = EventORM(
                 id=event_id,
                 sect_id=sect_id,
@@ -325,9 +336,11 @@ class FoundingSituationService:
                     occurred_at=occurred_at,
                     simulation_date=simulation_date,
                     event_type=lifecycle_event_type,
-                    payload=event_context["record_review_lifecycle"],
+                    payload=lifecycle_payload_data,
                     causation_id=(
-                        prior_request.id if prior_request is not None else deferred_response_event_id
+                        prior_request.id
+                        if prior_request is not None
+                        else deferred_response_event_id
                     ),
                 )
                 if validated_evidence is not None and not await EvidenceValidator(
@@ -427,7 +440,9 @@ class FoundingSituationService:
                 .limit(1)
             )
             if latest_simulation_date != simulation_date:
-                raise DomainError("Blocked review date must match the latest committed simulation run.")
+                raise DomainError(
+                    "Blocked review date must match the latest committed simulation run."
+                )
             event_id = uuid.uuid5(request_event_id, "record-review-blocked-v1")
             existing = await self._session.get(EventORM, event_id)
             blocked_payload = RecordReviewLifecyclePayload(
@@ -498,6 +513,7 @@ class FoundingSituationService:
                 actor_id=request_payload.claimant_agent_id,
                 sect_id=sect_id,
                 occurred_at=occurred_at,
+                simulation_date=simulation_date,
                 event_type=EventType.RECORD_REVIEW_BLOCKED,
                 payload=serialized_payload,
                 causation_id=request_event_id,
@@ -522,9 +538,7 @@ class FoundingSituationService:
             (
                 row
                 for row in rows
-                if (row.context or {}).get("record_review_lifecycle", {}).get(
-                    "root_event_id"
-                )
+                if (row.context or {}).get("record_review_lifecycle", {}).get("root_event_id")
                 == str(root_event_id)
             ),
             None,
@@ -536,20 +550,22 @@ class FoundingSituationService:
         sect_id: uuid.UUID,
         root_event_id: uuid.UUID,
     ) -> EventORM | None:
-        return await self._session.scalar(
-            select(EventORM).where(
-                EventORM.sect_id == sect_id,
-                EventORM.event_type.in_(
-                    [
-                        EventType.RECORD_REVIEW_COMPLETED,
-                        EventType.RECORD_REVIEW_BLOCKED,
-                        EventType.RECORD_REVIEW_ABANDONED,
-                    ]
-                ),
-                EventORM.context["record_review_lifecycle"]["root_event_id"].as_string()
-                == str(root_event_id),
+        return (
+            await self._session.scalars(
+                select(EventORM).where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type.in_(
+                        [
+                            EventType.RECORD_REVIEW_COMPLETED,
+                            EventType.RECORD_REVIEW_BLOCKED,
+                            EventType.RECORD_REVIEW_ABANDONED,
+                        ]
+                    ),
+                    EventORM.context["record_review_lifecycle"]["root_event_id"].as_string()
+                    == str(root_event_id),
+                )
             )
-        )
+        ).first()
 
     async def _deferred_response_id(
         self,
@@ -643,18 +659,27 @@ class FoundingSituationService:
                 {
                     "kind": "complete_review",
                     "label": "Complete the review",
-                    "description": "End the review process without verifying either account or closing the dispute.",
+                    "description": (
+                        "End the review process without verifying either account or closing "
+                        "the dispute."
+                    ),
                 },
                 {
                     "kind": "dispute_preserved",
                     "label": "Preserve the dispute and close this thread",
-                    "description": "Keep both accounts unresolved; this does not mean the review process completed.",
+                    "description": (
+                        "Keep both accounts unresolved; this does not mean the review process "
+                        "completed."
+                    ),
                 },
                 {
                     "kind": "abandon_review",
                     "label": "Abandon the review",
-                    "description": "Explicitly end the review process without deciding which account is correct.",
-                }
+                    "description": (
+                        "Explicitly end the review process without deciding which account is "
+                        "correct."
+                    ),
+                },
             ]
             context: dict[str, object] = {
                 "system": "founding_era",
@@ -665,7 +690,8 @@ class FoundingSituationService:
                     "correction waits for review. Neither account has been confirmed."
                 ),
                 "tension": "The record is still incomplete, and the disagreement remains open.",
-                "next_question": "Will the circle close its review while preserving the disagreement?",
+                "next_question": "Will the circle close its review while preserving the "
+                "disagreement?",
                 "response_options": review_response_options,
                 "founding_situation_response_options": review_response_options,
                 "founding_situation_legacy_response_options": [
@@ -683,7 +709,7 @@ class FoundingSituationService:
                         "kind": "invite_them_to_speak",
                         "label": "Open Courtyard Discussion",
                         "description": "Let the circle discuss the practice together.",
-                    }
+                    },
                 ],
                 "founding_situation_root_event_id": str(root_event_id),
                 "founding_situation_review": {
@@ -729,8 +755,14 @@ class FoundingSituationService:
                 "system": "founding_era",
                 "chapter": chapter,
                 "resolution_mode": "founding_scene",
-                "scene": "At dusk, the disciples gather to decide how they will spend their first evening together.",
-                "tension": "The circle has preserved its disagreement and can now turn to the next shared task.",
+                "scene": (
+                    "At dusk, the disciples gather to decide how they will spend their first "
+                    "evening together."
+                ),
+                "tension": (
+                    "The circle has preserved its disagreement and can now turn to the next "
+                    "shared task."
+                ),
                 "next_question": "How will the circle spend its first evening cultivation session?",
                 "response_options": [
                     {
@@ -758,7 +790,9 @@ class FoundingSituationService:
             event_type=EventType.RITUAL,
             severity=0.2,
             context=context,
-            occurred_at=(occurred_at + timedelta(microseconds=1)).astimezone(UTC).replace(tzinfo=None),
+            occurred_at=(occurred_at + timedelta(microseconds=1))
+            .astimezone(UTC)
+            .replace(tzinfo=None),
             simulation_date=simulation_date,
         )
         self._session.add(scene)

@@ -3,14 +3,15 @@
 Revision ID: 2026_09_29_0029
 Revises: 2026_09_29_0028
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_09_29_0029"
-down_revision: Union[str, None] = "2026_09_29_0028"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_29_0028"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -26,7 +27,9 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_skill_modifiers_skill_id ON skill_modifiers (skill_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_skill_modifiers_skill_id ON skill_modifiers (skill_id)"
+    )
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS skill_mutations (
@@ -40,7 +43,9 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_skill_mutations_skill_id ON skill_mutations (skill_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_skill_mutations_skill_id ON skill_mutations (skill_id)"
+    )
     op.execute(
         """
         CREATE TABLE IF NOT EXISTS agent_skill_mutations (
@@ -54,12 +59,16 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_agent_skill_mutations_agent_skill_id ON agent_skill_mutations (agent_skill_id)"
+        "CREATE INDEX IF NOT EXISTS ix_agent_skill_mutations_agent_skill_id ON "
+        "agent_skill_mutations (agent_skill_id)"
     )
     op.execute(
-        "CREATE INDEX IF NOT EXISTS ix_agent_skill_mutations_mutation_id ON agent_skill_mutations (mutation_id)"
+        "CREATE INDEX IF NOT EXISTS ix_agent_skill_mutations_mutation_id ON "
+        "agent_skill_mutations (mutation_id)"
     )
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

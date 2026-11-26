@@ -47,7 +47,7 @@ class MomentumBudget:
     cap: float = 100.0
 
     def __post_init__(self) -> None:
-        self.current = clamp_momentum(self.current)
+        object.__setattr__(self, "current", clamp_momentum(self.current))
 
     def spend(self, amount: float) -> MomentumBudget:
         remaining = clamp_momentum(self.current - amount)

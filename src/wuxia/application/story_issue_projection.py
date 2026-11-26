@@ -1,22 +1,20 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, date, datetime
-from typing import Iterable
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.application.founding_situation_contract import (
-    RecordReviewLifecyclePayload,
     FoundingSituationResponse,
     FoundingSituationRoot,
+    RecordReviewLifecyclePayload,
 )
 from wuxia.application.story_issue_contract import StoryIssueDeclaration
-from wuxia.infrastructure.database.orm.agents import AgentORM
-from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
-from wuxia.domain.events.story_chain_rules import StoryChainStep, StoryChainStepKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.domain.events.story_chain_rules import StoryChainStep
 from wuxia.domain.story_prioritization import (
     CanonicalThreadEvent,
     StoryThread,
@@ -25,13 +23,15 @@ from wuxia.domain.story_prioritization import (
     apply_thread_event,
     relationship_tension_thread_id,
 )
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_issues import (
     StoryIssueParticipantORM,
     StoryIssueThreadEventORM,
     StoryIssueThreadORM,
 )
-from wuxia.infrastructure.database.orm.sects import SectORM
-from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 
 
 class StoryIssueProjectionService:
@@ -54,11 +54,7 @@ class StoryIssueProjectionService:
         for step in steps:
             delta = abs(_int_value(step.payload.get("delta")))
             participant_ids = (step.initiator_agent_id, step.target_agent_id)
-            existing_thread_id = await self._find_relationship_thread(
-                sect_id=sect_id,
-                participant_ids=participant_ids,
-            )
-            thread_id = existing_thread_id or relationship_tension_thread_id(
+            thread_id = relationship_tension_thread_id(
                 sect_id=sect_id,
                 participant_ids=participant_ids,
                 opening_event_id=root_event_id,
@@ -71,11 +67,7 @@ class StoryIssueProjectionService:
                 sect_id=sect_id,
                 thread_id=thread_id,
                 simulation_date=simulation_date,
-                transition=(
-                    StoryThreadTransition.ADVANCE
-                    if existing_thread_id is not None
-                    else StoryThreadTransition.OPEN
-                ),
+                transition=StoryThreadTransition.OPEN,
                 participant_ids=participant_ids,
                 unresolved_consequence_event_id=root_event_id,
             )
@@ -113,6 +105,7 @@ class StoryIssueProjectionService:
                         StoryThreadStatus.OPEN.value,
                         StoryThreadStatus.ACTIVE.value,
                         StoryThreadStatus.ESCALATING.value,
+                        StoryThreadStatus.DORMANT.value,
                     ]
                 ),
             )
@@ -143,6 +136,7 @@ class StoryIssueProjectionService:
         event_id: uuid.UUID,
         sect_id: uuid.UUID,
         occurred_at: datetime,
+        simulation_date: date,
         response: FoundingSituationResponse,
     ) -> uuid.UUID:
         root = await self._session.scalar(
@@ -160,7 +154,10 @@ class StoryIssueProjectionService:
         declaration = FoundingSituationRoot.model_validate(
             (root.context or {}).get("founding_situation")
         )
-        if response.root_event_id != root_event_id or response.situation_key != declaration.situation_key:
+        if (
+            response.root_event_id != root_event_id
+            or response.situation_key != declaration.situation_key
+        ):
             raise ValueError("Founding response does not match the opening situation.")
 
         participant_ids = tuple(
@@ -221,7 +218,9 @@ class StoryIssueProjectionService:
             }:
                 raise ValueError("An open founding review accepts only a review disposition.")
 
-        simulation_date = await self.simulation_date_for_event(sect_id, event_id)
+        event_simulation_date = await self.simulation_date_for_event(sect_id, event_id)
+        if event_simulation_date != simulation_date:
+            raise ValueError("Founding response date must match its canonical event.")
         if thread is None:
             await self._apply(
                 CanonicalThreadEvent(
@@ -292,7 +291,10 @@ class StoryIssueProjectionService:
         )
         if root is None or response is None or request is None:
             raise ValueError("Founding review sources must belong to the same sect.")
-        if root.event_type != EventType.RITUAL or (root.context or {}).get("system") != "founding_era":
+        if (
+            root.event_type != EventType.RITUAL
+            or (root.context or {}).get("system") != "founding_era"
+        ):
             raise ValueError("Record review request requires the canonical founding root.")
         declaration = FoundingSituationRoot.model_validate(
             (root.context or {}).get("founding_situation")
@@ -319,27 +321,30 @@ class StoryIssueProjectionService:
             or lifecycle.request_event_id is not None
             or lifecycle.simulation_date != simulation_date
             or request.simulation_date != simulation_date
-            or deferred_response.simulation_date is None
-            or deferred_response.simulation_date > simulation_date
+            or response.simulation_date is None
+            or response.simulation_date > simulation_date
             or lifecycle.claimant_agent_id != declaration.claimant_agent_id
             or lifecycle.elder_agent_id != declaration.elder_agent_id
         ):
             raise ValueError("Record review event payload does not match its canonical sources.")
 
-        participant_roles = dict(
-            (
+        participant_roles = {
+            agent_id: role
+            for agent_id, role in (
                 await self._session.execute(
                     select(EventParticipantORM.agent_id, EventParticipantORM.role).where(
                         EventParticipantORM.event_id == request_event_id
                     )
                 )
             ).all()
-        )
+        }
         if participant_roles != {
             declaration.claimant_agent_id: EventParticipantRole.INITIATOR,
             declaration.elder_agent_id: EventParticipantRole.TARGET,
         }:
-            raise ValueError("Record review participants must match the declared claimant and elder.")
+            raise ValueError(
+                "Record review participants must match the declared claimant and elder."
+            )
         owned_people = set(
             (
                 await self._session.scalars(
@@ -459,17 +464,22 @@ class StoryIssueProjectionService:
             or declaration.supersedes_thread_id != supersedes_thread_id
         ):
             raise ValueError("Requested transition does not match the canonical declaration.")
-        if unresolved_consequence_event_id is not None and unresolved_consequence_event_id != event_id:
+        if (
+            unresolved_consequence_event_id is not None
+            and unresolved_consequence_event_id != event_id
+        ):
             raise ValueError("An opening consequence must reference its canonical source event.")
         await self._session.scalar(
             select(SectORM.id).where(SectORM.id == sect_id).with_for_update()
         )
         if declaration.target_root_event_id is not None:
             target = await self._session.scalar(
-                select(StoryIssueThreadORM).where(
+                select(StoryIssueThreadORM)
+                .where(
                     StoryIssueThreadORM.id == thread_id,
                     StoryIssueThreadORM.sect_id == sect_id,
-                ).with_for_update()
+                )
+                .with_for_update()
             )
             if target is None or target.root_event_id != declaration.target_root_event_id:
                 raise ValueError("Closure must cite the target thread's original canonical root.")
@@ -489,7 +499,9 @@ class StoryIssueProjectionService:
                     uuid.UUID(artifact["artifact_id"])
                 leader_id = uuid.UUID(context["leader_agent_id"])
             except (ValueError, KeyError, TypeError, AttributeError) as error:
-                raise ValueError("Artifact recovery requires explicit artifact and leader IDs.") from error
+                raise ValueError(
+                    "Artifact recovery requires explicit artifact and leader IDs."
+                ) from error
             initiator = await self._session.scalar(
                 select(EventParticipantORM.agent_id)
                 .join(AgentORM, AgentORM.id == EventParticipantORM.agent_id)
@@ -506,7 +518,10 @@ class StoryIssueProjectionService:
             StoryIssueThreadEventORM, {"thread_id": thread_id, "event_id": event_id}
         )
         if replay is not None:
-            if replay.transition != transition.value or replay.simulation_date != declaration.simulation_date:
+            if (
+                replay.transition != transition.value
+                or replay.simulation_date != declaration.simulation_date
+            ):
                 raise ValueError("Conflicting canonical Story Thread replay.")
             return
         if transition == StoryThreadTransition.SUPERSEDE:
@@ -712,50 +727,6 @@ class StoryIssueProjectionService:
                     round(max(0.0, event_severity) * 100),
                 )
 
-    async def _find_relationship_thread(
-        self,
-        *,
-        sect_id: uuid.UUID,
-        participant_ids: tuple[uuid.UUID, uuid.UUID],
-    ) -> uuid.UUID | None:
-        await self._session.scalar(
-            select(SectORM.id)
-            .where(SectORM.id == sect_id)
-            .with_for_update()
-        )
-        return await self._session.scalar(
-            select(StoryIssueThreadORM.id)
-            .join(
-                StoryIssueParticipantORM,
-                StoryIssueParticipantORM.thread_id == StoryIssueThreadORM.id,
-            )
-            .where(
-                StoryIssueThreadORM.sect_id == sect_id,
-                StoryIssueThreadORM.status.in_(
-                    [
-                        StoryThreadStatus.OPEN.value,
-                        StoryThreadStatus.ACTIVE.value,
-                        StoryThreadStatus.ESCALATING.value,
-                        StoryThreadStatus.DORMANT.value,
-                    ]
-                ),
-                StoryIssueParticipantORM.agent_id.in_(participant_ids),
-            )
-            .group_by(StoryIssueThreadORM.id)
-            .having(func.count(func.distinct(StoryIssueParticipantORM.agent_id)) == 2)
-            .order_by(
-                case(
-                    (StoryIssueThreadORM.status == StoryThreadStatus.ACTIVE.value, 0),
-                    (StoryIssueThreadORM.status == StoryThreadStatus.ESCALATING.value, 1),
-                    (StoryIssueThreadORM.status == StoryThreadStatus.OPEN.value, 2),
-                    else_=3,
-                ),
-                StoryIssueThreadORM.last_advanced_simulation_date.desc(),
-                StoryIssueThreadORM.root_event_id,
-            )
-            .limit(1)
-        )
-
     async def _to_domain(self, row: StoryIssueThreadORM) -> StoryThread:
         participant_ids = tuple(
             (
@@ -788,7 +759,9 @@ def _aware_utc(value: datetime) -> datetime:
 
 
 def _int_value(value: object) -> int:
+    if not isinstance(value, (int, float, str)):
+        return 0
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0

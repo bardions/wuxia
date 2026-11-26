@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import String, cast, select
@@ -13,7 +13,6 @@ from wuxia.application.historical_site_service import HistoricalSiteService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.relationship_service import RelationshipService
 from wuxia.application.story_issue_projection import StoryIssueProjectionService
-from wuxia.application.story_issue_contract import StoryIssueDeclaration
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
     MemoryHook,
@@ -22,17 +21,18 @@ from wuxia.domain.agents.memory_hooks import (
 from wuxia.domain.agents.models import MemoryType, RelationshipType
 from wuxia.domain.agents.relationship_interactions import (
     RelationshipInteractionKind,
-    get_interaction_rule,
 )
 from wuxia.domain.cultivation import calculate_combat_power
 from wuxia.domain.event_sourcing.events import (
     CanonicalDiscoveryEvent,
     EventMetadata,
     ExpeditionResolvedEvent,
+    WorldEvent,
 )
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.expeditions.ruins import (
     CombatantProfile,
+    ExpeditionResolution,
     ExpeditionSectProfile,
     ExpeditionStrategy,
     KnowledgeArtifact,
@@ -44,11 +44,6 @@ from wuxia.domain.expeditions.ruins import (
     resolve_expedition,
 )
 from wuxia.domain.sect.models import SectMasteryKind
-from wuxia.domain.story_prioritization import (
-    POLICY_VERSION,
-    StoryThreadTransition,
-    canonical_source_thread_id,
-)
 from wuxia.domain.sites.lifecycle import SiteLifecycleState, SiteOriginFamily
 from wuxia.domain.sites.source_predicates import (
     SiteArtifactProfile,
@@ -66,6 +61,7 @@ from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.skill_modifiers import SkillModifierORM
 from wuxia.infrastructure.database.orm.skill_mutations import SkillMutationORM
 from wuxia.infrastructure.database.orm.skills import SkillORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
@@ -93,13 +89,19 @@ class ExpeditionResolutionService:
         *,
         limit: int = 20,
         submission_ids: tuple[uuid.UUID, ...] | None = None,
+        sect_id: uuid.UUID | None = None,
+        simulation_date: date | None = None,
     ) -> int:
         if limit <= 0:
             return 0
+        if simulation_date is not None and sect_id is None:
+            raise ValueError("A run simulation_date requires an owning sect_id.")
         statement = select(ExpeditionSubmissionORM).where(
             ExpeditionSubmissionORM.status == "submitted",
             ExpeditionSubmissionORM.resolution_status == "pending",
         )
+        if sect_id is not None:
+            statement = statement.where(ExpeditionSubmissionORM.sect_id == sect_id)
         if submission_ids is not None:
             if not submission_ids:
                 return 0
@@ -123,7 +125,16 @@ class ExpeditionResolutionService:
                 .where(HistoricalSiteORM.id == submission.site_id)
                 .with_for_update()
             )
-            if site is None or not isinstance(site.resolution_profile, dict):
+            if site is None:
+                submission.resolution_blockers = ["site_resolution_profile_missing"]
+                continue
+            if site.visibility_scope == "private" and site.origin_sect_id != submission.sect_id:
+                submission.resolution_blockers = ["private_site_ownership_changed"]
+                continue
+            if site.origin_sect_id != submission.sect_id:
+                submission.resolution_blockers = ["site_profile_visibility_unverified"]
+                continue
+            if not isinstance(site.resolution_profile, dict):
                 submission.resolution_blockers = ["site_resolution_profile_missing"]
                 continue
             if site.lifecycle_state not in {
@@ -132,8 +143,20 @@ class ExpeditionResolutionService:
             }:
                 submission.resolution_blockers = ["site_not_expedition_ready"]
                 continue
-            if site.visibility_scope == "private" and site.origin_sect_id != submission.sect_id:
-                submission.resolution_blockers = ["private_site_ownership_changed"]
+            source = await self._session.scalar(
+                select(WorldEventORM).where(
+                    WorldEventORM.event_id == site.source_event_id,
+                    WorldEventORM.sect_id == submission.sect_id,
+                )
+            )
+            if source is None or source.simulation_date is None:
+                submission.resolution_blockers = ["site_origin_canonical_date_missing"]
+                continue
+            issue_date = simulation_date or await StoryIssueProjectionService(
+                self._session
+            ).latest_committed_simulation_date(submission.sect_id)
+            if source.simulation_date > issue_date:
+                submission.resolution_blockers = ["site_origin_after_simulation_date"]
                 continue
             blockers, profile = await self._build_profiles(submission, site)
             if blockers:
@@ -151,7 +174,13 @@ class ExpeditionResolutionService:
                 mentorship=profile["mentorship"],
                 strategy=ExpeditionStrategy(submission.strategy),
             )
-            await self._materialize(submission, site, resolution, profile)
+            await self._materialize(
+                submission,
+                site,
+                resolution,
+                profile,
+                simulation_date=issue_date,
+            )
             resolved += 1
         await self._session.flush()
         return resolved
@@ -414,7 +443,17 @@ class ExpeditionResolutionService:
             "agent_rows": rows,
         }
 
-    async def _materialize(self, submission, site, resolution, profile) -> None:
+    async def _materialize(
+        self,
+        submission: ExpeditionSubmissionORM,
+        site: HistoricalSiteORM,
+        resolution: ExpeditionResolution,
+        profile: dict[str, Any],
+        *,
+        simulation_date: date | None = None,
+    ) -> None:
+        if site.resolution_profile is None:
+            raise ValueError("Expedition resolution requires a site resolution profile.")
         occurred_at = datetime.now(tz=UTC)
         outcome = resolution.outcome
         artifact_payloads = [
@@ -449,7 +488,6 @@ class ExpeditionResolutionService:
             ): RelationshipInteractionKind.EXPEDITION_SETBACK_GROUPED,
             (False, ExpeditionStrategy.SPLIT): RelationshipInteractionKind.EXPEDITION_SETBACK_SPLIT,
         }[(outcome.success, outcome.strategy)]
-        relationship_rule = get_interaction_rule(interaction_kind)
         relationship_pairs = [
             (source_id, target_id)
             for index, source_id in enumerate(member_ids)
@@ -503,22 +541,7 @@ class ExpeditionResolutionService:
             "bond_cohesion_delta": outcome.bond_cohesion_delta,
             "relationship_impact": {
                 "interaction_kind": interaction_kind.value,
-                "pairs": [
-                    {
-                        "source_agent_id": str(source_id),
-                        "target_agent_id": str(target_id),
-                        "source_delta": relationship_rule.source_delta,
-                        "target_delta": relationship_rule.target_delta,
-                        "projection_event_id": str(
-                            _relationship_projection_event_id(
-                                resolution.resolution_event_id,
-                                source_id,
-                                target_id,
-                            )
-                        ),
-                    }
-                    for source_id, target_id in relationship_pairs
-                ],
+                "pairs": [],
             },
             "artifacts_acquired": artifact_payloads,
             "site_stage_after": outcome.next_stage.value,
@@ -529,23 +552,9 @@ class ExpeditionResolutionService:
             "summary": outcome.chronicle_summary,
         }
         projection = StoryIssueProjectionService(self._session)
-        issue_date = await projection.latest_committed_simulation_date(submission.sect_id)
-        if outcome.success and artifact_payloads:
-            outcome_payload["story_issue"] = StoryIssueDeclaration(
-                schema_version=1,
-                policy_version=POLICY_VERSION,
-                source_family="expedition_discovery",
-                simulation_date=issue_date,
-                thread_id=canonical_source_thread_id(
-                    sect_id=submission.sect_id,
-                    opening_event_id=resolution.resolution_event_id,
-                    source_family="expedition_discovery",
-                ),
-                transition=StoryThreadTransition.OPEN,
-                unresolved_question=(
-                    "What will this discovery mean to the people who recovered it?"
-                ),
-            ).model_dump(mode="json", exclude_none=True)
+        issue_date = simulation_date or await projection.latest_committed_simulation_date(
+            submission.sect_id
+        )
         occurred_event = ExpeditionResolvedEvent(
             meta=EventMetadata(
                 event_id=resolution.resolution_event_id,
@@ -555,47 +564,11 @@ class ExpeditionResolutionService:
                 occurred_at=occurred_at,
                 simulation_date=issue_date,
                 correlation_id=submission.id,
+                causation_id=site.source_event_id,
             ),
             payload=outcome_payload,
         )
-        self._session.add(
-            EventORM(
-                id=resolution.resolution_event_id,
-                sect_id=submission.sect_id,
-                event_type=EventType.EXPEDITION,
-                severity=1.0 if outcome.success else 0.6,
-                context={"source": "expedition_resolution", **outcome_payload},
-                occurred_at=occurred_at,
-                simulation_date=issue_date,
-            )
-        )
-        self._session.add_all(
-            [
-                EventParticipantORM(
-                    event_id=resolution.resolution_event_id,
-                    agent_id=member.agent_id,
-                    role=(
-                        EventParticipantRole.INITIATOR
-                        if member.agent_id == resolution.leader_agent_id
-                        else EventParticipantRole.WITNESS
-                    ),
-                )
-                for member in resolution.roster
-            ]
-        )
-
-        issue_source = outcome_payload.get("story_issue")
-        if isinstance(issue_source, dict):
-            await self._session.flush()
-            await StoryIssueProjectionService(self._session).apply_explicit_transition(
-                thread_id=uuid.UUID(str(issue_source["thread_id"])),
-                event_id=resolution.resolution_event_id,
-                sect_id=submission.sect_id,
-                transition=StoryThreadTransition(str(issue_source["transition"])),
-                unresolved_question=str(issue_source["unresolved_question"]),
-            )
-
-        world_events = [occurred_event]
+        world_events: list[WorldEvent] = [occurred_event]
         if resolution.discovery_event_id is not None:
             discovery_payload = {
                 "source_event_id": str(resolution.resolution_event_id),
@@ -647,15 +620,6 @@ class ExpeditionResolutionService:
                 ]
             )
 
-        await self._event_store.append_many_in_session(self._session, world_events)
-        if outcome.success:
-            await HistoricalSiteService(self._session).evolve(
-                site_id=site.id,
-                source_event_id=resolution.resolution_event_id,
-                family=SiteOriginFamily(site.origin_family),
-                target_state=SiteLifecycleState.RECOVERED,
-                reason="A successful expedition recorded recovery of the existing site.",
-            )
         agents_by_id = {agent.id: agent for agent in profile["agent_rows"]}
         for source_id, target_id in relationship_pairs:
             relationship_result = await self._relationships.apply_interaction(
@@ -677,6 +641,32 @@ class ExpeditionResolutionService:
                     "outcome": "success" if outcome.success else "setback",
                 },
             )
+            relationship_event = await self._session.get(EventORM, relationship_result.event_id)
+            relationship_context = (
+                relationship_event.context
+                if relationship_event is not None and isinstance(relationship_event.context, dict)
+                else {}
+            )
+            source_change = relationship_context.get("source")
+            target_change = relationship_context.get("target")
+            if isinstance(source_change, dict) and isinstance(target_change, dict):
+                outcome_payload["relationship_impact"]["pairs"].append(
+                    {
+                        "event_id": str(relationship_result.event_id),
+                        "source_agent_id": str(source_id),
+                        "target_agent_id": str(target_id),
+                        "source_delta": source_change.get("delta"),
+                        "target_delta": target_change.get("delta"),
+                        "source_score_before": source_change.get("score_before"),
+                        "source_score_after": source_change.get("score_after"),
+                        "source_type_before": source_change.get("type_before"),
+                        "source_type_after": source_change.get("type_after"),
+                        "target_score_before": target_change.get("score_before"),
+                        "target_score_after": target_change.get("score_after"),
+                        "target_type_before": target_change.get("type_before"),
+                        "target_type_after": target_change.get("type_after"),
+                    }
+                )
             opportunities = [
                 {
                     "source_agent_id": str(item.source_agent_id),
@@ -695,6 +685,42 @@ class ExpeditionResolutionService:
                     specialization=profile["sect"].specialization,
                     agent_names={agent_id: agent.name for agent_id, agent in agents_by_id.items()},
                 )
+            )
+
+        self._session.add(
+            EventORM(
+                id=resolution.resolution_event_id,
+                sect_id=submission.sect_id,
+                event_type=EventType.EXPEDITION,
+                severity=1.0 if outcome.success else 0.6,
+                context={"source": "expedition_resolution", **outcome_payload},
+                occurred_at=occurred_at,
+                simulation_date=issue_date,
+            )
+        )
+        self._session.add_all(
+            [
+                EventParticipantORM(
+                    event_id=resolution.resolution_event_id,
+                    agent_id=member.agent_id,
+                    role=(
+                        EventParticipantRole.INITIATOR
+                        if member.agent_id == resolution.leader_agent_id
+                        else EventParticipantRole.WITNESS
+                    ),
+                )
+                for member in resolution.roster
+            ]
+        )
+        await self._session.flush()
+        await self._event_store.append_many_in_session(self._session, world_events)
+        if outcome.success:
+            await HistoricalSiteService(self._session).evolve(
+                site_id=site.id,
+                source_event_id=resolution.resolution_event_id,
+                family=SiteOriginFamily(site.origin_family),
+                target_state=SiteLifecycleState.RECOVERED,
+                reason="A successful expedition recorded recovery of the existing site.",
             )
 
         memory_category = MemoryCategory.PROMOTION if outcome.success else MemoryCategory.DEFEAT

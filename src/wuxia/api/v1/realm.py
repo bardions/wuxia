@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Header
 from pydantic import BaseModel, ConfigDict
@@ -80,9 +80,9 @@ class SeasonalSnapshotRead(BaseModel):
     simulation_day: int
     year: int
     season: str
-    sect_records: list
-    landmark_influence_maps: list
-    major_milestone_headlines: list
+    sect_records: list[object]
+    landmark_influence_maps: list[object]
+    major_milestone_headlines: list[object]
     realm_chronicle: str
     created_at: datetime
 
@@ -102,6 +102,7 @@ class RivalSectRelationRead(BaseModel):
     competition_focus: float
     martial_pressure: float
     last_contact_at: datetime | None = None
+    latest_event_simulation_date: date | None = None
     latest_event_headline: str | None = None
     latest_event_summary: str | None = None
 
@@ -291,7 +292,10 @@ async def propose_diplomatic_treaty(
             "treaty_kind": treaty.kind.value,
             "target_sect_id": str(payload.target_sect_id),
             "target_sect_name": target.name,
-            "summary": f"{initiator.name if initiator else 'The sect'} proposed a {treaty.kind.value} to {target.name}.",
+            "summary": (
+                f"{initiator.name if initiator else 'The sect'} "
+                f"proposed a {treaty.kind.value} to {target.name}."
+            ),
         },
         occurred_at=now,
     )
@@ -428,7 +432,7 @@ async def list_archive_snapshots(
 async def get_archive_epoch_summary(
     session: DB,
     principal: CurrentPrincipal,
-) -> dict:
+) -> dict[str, object]:
     rows = (
         (
             await session.execute(
@@ -487,6 +491,7 @@ async def list_rivals(
     auth_service: AuthSvc,
     sect_id: uuid.UUID | None = None,
 ) -> list[RivalSectRelationRead]:
+    active_sect_id: uuid.UUID | None
     if sect_id is not None:
         await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
         active_sect_id = sect_id
@@ -517,8 +522,7 @@ async def list_rivals(
                 martial_pressure=0.3,
                 latest_event_headline="Envoys dispatched along the river route",
                 latest_event_summary=(
-                    'The Pavilion seeks stable trade accords to protect its trade'
-                    ' barges.'
+                    "The Pavilion seeks stable trade accords to protect its trade barges."
                 ),
             ),
             RivalSectRelationRead(
@@ -535,8 +539,7 @@ async def list_rivals(
                 martial_pressure=0.75,
                 latest_event_headline="Patrols fortified at Whispering Gorge",
                 latest_event_summary=(
-                    'Iron Lotus disciples monitor frontier passes with sharpened '
-                    'spears.'
+                    "Iron Lotus disciples monitor frontier passes with sharpened spears."
                 ),
             ),
             RivalSectRelationRead(
@@ -553,8 +556,7 @@ async def list_rivals(
                 martial_pressure=0.85,
                 latest_event_headline="Hostile scouts sighted near ancient boundary stones",
                 latest_event_summary=(
-                    'Disciples report clashes over territory bordering the northe'
-                    'rn passes.'
+                    "Disciples report clashes over territory bordering the northern passes."
                 ),
             ),
         ]
@@ -576,15 +578,19 @@ async def list_rivals(
             await session.execute(
                 select(RivalSectDailyEventORM)
                 .where(RivalSectDailyEventORM.rival_sect_id == rival.id)
-                .order_by(RivalSectDailyEventORM.occurred_at.desc())
+                .order_by(
+                    RivalSectDailyEventORM.simulation_date.desc().nulls_last(),
+                    RivalSectDailyEventORM.id.desc(),
+                )
                 .limit(1)
             )
         ).scalar_one_or_none()
 
+        disposition_value = getattr(rel, "disposition", "neutral")
         disposition = (
-            rel.disposition.value
-            if hasattr(getattr(rel, "disposition", None), "value")
-            else str(getattr(rel, "disposition", "neutral"))
+            disposition_value.value
+            if hasattr(disposition_value, "value")
+            else str(disposition_value)
         )
         relation_score = getattr(rel, "relation_score", 0)
         trust_score = getattr(rel, "trust_score", 0)
@@ -606,6 +612,7 @@ async def list_rivals(
                 competition_focus=competition_focus,
                 martial_pressure=getattr(rival, "martial_pressure", 0.5),
                 last_contact_at=getattr(rel, "last_contact_at", None),
+                latest_event_simulation_date=getattr(latest_evt, "simulation_date", None),
                 latest_event_headline=getattr(latest_evt, "headline", None),
                 latest_event_summary=getattr(latest_evt, "summary", None),
             )
@@ -621,6 +628,7 @@ async def list_world_feed(
     sect_id: uuid.UUID | None = None,
     limit: int = 20,
 ) -> list[WorldFeedItemRead]:
+    active_sect_id: uuid.UUID | None
     if sect_id is not None:
         await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
         active_sect_id = sect_id

@@ -4,14 +4,15 @@ Revision ID: 2026_09_02_0004
 Revises: 2026_09_02_0003
 Create Date: 2026-09-02 05:00:00.000000
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_09_02_0004"
-down_revision: Union[str, None] = "2026_09_02_0003"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_02_0003"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -52,7 +53,9 @@ def upgrade() -> None:
             story_hook VARCHAR(240) NOT NULL,
             occurred_at TIMESTAMPTZ NOT NULL,
             CONSTRAINT ck_relationship_changes_no_self CHECK (source_agent_id <> target_agent_id),
-            CONSTRAINT ck_relationship_changes_score_before CHECK (score_before BETWEEN -100 AND 100),
+            CONSTRAINT ck_relationship_changes_score_before CHECK (
+                score_before BETWEEN -100 AND 100
+            ),
             CONSTRAINT ck_relationship_changes_score_after CHECK (score_after BETWEEN -100 AND 100)
         );
         """
@@ -98,12 +101,29 @@ def upgrade() -> None:
             ON relationships (source_agent_id, target_agent_id);
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_relationship_changes_sect_id ON relationship_changes (sect_id);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_relationship_changes_source_agent_id ON relationship_changes (source_agent_id);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_relationship_changes_target_agent_id ON relationship_changes (target_agent_id);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_relationship_changes_event_id ON relationship_changes (relationship_event_id);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_relationship_changes_occurred_at ON relationship_changes (occurred_at DESC);")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_relationship_changes_sect_id ON "
+        "relationship_changes (sect_id);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_relationship_changes_source_agent_id ON "
+        "relationship_changes (source_agent_id);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_relationship_changes_target_agent_id ON "
+        "relationship_changes (target_agent_id);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_relationship_changes_event_id ON "
+        "relationship_changes (relationship_event_id);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_relationship_changes_occurred_at ON "
+        "relationship_changes (occurred_at DESC);"
+    )
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

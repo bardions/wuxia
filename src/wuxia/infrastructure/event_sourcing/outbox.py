@@ -84,7 +84,7 @@ class EventOutbox:
                 .limit(limit)
                 .with_for_update(skip_locked=True)
             )
-            rows = (await session.execute(stmt)).scalars().all()
+            rows = list((await session.execute(stmt)).scalars().all())
             for row in rows:
                 row.status = "processing"
                 row.leased_by = lease_owner
@@ -235,7 +235,6 @@ class EventOutbox:
                 "simulation_date": event.meta.simulation_date.isoformat()
                 if event.meta.simulation_date
                 else None,
-                "stream_id": str(event.meta.stream_id),
                 "stream_version": event.meta.stream_version,
             },
             status="pending",

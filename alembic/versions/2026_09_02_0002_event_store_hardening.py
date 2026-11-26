@@ -4,14 +4,15 @@ Revision ID: 2026_09_02_0002
 Revises: 2026_09_02_0001
 Create Date: 2026-09-02 00:30:00.000000
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_09_02_0002"
-down_revision: Union[str, None] = "2026_09_02_0001"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_09_02_0001"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -38,7 +39,9 @@ def upgrade() -> None:
     op.execute("CREATE INDEX IF NOT EXISTS ix_world_events_kind ON world_events (kind);")
     op.execute("CREATE INDEX IF NOT EXISTS ix_world_events_actor_id ON world_events (actor_id);")
     op.execute("CREATE INDEX IF NOT EXISTS ix_world_events_sect_id ON world_events (sect_id);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_world_events_occurred_at ON world_events (occurred_at);")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_world_events_occurred_at ON world_events (occurred_at);"
+    )
 
     op.execute(
         """
@@ -61,22 +64,43 @@ def upgrade() -> None:
         """
     )
     op.execute("ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(160);")
-    op.execute("ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS max_retries INTEGER NOT NULL DEFAULT 10;")
+    op.execute(
+        "ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS max_retries INTEGER NOT NULL DEFAULT 10;"
+    )
     op.execute("ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ NULL;")
-    op.execute("ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS dead_lettered_at TIMESTAMPTZ NULL;")
+    op.execute(
+        "ALTER TABLE event_outbox ADD COLUMN IF NOT EXISTS dead_lettered_at TIMESTAMPTZ NULL;"
+    )
 
-    op.execute("UPDATE event_outbox SET idempotency_key = event_id::text WHERE idempotency_key IS NULL;")
+    op.execute(
+        "UPDATE event_outbox SET idempotency_key = event_id::text WHERE idempotency_key IS NULL;"
+    )
     op.execute("ALTER TABLE event_outbox ALTER COLUMN idempotency_key SET NOT NULL;")
 
     op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_event_id ON event_outbox (event_id);")
     op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_kind ON event_outbox (kind);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_idempotency_key ON event_outbox (idempotency_key);")
-    op.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_event_outbox_idempotency_key ON event_outbox (idempotency_key);")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_idempotency_key ON event_outbox "
+        "(idempotency_key);"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_event_outbox_idempotency_key ON event_outbox "
+        "(idempotency_key);"
+    )
     op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_status ON event_outbox (status);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_created_at ON event_outbox (created_at);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_next_retry_at ON event_outbox (next_retry_at);")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_event_outbox_retry_scan ON event_outbox (status, next_retry_at);")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_created_at ON event_outbox (created_at);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_next_retry_at ON event_outbox (next_retry_at);"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_event_outbox_retry_scan ON event_outbox (status, "
+        "next_retry_at);"
+    )
 
 
 def downgrade() -> None:
-    raise NotImplementedError("Forward-only migration. Restore via backup/PITR or a corrective forward migration.")
+    raise NotImplementedError(
+        "Forward-only migration. Restore via backup/PITR or a corrective forward migration."
+    )

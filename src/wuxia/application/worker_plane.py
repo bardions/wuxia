@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TypeVar
@@ -16,27 +16,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.application.archive_service import ArchiveService
 from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
-from wuxia.application.expedition_resolution_service import ExpeditionResolutionService
 from wuxia.application.historical_site_projection import (
     process_pending_archive_fire_projections,
     process_pending_site_origin_projections,
 )
 from wuxia.application.sect_evolution_service import SectEvolutionScoringService
 from wuxia.application.simulation_service import DailySimulationWorker
-from wuxia.application.site_origin_producer import SiteOriginEventProducer
 from wuxia.application.treaty_lifecycle import fulfill_due_treaties
 from wuxia.domain.archive.snapshot import Season
 from wuxia.domain.events.models import EventType
-from wuxia.domain.sect.models import SectMasteryKind, SectTier
+from wuxia.domain.sect.models import SectTier
 from wuxia.domain.sect.npc_cycles import NpcDecisionKind, derive_npc_daily_decision
 from wuxia.domain.sect.rival_sects import RivalSect, RivalSectEventType
-from wuxia.domain.sites.lifecycle import SiteOriginFamily
-from wuxia.domain.sites.source_predicates import (
-    SiteArtifactProfile,
-    SiteDangerTier,
-    SiteResolutionProfile,
-    VisibilityScope,
-)
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.realm_history import NpcSectDecisionORM
 from wuxia.infrastructure.database.orm.rival_sects import (
@@ -76,7 +67,6 @@ class WorkerTickResult:
     completion_items_processed: int = 0
     action_lifecycles_completed: int = 0
     treaty_lifecycles_completed: int = 0
-    expeditions_resolved: int = 0
     stale_outbox_requeued: int = 0
     snapshots_generated: int = 0
     failures: int = 0
@@ -90,7 +80,6 @@ class WorkerTickResult:
                 self.completion_items_processed > 0,
                 self.action_lifecycles_completed > 0,
                 self.treaty_lifecycles_completed > 0,
-                self.expeditions_resolved > 0,
                 self.stale_outbox_requeued > 0,
                 self.snapshots_generated > 0,
             ]
@@ -159,7 +148,10 @@ class WorkerPlane:
         batch_limit = limit if limit is not None else self._config.finalize_limit
 
         async def _finalize(session: AsyncSession) -> int:
-            worker = DailySimulationWorker(session)
+            worker = DailySimulationWorker(
+                session,
+                resolve_expeditions=self._config.alpha_history_layer_enabled,
+            )
             finalized_count = 0
             for _ in range(max(1, batch_limit)):
                 run = await worker.claim_next(
@@ -234,57 +226,6 @@ class WorkerPlane:
             )
             completed = await repository.complete_due(now=now, limit=batch_limit)
             await self._record_research_evidence_for_due_rows(session, due_rows)
-            if not self._config.alpha_history_layer_enabled:
-                return completed
-            producer = SiteOriginEventProducer(session)
-            for row in due_rows:
-                payload = row.response_payload or {}
-                action = str(payload.get("action", ""))
-                if action not in {"expedition", "split_expedition", "grouped_expedition"}:
-                    continue
-                resolution_event_id = row.resolution_event_id or payload.get("event_id")
-                if resolution_event_id is None:
-                    continue
-                source_event_id = uuid.UUID(str(resolution_event_id))
-                site_id = uuid.uuid5(source_event_id, "verified-frontier-ruin-v1")
-                profile = SiteResolutionProfile(
-                    site_name="Frontier Archive Ruin",
-                    danger_tier=SiteDangerTier.MORTAL,
-                    primary_affinity=SectMasteryKind.SCHOLAR.value,
-                    base_required_power=1.0,
-                    discovered_at=row.expected_return_at,
-                    artifacts=(
-                        SiteArtifactProfile(
-                            id=uuid.uuid5(site_id, "archive-fragment"),
-                            name="Weathered Archive Fragment",
-                            mastery_affinity=SectMasteryKind.SCHOLAR.value,
-                            prestige_value=5.0,
-                            lore_summary="A fragment recovered from a surveyed frontier archive.",
-                        ),
-                    ),
-                    investigation_progress=100.0,
-                )
-                await producer.record_source_outcome(
-                    family=SiteOriginFamily.DISCOVERY,
-                    actor_id=row.player_id,
-                    sect_id=row.sect_id,
-                    idempotency_key=f"sect-action:{row.id}",
-                    subject_id=source_event_id,
-                    region_id=uuid.uuid5(
-                        uuid.NAMESPACE_URL,
-                        f"wuxia:sect-frontier-region-v1:{row.sect_id}",
-                    ),
-                    visibility_scope=VisibilityScope.PRIVATE,
-                    public_exposure=False,
-                    source_facts={
-                        "verification_state": "verified",
-                        "discovery_kind": "expedition_survey",
-                        "site_state": "ruined",
-                        "action_event_id": str(source_event_id),
-                        "resolution_profile": profile.to_payload(),
-                    },
-                    occurred_at=row.expected_return_at,
-                )
             return completed
 
         completed = await self._with_advisory_lock("worker:action-lifecycle", _complete)
@@ -299,22 +240,10 @@ class WorkerPlane:
         completed = await self._with_advisory_lock("worker:treaty-lifecycle", _fulfill)
         return int(completed or 0)
 
-    async def run_expedition_resolution_once(self, *, limit: int | None = None) -> int:
-        if not self._config.alpha_history_layer_enabled:
-            return 0
-        batch_limit = limit if limit is not None else self._config.completion_limit
-
-        async def _resolve(session: AsyncSession) -> int:
-            service = ExpeditionResolutionService(session)
-            return await service.resolve_pending(limit=batch_limit)
-
-        resolved = await self._with_advisory_lock("worker:expedition-resolution", _resolve)
-        return int(resolved or 0)
-
     @staticmethod
     async def _record_research_evidence_for_due_rows(
         session: AsyncSession,
-        due_rows: list[SectActionIdempotencyORM],
+        due_rows: Sequence[SectActionIdempotencyORM],
     ) -> None:
         evidence_service = SectEvolutionScoringService()
         for row in due_rows:
@@ -546,12 +475,6 @@ class WorkerPlane:
         except Exception:  # noqa: BLE001
             result.failures += 1
             self._logger.exception("worker treaty lifecycle loop failed")
-
-        try:
-            result.expeditions_resolved = await self.run_expedition_resolution_once()
-        except Exception:  # noqa: BLE001
-            result.failures += 1
-            self._logger.exception("worker expedition resolution loop failed")
 
         try:
             if await self.run_archive_snapshot_if_due():

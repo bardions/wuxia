@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # What an agent can choose to do
@@ -53,7 +54,7 @@ class Action:
     sect_id: uuid.UUID
     action_type: ActionType
     target_id: uuid.UUID | None  # target agent / building / skill
-    parameters: dict  # action-specific payload (e.g. qi_amount)
+    parameters: dict[str, Any]  # action-specific payload (e.g. qi_amount)
     decided_at: datetime
     score: float  # the score that made this action win
 
@@ -89,7 +90,7 @@ def _action(
     score: float,
     *,
     target_id: uuid.UUID | None = None,
-    parameters: dict | None = None,
+    parameters: dict[str, Any] | None = None,
 ) -> Action:
     return Action(
         id=uuid.uuid4(),

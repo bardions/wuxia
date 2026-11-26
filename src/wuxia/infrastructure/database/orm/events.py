@@ -2,24 +2,38 @@
 
 import uuid
 from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Date, Float, ForeignKey, Integer
+from sqlalchemy import Date, Float, ForeignKey, Index, Integer
 from sqlalchemy import Enum as PgEnum
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.base import Base
+from wuxia.infrastructure.database.orm.types import UTCNaiveDateTime
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.agents import AgentORM
+    from wuxia.infrastructure.database.orm.memories import MemoryORM
+    from wuxia.infrastructure.database.orm.sects import SectORM
+    from wuxia.infrastructure.database.orm.stories import StoryORM
 
 
 class EventORM(Base):
     __tablename__ = "events"
+    __table_args__ = (
+        Index("ix_events_simulation_date", "sect_id", "simulation_date"),
+        Index(
+            "ix_events_canonical_chronology", "sect_id", "simulation_date", "stream_version", "id"
+        ),
+        Index("ix_events_source_chronology", "sect_id", "simulation_date", "id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     sect_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    stream_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     event_type: Mapped[EventType] = mapped_column(
         PgEnum(
             EventType,
@@ -30,10 +44,10 @@ class EventORM(Base):
         nullable=False,
     )
     severity: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    occurred_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    occurred_at: Mapped[datetime] = mapped_column(UTCNaiveDateTime(), nullable=False, index=True)
     stream_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    simulation_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     stream_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     story_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -41,8 +55,8 @@ class EventORM(Base):
         nullable=True,
     )
 
-    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="events")  # noqa: F821
-    story: Mapped["StoryORM | None"] = relationship(  # noqa: F821
+    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="events")
+    story: Mapped["StoryORM | None"] = relationship(
         "StoryORM",
         foreign_keys=[story_id],
         uselist=False,
@@ -50,7 +64,7 @@ class EventORM(Base):
     participants: Mapped[list["EventParticipantORM"]] = relationship(
         "EventParticipantORM", back_populates="event", cascade="all, delete-orphan"
     )
-    memories: Mapped[list["MemoryORM"]] = relationship(  # noqa: F821
+    memories: Mapped[list["MemoryORM"]] = relationship(
         "MemoryORM", back_populates="event"
     )
 
@@ -84,4 +98,4 @@ class EventParticipantORM(Base):
     )
 
     event: Mapped[EventORM] = relationship("EventORM", back_populates="participants")
-    agent: Mapped["AgentORM"] = relationship("AgentORM", back_populates="event_participations")  # noqa: F821
+    agent: Mapped["AgentORM"] = relationship("AgentORM", back_populates="event_participations")

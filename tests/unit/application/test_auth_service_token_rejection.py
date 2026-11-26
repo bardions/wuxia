@@ -37,7 +37,6 @@ class _AuthSessionStub:
 
 @pytest.mark.asyncio
 async def test_authenticate_access_token_rejects_inactive_user() -> None:
-    now = datetime.now(tz=UTC)
     user_id = uuid.uuid4()
     player_id = uuid.uuid4()
     session_id = uuid.uuid4()

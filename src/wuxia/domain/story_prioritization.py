@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Sequence
-
 
 POLICY_VERSION = "story-issue-v1"
 MAX_CANDIDATES = 500
@@ -108,7 +107,9 @@ def apply_thread_event(
         if not event.participant_ids:
             raise ValueError("An opening Story Thread requires an affected participant.")
         if not event.unresolved_question and event.unresolved_consequence_event_id is None:
-            raise ValueError("An opening Story Thread requires an unresolved question or consequence.")
+            raise ValueError(
+                "An opening Story Thread requires an unresolved question or consequence."
+            )
         if (
             event.unresolved_consequence_event_id is not None
             and event.unresolved_consequence_event_id != event.event_id
@@ -146,7 +147,9 @@ def apply_thread_event(
         status = StoryThreadStatus.RESOLVED
     elif event.transition == StoryThreadTransition.SUPERSEDE:
         if event.supersedes_thread_id is None or event.supersedes_thread_id == event.thread_id:
-            raise ValueError("Superseding a Story Thread requires a different replacement thread ID.")
+            raise ValueError(
+                "Superseding a Story Thread requires a different replacement thread ID."
+            )
         status = StoryThreadStatus.SUPERSEDED
     else:
         raise ValueError("Unsupported Story Thread transition.")

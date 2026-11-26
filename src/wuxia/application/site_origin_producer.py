@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
+    EventKind,
     EventMetadata,
     MigrationSettledEvent,
     MigrationSiteOriginEvent,
@@ -43,6 +44,12 @@ _ORIGIN_EVENT_CLASSES = {
     SiteOriginFamily.COLLAPSE: SectCollapseSiteOriginEvent,
     SiteOriginFamily.WAR: WarSiteOriginEvent,
     SiteOriginFamily.MIGRATION: MigrationSiteOriginEvent,
+}
+_ORIGIN_EVENT_KINDS = {
+    SiteOriginFamily.DISCOVERY: EventKind.SITE_ORIGIN_DISCOVERY,
+    SiteOriginFamily.COLLAPSE: EventKind.SITE_ORIGIN_COLLAPSE,
+    SiteOriginFamily.WAR: EventKind.SITE_ORIGIN_WAR,
+    SiteOriginFamily.MIGRATION: EventKind.SITE_ORIGIN_MIGRATION,
 }
 _SOURCE_EVENT_CLASSES = {
     SiteOriginFamily.DISCOVERY: VerifiedDiscoveryEvent,
@@ -109,7 +116,7 @@ class SiteOriginEventProducer:
         decision = SiteLifecycle.evaluate_origin(
             SiteOriginFacts(
                 source_event_id=uuid.UUID(int=0),
-                source_event_kind=_ORIGIN_EVENT_CLASSES[family].kind.value,
+                source_event_kind=_ORIGIN_EVENT_KINDS[family].value,
                 family=family,
                 subject_id=subject_id,
                 region_id=region_id,
@@ -157,7 +164,7 @@ class SiteOriginEventProducer:
         if origin_sect_id != source.sect_id:
             return None
 
-        origin_kind = _ORIGIN_EVENT_CLASSES[family].kind.value
+        origin_kind = _ORIGIN_EVENT_KINDS[family].value
         facts = SiteOriginFacts(
             source_event_id=source.event_id,
             source_event_kind=origin_kind,

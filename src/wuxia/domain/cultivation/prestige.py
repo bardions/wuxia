@@ -155,7 +155,9 @@ def calculate_sect_prestige_multiplier(
     disciple_realms: list[CultivationRealmTier | int | str] | None = None,
 ) -> float:
     """
-    SectPrestigeMultiplier = 1.0 + 0.05 * Realm_Master + 0.03 * AvgRealm_Elders + 0.01 * AvgRealm_Disciples
+    SectPrestigeMultiplier = (
+        1.0 + 0.05 * Realm_Master + 0.03 * AvgRealm_Elders + 0.01 * AvgRealm_Disciples
+    )
     """
     master_spec = get_realm_spec(master_realm)
     master_tier = float(int(master_spec.tier))

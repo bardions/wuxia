@@ -152,6 +152,37 @@ async def test_generation_sends_the_voice_and_enforces_its_bans(
 
 
 @pytest.mark.asyncio
+async def test_generation_reports_missing_token_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def create(**kwargs):
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="The clan met at the gate."))],
+            usage=None,
+        )
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(storyteller, "_get_client", lambda: client)
+
+    with pytest.raises(StorytellerError, match="did not include token usage"):
+        await generate_daily_chronicle(ChronicleRequest(events=[_event()]))
+
+    rival_event = RivalSectDailyEvent(
+        id=uuid.UUID(int=1),
+        player_sect_id=uuid.UUID(int=2),
+        rival_sect_id=uuid.UUID(int=3),
+        event_type="espionage",  # type: ignore[arg-type]
+        severity=0.7,
+        headline="A scout was caught",
+        summary="Nothing more.",
+        occurred_at=datetime(2026, 9, 2, tzinfo=UTC),
+        payload={},
+    )
+    with pytest.raises(StorytellerError, match="did not include token usage"):
+        await storyteller.generate_rival_sect_chronicle(
+            RivalSectChronicleRequest(sect_name="A", rival_sect_name="B", events=[rival_event])
+        )
+
+
+@pytest.mark.asyncio
 async def test_pipeline_passes_the_voice_and_falls_back_on_a_banned_phrase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

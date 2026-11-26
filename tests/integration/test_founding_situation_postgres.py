@@ -12,12 +12,11 @@ from wuxia.application.auth_service import AuthService
 from wuxia.application.founding_situation_contract import FoundingSituationResponse
 from wuxia.application.founding_situation_service import FoundingSituationService
 from wuxia.application.story_issue_service import get_story_issue_snapshot
-from wuxia.core.exceptions import DomainError, RequestIdempotencyConflictError
 from wuxia.core.config import settings
+from wuxia.core.exceptions import DomainError, RequestIdempotencyConflictError
 from wuxia.domain.event_sourcing.events import EventKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.story_prioritization import StoryThreadStatus
-from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.sects import SectORM
@@ -85,15 +84,16 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     created_at=now,
                     generation_version=2,
                 )
-                await auth._record_foundation_scene(sect_id=sect_id, occurred_at=now)
+                await auth._record_foundation_scene(
+                    sect_id=sect_id,
+                    occurred_at=now,
+                    simulation_date=now.date(),
+                )
                 roots = (
-                    await session.scalars(
-                        select(EventORM).where(EventORM.sect_id == sect_id)
-                    )
+                    await session.scalars(select(EventORM).where(EventORM.sect_id == sect_id))
                 ).all()
                 root = next(
-                    event for event in roots
-                    if (event.context or {}).get("founding_situation")
+                    event for event in roots if (event.context or {}).get("founding_situation")
                 )
                 foreign_player_id = uuid.uuid4()
                 foreign_sect_id = uuid.uuid4()
@@ -164,6 +164,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     severity=0.1,
                     context={"system": "relationship"},
                     occurred_at=now,
+                    simulation_date=now.date(),
                 )
                 session.add(ineligible_root)
                 await session.flush()
@@ -192,6 +193,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     severity=0.1,
                     context={"system": "founding_era"},
                     occurred_at=now,
+                    simulation_date=now.date(),
                 )
                 session.add(malformed_root)
                 await session.flush()
@@ -317,7 +319,10 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                 assert completed_world_event.simulation_date == root.simulation_date
                 assert completed_outbox is not None
                 assert completed_outbox.kind == EventKind.RECORD_REVIEW_COMPLETED.value
-                assert completed_outbox.metadata_json["simulation_date"] == root.simulation_date.isoformat()
+                assert (
+                    completed_outbox.metadata_json["simulation_date"]
+                    == root.simulation_date.isoformat()
+                )
 
                 dispute_result = await service.record_response(
                     actor_id=player_id,
@@ -341,7 +346,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     ),
                     idempotency_key="founding-dispute-preserved-001",
                 )
-                assert dispute_replay["event_id"] == dispute_result["event_id"]
+                assert str(dispute_replay["event_id"]) == str(dispute_result["event_id"])
                 dispute_event = await session.get(
                     EventORM, uuid.UUID(str(dispute_result["event_id"]))
                 )
@@ -360,6 +365,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     severity=root.severity,
                     context=dict(root.context),
                     occurred_at=now.replace(microsecond=min(now.microsecond + 2, 999999)),
+                    simulation_date=root.simulation_date,
                 )
                 session.add(second_root)
                 await session.flush()
@@ -414,7 +420,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     response_kind="complete_review",
                     review_disposition="dispute_preserved",
                 )
-                with pytest.raises(ValueError, match="terminal founding review"):
+                with pytest.raises(DomainError, match="committed deferred response"):
                     await service.record_response(
                         actor_id=player_id,
                         sect_id=sect_id,
@@ -434,6 +440,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     severity=root.severity,
                     context=dict(root.context),
                     occurred_at=now.replace(microsecond=min(now.microsecond + 3, 999999)),
+                    simulation_date=root.simulation_date,
                 )
                 session.add(rollback_root)
                 await session.flush()
@@ -484,23 +491,24 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                 assert await session.get(EventORM, response_event_id) is None
                 assert await session.get(StoryIssueThreadORM, thread_id) is None
                 all_events = (
-                    await session.scalars(
-                        select(EventORM).where(EventORM.sect_id == sect_id)
-                    )
+                    await session.scalars(select(EventORM).where(EventORM.sect_id == sect_id))
                 ).all()
                 assert not any(
                     (event.context or {}).get("source_event_id") == str(response_event_id)
                     for event in all_events
                 )
-                assert list(
-                    (
-                        await session.scalars(
-                            select(StoryIssueThreadEventORM).where(
-                                StoryIssueThreadEventORM.thread_id == thread_id
+                assert (
+                    list(
+                        (
+                            await session.scalars(
+                                select(StoryIssueThreadEventORM).where(
+                                    StoryIssueThreadEventORM.thread_id == thread_id
+                                )
                             )
-                        )
-                    ).all()
-                ) == []
+                        ).all()
+                    )
+                    == []
+                )
 
                 retried_result = await service.record_response(
                     actor_id=player_id,
@@ -511,16 +519,17 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                 assert str(retried_result["event_id"]) == str(response_event_id)
                 assert await session.get(EventORM, response_event_id) is not None
                 all_events = (
-                    await session.scalars(
-                        select(EventORM).where(EventORM.sect_id == sect_id)
-                    )
+                    await session.scalars(select(EventORM).where(EventORM.sect_id == sect_id))
                 ).all()
                 linked_scenes = [
-                    event for event in all_events
+                    event
+                    for event in all_events
                     if (event.context or {}).get("source_event_id") == str(response_event_id)
                 ]
                 assert len(linked_scenes) == 1
-                assert linked_scenes[0].context["founding_situation_root_event_id"] == str(rollback_root.id)
+                assert linked_scenes[0].context["founding_situation_root_event_id"] == str(
+                    rollback_root.id
+                )
                 rollback_disposition = await service.record_response(
                     actor_id=player_id,
                     sect_id=sect_id,
@@ -535,9 +544,9 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                 assert rollback_disposition["response_kind"] == "dispute_preserved"
                 assert not any(
                     event.event_type is EventType.RECORD_REVIEW_COMPLETED
-                    and (event.context or {}).get("record_review_lifecycle", {}).get(
-                        "root_event_id"
-                    )
+                    and (event.context or {})
+                    .get("record_review_lifecycle", {})
+                    .get("root_event_id")
                     == str(rollback_root.id)
                     for event in all_events
                 )
@@ -549,6 +558,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     severity=root.severity,
                     context=dict(root.context),
                     occurred_at=now.replace(microsecond=min(now.microsecond + 4, 999999)),
+                    simulation_date=root.simulation_date,
                 )
                 session.add(abandon_root)
                 await session.flush()
@@ -596,7 +606,7 @@ async def test_founding_dispute_review_is_atomic_and_replay_safe(monkeypatch) ->
                     response=abandon_response,
                     idempotency_key="founding-abandon-review-001",
                 )
-                assert abandon_replay["event_id"] == abandon_result["event_id"]
+                assert str(abandon_replay["event_id"]) == str(abandon_result["event_id"])
                 abandon_event_id = uuid.UUID(str(abandon_result["event_id"]))
                 abandon_event = await session.get(EventORM, abandon_event_id)
                 assert abandon_event is not None

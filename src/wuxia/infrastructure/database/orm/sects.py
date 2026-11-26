@@ -2,14 +2,25 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
+from sqlalchemy import DateTime, Float, ForeignKey, String
 from sqlalchemy import Enum as PgEnum
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.activities import ActivityORM
+    from wuxia.infrastructure.database.orm.agents import AgentORM
+    from wuxia.infrastructure.database.orm.buildings import BuildingORM
+    from wuxia.infrastructure.database.orm.culture_packs import SectCultureORM
+    from wuxia.infrastructure.database.orm.events import EventORM
+    from wuxia.infrastructure.database.orm.players import PlayerORM
+    from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
+    from wuxia.infrastructure.database.orm.stories import StoryORM
 
 
 class SectORM(Base):
@@ -25,6 +36,9 @@ class SectORM(Base):
             SectTier,
             name="sect_tier",
             create_type=False,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
             values_callable=lambda enum_cls: [member.value for member in enum_cls],
         ),
         nullable=False,
@@ -43,6 +57,9 @@ class SectORM(Base):
             SectSpecialization,
             name="sect_specialization",
             create_type=False,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
             values_callable=lambda enum_cls: [member.value for member in enum_cls],
         ),
         nullable=False,
@@ -53,42 +70,45 @@ class SectORM(Base):
             SectSpecializationTier,
             name="sect_specialization_tier",
             create_type=False,
+            native_enum=False,
+            create_constraint=False,
+            length=32,
             values_callable=lambda enum_cls: [member.value for member in enum_cls],
         ),
         nullable=False,
         default=SectSpecializationTier.FOUNDER,
     )
     evolution_mastery_states: Mapped[dict[str, object]] = mapped_column(
-        JSON, nullable=False, default=dict
+        JSONB, nullable=False, default=dict
     )
     evolution_identity_summary: Mapped[dict[str, object]] = mapped_column(
-        JSON, nullable=False, default=dict
+        JSONB, nullable=False, default=dict
     )
 
-    player: Mapped["PlayerORM"] = relationship(  # noqa: F821
+    player: Mapped["PlayerORM"] = relationship(
         "PlayerORM", back_populates="sects"
     )
-    agents: Mapped[list["AgentORM"]] = relationship(  # noqa: F821
+    agents: Mapped[list["AgentORM"]] = relationship(
         "AgentORM", back_populates="sect", cascade="all, delete-orphan"
     )
-    buildings: Mapped[list["BuildingORM"]] = relationship(  # noqa: F821
+    buildings: Mapped[list["BuildingORM"]] = relationship(
         "BuildingORM", back_populates="sect", cascade="all, delete-orphan"
     )
-    events: Mapped[list["EventORM"]] = relationship(  # noqa: F821
+    events: Mapped[list["EventORM"]] = relationship(
         "EventORM", back_populates="sect", cascade="all, delete-orphan"
     )
-    stories: Mapped[list["StoryORM"]] = relationship(  # noqa: F821
+    stories: Mapped[list["StoryORM"]] = relationship(
         "StoryORM", back_populates="sect"
     )
-    activities: Mapped[list["ActivityORM"]] = relationship(  # noqa: F821
+    activities: Mapped[list["ActivityORM"]] = relationship(
         "ActivityORM", back_populates="sect", cascade="all, delete-orphan"
     )
-    qi_allocations: Mapped[list["QiAllocationORM"]] = relationship(  # noqa: F821
+    qi_allocations: Mapped[list["QiAllocationORM"]] = relationship(
         "QiAllocationORM",
         back_populates="sect",
         cascade="all, delete-orphan",
     )
-    culture: Mapped["SectCultureORM | None"] = relationship(  # noqa: F821
+    culture: Mapped["SectCultureORM | None"] = relationship(
         "SectCultureORM",
         back_populates="sect",
         uselist=False,

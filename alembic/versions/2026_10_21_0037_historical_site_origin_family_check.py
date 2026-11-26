@@ -3,14 +3,14 @@
 Revision ID: 2026_10_21_0037
 Revises: 2026_10_21_0036
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_21_0037"
-down_revision: Union[str, None] = "2026_10_21_0036"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, None] = None
+down_revision: str | None = "2026_10_21_0036"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | None = None
 FORWARD_ONLY: bool = True
 
 

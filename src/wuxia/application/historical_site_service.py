@@ -12,6 +12,7 @@ from wuxia.domain.event_sourcing.events import (
     EventMetadata,
     SiteCreatedEvent,
     SiteEvolutionEvent,
+    WorldEvent,
 )
 from wuxia.domain.events.models import EventType
 from wuxia.domain.sites.lifecycle import (
@@ -233,7 +234,7 @@ class HistoricalSiteService:
             "site_version": version,
             "reason": evolution.reason,
         }
-        events = []
+        events: list[WorldEvent] = []
         if created:
             created_event_id = uuid.uuid5(source.event_id, f"historical-site-created-v1:{site.id}")
             self._session.add(

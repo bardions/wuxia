@@ -122,6 +122,7 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(
                 severity=0.8,
                 context={"system": "integration"},
                 occurred_at=now_naive,
+                simulation_date=now_aware.date(),
             )
         )
         await session.flush()
@@ -139,6 +140,7 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(
                 }
             ],
             occurred_at=now_naive,
+            event_severity=0.8,
         )
         assert len(steps) == 3
         step = next(item for item in steps if item.step_kind == StoryChainStepKind.CHALLENGE)
@@ -197,6 +199,7 @@ async def test_story_chain_and_sect_evolution_materialization_is_replay_safe(
                 }
             ],
             occurred_at=now_naive,
+            event_severity=0.8,
         )
         assert len(replayed_steps) == 3
         existing_chain = await session.get(StoryEventChainORM, step_id)

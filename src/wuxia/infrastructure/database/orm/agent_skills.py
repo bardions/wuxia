@@ -2,12 +2,18 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.agent_skill_mutations import AgentSkillMutationORM
+    from wuxia.infrastructure.database.orm.agents import AgentORM
+    from wuxia.infrastructure.database.orm.skills import SkillORM
 
 
 class AgentSkillORM(Base):
@@ -24,8 +30,8 @@ class AgentSkillORM(Base):
     xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     acquired_at: Mapped[datetime] = mapped_column(nullable=False)
 
-    agent: Mapped["AgentORM"] = relationship("AgentORM", back_populates="agent_skills")  # noqa: F821
-    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="agent_skills")  # noqa: F821
-    mutations: Mapped[list["AgentSkillMutationORM"]] = relationship(  # noqa: F821
+    agent: Mapped["AgentORM"] = relationship("AgentORM", back_populates="agent_skills")
+    skill: Mapped["SkillORM"] = relationship("SkillORM", back_populates="agent_skills")
+    mutations: Mapped[list["AgentSkillMutationORM"]] = relationship(
         "AgentSkillMutationORM", back_populates="agent_skill", cascade="all, delete-orphan"
     )

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 
+from wuxia.core.exceptions import StorytellerError
 from wuxia.domain.chronicle import FactSet, MemoryFactRecord, enforce_grounding
 from wuxia.domain.culture.voice import VoiceDirective
 from wuxia.domain.diplomacy.treaties import RegionalInfluenceMap
@@ -23,7 +24,6 @@ from wuxia.infrastructure.ai.storyteller import (
     ChronicleRequest,
     ChronicleResult,
     ChronicleStyle,
-    StorytellerError,
     generate_daily_chronicle,
 )
 
@@ -726,10 +726,7 @@ class ChroniclePipeline:
         sect_evolution: SectEvolutionSignal | None = None,
         regional_influence: Sequence[RegionalInfluenceMap] | None = None,
     ) -> tuple[str, str, str, str, str, str]:
-        (
-            'Derive deterministic structured facts and forward-looking an'
-            'ticipation hooks for the day.'
-        )
+        "Derive deterministic structured facts and forward-looking anticipation hooks for the day."
         primary_event = events[0] if events else None
         ctx = (
             primary_event.context
@@ -828,7 +825,7 @@ class ChroniclePipeline:
             relationship_by_agent.setdefault(relationship.agent_id, []).append(relationship)
 
         event_involvement: dict[uuid.UUID, Event] = {}
-        for event in sorted(
+        for selected_event in sorted(
             events,
             key=lambda item: (
                 -item.severity,
@@ -837,8 +834,8 @@ class ChroniclePipeline:
                 str(item.id),
             ),
         ):
-            for participant in event.participants:
-                event_involvement.setdefault(participant.agent_id, event)
+            for participant in selected_event.participants:
+                event_involvement.setdefault(participant.agent_id, selected_event)
 
         scored_agents: list[tuple[uuid.UUID, float]] = []
         candidate_agents = set(event_involvement.keys()) | set(memory_by_agent.keys())
@@ -876,11 +873,13 @@ class ChroniclePipeline:
                     rival = event.context.get("rival_sect_name", "the rival sect")
                     if outcome == "public_win":
                         clauses.append(
-                            f"They celebrated the sect's decisive victory over {rival} in the public feud."
+                            f"They celebrated the sect's decisive "
+                            f"victory over {rival} in the public feud."
                         )
                     elif outcome == "public_loss":
                         clauses.append(
-                            f"They bore the bitter shame of defeat against {rival}, vowing future reckoning."
+                            f"They bore the bitter shame of defeat "
+                            f"against {rival}, vowing future reckoning."
                         )
                     elif outcome == "truce":
                         clauses.append(
@@ -890,11 +889,13 @@ class ChroniclePipeline:
                         clauses.append(f"They braced for the deepening feud with {rival}.")
                 else:
                     clauses.append(
-                        f"They recorded the {event.event_type.value.replace('_', ' ')} in the canonical record."
+                        f"They recorded the {event.event_type.value.replace('_', ' ')} "
+                        f"in the canonical record."
                     )
             if strongest_memory is not None:
                 clauses.append(
-                    f"A {strongest_memory.memory_type} memory returned: {strongest_memory.summary[:90]}."
+                    f"A {strongest_memory.memory_type} memory "
+                    f"returned: {strongest_memory.summary[:90]}."
                 )
             if strongest_relationship is not None:
                 target_name = agent_names.get(
@@ -902,7 +903,8 @@ class ChroniclePipeline:
                     str(strongest_relationship.target_agent_id)[:8],
                 )
                 clauses.append(
-                    f"Their recorded {strongest_relationship.relationship_type} bond with {target_name} stands at {strongest_relationship.score}."
+                    f"Their recorded {strongest_relationship.relationship_type} bond "
+                    f"with {target_name} stands at {strongest_relationship.score}."
                 )
             evolution_clause = self._journal_evolution_clause(sect_evolution, selected_discoveries)
             if evolution_clause is not None:
@@ -933,7 +935,10 @@ class ChroniclePipeline:
             m.landmark_name for m in regional_influences if m.dominant_sect_id == sect_id
         ]
         if dominant_landmarks:
-            clause = f"Across the provinces, the sect's authority holds undisputed sway over {', '.join(dominant_landmarks)}."
+            clause = (
+                f"Across the provinces, the sect's authority holds "
+                f"undisputed sway over {', '.join(dominant_landmarks)}."
+            )
             return self._truncate_words(f"{narrative} {clause}", self.budget.max_daily_words)
         return self._truncate_words(narrative, self.budget.max_daily_words)
 
@@ -1028,7 +1033,10 @@ class ChroniclePipeline:
             if primary.is_drift and primary.composite_identity is not None:
                 return f"They record the sect drifting away from {primary.composite_identity}."
             if primary.is_drift and primary.mastery is not None:
-                return f"They record the sect's {primary.mastery} tradition receding from public notice."
+                return (
+                    f"They record the sect's {primary.mastery} "
+                    f"tradition receding from public notice."
+                )
             if primary.composite_identity is not None:
                 return f"They record the sect being publicly named {primary.composite_identity}."
             if primary.mastery is not None:
@@ -1176,10 +1184,7 @@ class ChroniclePipeline:
             return None
         summary = event.context.get("summary")
         stage = event.context.get("stage")
-        try:
-            parsed_stage = SectEvolutionStage(stage)
-        except (TypeError, ValueError):
-            parsed_stage = SectEvolutionStage.LATENT
+        parsed_stage = self._parse_evolution_stage(stage) or SectEvolutionStage.LATENT
         return SectEvolutionDiscoverySignal(
             summary=str(summary) if isinstance(summary, str) else "",
             stage=parsed_stage,
@@ -1209,13 +1214,15 @@ class ChroniclePipeline:
         )
 
     def _parse_mastery_tier(self, value: object) -> MasteryEvolutionTier:
+        if not isinstance(value, str):
+            return MasteryEvolutionTier.INDIVIDUAL
         try:
             return MasteryEvolutionTier(value)
         except (TypeError, ValueError):
             return MasteryEvolutionTier.INDIVIDUAL
 
     def _parse_optional_mastery_tier(self, value: object) -> MasteryEvolutionTier | None:
-        if value is None:
+        if not isinstance(value, str):
             return None
         try:
             return MasteryEvolutionTier(value)
@@ -1233,7 +1240,7 @@ class ChroniclePipeline:
         return ranks[stage]
 
     def _parse_evolution_stage(self, value: object) -> SectEvolutionStage | None:
-        if value is None:
+        if not isinstance(value, str):
             return None
         try:
             return SectEvolutionStage(value)
@@ -1371,17 +1378,14 @@ class ChroniclePipeline:
             target_agent_id = getattr(relationship, "target_agent_id", None)
             if not isinstance(agent_id, uuid.UUID) or not isinstance(target_agent_id, uuid.UUID):
                 continue
+            previous_type = getattr(relationship, "previous_type", None)
             normalized.append(
                 RelationshipSignal(
                     agent_id=agent_id,
                     target_agent_id=target_agent_id,
                     score=int(getattr(relationship, "score", 0)),
                     relationship_type=str(getattr(relationship, "relationship_type", "neutral")),
-                    previous_type=(
-                        str(relationship.previous_type)
-                        if getattr(relationship, "previous_type", None) is not None
-                        else None
-                    ),
+                    previous_type=str(previous_type) if previous_type is not None else None,
                     last_event_id=getattr(relationship, "last_event_id", None),
                 )
             )

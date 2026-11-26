@@ -1,13 +1,15 @@
 """Seed rich local gameplay state for Chronicles of the Unknown."""
+
 import asyncio
 import os
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
+import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.core.security import hash_password
 from wuxia.domain.agents.models import CultivationStage, RelationshipType
 from wuxia.domain.events.models import EventType
@@ -17,23 +19,20 @@ from wuxia.domain.sect.models import (
     SectTier,
 )
 from wuxia.infrastructure.database.base import Base
-import wuxia.infrastructure.database.orm  # noqa: F401
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import PlayerAccountORM, UserORM
 from wuxia.infrastructure.database.orm.chronicles import DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
-from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
+from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 
 
 async def seed() -> None:
-    db_url = os.environ.get(
-        "DATABASE_URL", "postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia"
-    )
+    db_url = os.environ.get("DATABASE_URL", "postgresql+asyncpg://wuxia:wuxia@localhost:5433/wuxia")
     engine = create_async_engine(db_url, future=True)
 
     # 0. Ensure schema exists
@@ -88,9 +87,7 @@ async def seed() -> None:
             player = player_res.scalar_one()
 
         # 3. Create or update Sect
-        sect_res = await session.execute(
-            select(SectORM).where(SectORM.player_id == player.id)
-        )
+        sect_res = await session.execute(select(SectORM).where(SectORM.player_id == player.id))
         sect = sect_res.scalar_one_or_none()
         if not sect:
             sect = SectORM(
@@ -272,7 +269,12 @@ async def seed() -> None:
             sect_id=sect.id,
             event_type=EventType.DISCOVERY,
             severity=0.9,
-            context={"summary": "An ancient scripture fragment on Sword Resonance was deciphered in the archive."},
+            context={
+                "summary": (
+                    'An ancient scripture fragment on Sword Resonance was deciphered in the '
+                    'archive.'
+                )
+            },
             occurred_at=now_naive - timedelta(hours=1),
         )
         session.add_all([evt1, evt2])
@@ -307,11 +309,20 @@ async def seed() -> None:
         )
         chronicle = chronicle_res.scalar_one_or_none()
         narrative_text = (
-            "The dawn mist parted over Azure Mountain as Elder Xiao Feng gathered the disciples in the courtyard. "
-            "Disciple Li Wei executed the third movement of the Morning Breeze sequence with newfound precision, drawing a nod of quiet approval from the Elder.\n\n"
-            "Later in the afternoon, Alchemist Bai Ling reported a subtle resonance in the scripture hall: the ancient Sword Resonance text has begun yielding its secrets to patient study. "
-            "Meanwhile, Scout Chen Yang returned from the western ridge with news that rival sects are observing the valley with growing caution.\n\n"
-            "As evening settled, the sect stood fortified—with 85% Momentum stored and traditions deepening toward the Azure Sword Scholars path."
+            'The dawn mist parted over Azure Mountain as Elder Xiao Feng '
+            'gathered the disciples in the courtyard. '
+            'Disciple Li Wei executed the third movement of the Morning '
+            'Breeze sequence with newfound precision, drawing a nod of '
+            'quiet approval from the Elder.\n\n'
+            'Later in the afternoon, Alchemist Bai Ling reported a subtle '
+            'resonance in the scripture hall: the ancient Sword Resonance '
+            'text has begun yielding its secrets to patient study. '
+            'Meanwhile, Scout Chen Yang returned from the western ridge '
+            'with news that rival sects are observing the valley with '
+            'growing caution.\n\n'
+            'As evening settled, the sect stood fortified—with 85% '
+            'Momentum stored and traditions deepening toward the Azure '
+            'Sword Scholars path.'
         )
 
         if not chronicle:
@@ -358,9 +369,7 @@ async def seed() -> None:
                 session.add(rel)
 
             hist_res = await session.execute(
-                select(RelationshipChangeORM).where(
-                    RelationshipChangeORM.sect_id == sect.id
-                )
+                select(RelationshipChangeORM).where(RelationshipChangeORM.sect_id == sect.id)
             )
             hist = hist_res.scalars().first()
             if not hist:
@@ -376,7 +385,10 @@ async def seed() -> None:
                     score_before=50,
                     score_after=75,
                     delta=25,
-                    story_hook="Elder Xiao Feng recognized Disciple Li Wei's dedication and took him as a personal student.",
+                    story_hook=(
+                        "Elder Xiao Feng recognized Disciple Li Wei's dedication and took him "
+                        'as a personal student.'
+                    ),
                     occurred_at=now_naive - timedelta(hours=3),
                 )
                 hist2 = RelationshipChangeORM(
@@ -391,7 +403,10 @@ async def seed() -> None:
                     score_before=50,
                     score_after=65,
                     delta=15,
-                    story_hook="Disciple Li Wei and Alchemist Bai Ling shared insights on spirit herb cultivation.",
+                    story_hook=(
+                        'Disciple Li Wei and Alchemist Bai Ling shared insights on spirit herb '
+                        'cultivation.'
+                    ),
                     occurred_at=now_naive - timedelta(hours=1),
                 )
                 session.add_all([hist1, hist2])

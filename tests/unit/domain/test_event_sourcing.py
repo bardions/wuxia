@@ -8,6 +8,7 @@ import pytest
 
 from wuxia.domain.event_sourcing.engine import EventSourcingEngine, register_handlers
 from wuxia.domain.event_sourcing.events import (
+    RECORD_REVIEW_EVENT_KINDS,
     BreakthroughEvent,
     ConflictEvent,
     EventKind,
@@ -19,7 +20,6 @@ from wuxia.domain.event_sourcing.events import (
     RecordReviewBlockedEvent,
     RecordReviewCompletedEvent,
     RecordReviewRequestedEvent,
-    RECORD_REVIEW_EVENT_KINDS,
     TrainingEvent,
 )
 from wuxia.domain.event_sourcing.examples import run_example
@@ -30,8 +30,8 @@ from wuxia.domain.event_sourcing.store import (
     InMemoryEventStore,
     OptimisticConcurrencyError,
 )
-from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.event_sourcing.postgres_event_store import PostgresEventStore
 
 

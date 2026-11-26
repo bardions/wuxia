@@ -308,7 +308,8 @@ class TraditionDiscovery:
         )
 
     def replay(self, days: Sequence[TraditionFacts]) -> TraditionOutcome:
-        ledger, transitions = TraditionLedger(), []
+        ledger: TraditionLedger = TraditionLedger()
+        transitions: list[TraditionTransition] = []
         for facts in sorted(days, key=lambda f: f.day):
             outcome = self.evaluate(ledger, facts)
             ledger = outcome.ledger

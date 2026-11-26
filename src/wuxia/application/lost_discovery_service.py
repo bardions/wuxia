@@ -21,8 +21,9 @@ from wuxia.domain.discoveries.lifecycle import (
     fragment_digest,
 )
 from wuxia.domain.event_sourcing.events import EventMetadata, LostDiscoveryTransitionEvent
-from wuxia.domain.events.models import EventType
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.lost_discoveries import (
     DiscoveryFragmentORM,
     DiscoveryTransitionORM,
@@ -374,6 +375,13 @@ class LostDiscoveryService:
                 occurred_at=source.occurred_at,
             )
         )
+        self._session.add(
+            EventParticipantORM(
+                event_id=transition.id,
+                agent_id=source.actor_id,
+                role=EventParticipantRole.INITIATOR,
+            )
+        )
         await self._event_store.append_many_in_session(
             self._session,
             [
@@ -399,6 +407,18 @@ class LostDiscoveryService:
         )
         if source is None:
             raise ValueError("source evidence must reference a canonical world event")
+        initiator_id = await self._session.scalar(
+            select(EventParticipantORM.agent_id)
+            .join(AgentORM, AgentORM.id == EventParticipantORM.agent_id)
+            .where(
+                EventParticipantORM.event_id == source.event_id,
+                EventParticipantORM.agent_id == source.actor_id,
+                EventParticipantORM.role == EventParticipantRole.INITIATOR,
+                AgentORM.sect_id == source.sect_id,
+            )
+        )
+        if initiator_id is None:
+            raise ValueError("discovery source requires a persisted same-sect initiating person")
         return source
 
     async def _get_transition(

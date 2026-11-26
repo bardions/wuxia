@@ -8,8 +8,21 @@ from unittest.mock import AsyncMock
 import pytest
 
 import wuxia.application.simulation_service as simulation_module
+from wuxia.application.sect_evolution_service import SectEvolutionDiscovery
 from wuxia.application.simulation_service import DailySimulationWorker
 from wuxia.domain.sect.models import SectEvolutionStage, SectMasteryKind
+
+
+def test_mastery_drift_summary_requires_a_prior_tier() -> None:
+    worker = DailySimulationWorker(SimpleNamespace())
+    discovery = SectEvolutionDiscovery(
+        discovery_type="mastery_path_drift",
+        stage=SectEvolutionStage.DISCOVERED,
+        mastery=SectMasteryKind.SWORD,
+    )
+
+    with pytest.raises(ValueError, match="requires a prior mastery tier"):
+        worker._sect_evolution_discovery_summary(discovery)
 
 
 class _Result:

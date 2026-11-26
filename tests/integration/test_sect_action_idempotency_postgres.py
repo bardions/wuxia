@@ -32,6 +32,8 @@ from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.repositories import SQLAlchemySectActionIdempotencyRepository
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -168,10 +170,16 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
             first_payload = first.json()
             # Simulate a committed request whose response was lost by discarding it before retry.
             second = await client.post("/api/v1/sect-actions", json=payload, headers=headers)
+            active = await client.get(
+                "/api/v1/sect-actions/active", params={"sect_id": str(sect_id)}
+            )
 
         assert first.status_code == 201, first.text
         assert second.status_code == 201, second.text
         assert second.json() == first_payload
+        assert active.status_code == 200, active.text
+        assert len(active.json()) == 1
+        assert active.json()[0]["event_id"] == first_payload["event_id"]
 
         async with session_factory() as session:
             rows = (
@@ -191,12 +199,30 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
         assert rows[0].sect_id == sect_id
         assert rows[0].request_hash
         assert rows[0].response_payload["action"] == "train_disciple"
+        assert rows[0].status == first_payload["status"] == "committed"
+        assert rows[0].timing_era == first_payload["timing_era"]
+        assert rows[0].expected_return_at == datetime.fromisoformat(
+            first_payload["expected_return_at"]
+        )
+        assert rows[0].resolution_event_id == uuid.UUID(first_payload["event_id"])
+        assert rows[0].completed_at is None
 
         async with session_factory() as session:
             persisted_sect = await session.get(SectORM, sect_id)
 
         assert persisted_sect is not None
         assert persisted_sect.momentum_current == first_payload["momentum_after"]
+
+        async with session_factory() as session:
+            repository = SQLAlchemySectActionIdempotencyRepository(session)
+            due_at = rows[0].expected_return_at
+            before_due = due_at - timedelta(microseconds=1)
+            assert await repository.complete_due(now=before_due, limit=1) == 0
+            assert await repository.complete_due(now=due_at, limit=1) == 1
+            assert await repository.complete_due(now=due_at, limit=1) == 0
+            event = await session.get(EventORM, uuid.UUID(first_payload["event_id"]))
+            assert event is not None
+            await session.commit()
     finally:
         app.dependency_overrides.clear()
 
@@ -236,6 +262,20 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
                 momentum_current=80.0,
                 momentum_cap=100.0,
                 momentum_last_updated=now,
+            )
+        )
+        await session.flush()
+        session.add(
+            DailySimulationRunORM(
+                id=uuid.uuid4(),
+                sect_id=sect_id,
+                simulation_date=now.date(),
+                run_key=f"{sect_id}:{now.date()}:{uuid.uuid4()}",
+                status="completed",
+                deterministic_seed=1,
+                committed_at=now,
+                created_at=now,
+                updated_at=now,
             )
         )
         session.add_all(
@@ -329,10 +369,8 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
         assert second.json() == first_payload
         assert first_payload["response_kind"] == "invite_them_to_speak"
         assert first_payload["consequence"] == (
-            (
-                'Mei answered before the circle, and the founding members lis'
-                'tened before deciding how to open the gate.'
-            )
+            "Mei answered before the circle, and the founding members listened "
+            "before deciding how to open the gate."
         )
         assert "relationship_event_id" in first_payload
 
@@ -389,6 +427,11 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
 
         assert len(idempotency_rows) == 1
         assert idempotency_rows[0].response_payload["consequence"] == first_payload["consequence"]
+        assert idempotency_rows[0].status == first_payload["status"] == "resolved"
+        assert idempotency_rows[0].completed_at == datetime.fromisoformat(
+            first_payload["completed_at"]
+        )
+        assert idempotency_rows[0].resolution_event_id == uuid.UUID(first_payload["event_id"])
         assert len(chapter_five_responses) == 1
         assert chapter_five_responses[0].context["response_kind"] == "invite_them_to_speak"
         assert len(chapter_six_scenes) == 1
@@ -396,6 +439,9 @@ async def test_chapter_five_response_persists_and_replays_once_with_real_db_sess
         assert len(relationship_changes) == 2
         assert persisted_sect is not None
         assert persisted_sect.momentum_current == first_payload["momentum_after"]
+        async with session_factory() as session:
+            repository = SQLAlchemySectActionIdempotencyRepository(session)
+            assert await repository.complete_due(now=now + timedelta(days=1), limit=10) == 0
     finally:
         app.dependency_overrides.clear()
 

@@ -8,6 +8,7 @@ import pytest
 
 from wuxia.application.world_history_service import WorldHistoryService
 from wuxia.domain.event_sourcing.events import ArchiveDestroyedEvent, WorldDisasterOccurredEvent
+from wuxia.domain.events.models import EventType
 from wuxia.domain.sites.source_predicates import (
     DestructionLevel,
     KnowledgeLossProfile,
@@ -16,11 +17,18 @@ from wuxia.domain.sites.source_predicates import (
     SiteResolutionProfile,
     VisibilityScope,
 )
+from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 
 class _Session:
-    def __init__(self, sect):
+    def __init__(self, sect, source, projection, person_id):
         self.sect = sect
+        self.source = source
+        self.projection = projection
+        self.person_id = person_id
 
     async def __aenter__(self):
         return self
@@ -29,10 +37,20 @@ class _Session:
         return None
 
     async def get(self, _model, sect_id):
+        if _model is EventORM and sect_id == self.projection.id:
+            return self.projection
         return self.sect if self.sect and self.sect.id == sect_id else None
 
-    async def scalar(self, _query):
-        return date(2026, 10, 13)
+    async def scalar(self, query):
+        model = query.column_descriptions[0]["entity"]
+        if model is DailySimulationRunORM:
+            return date(2026, 10, 13)
+        if model is WorldEventORM:
+            source_event_id = query._where_criteria[0].right.value
+            return self.source if source_event_id == self.source.event_id else None
+        if model is EventParticipantORM or model is AgentORM:
+            return self.person_id
+        return None
 
 
 class _EventStore:
@@ -45,16 +63,46 @@ class _EventStore:
 
 def _service(player_id: uuid.UUID):
     sect_id = uuid.UUID(int=2)
+    archive_id = uuid.UUID(int=3)
+    record_id = uuid.UUID(int=6)
+    record_source_event_id = uuid.UUID(int=8)
+    person_id = uuid.UUID(int=10)
+    source_payload = {
+        "archive_record": {
+            "archive_id": str(archive_id),
+            "record_id": str(record_id),
+        }
+    }
+    source = SimpleNamespace(
+        event_id=record_source_event_id,
+        sect_id=sect_id,
+        kind=EventType.DISCOVERY.value,
+        actor_id=person_id,
+        simulation_date=date(2026, 10, 12),
+        payload=source_payload,
+    )
+    projection = EventORM(
+        id=record_source_event_id,
+        sect_id=sect_id,
+        event_type=EventType.DISCOVERY,
+        simulation_date=date(2026, 10, 12),
+        context=source_payload,
+    )
     store = _EventStore()
     service = WorldHistoryService(
-        lambda: _Session(SimpleNamespace(id=sect_id, player_id=player_id)),
+        lambda: _Session(
+            SimpleNamespace(id=sect_id, player_id=player_id),
+            source,
+            projection,
+            person_id,
+        ),
         store,  # type: ignore[arg-type]
     )
     args = dict(
         actor_id=player_id,
         sect_id=sect_id,
         idempotency_key="fire-001",
-        archive_id=uuid.UUID(int=3),
+        archive_id=archive_id,
         region_id=uuid.UUID(int=4),
         site_id=uuid.UUID(int=5),
         occurred_at=datetime(2026, 10, 13, tzinfo=UTC),
@@ -63,10 +111,11 @@ def _service(player_id: uuid.UUID):
         records_lost=4,
         records_recovered=1,
         knowledge_loss_profile=KnowledgeLossProfile(
-            discoveries_lost=(uuid.UUID(int=6),),
+            discoveries_lost=(record_id,),
             fragments_survived=(uuid.UUID(int=7),),
             certainty=0.72,
         ),
+        record_source_event_id=record_source_event_id,
     )
     return service, store, args
 
@@ -90,6 +139,12 @@ async def test_archive_fire_appends_two_causally_linked_outbox_events():
     assert impact_event.meta.simulation_date == date(2026, 10, 13)
     assert impact_event.meta.causation_id == disaster_event.meta.event_id
     assert impact_event.payload["disaster"]["impact_state"] == "committed"
+    assert (
+        impact_event.payload["disaster"]["record_source_event_id"]
+        == str(args["record_source_event_id"])
+    )
+    assert impact_event.payload["disaster"]["record_person_id"] == str(uuid.UUID(int=10))
+    assert impact_event.payload["archive_impact"]["record_id"] == str(uuid.UUID(int=6))
     assert impact_event.payload["sect_id"] == str(args["sect_id"])
 
 
@@ -132,6 +187,28 @@ async def test_invalid_impact_is_rejected_before_append():
     args["records_lost"] = -1
     with pytest.raises(ValueError, match="cannot be negative"):
         await service.record_archive_fire(**args)
+    assert store.calls == []
+
+
+@pytest.mark.asyncio
+async def test_archive_loss_requires_matching_prior_person_linked_record():
+    service, store, args = _service(uuid.UUID(int=1))
+    args["archive_id"] = uuid.UUID(int=99)
+
+    with pytest.raises(ValueError, match="identify the affected archive"):
+        await service.record_archive_fire(**args)
+
+    assert store.calls == []
+
+
+@pytest.mark.asyncio
+async def test_archive_loss_rejects_missing_prior_record_event():
+    service, store, args = _service(uuid.UUID(int=1))
+    args["record_source_event_id"] = uuid.UUID(int=404)
+
+    with pytest.raises(ValueError, match="prior same-sect canonical record discovery"):
+        await service.record_archive_fire(**args)
+
     assert store.calls == []
 
 

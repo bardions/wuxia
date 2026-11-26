@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,7 +29,11 @@ class CulturePackRenderer:
 
         culture = CULTURE_PACKS.get(self.culture_slug, CULTURE_PACKS["eastern_realm"])
         templates = culture["templates"]
+        if not isinstance(templates, Mapping):
+            raise TypeError("Culture pack templates must be a mapping")
         template_map = templates.get(event_type, {})
+        if not isinstance(template_map, Mapping):
+            raise TypeError(f"Culture templates for {event_type!r} must be a mapping")
 
         locale_candidates = [self.locale, culture["default_locale"], "en-US"]
         chosen = next(
@@ -41,8 +46,16 @@ class CulturePackRenderer:
 
         if isinstance(chosen, dict):
             chosen = next(iter(chosen.values()))
+        if not isinstance(chosen, str):
+            raise TypeError("Culture template must resolve to a string")
 
-        motif = (culture.get("motifs") or ["moonlight"])[0]
+        motifs = culture.get("motifs")
+        if motifs is None:
+            motif = "moonlight"
+        elif isinstance(motifs, list) and motifs and isinstance(motifs[0], str):
+            motif = motifs[0]
+        else:
+            raise TypeError("Culture pack motifs must be a non-empty list of strings")
         effective_context = context or {}
         target_text = target or effective_context.get("target", "the assembled sect")
         detail_text = detail or effective_context.get("detail", "a measured act of discipline")

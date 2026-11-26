@@ -16,6 +16,7 @@ class SectActionIdempotencyORM(Base):
         UniqueConstraint(
             "player_id", "idempotency_key", name="uq_sect_action_idempotency_player_key"
         ),
+        UniqueConstraint("resolution_event_id", name="uq_sect_action_resolution_event_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -33,13 +34,13 @@ class SectActionIdempotencyORM(Base):
     )
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    response_payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    response_payload: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="committed")
     timing_era: Mapped[str] = mapped_column(String(24), nullable=False, default="developing_sect")
     expected_return_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolution_event_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True, unique=True
+        UUID(as_uuid=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

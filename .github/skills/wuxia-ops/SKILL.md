@@ -47,6 +47,13 @@ This skill is for operational work on the Wuxia codebase.
 - Keep AI in storytelling layers, not gameplay state transitions.
 - Preserve tenant and sect ownership boundaries.
 - Keep migration behavior deterministic and compatible with existing forward-only policy.
+- For outbox metadata reconciliation, preserve migrated uniqueness, retry and lease indexes and server defaults; compare against an isolated disposable Postgres cluster without suppressing Alembic drift.
+- For world-history metadata, preserve migration-defined replay constraint names, check names and chronology indexes; verify against isolated disposable PostgreSQL without suppressing drift.
+- For discovery metadata, preserve replay keys, checks, defaults and indexes from migrations, including the lowercase SHA-256 fragment digest check.
+- For contest metadata, preserve named replay keys, outcome checks, defaults and indexes from migrations; verify on disposable PostgreSQL.
+- For event/run/chronicle and culture metadata, preserve migrated uniqueness, chronology indexes, JSONB, timezone and defaults; verify replay and sect bindings on disposable PostgreSQL.
+- For auth and projection metadata, preserve case-folded identity indexes, ownership uniqueness, retry indexes and story-issue checks; verify on disposable PostgreSQL.
+- For index/constraint parity, preserve migration-defined tenant, chronology, replay, site and expedition guards; verify on disposable PostgreSQL and leave ambiguous types unchanged.
 - Do not broad-scope unrelated refactors while fixing a production issue.
 - No silent retry loops: all retryable work must persist `last_error`, `retry_count`, and `dead_lettered_at` before escalating to dead-letter state.
 - Outbox and story-chain materialization must be idempotent; repeated processing of the same identity must not create duplicate chain rows or duplicate world events.

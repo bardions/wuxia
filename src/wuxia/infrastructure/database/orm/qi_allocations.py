@@ -2,12 +2,16 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Float, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class QiAllocationORM(Base):
@@ -27,4 +31,4 @@ class QiAllocationORM(Base):
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     allocated_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
 
-    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="qi_allocations")  # noqa: F821
+    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="qi_allocations")

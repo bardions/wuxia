@@ -88,6 +88,7 @@ async def test_exact_record_joins_persisted_consequences_and_never_leaks_foreign
                     target_agent_id=people[1].id,
                     interaction_kind=RelationshipInteractionKind.SHARED_TRAINING,
                     occurred_at=now,
+                    simulation_date=now.date(),
                 )
                 hooks = build_relationship_memory_hooks(
                     event_id=relationship.event_id,
@@ -119,6 +120,7 @@ async def test_exact_record_joins_persisted_consequences_and_never_leaks_foreign
                                 "root_event_id": "malformed",
                             },
                             occurred_at=now - timedelta(days=60),
+                            simulation_date=now.date() - timedelta(days=60),
                         ),
                         EventORM(
                             id=foreign_event_id,
@@ -135,6 +137,7 @@ async def test_exact_record_joins_persisted_consequences_and_never_leaks_foreign
                             severity=0.2,
                             context={"system": "sect_evolution", "source_event_id": str(root_id)},
                             occurred_at=now,
+                            simulation_date=now.date(),
                         ),
                         *[
                             EventORM(

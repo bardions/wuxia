@@ -73,7 +73,9 @@ def open_knowledge_history() -> tuple[EvidenceRecord, ...]:
 
 def test_record_review_lifecycle_types_never_become_sect_history_evidence():
     agent_id = uuid.uuid4()
-    for index, event_type in enumerate(sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)):
+    for index, event_type in enumerate(
+        sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)
+    ):
         evidence = extract_event_evidence(
             event_id=uuid.UUID(int=800 + index),
             event_type=event_type.value,

@@ -157,7 +157,7 @@ async def test_foundation_scene_situation_obeys_story_issue_flag(
     await AuthService(session)._record_foundation_scene(
         sect_id=sect_id,
         occurred_at=datetime.now(UTC),
-            simulation_date=datetime.now(UTC).date(),
+        simulation_date=datetime.now(UTC).date(),
     )
     opening = next(item for item in session.added if hasattr(item, "context"))
     context = opening.context
@@ -168,7 +168,9 @@ async def test_foundation_scene_situation_obeys_story_issue_flag(
             "record_both_accounts",
             "defer_for_review",
         ]
-        assert [option["kind"] for option in context["founding_situation_legacy_response_options"]] == [
+        assert [
+            option["kind"] for option in context["founding_situation_legacy_response_options"]
+        ] == [
             "stay_with_them",
             "ask_what_they_saw",
             "invite_them_to_speak",

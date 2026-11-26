@@ -8,6 +8,7 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import conv
 
 from wuxia.infrastructure.database.base import Base
 
@@ -15,7 +16,7 @@ from wuxia.infrastructure.database.base import Base
 class WorkerFailureTickORM(Base):
     __tablename__ = "worker_failure_ticks"
     __table_args__ = (
-        CheckConstraint("failure_count > 0", name="ck_worker_failure_ticks_positive"),
+        CheckConstraint("failure_count > 0", name=conv("worker_failure_ticks_failure_count_check")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

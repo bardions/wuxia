@@ -64,7 +64,7 @@ def test_npc_decision_generation_scaling_throughput(cohort_size: int) -> None:
 
     for rival in rival_sects:
         # Each NPC sect evaluates relations with a subset of player sects
-        for player_sect_id in player_sect_ids[:3]:
+        for _ in player_sect_ids[:3]:
             decision = derive_npc_daily_decision(
                 rival_sect=rival,
                 simulation_day=simulation_day,

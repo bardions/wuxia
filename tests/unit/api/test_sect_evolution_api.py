@@ -706,5 +706,41 @@ async def test_public_sect_dossier_aggregates_legacy_and_recall_references() -> 
         assert "The Listening Tradition" in body["active_traditions"]
         assert body["tournaments_won_count"] == 1
         assert len(body["long_horizon_recall_references"]) == 2
+
+        sect.evolution_identity_summary = {}
+        sect.evolution_mastery_states = {}
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as absent_client:
+            absent_response = await absent_client.get(
+                f"/api/v1/sects/{sect_id}/public-dossier"
+            )
+        assert absent_response.status_code == 200
+        absent_body = absent_response.json()
+        assert absent_body["identity_name"] is None
+        assert absent_body["historical_title"] is None
+        assert absent_body["tradition_stage"] is None
+        assert absent_body["dominant_masteries"] == []
+        assert absent_body["active_traditions"] == []
+        assert absent_body["legacy_milestones"] == [
+            "Claimed 1 tournament championship laurels"
+        ]
+        assert (
+            absent_body["world_reputation_summary"]
+            == "No supported tradition lineage is recorded yet."
+        )
+
+        sect.evolution_identity_summary = {
+            "discovered_halls": ["The Quiet Hall"],
+            "discovered_schools": ["The Listening School"],
+        }
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as lineage_client:
+            lineage_response = await lineage_client.get(
+                f"/api/v1/sects/{sect_id}/public-dossier"
+            )
+        assert lineage_response.status_code == 200
+        assert lineage_response.json()["active_traditions"] == []
     finally:
         app.dependency_overrides.clear()

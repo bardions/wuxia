@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import and_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -158,7 +158,10 @@ class AuthService:
                 )
                 raise ApiError(
                     code="SECT_NAME_EXISTS",
-                    message=f"A sect named '{chosen_sect_name}' already exists. Please choose a different name.",
+                    message=(
+                        f"A sect named '{chosen_sect_name}' already "
+                        f"exists. Please choose a different name."
+                    ),
                     status=409,
                 )
             final_sect_name = chosen_sect_name
@@ -351,44 +354,39 @@ class AuthService:
                 "temperament": "measured",
                 "leadership": "deliberate",
                 "dilemma": (
-                    'Must protect a fragile new community without deciding every '
-                    'matter for them.'
+                    "Must protect a fragile new community without deciding every matter for them."
                 ),
                 "fear": "That the first hard disagreement will scatter the circle.",
                 "ambition": "Build a home where capable people can disagree and still remain.",
                 "behavior_cue": "Waits for everyone to finish before answering.",
                 "relationship_stake": (
-                    'Feels responsible for keeping the circle together without si'
-                    'lencing it.'
+                    "Feels responsible for keeping the circle together without silencing it."
                 ),
                 "opening_line": (
-                    'A roof can shelter us. Only what we do for one another can m'
-                    'ake this a home.'
+                    "A roof can shelter us. Only what we do for one another can make this a home."
                 ),
             },
             {
                 "temperament": "restless",
                 "leadership": "protective",
                 "dilemma": (
-                    'Wants the sect to act boldly but fears the cost of moving be'
-                    'fore everyone is heard.'
+                    "Wants the sect to act boldly but fears the cost of moving be"
+                    "fore everyone is heard."
                 ),
                 "fear": (
-                    'A preventable mistake becoming the first story outsiders tel'
-                    'l about the sect.'
+                    "A preventable mistake becoming the first story outsiders tell about the sect."
                 ),
                 "ambition": (
-                    'Let the circle earn respect through the way it faces difficu'
-                    'lt moments.'
+                    "Let the circle earn respect through the way it faces difficult moments."
                 ),
                 "behavior_cue": "Paces the gate whenever a decision is left unresolved.",
                 "relationship_stake": (
                     "Needs the elder's judgment and the disciples' trust to pull "
-                    'in the same direction.'
+                    "in the same direction."
                 ),
                 "opening_line": (
-                    'We need not agree at once. We do need to hear what the disag'
-                    'reement is protecting.'
+                    "We need not agree at once. We do need to hear what the disag"
+                    "reement is protecting."
                 ),
             },
         )
@@ -398,18 +396,17 @@ class AuthService:
                 "cultivation_rank": "high",
                 "latent_discipline": "defense",
                 "dilemma": (
-                    'A past failure taught this elder to question confident claim'
-                    's before the group acts.'
+                    "A past failure taught this elder to question confident claim"
+                    "s before the group acts."
                 ),
                 "fear": "That an overlooked risk will harm someone who trusted the circle.",
                 "ambition": (
-                    'Teach the disciples to challenge an idea without humiliating'
-                    ' its speaker.'
+                    "Teach the disciples to challenge an idea without humiliating its speaker."
                 ),
                 "behavior_cue": "Counts each person present before giving advice.",
                 "relationship_stake": (
                     "Wants the disciples' trust, but does not know when caution s"
-                    'ounds like dismissal.'
+                    "ounds like dismissal."
                 ),
                 "opening_line": "Tell me what you noticed. Then tell me what you think it means.",
             },
@@ -418,19 +415,19 @@ class AuthService:
                 "cultivation_rank": "high",
                 "latent_discipline": "scholar",
                 "dilemma": (
-                    'Keeps correcting the record so carefully that others sometim'
-                    'es mistake precision for distrust.'
+                    "Keeps correcting the record so carefully that others sometim"
+                    "es mistake precision for distrust."
                 ),
                 "fear": "That a careless account will turn a small mistake into lasting harm.",
                 "ambition": "Preserve a history honest enough for the next generation to question.",
                 "behavior_cue": (
-                    'Rewrites a sentence whenever one word claims more than the e'
-                    'vidence.'
+                    "Rewrites a sentence whenever one word claims more than the evidence."
                 ),
-                "relationship_stake": "Respects honest disagreement, though rarely shows it at first.",
+                "relationship_stake": (
+                    "Respects honest disagreement, though rarely shows it at first."
+                ),
                 "opening_line": (
-                    'A clear account can survive correction. Let us make this one'
-                    ' clear together.'
+                    "A clear account can survive correction. Let us make this one clear together."
                 ),
             },
             {
@@ -442,12 +439,11 @@ class AuthService:
                 "ambition": "Help the circle repair trust before pride makes repair difficult.",
                 "behavior_cue": "Offers tea to the quietest person before opening a discussion.",
                 "relationship_stake": (
-                    'Often bridges people, but worries both sides will see that a'
-                    's taking neither seriously.'
+                    "Often bridges people, but worries both sides will see that a"
+                    "s taking neither seriously."
                 ),
                 "opening_line": (
-                    'Let us hear the whole account before we decide what it asks '
-                    'of us.'
+                    "Let us hear the whole account before we decide what it asks of us."
                 ),
             },
         )
@@ -456,58 +452,56 @@ class AuthService:
                 "latent_affinity": {"category": "weapon", "value": "spear"},
                 "temperament": "observant challenger",
                 "dilemma": (
-                    'Noticed a detail others missed and must decide whether speak'
-                    'ing up is worth appearing disrespectful.'
+                    "Noticed a detail others missed and must decide whether speak"
+                    "ing up is worth appearing disrespectful."
                 ),
                 "fear": "Being dismissed before finishing the explanation.",
                 "ambition": "Be trusted for judgment as well as effort.",
                 "behavior_cue": "Recreates a movement in the dirt when words fail.",
                 "relationship_stake": (
-                    "Wants the elder's respect without giving up the right to que"
-                    'stion them.'
+                    "Wants the elder's respect without giving up the right to question them."
                 ),
                 "opening_line": (
-                    'I may have the detail wrong, but I do not think we should le'
-                    'ave it out.'
+                    "I may have the detail wrong, but I do not think we should leave it out."
                 ),
                 "opening_scene": (
                     "At the first gathering, {elder} challenges {lead}'s account "
-                    'of what happened in the courtyard. {lead} insists an important '
-                    'detail was missed; {witness} watches as the circle falls quiet.'
+                    "of what happened in the courtyard. {lead} insists an important "
+                    "detail was missed; {witness} watches as the circle falls quiet."
                 ),
                 "opening_tension": (
                     "{lead} wants the detail heard. {elder} wants to keep the "
                     "circle disciplined without dismissing a useful observation."
                 ),
-                "opening_question": "Will {lead} explain the missed detail when the circle responds?",
+                "opening_question": "Will {lead} explain the missed detail when the circle "
+                "responds?",
             },
             {
                 "latent_affinity": {"category": "discipline", "value": "scholar"},
                 "temperament": "protective skeptic",
                 "dilemma": (
-                    'Questioned a decision after seeing a younger disciple put at'
-                    ' risk, but fears being blamed for slowing the group.'
+                    "Questioned a decision after seeing a younger disciple put at"
+                    " risk, but fears being blamed for slowing the group."
                 ),
                 "fear": "That caution will be called cowardice after someone is hurt.",
                 "ambition": "Earn a place as the person others trust to notice danger early.",
                 "behavior_cue": "Checks every knot and latch twice before leaving camp.",
                 "relationship_stake": (
-                    'Protects the others first and explains the reason only when '
-                    'challenged.'
+                    "Protects the others first and explains the reason only when challenged."
                 ),
                 "opening_line": (
-                    'I am not trying to stop us. I am asking who carries the cost'
-                    ' if this goes wrong.'
+                    "I am not trying to stop us. I am asking who carries the cost"
+                    " if this goes wrong."
                 ),
                 "opening_scene": (
                     "At the first gathering, {lead} questions the elder's plan af"
-                    'ter spotting a risk to one of the younger disciples. {elder}'
-                    ' asks whether the danger is real; {witness} waits for the an'
-                    'swer.'
+                    "ter spotting a risk to one of the younger disciples. {elder}"
+                    " asks whether the danger is real; {witness} waits for the an"
+                    "swer."
                 ),
                 "opening_tension": (
-                    '{lead} wants the risk taken seriously. {elder} wants to know'
-                    ' whether caution should change the plan.'
+                    "{lead} wants the risk taken seriously. {elder} wants to know"
+                    " whether caution should change the plan."
                 ),
                 "opening_question": "Will the circle treat {lead}'s warning as care or hesitation?",
             },
@@ -515,95 +509,90 @@ class AuthService:
                 "latent_affinity": {"category": "element", "value": "water"},
                 "temperament": "quiet truth-teller",
                 "dilemma": (
-                    'Knows the public account left someone out and must choose wh'
-                    'ether to correct it in front of the whole circle.'
+                    "Knows the public account left someone out and must choose wh"
+                    "ether to correct it in front of the whole circle."
                 ),
                 "fear": "That telling the truth will cost a friendship they need.",
                 "ambition": "Make sure the people who did the work are named in the record.",
                 "behavior_cue": "Keeps a small list of names in the sleeve of their robe.",
                 "relationship_stake": (
-                    'Wants fairness between peers but dislikes being made the jud'
-                    'ge between them.'
+                    "Wants fairness between peers but dislikes being made the judge between them."
                 ),
                 "opening_line": (
-                    'Before we praise the work, can we remember who actually carr'
-                    'ied it?'
+                    "Before we praise the work, can we remember who actually carried it?"
                 ),
                 "opening_scene": (
                     "At the first gathering, {lead} interrupts the elder's accoun"
                     "t to say another disciple's work has gone unmentioned. {elde"
-                    'r} asks them to explain; {witness} looks toward the absent n'
-                    'ame in the record.'
+                    "r} asks them to explain; {witness} looks toward the absent n"
+                    "ame in the record."
                 ),
                 "opening_tension": (
-                    '{lead} wants the missing person acknowledged. {elder} wants '
-                    'to know whether the omission was careless or deliberate.'
+                    "{lead} wants the missing person acknowledged. {elder} wants "
+                    "to know whether the omission was careless or deliberate."
                 ),
                 "opening_question": (
-                    'Will the circle correct the record while the person left out'
-                    ' is still listening?'
+                    "Will the circle correct the record while the person left out"
+                    " is still listening?"
                 ),
             },
             {
                 "latent_affinity": {"category": "discipline", "value": "craft"},
                 "temperament": "restless improviser",
                 "dilemma": (
-                    'Changed a shared plan without asking because the original me'
-                    'thod seemed to be failing.'
+                    "Changed a shared plan without asking because the original me"
+                    "thod seemed to be failing."
                 ),
                 "fear": "That the group will value obedience more than a useful result.",
                 "ambition": (
-                    'Prove there is room in the sect for people who solve problem'
-                    's differently.'
+                    "Prove there is room in the sect for people who solve problems differently."
                 ),
                 "behavior_cue": "Takes apart broken tools to see which piece still has a use.",
                 "relationship_stake": (
-                    'Wants freedom to improvise and a team that will still trust '
-                    'them afterwards.'
+                    "Wants freedom to improvise and a team that will still trust them afterwards."
                 ),
                 "opening_line": (
-                    'I changed the plan because it was failing. I should have tol'
-                    'd you first.'
+                    "I changed the plan because it was failing. I should have told you first."
                 ),
                 "opening_scene": (
-                    'At the first gathering, {elder} confronts {lead} for changin'
-                    'g a shared plan without permission. {lead} says the original'
-                    ' method was failing; {witness} knows the work still got done'
-                    '.'
+                    "At the first gathering, {elder} confronts {lead} for changin"
+                    "g a shared plan without permission. {lead} says the original"
+                    " method was failing; {witness} knows the work still got done"
+                    "."
                 ),
                 "opening_tension": (
-                    '{lead} wants the result considered. {elder} wants the breach'
-                    ' of trust acknowledged.'
+                    "{lead} wants the result considered. {elder} wants the breach"
+                    " of trust acknowledged."
                 ),
                 "opening_question": (
-                    'Can the circle recognize the useful result without excusing '
-                    'the broken trust?'
+                    "Can the circle recognize the useful result without excusing the broken trust?"
                 ),
             },
             {
                 "latent_affinity": {"category": "element", "value": "fire"},
                 "temperament": "earnest rival",
                 "dilemma": (
-                    'Publicly challenged a peer for taking credit, then realized '
-                    'the peer may not know they caused harm.'
+                    "Publicly challenged a peer for taking credit, then realized "
+                    "the peer may not know they caused harm."
                 ),
                 "fear": "That an honest rivalry will turn into a lasting feud.",
                 "ambition": "Become strong without having to make a friend smaller.",
                 "behavior_cue": "Practices a difficult move only when someone else is watching.",
-                "relationship_stake": "Competes fiercely with a peer and quietly wants their approval.",
+                "relationship_stake": "Competes fiercely with a peer and quietly wants their "
+                "approval.",
                 "opening_line": (
-                    'I wanted them to admit I could do it too. I did not mean to '
-                    'make them look small.'
+                    "I wanted them to admit I could do it too. I did not mean to "
+                    "make them look small."
                 ),
                 "opening_scene": (
-                    'At the first gathering, {elder} asks {lead} to explain why t'
+                    "At the first gathering, {elder} asks {lead} to explain why t"
                     "hey mocked a peer's failed attempt in the courtyard. {lead} "
-                    'says they wanted a fair chance; {witness} saw the peer leave'
-                    ' hurt.'
+                    "says they wanted a fair chance; {witness} saw the peer leave"
+                    " hurt."
                 ),
                 "opening_tension": (
-                    '{lead} wants recognition. The peer wants an apology that doe'
-                    's not erase the rivalry.'
+                    "{lead} wants recognition. The peer wants an apology that doe"
+                    "s not erase the rivalry."
                 ),
                 "opening_question": "Will the peer accept an apology if the competition continues?",
             },
@@ -614,8 +603,10 @@ class AuthService:
         master_profile = dict(rng.choice(master_profiles))
         elder_profile = dict(rng.choice(elder_profiles))
         disciple_profile_indices = rng.sample(range(len(disciple_profiles)), 3)
-        disciple_profiles = [dict(disciple_profiles[index]) for index in disciple_profile_indices]
-        profile_templates = (master_profile, elder_profile, *disciple_profiles)
+        selected_disciple_profiles = [
+            dict(disciple_profiles[index]) for index in disciple_profile_indices
+        ]
+        profile_templates = (master_profile, elder_profile, *selected_disciple_profiles)
         stages = (
             CultivationStage.FOUNDATION,
             CultivationStage.FOUNDATION,
@@ -669,23 +660,30 @@ class AuthService:
         elder_name, first_disciple_name = participant_names[1:3]
         second_disciple_name = participant_names[3]
         lead_profile = (agents[2].traits or [{}])[0]
-        format_scene = lambda key, fallback: str(lead_profile.get(key, fallback)).format(
-            elder=elder_name,
-            lead=first_disciple_name,
-            witness=second_disciple_name,
-        )
+
+        def format_scene(key: str, fallback: str) -> str:
+            return str(lead_profile.get(key, fallback)).format(
+                elder=elder_name,
+                lead=first_disciple_name,
+                witness=second_disciple_name,
+            )
+
         context: dict[str, object] = {
             "system": "founding_era",
             "scene": format_scene(
                 "opening_scene",
                 (
                     "At the first gathering, {elder} challenges {lead}'s account."
-                    ' {lead} insists an important detail was missed; {witness} watches as the circle falls quiet.'
+                    " {lead} insists an important detail was missed; {witness} "
+                    "watches as the circle falls quiet."
                 ),
             ),
             "tension": format_scene(
                 "opening_tension",
-                "{lead} wants the detail heard. {elder} wants to keep the circle disciplined without dismissing a useful observation.",
+                (
+                    "{lead} wants the detail heard. {elder} wants to keep the circle "
+                    "disciplined without dismissing a useful observation."
+                ),
             ),
             "who_noticed": elder_name,
             "next_question": format_scene(
@@ -696,7 +694,10 @@ class AuthService:
                 {
                     "kind": "stay_with_them",
                     "label": f"Stand beside {first_disciple_name}",
-                    "description": "Stay with them after the exchange and hear the detail they were trying to explain.",
+                    "description": (
+                        "Stay with them after the exchange and hear the detail they were "
+                        "trying to explain."
+                    ),
                 },
                 {
                     "kind": "ask_what_they_saw",
@@ -706,7 +707,8 @@ class AuthService:
                 {
                     "kind": "invite_them_to_speak",
                     "label": f"Invite {first_disciple_name} to answer",
-                    "description": "Give them room to explain their observation to the whole circle.",
+                    "description": "Give them room to explain their observation to the whole "
+                    "circle.",
                 },
             ],
             "resolution_mode": "founding_scene",
@@ -714,10 +716,7 @@ class AuthService:
         situation_key = lead_profile.get("opening_situation_key")
         if situation_key is None and lead_profile.get("opening_kernel") == "overlooked_detail":
             situation_key = "founding.courtyard_record.v1"
-        if (
-            situation_key == "founding.courtyard_record.v1"
-            and settings.story_issues_enabled
-        ):
+        if situation_key == "founding.courtyard_record.v1" and settings.story_issues_enabled:
             context["scene"] = (
                 f"At the first gathering, {elder_name} reads the courtyard account. "
                 f"{first_disciple_name} says an important detail is missing. "
@@ -739,7 +738,8 @@ class AuthService:
                 "elder_agent_id": str(agents[1].id),
                 "claim_kind": "important_detail_omitted",
                 "elder_position": "review_before_amendment",
-                "unresolved_question": "Should the shared courtyard account include the disciple's correction?",
+                "unresolved_question": "Should the shared courtyard account include the disciple's "
+                "correction?",
                 "follow_up_policy": "claimant_requests_review_once",
                 "follow_up_policy_version": 1,
             }
@@ -748,12 +748,18 @@ class AuthService:
                 {
                     "kind": "record_both_accounts",
                     "label": "Record both accounts as disputed",
-                    "description": "Keep the current entry and the disciple's correction side by side without deciding which is true.",
+                    "description": (
+                        "Keep the current entry and the disciple's correction side by side "
+                        "without deciding which is true."
+                    ),
                 },
                 {
                     "kind": "defer_for_review",
                     "label": "Leave the entry pending review",
-                    "description": "Do not amend the entry yet; leave the correction open for review without treating it as false.",
+                    "description": (
+                        "Do not amend the entry yet; leave the correction open for review "
+                        "without treating it as false."
+                    ),
                 },
             ]
             context["founding_situation_response_options"] = situation_response_options
@@ -1121,7 +1127,7 @@ class AuthService:
         user_id: uuid.UUID | None,
         event_type: str,
         metadata: AuthRequestMetadata | None = None,
-        event_details: dict | None = None,
+        event_details: dict[str, object] | None = None,
     ) -> None:
         self._session.add(
             AuthAuditEventORM(
@@ -1204,7 +1210,7 @@ class AuthService:
         *, overflow_attempts: int, base_seconds: int, max_seconds: int
     ) -> int:
         steps = max(1, overflow_attempts)
-        return min(max_seconds, base_seconds * (2 ** (steps - 1)))
+        return min(max_seconds, base_seconds * (1 << (steps - 1)))
 
     @staticmethod
     def _reset_failed_login_state(user: UserORM) -> None:

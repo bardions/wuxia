@@ -6,17 +6,23 @@ Set POSTGRES_INTEGRATION_URL to run this test.
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, date, datetime
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import wuxia.infrastructure.database.session as session_module
 import wuxia.main as main_module
 from wuxia.application.simulation_service import DailySimulationWorker
+from wuxia.core.exceptions import DomainError
+from wuxia.domain.events.models import EventType
+from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.repositories import SQLAlchemyEventRepository
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -48,6 +54,68 @@ async def session_factory(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_founding_date_requires_unambiguous_root_or_committed_run(session_factory) -> None:
+    async with AsyncClient(
+        transport=ASGITransport(app=main_module.app), base_url="http://test"
+    ) as client:
+        registered = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "date-source@example.com",
+                "username": "date-source",
+                "password": "TestPassword!123",
+                "sect_name": "Date Source Sect",
+            },
+        )
+        assert registered.status_code == 201, registered.text
+        auth = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+        player = (await client.get("/api/v1/player", headers=auth)).json()
+        sect_id = uuid.UUID(player["sects"][0]["id"])
+
+    async with session_factory() as session:
+        repository = SQLAlchemyEventRepository(session)
+        root = await session.scalar(select(EventORM).where(EventORM.sect_id == sect_id))
+        assert root is not None
+        root_date = root.simulation_date
+        assert root_date is not None
+        assert await repository.founding_simulation_date(sect_id=sect_id) == root_date
+        root.simulation_date = None
+        await session.flush()
+        assert await repository.founding_simulation_date(sect_id=sect_id) is None
+
+        session.add(
+            EventORM(
+                sect_id=sect_id,
+                event_type=EventType.RITUAL,
+                severity=0.2,
+                context={"system": "founding_era", "resolution_mode": "founding_scene"},
+                occurred_at=datetime.now(UTC),
+                simulation_date=root_date,
+            )
+        )
+        await session.flush()
+        with pytest.raises(DomainError, match="ambiguous opening-event provenance"):
+            await repository.founding_simulation_date(sect_id=sect_id)
+
+        now = datetime.now(UTC)
+        run_date = date(2026, 1, 2)
+        session.add(
+            DailySimulationRunORM(
+                sect_id=sect_id,
+                simulation_date=run_date,
+                run_key=f"date-source:{sect_id}",
+                status="committed",
+                deterministic_seed=0,
+                committed_at=now,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.flush()
+        assert await repository.founding_simulation_date(sect_id=sect_id) == run_date
+
+
+@pytest.mark.asyncio
 async def test_a_founding_choice_can_be_found_again_through_every_read(session_factory) -> None:
     async with AsyncClient(
         transport=ASGITransport(app=main_module.app), base_url="http://test"
@@ -71,6 +139,15 @@ async def test_a_founding_choice_can_be_found_again_through_every_read(session_f
         roles = {a["id"]: (a["traits"] or [{}])[0].get("role") for a in agents}
         disciple = next(i for i, role in roles.items() if role == "disciple")
         elder = next(i for i, role in roles.items() if role == "founding_elder")
+        initial_events = (
+            await client.get(f"/api/v1/events?sect_id={sect_id}", headers=auth)
+        ).json()
+        root = next(
+            event
+            for event in initial_events
+            if event["context"].get("resolution_mode") == "founding_scene"
+        )
+        assert root["simulation_date"] is not None
 
         chosen = await client.post(
             "/api/v1/sect-actions",
@@ -88,6 +165,9 @@ async def test_a_founding_choice_can_be_found_again_through_every_read(session_f
 
         events = (await client.get(f"/api/v1/events?sect_id={sect_id}", headers=auth)).json()
         founding = next(e for e in events if e["id"] == result["event_id"])
+        relationship = next(e for e in events if e["id"] == result["relationship_event_id"])
+        assert founding["simulation_date"] == root["simulation_date"]
+        assert relationship["simulation_date"] == root["simulation_date"]
         assert founding["context"]["relationship_event_id"] == result["relationship_event_id"]
         assert founding["context"]["relationship_consequence"] == result["relationship_consequence"]
 

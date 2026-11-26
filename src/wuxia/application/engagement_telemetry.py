@@ -15,7 +15,7 @@ def record_engagement_event(
     player_id: uuid.UUID,
     sect_id: uuid.UUID | None,
     event_type: str,
-    metadata: dict | None = None,
+    metadata: dict[str, object] | None = None,
 ) -> None:
     if not settings.enable_server_telemetry:
         return

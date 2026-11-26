@@ -11,10 +11,13 @@ Use this skill when designing, reviewing, or evolving frontend screens, navigati
 - evolving existing frontend routes or components in `frontend/`
 - refining mobile smartphone layouts (bottom nav tabs, tap targets, safe areas)
 - adding or polishing new player orientation and interactive tutorial guidance
+- reviewing or improving a screen that feels generic, visually flat, or inconsistent
 - aligning screen typography, color palette, and visual contrast with the Living Sect design system
 - debugging Next.js App Router layout issues, manifest conflicts, or CSRF origin checks
 - generating or updating the external design handoff: `docs/design/figma-ai-brief.md` (keep tokens and routes in sync with `frontend/app/globals.css`)
 - implementing the owner-approved Figma V2 direction: parchment primary, ink-green surfaces, restrained cinnabar, and dark alternate; migration target is November 30, 2026, staged by route with existing API/auth contracts preserved
+- routing Figma tasks to the focused `figma`, `figma-use`, `figma-implement-design`, `figma-generate-design`, `figma-generate-library`, `figma-create-design-system-rules`, or `figma-code-connect-components` skill in `.github/skills/`
+- preserving the Figma access boundary: a repository link does not grant canvas access, and no Figma node/file IDs may be inferred
 - PWA cache rule: user-scoped data lives only in `wuxia-data-cache-v2` and is purged on logout, session expiry, and player-id change via `frontend/lib/purge-user-cache.ts`; never cache private site evidence
 - Historical-site UI may read authenticated `/api/v1/sects/{sect_id}/historical-sites` and submit leader/roster/strategy to `/api/v1/sects/{sect_id}/historical-sites/{site_id}/expeditions`; keep both online-only and uncached. A 202 is a pending submission receipt, not an expedition outcome or committed discovery.
 - Do not design a completed expedition screen as live until persisted site difficulty/affinity/artifact/investigation facts and reproducible agent resolver inputs exist; current submissions stay pending.
@@ -41,3 +44,14 @@ Use this skill when designing, reviewing, or evolving frontend screens, navigati
 7. **History evidence**: Sect Evolution renders Memory interpretations only from the authenticated evolution response; keep candidate provenance and contested/absent states explicit, with links restricted to returned canonical IDs.
 8. **PWA boundaries**: Offline behavior is read-only; never queue site/expedition mutations or cache private evidence. The current service worker caches some user-scoped reads origin-wide, so account partitioning and logout purge must be hardened before claiming private-data isolation or adding site caches.
 9. **Prototype migration**: Preserve the approved parchment/ink-green visual language. Use 390 x 844 as the mobile viewport (scroll within the frame), add honest loading/pending/committed/error/offline/gated states, and label future site/expedition flows as unavailable. Figma is a visual reference; canonical behavior comes from `docs/architecture/frontend-living-chronicle-implementation-plan.md` and existing APIs.
+
+## Visual Quality Pass
+
+- Start from the screen's player goal, real content, and primary action. Give the layout a clear hierarchy and a deliberate point of emphasis instead of defaulting to a stack of interchangeable cards.
+- Keep one coherent visual system: use the approved palette, type scale, spacing, and shared components. Add distinctive treatment only where it supports the screen's content or Wuxia's established visual direction.
+- Prefer real, supplied product assets when they clarify the feature. Do not invent screenshots, quotations, metrics, character facts, or other evidence; avoid decorative imagery that competes with the task.
+- Keep motion subtle and useful. Do not add scroll-jacking, autoplay loops, or motion that hides content; honor `prefers-reduced-motion` and preserve visible focus states.
+- Inspect the rendered page in a real browser at the 390 x 844 mobile viewport and a relevant desktop viewport. Check hierarchy, spacing, clipping/overflow, touch targets, responsive states, and whether the visual emphasis matches the actual task. Use the existing Playwright visual or behavior tests where they cover the changed surface.
+- Visual polish never overrides accessibility, product truth, or the server-authoritative state contract. If a desired visual treatment obscures a state or source, change the treatment.
+
+These are selective, project-specific adaptations informed by [taste-skill](https://github.com/leonxlnx/taste-skill). Its landing-page-specific prescriptions and bundled scripts/assets are not part of this project workflow.

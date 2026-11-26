@@ -68,7 +68,9 @@ def _enable_story_issue_validation(monkeypatch):
 @pytest.mark.asyncio
 async def test_story_issue_interactions_are_allowlisted_and_exclude_prose(monkeypatch) -> None:
     calls = []
-    monkeypatch.setattr(sects_api, "_record_engagement_event", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(
+        sects_api, "_record_engagement_event", lambda **kwargs: calls.append(kwargs)
+    )
     monkeypatch.setattr(sects_api.settings, "enable_server_telemetry", True)
 
     async def principal() -> Principal:
@@ -90,12 +92,17 @@ async def test_story_issue_interactions_are_allowlisted_and_exclude_prose(monkey
             response = await client.post(path, json=payload)
             assert response.status_code == 200
             assert response.json() == {"recorded": True}
-            assert (await client.post(path, json={**payload, "interaction": "story_resolved"})).status_code == 422
-            assert (await client.post(path, json={**payload, "prose": "private text"})).status_code == 422
+            assert (
+                await client.post(path, json={**payload, "interaction": "story_resolved"})
+            ).status_code == 422
+            assert (
+                await client.post(path, json={**payload, "prose": "private text"})
+            ).status_code == 422
         assert len(calls) == 1
         assert calls[0]["event_type"] == "story_issue_comprehension_unclear"
         assert calls[0]["metadata"] == {
-            "snapshot_id": payload["snapshot_id"], "policy_version": "story-issue-v1",
+            "snapshot_id": payload["snapshot_id"],
+            "policy_version": "story-issue-v1",
         }
     finally:
         app.dependency_overrides.clear()

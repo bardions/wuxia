@@ -5,6 +5,7 @@ import json
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from wuxia.application.ports import (
     ActivityRepository,
@@ -41,13 +42,20 @@ from wuxia.domain.sect.models import (
     SectIdentitySummary,
     SectMasteryKind,
     SectMasteryState,
+    SectSpecialization,
+    SectSpecializationTier,
 )
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
+
+if TYPE_CHECKING:
+    from wuxia.application.memory_service import MemoryMaterializationService
+    from wuxia.application.relationship_service import RelationshipService
 
 
 class PlayerQueryService:
@@ -194,9 +202,9 @@ class SectActionService:
         sect_repository: SectRepository,
         agent_repository: AgentRepository | None = None,
         event_repository: EventRepository | None = None,
-        relationship_service: object | None = None,
+        relationship_service: "RelationshipService | None" = None,
         idempotency_repository: SectActionIdempotencyRepository | None = None,
-        memory_service: object | None = None,
+        memory_service: "MemoryMaterializationService | None" = None,
     ) -> None:
         self._sect_repository = sect_repository
         self._agent_repository = agent_repository
@@ -280,13 +288,24 @@ class SectActionService:
         }:
             raise DomainError("A founding response must describe how you meet the selected person.")
 
+        founding_simulation_date = None
+        if target_agent is not None and self._event_repository is not None:
+            founding_simulation_date = await self._event_repository.founding_simulation_date(
+                sect_id=sect_id
+            )
+            if founding_simulation_date is None:
+                raise DomainError(
+                    "Founding response requires canonical simulation-date provenance."
+                )
+
         cost = calculate_momentum_cost(
             action=action,
         )
         momentum_before = float(getattr(sect, "momentum_current", 0.0))
         if momentum_before < cost:
             raise InsufficientMomentumError(
-                f"Sect '{sect.name}' has {momentum_before:.2f}% momentum but {cost:.2f}% is required for {action}."
+                f"Sect '{sect.name}' has {momentum_before:.2f}% "
+                f"momentum but {cost:.2f}% is required for {action}."
             )
 
         sect_model = _sect_from_orm(sect)
@@ -325,6 +344,7 @@ class SectActionService:
         }
 
         if target_agent is not None and self._event_repository is not None:
+            assert founding_simulation_date is not None
             existing_events = await self._event_repository.list(
                 player_id=player_id, sect_id=sect_id, limit=50, offset=0
             )
@@ -346,124 +366,170 @@ class SectActionService:
 
             if current_step == 1:
                 consequence_by_response = {
-                    "stay_with_them": f"You stayed beside {target_agent.name} after the exchange. They explained the detail they had noticed, and the elder listened without interrupting.",
-                    "ask_what_they_saw": f"You asked the elder what concerned him. He explained the risk he saw, and {target_agent.name} listened before answering.",
-                    "invite_them_to_speak": f"You invited {target_agent.name} to answer before the circle. The elder gave them room to explain what he had missed.",
+                    "stay_with_them": (
+                        f"You stayed beside {target_agent.name} after the "
+                        f"exchange. They explained the detail they had "
+                        f"noticed, and the elder listened without interrupting."
+                    ),
+                    "ask_what_they_saw": (
+                        f"You asked the elder what concerned him. He explained the risk "
+                        f"he saw, and {target_agent.name} listened before answering."
+                    ),
+                    "invite_them_to_speak": (
+                        f"You invited {target_agent.name} to answer before the circle. "
+                        f"The elder gave them room to explain what he had missed."
+                    ),
                 }
                 next_question_by_response = {
-                    "stay_with_them": f"Will {target_agent.name} trust the elder with another concern?",
-                    "ask_what_they_saw": f"Will {target_agent.name} feel heard after the elder explains his concern?",
-                    "invite_them_to_speak": f"Will the other disciples support {target_agent.name}'s account?",
+                    "stay_with_them": (
+                        f"Will {target_agent.name} trust the elder with another concern?"
+                    ),
+                    "ask_what_they_saw": (
+                        f"Will {target_agent.name} feel heard after the elder explains his concern?"
+                    ),
+                    "invite_them_to_speak": (
+                        f"Will the other disciples support {target_agent.name}'s account?"
+                    ),
                 }
                 next_scene = {
                     "chapter": 2,
-                    "scene": f"After the first gathering, {target_agent.name} and the elder remained at the mountain gate while the elder considered the disciple's account.",
-                    "tension": f"{target_agent.name} has spoken up once. The circle is waiting to see whether the elder will make room for another point of view.",
-                    "next_question": f"How will you guide the circle after {target_agent.name} has spoken?",
+                    "scene": (
+                        f"After the first gathering, {target_agent.name} "
+                        f"and the elder remained at the mountain gate "
+                        f"while the elder considered the disciple's account."
+                    ),
+                    "tension": (
+                        f"{target_agent.name} has spoken up once. The circle is waiting to "
+                        f"see whether the elder will make room for another point of view."
+                    ),
+                    "next_question": (
+                        f"How will you guide the circle after {target_agent.name} has spoken?"
+                    ),
                     "response_options": [
                         {
                             "kind": "stay_with_them",
                             "label": "Drill Fundamental Stance",
-                            "description": "Repetition turns technique into innate martial instinct.",
+                            "description": (
+                                "Repetition turns technique into innate martial instinct."
+                            ),
                         },
                         {
                             "kind": "ask_what_they_saw",
                             "label": "Seek Elder's Insight",
-                            "description": "Invite the elder to impart the secret breath transition.",
+                            "description": (
+                                "Invite the elder to impart the secret breath transition."
+                            ),
                         },
                         {
                             "kind": "invite_them_to_speak",
                             "label": "Open Courtyard Discussion",
-                            "description": "Encourage the whole circle to analyze the form together.",
+                            "description": (
+                                "Encourage the whole circle to analyze the form together."
+                            ),
                         },
                     ],
                 }
             elif current_step == 2:
                 consequence_by_response = {
-                    "stay_with_them": f"Under your instruction, {target_agent.name} repeated the form thirty times. Their martial poise solidified into unwavering foundation.",
-                    "ask_what_they_saw": f"The elder demonstrated the hidden breath transition. {target_agent.name} experienced a moment of enlightenment as Qi aligned.",
+                    "stay_with_them": (
+                        f"Under your instruction, {target_agent.name} repeated the form thirty "
+                        f"times. Their martial poise solidified into unwavering foundation."
+                    ),
+                    "ask_what_they_saw": (
+                        f"The elder demonstrated the hidden breath "
+                        f"transition. {target_agent.name} experienced "
+                        f"a moment of enlightenment as Qi aligned."
+                    ),
                     "invite_them_to_speak": (
-                        'The circle debated the technique openly. A shared martial in'
-                        'sight spread among all disciples, bonding the group.'
+                        "The circle debated the technique openly. A shared martial in"
+                        "sight spread among all disciples, bonding the group."
                     ),
                 }
                 next_question_by_response = {
                     "stay_with_them": (
-                        'How will the disciples channel this new stability during eve'
-                        'ning meditation?'
+                        "How will the disciples channel this new stability during eve"
+                        "ning meditation?"
                     ),
                     "ask_what_they_saw": (
-                        'Will the disciples maintain this Qi alignment through the ni'
-                        'ght?'
+                        "Will the disciples maintain this Qi alignment through the night?"
                     ),
                     "invite_them_to_speak": (
-                        'Who will lead the disciples in the next cultivation breakthr'
-                        'ough?'
+                        "Who will lead the disciples in the next cultivation breakthrough?"
                     ),
                 }
                 next_scene = {
                     "chapter": 3,
                     "scene": (
-                        'As dusk settles over the peaks, faint Qi resonance stirs wit'
+                        "As dusk settles over the peaks, faint Qi resonance stirs wit"
                         "hin the disciples' meridians. The quiet mountain air hums wi"
-                        'th spiritual warmth.'
+                        "th spiritual warmth."
                     ),
                     "tension": (
-                        'The young cultivators feel the first stirrings of internal Q'
-                        'i and seek guidance on how to temper their minds.'
+                        "The young cultivators feel the first stirrings of internal Q"
+                        "i and seek guidance on how to temper their minds."
                     ),
-                    "next_question": "How will the sect spend its first evening cultivation session?",
+                    "next_question": (
+                        "How will the sect spend its first evening cultivation session?"
+                    ),
                     "response_options": [
                         {
                             "kind": "stay_with_them",
                             "label": "Courtyard Breath Meditation",
                             "description": (
-                                'Lead the disciples in calm, synchronized breath-gathering un'
-                                'der the stars.'
+                                "Lead the disciples in calm, synchronized breath-gathering un"
+                                "der the stars."
                             ),
                         },
                         {
                             "kind": "ask_what_they_saw",
                             "label": "Perimeter Awareness Patrol",
                             "description": (
-                                'Send disciple pairs to test their spiritual senses along the'
-                                ' mountain ridge.'
+                                "Send disciple pairs to test their spiritual senses along the"
+                                " mountain ridge."
                             ),
                         },
                         {
                             "kind": "invite_them_to_speak",
                             "label": "Decipher Ancient Tablet",
                             "description": (
-                                'Gather around the courtyard stone tablet to interpret its we'
-                                'athered scripture.'
+                                "Gather around the courtyard stone tablet to interpret its we"
+                                "athered scripture."
                             ),
                         },
                     ],
                 }
             elif current_step == 3:
                 consequence_by_response = {
-                    "stay_with_them": f"The communal meditation settled the mountain into stillness. {target_agent.name}'s Qi expanded smoothly without hindrance.",
-                    "ask_what_they_saw": f"{target_agent.name} patrolled the mountain ridge, discovering wild spirit herbs and feeling the mountain's elemental pulse.",
+                    "stay_with_them": (
+                        f"The communal meditation settled the mountain into stillness. "
+                        f"{target_agent.name}'s Qi expanded smoothly without hindrance."
+                    ),
+                    "ask_what_they_saw": (
+                        f"{target_agent.name} patrolled the mountain ridge, discovering "
+                        f"wild spirit herbs and feeling the mountain's elemental pulse."
+                    ),
                     "invite_them_to_speak": (
-                        'Deciphering the ancient tablet revealed forgotten cultivatio'
-                        'n mantras, uniting the disciples in purpose.'
+                        "Deciphering the ancient tablet revealed forgotten cultivatio"
+                        "n mantras, uniting the disciples in purpose."
                     ),
                 }
                 next_question_by_response = {
                     "stay_with_them": "What opportunities will dawn bring to the mountain?",
                     "ask_what_they_saw": "Will the scouts find safe paths down to the valley?",
-                    "invite_them_to_speak": "How will the sect practice the newly deciphered mantra?",
+                    "invite_them_to_speak": (
+                        "How will the sect practice the newly deciphered mantra?"
+                    ),
                 }
                 next_scene = {
                     "chapter": 4,
                     "scene": (
-                        'At dawn, distant courier birds and wild beast cries echo fro'
-                        'm the misty valley below. The outside world begins to stir.'
+                        "At dawn, distant courier birds and wild beast cries echo fro"
+                        "m the misty valley below. The outside world begins to stir."
                     ),
                     "tension": (
-                        'Neighboring factions and untamed frontier valleys lie beyond'
-                        ' the gate. The sect must choose its stance toward the outer '
-                        'realm.'
+                        "Neighboring factions and untamed frontier valleys lie beyond"
+                        " the gate. The sect must choose its stance toward the outer "
+                        "realm."
                     ),
                     "next_question": "How will the sect engage with the frontier valley below?",
                     "response_options": [
@@ -471,142 +537,191 @@ class SectActionService:
                             "kind": "stay_with_them",
                             "label": "Dispatch Scouting Pair",
                             "description": (
-                                'Send agile disciples to harvest wild spirit herbs and chart '
-                                'the passes.'
+                                "Send agile disciples to harvest wild spirit herbs and chart "
+                                "the passes."
                             ),
                         },
                         {
                             "kind": "ask_what_they_saw",
                             "label": "Fortify Mountain Wards",
                             "description": (
-                                'Direct attention toward reinforcing the protective barrier a'
-                                'nd watchtowers.'
+                                "Direct attention toward reinforcing the protective barrier a"
+                                "nd watchtowers."
                             ),
                         },
                         {
                             "kind": "invite_them_to_speak",
                             "label": "Send Diplomatic Greeting",
                             "description": (
-                                'Dispatch an emissary to deliver peaceful greetings to neighb'
-                                'oring pavilions.'
+                                "Dispatch an emissary to deliver peaceful greetings to neighb"
+                                "oring pavilions."
                             ),
                         },
                     ],
                 }
             elif current_step == 4:
                 consequence_by_response = {
-                    "stay_with_them": f"{target_agent.name} returned from the valley with valuable spirit materials and a clear chart of neighboring boundaries.",
-                    "ask_what_they_saw": (
-                        'The mountain gate now stands reinforced with protective spir'
-                        'it wards, safeguarding the inner sanctuary.'
+                    "stay_with_them": (
+                        f"{target_agent.name} returned from the valley with valuable "
+                        f"spirit materials and a clear chart of neighboring boundaries."
                     ),
-                    "invite_them_to_speak": f"Valley travelers and merchants have acknowledged the rising banner of {sect.name} with goodwill.",
+                    "ask_what_they_saw": (
+                        "The mountain gate now stands reinforced with protective spir"
+                        "it wards, safeguarding the inner sanctuary."
+                    ),
+                    "invite_them_to_speak": (
+                        f"Valley travelers and merchants have acknowledged "
+                        f"the rising banner of {sect.name} with goodwill."
+                    ),
                 }
                 next_question_by_response = {
-                    "stay_with_them": f"Will {target_agent.name} want to speak for the circle when the gate opens?",
-                    "ask_what_they_saw": f"Will the elder trust {target_agent.name} to carry the circle's account?",
-                    "invite_them_to_speak": f"Who will stand beside {target_agent.name} when the circle is heard?",
+                    "stay_with_them": (
+                        f"Will {target_agent.name} want to speak "
+                        f"for the circle when the gate opens?"
+                    ),
+                    "ask_what_they_saw": (
+                        f"Will the elder trust {target_agent.name} to carry the circle's account?"
+                    ),
+                    "invite_them_to_speak": (
+                        f"Who will stand beside {target_agent.name} when the circle is heard?"
+                    ),
                 }
                 next_scene = {
                     "chapter": 5,
-                    "scene": f"As the founding circle prepares to open the gate, {target_agent.name} asks to speak for the sect. {elder_name} hesitates, concerned that one voice should not carry everyone's account.",
-                    "tension": f"{target_agent.name} wants the circle to be heard. {elder_name} is unsure whether the disciple should speak for everyone.",
-                    "next_question": f"How will you respond to {target_agent.name}'s request to represent the circle?",
+                    "scene": (
+                        f"As the founding circle prepares to open the "
+                        f"gate, {target_agent.name} asks to speak for the "
+                        f"sect. {elder_name} hesitates, concerned that "
+                        f"one voice should not carry everyone's account."
+                    ),
+                    "tension": (
+                        f"{target_agent.name} wants the circle to be heard. {elder_name} "
+                        f"is unsure whether the disciple should speak for everyone."
+                    ),
+                    "next_question": (
+                        f"How will you respond to {target_agent.name}'s "
+                        f"request to represent the circle?"
+                    ),
                     "response_options": [
                         {
                             "kind": "stay_with_them",
                             "label": f"Hear {target_agent.name} privately",
                             "description": (
-                                'Make room for their concern before deciding what the circle '
-                                'should say.'
+                                "Make room for their concern before deciding what the circle "
+                                "should say."
                             ),
                         },
                         {
                             "kind": "ask_what_they_saw",
                             "label": f"Ask {elder_name} what worries him",
-                            "description": "Understand why the elder hesitates to choose one speaker.",
+                            "description": (
+                                "Understand why the elder hesitates to choose one speaker."
+                            ),
                         },
                         {
                             "kind": "invite_them_to_speak",
                             "label": f"Let {target_agent.name} answer the circle",
-                            "description": "Give the disciple a chance to speak while the others listen.",
+                            "description": (
+                                "Give the disciple a chance to speak while the others listen."
+                            ),
                         },
                     ],
                 }
             elif current_step == 5:
                 consequence_by_response = {
-                    "stay_with_them": f"You heard {target_agent.name} privately before the circle decided how to present itself beyond the gate.",
-                    "ask_what_they_saw": f"The elder explained his concern, and {target_agent.name} heard why he hesitated to choose one speaker.",
-                    "invite_them_to_speak": f"{target_agent.name} answered before the circle, and the founding members listened before deciding how to open the gate.",
+                    "stay_with_them": (
+                        f"You heard {target_agent.name} privately before the "
+                        f"circle decided how to present itself beyond the gate."
+                    ),
+                    "ask_what_they_saw": (
+                        f"The elder explained his concern, and {target_agent.name} "
+                        f"heard why he hesitated to choose one speaker."
+                    ),
+                    "invite_them_to_speak": (
+                        f"{target_agent.name} answered before the circle, and the "
+                        f"founding members listened before deciding how to open the gate."
+                    ),
                 }
                 next_question_by_response = {
-                    "stay_with_them": f"Will {target_agent.name} still want to speak when the first visitors arrive?",
-                    "ask_what_they_saw": f"Will the elder make room for {target_agent.name}'s account before the gate opens?",
+                    "stay_with_them": (
+                        f"Will {target_agent.name} still want to "
+                        f"speak when the first visitors arrive?"
+                    ),
+                    "ask_what_they_saw": (
+                        f"Will the elder make room for {target_agent.name}'s "
+                        f"account before the gate opens?"
+                    ),
                     "invite_them_to_speak": (
-                        'Whose voice will represent the sect when the wider realm ans'
-                        'wers?'
+                        "Whose voice will represent the sect when the wider realm answers?"
                     ),
                 }
                 next_scene = {
                     "chapter": 6,
                     "scene": (
-                        'The founding circle gathers before the Grand Sanctum. Five n'
-                        'ames have turned a quiet mountain into a living lineage with'
-                        ' history, bonds, and renown.'
+                        "The founding circle gathers before the Grand Sanctum. Five n"
+                        "ames have turned a quiet mountain into a living lineage with"
+                        " history, bonds, and renown."
                     ),
                     "tension": (
-                        'The founding era reaches its grand culmination! The gate ope'
-                        'ns to the entire living realm.'
+                        "The founding era reaches its grand culmination! The gate ope"
+                        "ns to the entire living realm."
                     ),
                     "next_question": (
-                        'Will you seal the founding charter and open the sect to the '
-                        'Nine Provinces?'
+                        "Will you seal the founding charter and open the sect to the "
+                        "Nine Provinces?"
                     ),
                     "response_options": [
                         {
                             "kind": "stay_with_them",
                             "label": "Seal the Founding Charter",
                             "description": (
-                                'Formally register the sect in the provincial annals and unlo'
-                                'ck the living realm.'
+                                "Formally register the sect in the provincial annals and unlo"
+                                "ck the living realm."
                             ),
                         },
                         {
                             "kind": "ask_what_they_saw",
                             "label": "Swear Eternal Brotherhood",
                             "description": (
-                                'Bind all disciples in sacred fellowship before stepping into'
-                                ' the wider world.'
+                                "Bind all disciples in sacred fellowship before stepping into"
+                                " the wider world."
                             ),
                         },
                         {
                             "kind": "invite_them_to_speak",
                             "label": "Ring the Great Bell of Dawn",
                             "description": (
-                                'Broadcast the dawn of a new martial power across the Nine Pr'
-                                'ovinces.'
+                                "Broadcast the dawn of a new martial power across the Nine Pr"
+                                "ovinces."
                             ),
                         },
                     ],
                 }
             else:
                 consequence_by_response = {
-                    "stay_with_them": f"The founding charter of {sect.name} has been officially sealed! The living realm is now fully open to your sect.",
-                    "ask_what_they_saw": (
-                        'The sacred oath of brotherhood is sworn! All disciples stand'
-                        ' united as the living realm opens.'
+                    "stay_with_them": (
+                        f"The founding charter of {sect.name} has been officially "
+                        f"sealed! The living realm is now fully open to your sect."
                     ),
-                    "invite_them_to_speak": f"The great bell of dawn resounds across the mountain valleys! {sect.name} has formally entered the Nine Provinces.",
+                    "ask_what_they_saw": (
+                        "The sacred oath of brotherhood is sworn! All disciples stand"
+                        " united as the living realm opens."
+                    ),
+                    "invite_them_to_speak": (
+                        f"The great bell of dawn resounds across the mountain "
+                        f"valleys! {sect.name} has formally entered the Nine Provinces."
+                    ),
                 }
                 next_question_by_response = {
                     "stay_with_them": (
-                        'Which person from the founding circle will you trust to meet'
-                        ' the first visitor?'
+                        "Which person from the founding circle will you trust to meet"
+                        " the first visitor?"
                     ),
-                    "ask_what_they_saw": "What will the circle choose to carry beyond the mountain gate?",
+                    "ask_what_they_saw": (
+                        "What will the circle choose to carry beyond the mountain gate?"
+                    ),
                     "invite_them_to_speak": (
-                        'Whose voice will represent the sect when the wider realm ans'
-                        'wers?'
+                        "Whose voice will represent the sect when the wider realm answers?"
                     ),
                 }
                 next_scene = None
@@ -620,101 +735,158 @@ class SectActionService:
 
             response_scene = {
                 "stay_with_them": {
-                    "what_changed": f"{target_agent.name} explained the detail they had noticed, and the elder heard them out.",
+                    "what_changed": (
+                        f"{target_agent.name} explained the detail they "
+                        f"had noticed, and the elder heard them out."
+                    ),
                     "who_changed": target_agent.name,
                     "why_it_matters": (
-                        'The first disagreement did not end with the disciple being s'
-                        'ent away unheard.'
+                        "The first disagreement did not end with the disciple being s"
+                        "ent away unheard."
                     ),
                     "what_happens_next": next_question,
-                    "actor_reaction": f"{target_agent.name} stays after the gathering and explains what the correction overlooked.",
-                    "witness_reaction": f"{elder_name} listens before responding, while the other disciples watch the exchange.",
-                    "social_pressure": (
-                        'The circle has seen that a disagreement can continue without'
-                        ' ending the conversation.'
+                    "actor_reaction": (
+                        f"{target_agent.name} stays after the gathering "
+                        f"and explains what the correction overlooked."
                     ),
-                    "future_hook": f"The next gathering will show whether {target_agent.name} trusts the elder enough to speak again.",
+                    "witness_reaction": (
+                        f"{elder_name} listens before responding, "
+                        f"while the other disciples watch the exchange."
+                    ),
+                    "social_pressure": (
+                        "The circle has seen that a disagreement can continue without"
+                        " ending the conversation."
+                    ),
+                    "future_hook": (
+                        f"The next gathering will show whether {target_agent.name} "
+                        f"trusts the elder enough to speak again."
+                    ),
                 },
                 "ask_what_they_saw": {
-                    "what_changed": f"The elder explained his concern, and {target_agent.name} heard the reason behind the correction.",
+                    "what_changed": (
+                        f"The elder explained his concern, and {target_agent.name} "
+                        f"heard the reason behind the correction."
+                    ),
                     "who_changed": target_agent.name,
                     "why_it_matters": (
-                        'The player chose to hear both sides before deciding how the '
-                        'circle should respond.'
+                        "The player chose to hear both sides before deciding how the "
+                        "circle should respond."
                     ),
                     "what_happens_next": next_question,
-                    "actor_reaction": f"{target_agent.name} listens closely, still waiting to see whether the elder will hear their answer.",
-                    "witness_reaction": f"{elder_name} explains his concern in front of the circle rather than ending the exchange.",
-                    "social_pressure": (
-                        'The circle now expects both the elder and disciple to respon'
-                        'd to each other, not only to the player.'
+                    "actor_reaction": (
+                        f"{target_agent.name} listens closely, still waiting "
+                        f"to see whether the elder will hear their answer."
                     ),
-                    "future_hook": f"Will {target_agent.name} feel heard after {elder_name} explains his concern?",
+                    "witness_reaction": (
+                        f"{elder_name} explains his concern in front "
+                        f"of the circle rather than ending the exchange."
+                    ),
+                    "social_pressure": (
+                        "The circle now expects both the elder and disciple to respon"
+                        "d to each other, not only to the player."
+                    ),
+                    "future_hook": (
+                        f"Will {target_agent.name} feel heard "
+                        f"after {elder_name} explains his concern?"
+                    ),
                 },
                 "invite_them_to_speak": {
-                    "what_changed": f"{target_agent.name} answered in front of the circle, and the elder gave them room to finish.",
+                    "what_changed": (
+                        f"{target_agent.name} answered in front of the "
+                        f"circle, and the elder gave them room to finish."
+                    ),
                     "who_changed": target_agent.name,
                     "why_it_matters": (
-                        "The disciple's account became part of the founding circle's "
-                        'shared record.'
+                        "The disciple's account became part of the founding circle's shared record."
                     ),
                     "what_happens_next": next_question,
-                    "actor_reaction": f"{target_agent.name} explains the detail they noticed while the others listen.",
+                    "actor_reaction": (
+                        f"{target_agent.name} explains the detail "
+                        f"they noticed while the others listen."
+                    ),
                     "witness_reaction": f"{elder_name} lets the disciple finish before answering.",
                     "social_pressure": (
-                        'The other disciples have seen that the elder may be challeng'
-                        'ed in public without silencing the speaker.'
+                        "The other disciples have seen that the elder may be challeng"
+                        "ed in public without silencing the speaker."
                     ),
-                    "future_hook": f"Will the other disciples support {target_agent.name}'s account?",
+                    "future_hook": (
+                        f"Will the other disciples support {target_agent.name}'s account?"
+                    ),
                 },
             }
             if current_step >= 6:
                 final_response_scene = {
                     "stay_with_them": {
-                        "what_changed": f"{target_agent.name} stayed beside the founding circle as {sect.name} entered the wider realm.",
+                        "what_changed": (
+                            f"{target_agent.name} stayed beside the founding "
+                            f"circle as {sect.name} entered the wider realm."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
                             "The six founding responses are now part of the sect's record"
-                            'ed history.'
+                            "ed history."
                         ),
                         "what_happens_next": next_question,
-                        "actor_reaction": f"{target_agent.name} remains with the people whose first disputes shaped the sect.",
-                        "witness_reaction": f"{elder_name} stands with the circle as its founding chapter closes.",
+                        "actor_reaction": (
+                            f"{target_agent.name} remains with the "
+                            f"people whose first disputes shaped the sect."
+                        ),
+                        "witness_reaction": (
+                            f"{elder_name} stands with the circle as its founding chapter closes."
+                        ),
                         "social_pressure": (
-                            'The founding circle now carries its disagreements and record'
-                            'ed bonds into the wider realm.'
+                            "The founding circle now carries its disagreements and record"
+                            "ed bonds into the wider realm."
                         ),
                         "future_hook": next_question,
                     },
                     "ask_what_they_saw": {
-                        "what_changed": f"{target_agent.name} helped the circle reflect before {sect.name} entered the wider realm.",
+                        "what_changed": (
+                            f"{target_agent.name} helped the circle reflect "
+                            f"before {sect.name} entered the wider realm."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
-                            'The founding record closes with the circle having heard more'
-                            ' than one perspective.'
+                            "The founding record closes with the circle having heard more"
+                            " than one perspective."
                         ),
                         "what_happens_next": next_question,
-                        "actor_reaction": f"{target_agent.name} looks toward the open gate, carrying the circle's different accounts with them.",
-                        "witness_reaction": f"{elder_name} leaves the final word open as the founding chapter closes.",
+                        "actor_reaction": (
+                            f"{target_agent.name} looks toward the open gate, "
+                            f"carrying the circle's different accounts with them."
+                        ),
+                        "witness_reaction": (
+                            f"{elder_name} leaves the final word "
+                            f"open as the founding chapter closes."
+                        ),
                         "social_pressure": (
-                            'The first visitors will meet a circle that has learned to he'
-                            'ar disagreement.'
+                            "The first visitors will meet a circle that has learned to he"
+                            "ar disagreement."
                         ),
                         "future_hook": next_question,
                     },
                     "invite_them_to_speak": {
-                        "what_changed": f"{target_agent.name} spoke before the circle as {sect.name} entered the wider realm.",
+                        "what_changed": (
+                            f"{target_agent.name} spoke before the circle "
+                            f"as {sect.name} entered the wider realm."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
                             "A disciple's voice is part of the founding record the sect c"
-                            'arries beyond its gate.'
+                            "arries beyond its gate."
                         ),
                         "what_happens_next": next_question,
-                        "actor_reaction": f"{target_agent.name} steps toward the open gate with the circle listening.",
-                        "witness_reaction": f"{elder_name} lets the disciple's answer stand in the final founding record.",
+                        "actor_reaction": (
+                            f"{target_agent.name} steps toward the "
+                            f"open gate with the circle listening."
+                        ),
+                        "witness_reaction": (
+                            f"{elder_name} lets the disciple's answer "
+                            f"stand in the final founding record."
+                        ),
                         "social_pressure": (
-                            'The wider realm may now answer a sect whose disciples have b'
-                            'een heard in public.'
+                            "The wider realm may now answer a sect whose disciples have b"
+                            "een heard in public."
                         ),
                         "future_hook": next_question,
                     },
@@ -726,50 +898,72 @@ class SectActionService:
             elif current_step == 5:
                 chapter_five_response_scene = {
                     "stay_with_them": {
-                        "what_changed": f"{target_agent.name} was heard privately before the circle decided how to speak beyond the gate.",
+                        "what_changed": (
+                            f"{target_agent.name} was heard privately before "
+                            f"the circle decided how to speak beyond the gate."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
                             "The disciple's concern was heard before the sect chose how t"
-                            'o represent itself.'
+                            "o represent itself."
                         ),
                         "what_happens_next": next_question,
-                        "actor_reaction": f"{target_agent.name} explains why they hoped to speak for the circle.",
-                        "witness_reaction": f"{elder_name} waits while the disciple describes what the request means to them.",
+                        "actor_reaction": (
+                            f"{target_agent.name} explains why they hoped to speak for the circle."
+                        ),
+                        "witness_reaction": (
+                            f"{elder_name} waits while the disciple "
+                            f"describes what the request means to them."
+                        ),
                         "social_pressure": (
-                            'The founding members must decide whether one person can spea'
-                            'k for a circle that is still learning to trust itself.'
+                            "The founding members must decide whether one person can spea"
+                            "k for a circle that is still learning to trust itself."
                         ),
                         "future_hook": next_question,
                     },
                     "ask_what_they_saw": {
-                        "what_changed": f"{elder_name} explained why he hesitated, and {target_agent.name} heard the concern behind it.",
+                        "what_changed": (
+                            f"{elder_name} explained why he hesitated, and "
+                            f"{target_agent.name} heard the concern behind it."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
                             "The player heard the elder's concern before deciding how the"
-                            ' disciple should be heard.'
+                            " disciple should be heard."
                         ),
                         "what_happens_next": next_question,
-                        "actor_reaction": f"{target_agent.name} listens, then considers whether to answer the elder.",
-                        "witness_reaction": f"{elder_name} names his concern without closing the question.",
+                        "actor_reaction": (
+                            f"{target_agent.name} listens, then "
+                            f"considers whether to answer the elder."
+                        ),
+                        "witness_reaction": (
+                            f"{elder_name} names his concern without closing the question."
+                        ),
                         "social_pressure": (
                             "The circle has heard the elder's reason; the disciple's resp"
-                            'onse is still unsettled.'
+                            "onse is still unsettled."
                         ),
                         "future_hook": next_question,
                     },
                     "invite_them_to_speak": {
-                        "what_changed": f"{target_agent.name} spoke before the circle about representing the sect beyond the gate.",
+                        "what_changed": (
+                            f"{target_agent.name} spoke before the circle "
+                            f"about representing the sect beyond the gate."
+                        ),
                         "who_changed": target_agent.name,
                         "why_it_matters": (
                             "The disciple's wish to represent the sect entered the shared"
-                            ' founding record before its identity was settled.'
+                            " founding record before its identity was settled."
                         ),
                         "what_happens_next": next_question,
                         "actor_reaction": f"{target_agent.name} answers while the circle listens.",
-                        "witness_reaction": f"{elder_name} hears the disciple's answer before giving his own response.",
+                        "witness_reaction": (
+                            f"{elder_name} hears the disciple's "
+                            f"answer before giving his own response."
+                        ),
                         "social_pressure": (
-                            'The founding circle has heard one voice; it has not yet deci'
-                            'ded how the group will be represented.'
+                            "The founding circle has heard one voice; it has not yet deci"
+                            "ded how the group will be represented."
                         ),
                         "future_hook": next_question,
                     },
@@ -788,6 +982,7 @@ class SectActionService:
                 agent_id=target_agent.id,
                 severity=0.25,
                 occurred_at=occurred_at_value,
+                simulation_date=founding_simulation_date,
                 context={
                     "system": "founding_era",
                     "chapter": current_step,
@@ -837,7 +1032,7 @@ class SectActionService:
                             RelationshipInteractionKind.SHARED_TRAINING,
                         ),
                         occurred_at=occurred_at_value,
-                        simulation_date=getattr(event, "simulation_date", None),
+                        simulation_date=founding_simulation_date,
                     )
                     result["relationship_event_id"] = relationship_result.event_id
                     result["relationship_consequence"] = (
@@ -876,6 +1071,7 @@ class SectActionService:
                             ],
                             severity=0.3,
                             occurred_at=occurred_at_value + timedelta(microseconds=1),
+                            simulation_date=founding_simulation_date,
                             context=next_scene_context,
                         )
 
@@ -894,29 +1090,18 @@ class SectActionService:
 
         if idempotency_key and self._idempotency_repository is not None:
             response_payload = self._serialize_result(result)
-            try:
-                await self._idempotency_repository.create(
-                    player_id=player_id,
-                    sect_id=sect_id,
-                    idempotency_key=idempotency_key,
-                    request_hash=request_hash,
-                    response_payload=response_payload,
-                    status=status,
-                    timing_era=timing_era,
-                    expected_return_at=expected_return_at,
-                    completed_at=occurred_at_value if status == "resolved" else None,
-                    resolution_event_id=resolution_event_id,
-                )
-            except TypeError as exc:
-                if "unexpected keyword argument" not in str(exc):
-                    raise
-                await self._idempotency_repository.create(
-                    player_id=player_id,
-                    sect_id=sect_id,
-                    idempotency_key=idempotency_key,
-                    request_hash=request_hash,
-                    response_payload=response_payload,
-                )
+            await self._idempotency_repository.create(
+                player_id=player_id,
+                sect_id=sect_id,
+                idempotency_key=idempotency_key,
+                request_hash=request_hash,
+                response_payload=response_payload,
+                status=status,
+                timing_era=timing_era,
+                expected_return_at=expected_return_at,
+                completed_at=occurred_at_value if status == "resolved" else None,
+                resolution_event_id=resolution_event_id,
+            )
 
         return result
 
@@ -969,7 +1154,7 @@ class SectActionService:
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def _serialize_result(result: dict[str, object]) -> dict:
+    def _serialize_result(result: dict[str, object]) -> dict[str, object]:
         payload: dict[str, object] = {}
         for key, value in result.items():
             if isinstance(value, uuid.UUID):
@@ -1093,7 +1278,7 @@ class QiAllocationService:
         return allocation
 
 
-def _sect_from_orm(sect: object) -> Sect:
+def _sect_from_orm(sect: SectORM) -> Sect:
     mastery_states = _deserialize_mastery_states(
         getattr(sect, "evolution_mastery_states", {}) or {}
     )
@@ -1113,15 +1298,15 @@ def _sect_from_orm(sect: object) -> Sect:
         momentum_current=getattr(sect, "momentum_current", 0.0),
         momentum_cap=getattr(sect, "momentum_cap", 100.0),
         momentum_last_updated=getattr(sect, "momentum_last_updated", sect.qi_last_updated),
-        specialization=getattr(sect, "specialization", "balanced"),
-        specialization_tier=getattr(sect, "specialization_tier", "founder"),
+        specialization=getattr(sect, "specialization", SectSpecialization.BALANCED),
+        specialization_tier=getattr(sect, "specialization_tier", SectSpecializationTier.FOUNDER),
         specialization_history=[],
         mastery_states=mastery_states,
         identity_summary=identity_summary,
     )
 
 
-def _apply_sect_to_orm(domain_sect: Sect, orm_sect: object) -> None:
+def _apply_sect_to_orm(domain_sect: Sect, orm_sect: SectORM) -> None:
     orm_sect.qi_current = domain_sect.qi_current
     orm_sect.qi_lifetime_total = domain_sect.qi_lifetime_total
     orm_sect.qi_last_updated = domain_sect.qi_last_updated
@@ -1138,7 +1323,7 @@ def _apply_sect_to_orm(domain_sect: Sect, orm_sect: object) -> None:
 
 def _serialize_mastery_states(
     mastery_states: dict[SectMasteryKind, SectMasteryState],
-) -> dict[str, dict[str, object]]:
+) -> dict[str, object]:
     return {
         mastery.kind.value: {
             "kind": mastery.kind.value,
@@ -1224,12 +1409,16 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
     memory_interpretation_raw = raw_summary.get("memory_interpretation")
     stage_value = raw_summary.get("stage", SectEvolutionStage.LATENT.value)
     try:
-        stage = SectEvolutionStage(stage_value)
+        stage = (
+            SectEvolutionStage(stage_value)
+            if isinstance(stage_value, str)
+            else SectEvolutionStage.LATENT
+        )
     except (TypeError, ValueError):
         stage = SectEvolutionStage.LATENT
     try:
         identity_kind = (
-            SectIdentityKind(identity_kind_raw) if identity_kind_raw is not None else None
+            SectIdentityKind(identity_kind_raw) if isinstance(identity_kind_raw, str) else None
         )
     except (TypeError, ValueError):
         identity_kind = None
@@ -1276,7 +1465,14 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
         identity_key=identity_key if isinstance(identity_key, str) else None,
         identity_kind=identity_kind,
         identity_name=identity_name if isinstance(identity_name, str) else None,
-        tradition_score=float(raw_summary.get("tradition_score", 0.0) or 0.0),
+        tradition_score=(
+            float(tradition_score_raw)
+            if isinstance(
+                tradition_score_raw := raw_summary.get("tradition_score", 0.0),
+                (int, float, str),
+            )
+            else 0.0
+        ),
         support_masteries=tuple(support_masteries),
         tradition_scores=tradition_scores,
         mastery_focus_tier=_parse_mastery_evolution_tier(mastery_focus_tier_raw),
@@ -1311,6 +1507,8 @@ def _deserialize_identity_summary(raw_summary: dict[str, object]) -> SectIdentit
 
 
 def _parse_mastery_evolution_tier(value: object) -> MasteryEvolutionTier:
+    if not isinstance(value, str):
+        return MasteryEvolutionTier.INDIVIDUAL
     try:
         return MasteryEvolutionTier(value)
     except (TypeError, ValueError):

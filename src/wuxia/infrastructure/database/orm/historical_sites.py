@@ -2,10 +2,12 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.schema import conv
 
 from wuxia.infrastructure.database.base import Base
 
@@ -21,19 +23,19 @@ class HistoricalSiteORM(Base):
         ),
         CheckConstraint(
             "visibility_scope IN ('private', 'regional', 'world')",
-            name="ck_historical_sites_visibility",
+            name=conv("ck_historical_sites_visibility"),
         ),
         CheckConstraint(
             "visibility_scope <> 'private' OR origin_sect_id IS NOT NULL",
-            name="ck_historical_sites_private_has_owner",
+            name=conv("ck_historical_sites_private_has_owner"),
         ),
         CheckConstraint(
             "lifecycle_state IN ('active', 'declining', 'ruined', 'lost', 'recovered')",
-            name="ck_historical_sites_lifecycle_state",
+            name=conv("ck_historical_sites_lifecycle_state"),
         ),
         CheckConstraint(
             "origin_family IN ('disaster', 'discovery', 'collapse', 'war', 'migration')",
-            name="ck_historical_sites_origin_family",
+            name=conv("ck_historical_sites_origin_family"),
         ),
     )
 
@@ -51,7 +53,7 @@ class HistoricalSiteORM(Base):
     visibility_scope: Mapped[str] = mapped_column(String(16), nullable=False, default="private")
     lifecycle_state: Mapped[str] = mapped_column(String(32), nullable=False, default="ruined")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    resolution_profile: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    resolution_profile: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     last_transition_event_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), nullable=True
     )

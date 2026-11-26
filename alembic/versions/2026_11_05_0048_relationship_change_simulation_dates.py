@@ -16,9 +16,7 @@ FORWARD_ONLY: bool = True
 
 
 def upgrade() -> None:
-    op.execute(
-        "ALTER TABLE relationship_changes ADD COLUMN IF NOT EXISTS simulation_date DATE"
-    )
+    op.execute("ALTER TABLE relationship_changes ADD COLUMN IF NOT EXISTS simulation_date DATE")
     op.execute(
         """
         UPDATE relationship_changes AS change
@@ -37,5 +35,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     raise NotImplementedError(
-        "Relationship chronology is forward-only; restore via backup/PITR or a corrective migration."
+        "Relationship chronology is forward-only; restore via backup/PITR or a corrective "
+        "migration."
     )

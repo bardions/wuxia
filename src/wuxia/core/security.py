@@ -83,7 +83,9 @@ def _verify(token: str) -> dict[str, object]:
     ).digest()
     if not hmac.compare_digest(_b64url_encode(expected_sig), parts[2]):
         raise TokenError("Invalid signature")
-    payload = json.loads(_b64url_decode(parts[1]).decode("utf-8"))
+    payload: object = json.loads(_b64url_decode(parts[1]).decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise TokenError("Malformed token payload")
     exp = int(payload.get("exp", 0))
     now_ts = int(datetime.now(tz=UTC).timestamp())
     if exp <= now_ts:

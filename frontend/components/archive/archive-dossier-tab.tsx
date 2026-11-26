@@ -33,7 +33,7 @@ export function ArchiveDossierTab({
                 <Crown className="h-3.5 w-3.5" /> Public Sect Dossier
               </span>
               <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--surface-raised)] px-2.5 py-0.5 text-[10px] font-mono text-[var(--jade)]">
-                {dossier?.tradition_stage ? `${titleCase(dossier.tradition_stage)} Stage` : isError ? "Stage unavailable" : isPending ? "Loading stage…" : "Emerging"}
+                {dossier?.tradition_stage ? `${titleCase(dossier.tradition_stage)} Stage` : isError ? "Stage unavailable" : isPending ? "Loading stage…" : "Stage not recorded"}
               </span>
             </div>
             <h2 className="font-serif text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">

@@ -157,6 +157,31 @@ def test_repeated_sources_are_capped_and_do_not_fake_generation_depth():
     assert len(result.evidence_event_ids) == 1
 
 
+def test_independent_counterevidence_tie_keeps_history_insufficient():
+    candidate = _eligible_candidate(uuid.uuid4(), LegendaryConcept.FATE)
+    generations = tuple(dict.fromkeys(item.generation_id for item in candidate.evidence))
+    extra_counterevidence = tuple(
+        LegendaryEvidence.create(
+            source_event_id=uuid.uuid4(),
+            generation_id=generations[index % len(generations)],
+            evidence_kind=LegendaryEvidenceKind.COUNTER_EVIDENCE,
+            polarity=LegendaryPolarity.CONTRADICTS,
+        )
+        for index in range(5)
+    )
+    balanced = LegendaryCandidate.create(
+        sect_id=candidate.sect_id,
+        concept=candidate.concept,
+        evidence=candidate.evidence + extra_counterevidence,
+    )
+
+    result = LegendaryDiscoveryResolver().evaluate_candidate(balanced)
+
+    assert result.support_score == result.counter_score
+    assert result.status is LegendaryStatus.INSUFFICIENT
+    assert result.tradeoff is None
+
+
 def test_counterevidence_must_have_contradictory_polarity():
     with pytest.raises(ValueError, match="must contradict"):
         LegendaryEvidence.create(

@@ -106,7 +106,7 @@ def test_purge_expired_removes_old_memories():
 def test_strongest_memories_returns_sorted():
     agent = _agent()
     now = datetime.now(UTC)
-    for i, importance in enumerate([0.1, 0.9, 0.8, 0.5]):
+    for importance in [0.1, 0.9, 0.8, 0.5]:
         agent.remember(
             Memory(
                 id=uuid.uuid4(),

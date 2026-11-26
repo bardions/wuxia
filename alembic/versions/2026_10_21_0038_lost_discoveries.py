@@ -3,18 +3,22 @@
 Revision ID: 2026_10_21_0038
 Revises: 2026_10_21_0037
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_21_0038"
-down_revision: Union[str, None] = "2026_10_21_0037"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, None] = None
+down_revision: str | None = "2026_10_21_0037"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | None = None
 FORWARD_ONLY: bool = True
 
 
-_states = "'unknown', 'hypothesis', 'discovery', 'tradition', 'legacy', 'lost', 'fragmented', 'rediscovered'"
+_states = (
+    "'unknown', 'hypothesis', 'discovery', 'tradition', 'legacy', 'lost', 'fragmented', "
+    "'rediscovered'"
+)
 
 
 def upgrade() -> None:
@@ -47,7 +51,9 @@ def upgrade() -> None:
             to_state VARCHAR(16) NOT NULL,
             version INTEGER NOT NULL,
             occurred_at TIMESTAMPTZ NOT NULL,
-            CONSTRAINT uq_discovery_transition_replay UNIQUE (discovery_id, source_event_id, to_state),
+            CONSTRAINT uq_discovery_transition_replay UNIQUE (
+                discovery_id, source_event_id, to_state
+            ),
             CONSTRAINT ck_discovery_transition_from_state CHECK (from_state IN ({_states})),
             CONSTRAINT ck_discovery_transition_to_state CHECK (to_state IN ({_states})),
             CONSTRAINT ck_discovery_transition_version CHECK (version > 0)
@@ -64,7 +70,9 @@ def upgrade() -> None:
             fragment_kind VARCHAR(64) NOT NULL,
             content_digest VARCHAR(64) NOT NULL,
             created_at TIMESTAMPTZ NOT NULL,
-            CONSTRAINT uq_discovery_fragment_replay UNIQUE (discovery_id, source_event_id, fragment_key),
+            CONSTRAINT uq_discovery_fragment_replay UNIQUE (
+                discovery_id, source_event_id, fragment_key
+            ),
             CONSTRAINT ck_discovery_fragment_key CHECK (length(fragment_key) BETWEEN 1 AND 160),
             CONSTRAINT ck_discovery_fragment_digest CHECK (content_digest ~ '^[0-9a-f]{64}$')
         )
@@ -87,11 +95,25 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_lost_discoveries_sect_id ON lost_discoveries (sect_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_lost_discoveries_source_event_id ON lost_discoveries (source_event_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_discovery_transitions_discovery_id ON discovery_transitions (discovery_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_discovery_fragments_discovery_id ON discovery_fragments (discovery_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_discovery_recovery_evidence_discovery_id ON discovery_recovery_evidence (discovery_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_lost_discoveries_sect_id ON lost_discoveries (sect_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_lost_discoveries_source_event_id ON "
+        "lost_discoveries (source_event_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_discovery_transitions_discovery_id ON "
+        "discovery_transitions (discovery_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_discovery_fragments_discovery_id ON "
+        "discovery_fragments (discovery_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_discovery_recovery_evidence_discovery_id ON "
+        "discovery_recovery_evidence (discovery_id)"
+    )
 
 
 def downgrade() -> None:

@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -13,8 +14,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from wuxia.application.legendary_discovery_service import LegendaryDiscoveryService
-from wuxia.application.world_history_engine import WorldHistoryEngine
 from wuxia.application.founding_situation_contract import (
     EvidenceCandidateV1,
     EvidencePredicateId,
@@ -22,17 +21,22 @@ from wuxia.application.founding_situation_contract import (
     RecordReviewLifecyclePayload,
     ValidatedEvidenceV1,
 )
+from wuxia.application.legendary_discovery_service import LegendaryDiscoveryService
+from wuxia.application.world_history_engine import WorldHistoryEngine
 from wuxia.domain.discoveries.contests import EvidencePolarity, InterpretationEvidenceKind
 from wuxia.domain.discoveries.legendary import LegendaryEvidenceKind, LegendaryPolarity
 from wuxia.domain.event_sourcing.events import RECORD_REVIEW_EVENT_KINDS
-from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
+from wuxia.domain.events.models import (
+    RECORD_REVIEW_EVENT_TYPES,
+    EventParticipantRole,
+    EventType,
+)
 from wuxia.domain.history.engine import HistoryEvidenceKind, HistoryPolarity
 from wuxia.domain.sect.evidence import EvidenceKind
 from wuxia.domain.sites.lifecycle import SiteLifecycle, SiteOriginFacts, SiteOriginFamily
 from wuxia.domain.sites.source_predicates import VisibilityScope
 from wuxia.infrastructure.database.orm.agents import AgentORM
-from wuxia.infrastructure.database.orm.events import EventORM
-from wuxia.infrastructure.database.orm.events import EventParticipantORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 VALIDATOR_VERSION = 1
@@ -126,7 +130,10 @@ class EvidenceValidator:
             raise ValueError("evidence lineage root and defer response must exist")
         if root.sect_id != sect_id or deferred.sect_id != sect_id:
             raise ValueError("evidence lineage must belong to the reviewed sect")
-        if root.event_type is not EventType.RITUAL or (root.context or {}).get("system") != "founding_era":
+        if (
+            root.event_type is not EventType.RITUAL
+            or (root.context or {}).get("system") != "founding_era"
+        ):
             raise ValueError("evidence lineage root is not the canonical founding situation")
         declaration = FoundingSituationRoot.model_validate(
             (root.context or {}).get("founding_situation")
@@ -145,8 +152,9 @@ class EvidenceValidator:
                 )
             ).all()
         )
-        root_roles = dict(
-            (
+        root_roles = {
+            agent_id: role
+            for agent_id, role in (
                 await self._session.execute(
                     select(EventParticipantORM.agent_id, EventParticipantORM.role).where(
                         EventParticipantORM.event_id == root_event_id,
@@ -156,7 +164,7 @@ class EvidenceValidator:
                     )
                 )
             ).all()
-        )
+        }
         if root_agent_ids != {declaration.claimant_agent_id, declaration.elder_agent_id}:
             raise ValueError("founding participants are not owned by the reviewed sect")
         if root_roles != {
@@ -184,29 +192,32 @@ class EvidenceValidator:
             request = await self._session.get(EventORM, request_event_id)
             if request is None or request.sect_id != sect_id:
                 raise ValueError("evidence request event must exist in the reviewed sect")
-            if request.event_type not in RECORD_REVIEW_EVENT_TYPES or request.event_type != EventType.RECORD_REVIEW_REQUESTED:
+            if (
+                request.event_type not in RECORD_REVIEW_EVENT_TYPES
+                or request.event_type != EventType.RECORD_REVIEW_REQUESTED
+            ):
                 raise ValueError("evidence request reference is not a review request")
             request_payload = RecordReviewLifecyclePayload.model_validate(
                 (request.context or {}).get("record_review_lifecycle")
             )
             if (
                 request_payload.event_type != EventType.RECORD_REVIEW_REQUESTED
-                or
-                request_payload.root_event_id != root_event_id
+                or request_payload.root_event_id != root_event_id
                 or request_payload.deferred_response_event_id != deferred_response_event_id
                 or request_payload.claimant_agent_id != declaration.claimant_agent_id
                 or request_payload.elder_agent_id != declaration.elder_agent_id
             ):
                 raise ValueError("evidence request lineage does not match the reviewed root")
-            roles = dict(
-                (
+            roles = {
+                agent_id: role
+                for agent_id, role in (
                     await self._session.execute(
                         select(EventParticipantORM.agent_id, EventParticipantORM.role).where(
                             EventParticipantORM.event_id == request_event_id
                         )
                     )
                 ).all()
-            )
+            }
             if roles != {
                 declaration.claimant_agent_id: "initiator",
                 declaration.elder_agent_id: "target",
@@ -321,8 +332,10 @@ class EvidenceValidator:
                 or completion.event_type is not EventType.RECORD_REVIEW_COMPLETED
             ):
                 return False
-            stored = (completion.context or {}).get("record_review_lifecycle", {}).get(
-                "validated_evidence"
+            stored = (
+                (completion.context or {})
+                .get("record_review_lifecycle", {})
+                .get("validated_evidence")
             )
             if stored != certificate.model_dump(mode="json"):
                 return False
@@ -347,8 +360,13 @@ class EvidenceValidator:
         if world is None and narrative is None:
             raise ValueError("evidence source event does not exist")
         if world is not None and narrative is not None:
-            if world.sect_id != narrative.sect_id or world.simulation_date != narrative.simulation_date:
-                raise ValueError("event-store and narrative projections disagree on source ownership/date")
+            if (
+                world.sect_id != narrative.sect_id
+                or world.simulation_date != narrative.simulation_date
+            ):
+                raise ValueError(
+                    "event-store and narrative projections disagree on source ownership/date"
+                )
             payload = world.payload if isinstance(world.payload, dict) else {}
             return _CanonicalSource(
                 event_id=event_id,
@@ -374,6 +392,8 @@ class EvidenceValidator:
                 parent_event_ids=self._parent_ids(payload, metadata),
                 row=world,
             )
+        if narrative is None:
+            raise ValueError("evidence source event does not exist")
         context = narrative.context if isinstance(narrative.context, dict) else {}
         return _CanonicalSource(
             event_id=event_id,
@@ -429,10 +449,8 @@ class EvidenceValidator:
                     continue
         causation_id = metadata.get("causation_id")
         if causation_id is not None:
-            try:
+            with suppress(TypeError, ValueError):
                 result.add(uuid.UUID(str(causation_id)))
-            except (TypeError, ValueError):
-                pass
         return tuple(sorted(result, key=str))
 
     async def _predicate_matches(
@@ -451,7 +469,41 @@ class EvidenceValidator:
                 or _QUALIFIER.fullmatch(qualifier) is None
             ):
                 return False
-            return all(isinstance(value, str) and value in {item.value for item in EvidenceKind} for value in evidence_types)
+            if not all(
+                isinstance(value, str) and value in {item.value for item in EvidenceKind}
+                for value in evidence_types
+            ):
+                return False
+            actor_id = getattr(source.row, "actor_id", None)
+            if actor_id is None:
+                initiator_ids = (
+                    await self._session.scalars(
+                        select(EventParticipantORM.agent_id).where(
+                            EventParticipantORM.event_id == source.event_id,
+                            EventParticipantORM.role == EventParticipantRole.INITIATOR,
+                        )
+                    )
+                ).all()
+                if len(initiator_ids) != 1:
+                    return False
+                actor_id = initiator_ids[0]
+            owned_actor_ids = (
+                await self._session.scalars(
+                    select(AgentORM.id).where(
+                        AgentORM.id == actor_id,
+                        AgentORM.sect_id == source.sect_id,
+                    )
+                )
+            ).all()
+            initiator_ids = (
+                await self._session.scalars(
+                    select(EventParticipantORM.agent_id).where(
+                        EventParticipantORM.event_id == source.event_id,
+                        EventParticipantORM.role == EventParticipantRole.INITIATOR,
+                    )
+                )
+            ).all()
+            return actor_id in owned_actor_ids and actor_id in initiator_ids
         if predicate_id == "discovery_contest_v1":
             declarations = payload.get("interpretation_evidence")
             if not isinstance(declarations, list) or not declarations:
@@ -461,7 +513,8 @@ class EvidenceValidator:
                 and _is_uuid(item.get("discovery_id"))
                 and isinstance(item.get("candidate_key"), str)
                 and bool(item["candidate_key"].strip())
-                and item.get("evidence_kind") in {value.value for value in InterpretationEvidenceKind}
+                and item.get("evidence_kind")
+                in {value.value for value in InterpretationEvidenceKind}
                 and item.get("polarity") in {value.value for value in EvidencePolarity}
                 for item in declarations
             )
@@ -530,7 +583,7 @@ class EvidenceValidator:
                     entity_id = uuid.UUID(str(item["entity_id"]))
                     generation_id = uuid.UUID(str(item["generation_id"]))
                     kind = HistoryEvidenceKind(str(item["evidence_kind"]))
-                    polarity = HistoryPolarity(str(item["polarity"]))
+                    history_polarity = HistoryPolarity(str(item["polarity"]))
                     weight = int(item.get("weight", 1))
                 except (KeyError, TypeError, ValueError):
                     continue
@@ -539,7 +592,7 @@ class EvidenceValidator:
                     source_type="world" if isinstance(source.row, WorldEventORM) else "event",
                     entity_id=entity_id,
                     evidence_kind=kind,
-                    polarity=polarity,
+                    polarity=history_polarity,
                     generation_id=generation_id,
                     weight=weight,
                 ):

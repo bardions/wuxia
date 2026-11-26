@@ -4,7 +4,6 @@ Cultivation domain models, 26-realm ladder, and deterministic combat power calcu
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
@@ -364,7 +363,8 @@ def calculate_combat_power(
 ) -> CombatCalculationResult:
     """
     Deterministic Combat Effectiveness Formulation:
-    Power = RealmBase * (1 + sum(Attr_i / 100)) * (1 + M_weapon + M_elem) * (1 + T_trait) * (1 + R_rel) * (1 + Roll)
+    Power = RealmBase * (1 + sum(Attr_i / 100)) * (1 + M_weapon + M_elem)
+    * (1 + T_trait) * (1 + R_rel) * (1 + Roll)
     """
     spec = get_realm_spec(realm)
     base_points = spec.combat_base_points

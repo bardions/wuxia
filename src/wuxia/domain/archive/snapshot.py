@@ -1,9 +1,11 @@
 """
-Seasonal world snapshotting and historical archive engine for multi-year living realm simulation (ALPHA-25).
+Seasonal world snapshotting and historical archive engine for multi-year living realm
+simulation (ALPHA-25).
 
 Features:
 - Seasonal cycles (Spring, Summer, Autumn, Winter) across multi-year epochs.
-- Aggregates sect prestige, landmark dominance, tournament victories, ruin discoveries, and fulfilled treaties.
+- Aggregates sect prestige, landmark dominance, tournament victories, ruin discoveries, and
+  fulfilled treaties.
 - Compresses multi-year realm history into searchable, replayable historical snapshots.
 """
 
@@ -96,7 +98,8 @@ def generate_seasonal_snapshot(
     if top_sect is not None:
         realm_narrative = (
             f"Year {year}, {season.value.capitalize()} concluded with {top_sect.sect_name} "
-            f"standing foremost in the realm annals ({top_sect.accumulated_prestige:.1f} prestige). "
+            f"standing foremost in the realm annals "
+            f"({top_sect.accumulated_prestige:.1f} prestige). "
             f"{len(landmark_maps)} regional landmarks were contested across the provinces."
         )
     else:
@@ -152,9 +155,10 @@ def summarize_historical_epoch(
     ranked_sects = sorted(prestige_by_sect.items(), key=lambda item: item[1], reverse=True)
     dominant_names = tuple(name for name, _ in ranked_sects[:3])
 
+    dominant_summary = ", ".join(dominant_names) if dominant_names else "emerging sects"
     epoch_narrative = (
         f"Epoch covering Years {start_year} to {end_year} ({len(snapshots)} seasonal cycles). "
-        f"The era was defined by the ascendance of {', '.join(dominant_names) if dominant_names else 'emerging sects'}, "
+        f"The era was defined by the ascendance of {dominant_summary}, "
         f"with {tourneys} tournament laurels claimed and {ruins} ancient ruins conquered."
     )
 

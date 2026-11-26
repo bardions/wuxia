@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
 from sqlalchemy import Enum as PgEnum
@@ -10,6 +11,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.domain.sect.models import BuildingType
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class BuildingORM(Base):
@@ -34,4 +38,4 @@ class BuildingORM(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     built_at: Mapped[datetime] = mapped_column(nullable=False)
 
-    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="buildings")  # noqa: F821
+    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="buildings")

@@ -127,7 +127,8 @@ jobs:
       - name: Enforce LLM import boundary
         run: |
           set -euo pipefail
-          banned=$(grep -RInE "(from openai|import openai|azure\.ai)" src/wuxia --exclude-dir infrastructure/ai || true)
+          banned=$(find -L src/wuxia -path src/wuxia/infrastructure/ai -prune -o -type f \
+            -exec sh -c 'grep -InHE "(from openai|import openai|azure\.ai)" "$@"; result=$?; [ "$result" -le 1 ]' sh {} +)
           if [ -n "$banned" ]; then
             echo "Found disallowed LLM imports outside infrastructure/ai:"
             echo "$banned"
@@ -351,6 +352,9 @@ jobs:
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
+
+      - name: Build frontend with Story Issues enabled for visual tests
+        run: npm run build:validation
 
       - name: Run frontend route visual baselines
         run: npm run test:e2e:visual

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
+import wuxia.application.simulation_service as simulation_module
 from wuxia.application.simulation_service import (
     DailySimulationWorker,
     JobSimulationScheduler,
@@ -170,3 +172,82 @@ async def test_commit_deterministic_result_reuses_existing_chronicle_outbox() ->
     assert run.status == "chronicle_pending"
     assert run.committed_at is not None
     assert session.added == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_expedition_resolution_respects_gate_and_precedes_chronicle(
+    monkeypatch, enabled: bool
+) -> None:
+    calls = []
+    sect_id = uuid.uuid4()
+    run_date = date(2026, 11, 10)
+
+    class _Session:
+        @asynccontextmanager
+        async def begin_nested(self):
+            yield
+
+        async def commit(self):
+            calls.append("commit")
+
+    class _Producer:
+        def __init__(self, _session):
+            pass
+
+        async def produce(self, *, sect_id, simulation_date, deterministic_seed):
+            calls.append("produce")
+
+    class _ExpeditionResolver:
+        def __init__(self, _session):
+            pass
+
+        async def resolve_pending(self, *, limit, sect_id, simulation_date):
+            assert limit == 20
+            assert sect_id == expected_sect_id
+            assert simulation_date == run_date
+            calls.append("resolve")
+            return 1
+
+    class _StoryIssues:
+        def __init__(self, _session):
+            pass
+
+        async def mark_dormant(self, *, sect_id, as_of_simulation_date):
+            calls.append("mark_dormant")
+
+    expected_sect_id = sect_id
+    monkeypatch.setattr(simulation_module, "DailySimulationProducer", _Producer)
+    monkeypatch.setattr(
+        simulation_module, "ExpeditionResolutionService", _ExpeditionResolver
+    )
+    monkeypatch.setattr(simulation_module, "StoryIssueProjectionService", _StoryIssues)
+
+    worker = DailySimulationWorker(
+        _Session(), resolve_expeditions=enabled  # type: ignore[arg-type]
+    )
+
+    async def commit_deterministic_result(*, run):
+        calls.append("commit_state")
+
+    async def complete_run_outputs(*, run_id, style, locale):
+        calls.append("chronicle")
+        return object()
+
+    worker.commit_deterministic_result = commit_deterministic_result
+    worker.complete_run_outputs = complete_run_outputs
+    run = SimpleNamespace(
+        id=uuid.uuid4(),
+        sect_id=sect_id,
+        simulation_date=run_date,
+        deterministic_seed=123,
+        status="running",
+    )
+
+    await worker.commit_and_finalize(run=run)
+
+    if enabled:
+        assert calls.index("resolve") < calls.index("commit_state")
+        assert calls.index("resolve") < calls.index("chronicle")
+    else:
+        assert "resolve" not in calls

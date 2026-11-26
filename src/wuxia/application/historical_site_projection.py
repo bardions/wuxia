@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal, overload
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +33,15 @@ class InvalidArchiveFirePayload(ValueError):
     pass
 
 
-def _uuid(value: Any, field: str, *, optional: bool = False) -> uuid.UUID | None:
+@overload
+def _uuid(value: object, field: str, *, optional: Literal[False] = False) -> uuid.UUID: ...
+
+
+@overload
+def _uuid(value: object, field: str, *, optional: Literal[True]) -> uuid.UUID | None: ...
+
+
+def _uuid(value: object, field: str, *, optional: bool = False) -> uuid.UUID | None:
     if value is None and optional:
         return None
     try:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import uuid
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from time import perf_counter
@@ -145,14 +145,14 @@ async def get_story_issue_snapshot(
         )
 
     character_updates_by_agent: dict[uuid.UUID, StoryCharacterUpdate] = {}
-    for row in participant_rows:
+    for participant in participant_rows:
         character_updates_by_agent.setdefault(
-            row.agent_id,
+            participant.agent_id,
             StoryCharacterUpdate(
-                agent_id=row.agent_id,
-                source_event_id=row.last_event_id,
-                occurred_at=row.last_occurred_at,
-                priority=row.priority,
+                agent_id=participant.agent_id,
+                source_event_id=participant.last_event_id,
+                occurred_at=participant.last_occurred_at,
+                priority=participant.priority,
             ),
         )
         if len(character_updates_by_agent) >= MAX_CANDIDATES:

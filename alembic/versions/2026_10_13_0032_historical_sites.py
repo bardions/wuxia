@@ -6,14 +6,15 @@ Revises: 2026_10_09_0031
 Idempotent: replays of the same (source_event_id, site_kind, source_subject_id) are rejected
 by `uq_historical_sites_replay_key`. Private sites must name an owning sect.
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "2026_10_13_0032"
-down_revision: Union[str, None] = "2026_10_09_0031"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "2026_10_09_0031"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 FORWARD_ONLY: bool = True
 
 
@@ -40,9 +41,17 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("CREATE INDEX IF NOT EXISTS ix_historical_sites_source_event_id ON historical_sites (source_event_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_historical_sites_region_id ON historical_sites (region_id)")
-    op.execute("CREATE INDEX IF NOT EXISTS ix_historical_sites_origin_sect_id ON historical_sites (origin_sect_id)")
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_historical_sites_source_event_id ON "
+        "historical_sites (source_event_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_historical_sites_region_id ON historical_sites (region_id)"
+    )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_historical_sites_origin_sect_id ON historical_sites "
+        "(origin_sect_id)"
+    )
 
 
 def downgrade() -> None:

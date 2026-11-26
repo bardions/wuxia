@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import wuxia.infrastructure.database.orm  # noqa: F401
@@ -20,7 +20,8 @@ from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.realm_history import TreatyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
-from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 pytestmark = pytest.mark.skipif(
@@ -67,6 +68,25 @@ async def _sect(session: AsyncSession, label: str) -> SectORM:
     return sect
 
 
+async def _committed_run(session: AsyncSession, sect_id: uuid.UUID, simulation_date: date) -> None:
+    committed_at = datetime.combine(simulation_date, datetime.min.time(), tzinfo=UTC)
+    run_id = uuid.uuid4()
+    session.add(
+        DailySimulationRunORM(
+            id=run_id,
+            sect_id=sect_id,
+            simulation_date=simulation_date,
+            run_key=f"{sect_id}:{simulation_date.isoformat()}:{run_id}",
+            status="completed",
+            deterministic_seed=1,
+            committed_at=committed_at,
+            created_at=committed_at,
+            updated_at=committed_at,
+        )
+    )
+    await session.flush()
+
+
 @pytest.mark.asyncio
 async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
     session: AsyncSession,
@@ -95,6 +115,9 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
         created_at=now - timedelta(days=31),
     )
     session.add(treaty)
+    simulation_date = now.date()
+    await _committed_run(session, initiator.id, simulation_date)
+    await _committed_run(session, target.id, simulation_date)
     await session.commit()
     treaty_id = treaty.id
 
@@ -150,3 +173,15 @@ async def test_treaty_fulfillment_events_and_outbox_are_atomic_and_replay_safe(
             )
             == 2
         )
+        event_ids = select(EventORM.id).where(
+            EventORM.context["treaty_id"].as_string() == str(treaty_id)
+        )
+        await replay_session.execute(
+            delete(EventOutboxORM).where(EventOutboxORM.event_id.in_(event_ids))
+        )
+        await replay_session.execute(
+            delete(WorldEventORM).where(WorldEventORM.event_id.in_(event_ids))
+        )
+        await replay_session.execute(delete(EventORM).where(EventORM.id.in_(event_ids)))
+        await replay_session.execute(delete(TreatyORM).where(TreatyORM.id == treaty_id))
+        await replay_session.commit()

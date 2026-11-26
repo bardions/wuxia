@@ -5,12 +5,14 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import wuxia.application.daily_simulation_producer as daily_producer_module
 from wuxia.application.auth_service import AuthService
 from wuxia.application.chronicle_service import ChronicleService
 from wuxia.application.daily_simulation_producer import DailySimulationProducer
@@ -19,6 +21,7 @@ from wuxia.application.founding_situation_service import FoundingSituationServic
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.simulation_service import DailySimulationScheduler, DailySimulationWorker
 from wuxia.core.config import settings
+from wuxia.domain.agents.actions import ActionType
 from wuxia.domain.event_sourcing.events import EventKind
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.story_prioritization import StoryThreadStatus
@@ -30,6 +33,7 @@ from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.story_issues import (
     StoryIssueThreadEventORM,
     StoryIssueThreadORM,
@@ -92,6 +96,43 @@ async def seed_fresh_sect(session):
     await AuthService(session)._provision_founder_roster(sect_id=sect_id, created_at=created_at)
     await session.commit()
     return sect_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("action_type", "error", "message"),
+    [
+        (ActionType.FORGE_ALLIANCE, ValueError, "Alliance action requires a target agent"),
+        (ActionType.REST, RuntimeError, "Daily agent action did not persist its canonical event"),
+    ],
+)
+async def test_daily_producer_rejects_missing_action_facts(
+    proof_session, monkeypatch, action_type, error, message
+):
+    session = proof_session
+    sect_id = await seed_fresh_sect(session)
+    monkeypatch.setattr(
+        daily_producer_module,
+        "decide",
+        lambda *args, **kwargs: SimpleNamespace(
+            action=SimpleNamespace(action_type=action_type, target_id=None),
+            all_scores={},
+        ),
+    )
+    if action_type is ActionType.REST:
+        original_get = session.get
+
+        async def missing_event(model, *args, **kwargs):
+            if model is EventORM:
+                return None
+            return await original_get(model, *args, **kwargs)
+
+        monkeypatch.setattr(session, "get", missing_event)
+
+    with pytest.raises(error, match=message):
+        await DailySimulationProducer(session).produce(
+            sect_id=sect_id, simulation_date=date(2026, 10, 19)
+        )
 
 
 @pytest.mark.asyncio
@@ -224,6 +265,22 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
     )
     assert len(agents) == 5
     elder_id, claimant_id = agents[1].id, agents[2].id
+    founding_date = date(2026, 10, 19)
+    founding_run_id = uuid.uuid4()
+    session.add(
+        DailySimulationRunORM(
+            id=founding_run_id,
+            sect_id=sect_id,
+            simulation_date=founding_date,
+            run_key=f"{sect_id}:{founding_date.isoformat()}",
+            status="completed",
+            deterministic_seed=481,
+            committed_at=datetime(2026, 10, 19, 23, tzinfo=UTC),
+            created_at=datetime(2026, 10, 19, 23, tzinfo=UTC),
+            updated_at=datetime(2026, 10, 19, 23, tzinfo=UTC),
+        )
+    )
+    await session.flush()
     root_id = uuid.uuid4()
     root = EventORM(
         id=root_id,
@@ -231,6 +288,7 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
         event_type=EventType.RITUAL,
         severity=0.2,
         occurred_at=datetime(2026, 10, 19, 12, tzinfo=UTC),
+        simulation_date=founding_date,
         context={
             "system": "founding_era",
             "founding_situation": {
@@ -241,7 +299,8 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
                 "elder_agent_id": str(elder_id),
                 "claim_kind": "important_detail_omitted",
                 "elder_position": "review_before_amendment",
-                "unresolved_question": "Should the shared courtyard account include the disciple's correction?",
+                "unresolved_question": "Should the shared courtyard account include the disciple's "
+                'correction?',
                 "follow_up_policy": "claimant_requests_review_once",
                 "follow_up_policy_version": 1,
             },
@@ -318,9 +377,7 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
     outbox = await session.scalar(
         select(EventOutboxORM).where(EventOutboxORM.event_id == request.id)
     )
-    stored = await session.scalar(
-        select(WorldEventORM).where(WorldEventORM.event_id == request.id)
-    )
+    stored = await session.scalar(select(WorldEventORM).where(WorldEventORM.event_id == request.id))
     assert outbox is not None and outbox.kind == EventKind.RECORD_REVIEW_REQUESTED.value
     assert outbox.metadata_json["simulation_date"] == simulation_date.isoformat()
     assert stored is not None and stored.kind == EventKind.RECORD_REVIEW_REQUESTED.value
@@ -329,9 +386,7 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
 
     memories = list(
         (
-            await session.scalars(
-                select(MemoryORM).where(MemoryORM.source_event_id == request.id)
-            )
+            await session.scalars(select(MemoryORM).where(MemoryORM.source_event_id == request.id))
         ).all()
     )
     assert {memory.agent_id for memory in memories} == {claimant_id, elder_id}
@@ -356,10 +411,13 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
     assert thread.status == StoryThreadStatus.ACTIVE.value
     assert thread.last_advanced_simulation_date == simulation_date
     assert thread.unresolved_question == root.context["founding_situation"]["unresolved_question"]
-    assert await session.get(
-        StoryIssueThreadEventORM,
-        {"thread_id": thread_id, "event_id": request.id},
-    ) is not None
+    assert (
+        await session.get(
+            StoryIssueThreadEventORM,
+            {"thread_id": thread_id, "event_id": request.id},
+        )
+        is not None
+    )
 
     claimant_day_actions = list(
         (
@@ -367,8 +425,7 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
                 select(EventORM).where(
                     EventORM.sect_id == sect_id,
                     EventORM.context["agent_id"].as_string() == str(claimant_id),
-                    EventORM.occurred_at
-                    >= datetime.combine(simulation_date, datetime.min.time()),
+                    EventORM.occurred_at >= datetime.combine(simulation_date, datetime.min.time()),
                     EventORM.occurred_at
                     < datetime.combine(simulation_date + timedelta(days=1), datetime.min.time()),
                 )
@@ -382,35 +439,63 @@ async def test_deferred_record_review_uses_one_daily_slot_and_replays_atomically
         simulation_date=simulation_date,
     )
     assert replay.actions == replay.events == 0
-    assert len(
-        (
-            await session.scalars(
-                select(MemoryORM).where(MemoryORM.source_event_id == request.id)
-            )
-        ).all()
-    ) == 2
+    assert (
+        len(
+            (
+                await session.scalars(
+                    select(MemoryORM).where(MemoryORM.source_event_id == request.id)
+                )
+            ).all()
+        )
+        == 2
+    )
 
+    blocked_date = simulation_date + timedelta(days=1)
+    blocked_run_id = uuid.uuid4()
+    blocked_committed_at = datetime(2026, 10, 21, 23, tzinfo=UTC)
+    session.add(
+        DailySimulationRunORM(
+            id=blocked_run_id,
+            sect_id=sect_id,
+            simulation_date=blocked_date,
+            run_key=f"{sect_id}:{blocked_date.isoformat()}",
+            status="completed",
+            deterministic_seed=482,
+            committed_at=blocked_committed_at,
+            created_at=blocked_committed_at,
+            updated_at=blocked_committed_at,
+        )
+    )
+    await session.flush()
     review_service = FoundingSituationService(session)
     blocked_id = await review_service.record_review_blocked(
         sect_id=sect_id,
         request_event_id=request.id,
         blocker_code="required_source_unavailable",
-        simulation_date=simulation_date + timedelta(days=1),
+        simulation_date=blocked_date,
         occurred_at=datetime(2026, 10, 21, 12, tzinfo=UTC),
     )
-    assert await review_service.record_review_blocked(
-        sect_id=sect_id,
-        request_event_id=request.id,
-        blocker_code="required_source_unavailable",
-        simulation_date=simulation_date + timedelta(days=1),
-        occurred_at=datetime(2026, 10, 21, 12, tzinfo=UTC),
-    ) == blocked_id
+    assert (
+        await review_service.record_review_blocked(
+            sect_id=sect_id,
+            request_event_id=request.id,
+            blocker_code="required_source_unavailable",
+            simulation_date=blocked_date,
+            occurred_at=datetime(2026, 10, 21, 12, tzinfo=UTC),
+        )
+        == blocked_id
+    )
     blocked = await session.get(EventORM, blocked_id)
     assert blocked is not None and blocked.event_type is EventType.RECORD_REVIEW_BLOCKED
-    assert blocked.context["record_review_lifecycle"]["blocker_code"] == "required_source_unavailable"
-    assert await session.scalar(
-        select(WorldEventORM.event_id).where(WorldEventORM.event_id == blocked_id)
-    ) == blocked_id
+    assert (
+        blocked.context["record_review_lifecycle"]["blocker_code"] == "required_source_unavailable"
+    )
+    assert (
+        await session.scalar(
+            select(WorldEventORM.event_id).where(WorldEventORM.event_id == blocked_id)
+        )
+        == blocked_id
+    )
 
 
 @pytest.mark.asyncio
@@ -553,7 +638,7 @@ async def test_delayed_chronicle_preserves_day_one_relationship_facts(proof_sess
     await session.commit()
     expected = await worker._relationship_signals_as_of(
         sect_id=sect_id,
-        end_dt=datetime(2026, 10, 20, tzinfo=UTC),
+        simulation_date=date(2026, 10, 19),
     )
     await producer.produce(sect_id=sect_id, simulation_date=date(2026, 10, 20))
     original = ChronicleService.generate_with_context

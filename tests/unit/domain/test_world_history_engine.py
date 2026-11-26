@@ -65,6 +65,38 @@ def test_reducer_and_legacy_projection_are_replay_stable_and_source_cited():
     assert legacy.generation_id == target_generation
 
 
+def test_reducer_excludes_target_and_unlisted_generations():
+    sect_id = uuid.uuid4()
+    target_generation = uuid.uuid4()
+    source_generation = uuid.uuid4()
+    unrelated_generation = uuid.uuid4()
+    source_evidence = _evidence(
+        HistoryEvidenceKind.TRADITION,
+        generation_id=source_generation,
+    )
+    target_evidence = _evidence(
+        HistoryEvidenceKind.SITE,
+        generation_id=target_generation,
+    )
+    unrelated_evidence = _evidence(
+        HistoryEvidenceKind.LEGEND,
+        generation_id=unrelated_generation,
+    )
+
+    reduced = HistoryReducer().reduce(
+        sect_id=sect_id,
+        generation_id=target_generation,
+        source_generation_ids=(source_generation,),
+        evidence=(source_evidence, target_evidence, unrelated_evidence),
+    )
+
+    assert reduced.source_generation_ids == (source_generation,)
+    assert reduced.evidence == (source_evidence,)
+    assert reduced.traditions == (source_evidence.entity_id,)
+    assert reduced.sites == ()
+    assert reduced.legends == ()
+
+
 def test_historical_impact_is_context_only_and_deduplicates_future_options():
     sect_id, target_generation = uuid.uuid4(), uuid.uuid4()
     generation = uuid.uuid4()

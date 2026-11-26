@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,6 +24,11 @@ from wuxia.domain.sect.models import (
     SectMasteryKind,
     SectTier,
 )
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.events import EventORM
+    from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
+    from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class SectMasteryStateRead(BaseModel):
@@ -256,8 +262,8 @@ class AgentRead(BaseModel):
     cultivation_stage: CultivationStage
     qi_affinity: float
     loyalty: float
-    traits: list[dict] = Field(default_factory=list)
-    goals: list[dict] = Field(default_factory=list)
+    traits: list[dict[str, object]] = Field(default_factory=list)
+    goals: list[dict[str, object]] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -275,12 +281,11 @@ class EventRead(BaseModel):
     sect_id: uuid.UUID
     event_type: EventType
     severity: float
-    context: dict
+    context: dict[str, object]
     occurred_at: datetime
     stream_id: uuid.UUID | None = None
     stream_version: int | None = None
     simulation_date: date | None = None
-    stream_version: int | None = None
     story_id: uuid.UUID | None = None
     participants: list[EventParticipantRead] = Field(default_factory=list)
 
@@ -790,6 +795,8 @@ def _bounded_strings(raw: object, *, limit: int) -> list[str]:
 
 
 def _safe_int(value: object, *, default: int) -> int:
+    if not isinstance(value, (int, float, str)):
+        return default
     try:
         return int(value)
     except (TypeError, ValueError, OverflowError):
@@ -805,6 +812,8 @@ def build_sect_mastery_states(raw_states: object) -> list[SectMasteryStateRead]:
         if not isinstance(payload, dict):
             continue
         kind_value = payload.get("kind", key)
+        if not isinstance(kind_value, str):
+            continue
         try:
             kind = SectMasteryKind(kind_value)
             score = float(payload.get("score", 0.0))
@@ -826,7 +835,7 @@ def build_sect_mastery_states(raw_states: object) -> list[SectMasteryStateRead]:
 
 
 def build_sect_evolution_read(
-    sect: object,
+    sect: "SectORM",
     *,
     recent_discoveries: list["SectEvolutionDiscoveryRead"] | None = None,
     confirmed_mentorships: Sequence[ConfirmedMentorship] = (),
@@ -869,7 +878,7 @@ def build_sect_evolution_read(
     )
 
 
-def build_sect_summary(sect: object) -> SectSummary:
+def build_sect_summary(sect: "SectORM") -> SectSummary:
     identity_summary = build_sect_identity_summary(
         getattr(sect, "evolution_identity_summary", {}) or {}
     )
@@ -887,10 +896,10 @@ def build_sect_summary(sect: object) -> SectSummary:
 
 
 def build_player_notification(
-    event: object,
+    event: "EventORM",
     *,
     sect_name: str,
-    notification_state: object | None = None,
+    notification_state: "PlayerNotificationORM | None" = None,
 ) -> PlayerNotificationRead:
     context = (
         getattr(event, "context", {}) if isinstance(getattr(event, "context", {}), dict) else {}
@@ -1056,6 +1065,8 @@ def _mastery_label(mastery: SectMasteryKind) -> str:
 
 
 def _parse_mastery_evolution_tier(value: object) -> MasteryEvolutionTier:
+    if not isinstance(value, str):
+        return MasteryEvolutionTier.INDIVIDUAL
     try:
         return MasteryEvolutionTier(value)
     except (TypeError, ValueError):
@@ -1063,6 +1074,8 @@ def _parse_mastery_evolution_tier(value: object) -> MasteryEvolutionTier:
 
 
 def _parse_stage(value: object) -> SectEvolutionStage:
+    if not isinstance(value, str):
+        return SectEvolutionStage.LATENT
     try:
         return SectEvolutionStage(value)
     except (TypeError, ValueError):
@@ -1070,7 +1083,7 @@ def _parse_stage(value: object) -> SectEvolutionStage:
 
 
 def _parse_optional_stage(value: object) -> SectEvolutionStage | None:
-    if value is None:
+    if not isinstance(value, str):
         return None
     try:
         return SectEvolutionStage(value)

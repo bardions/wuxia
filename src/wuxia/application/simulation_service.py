@@ -6,8 +6,9 @@ import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
-from sqlalchemy import Select, and_, case, func, or_, select, text
+from sqlalchemy import Select, and_, case, false, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +16,7 @@ from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_or
 from wuxia.application.chronicle_pipeline import MemorySignal, RelationshipSignal
 from wuxia.application.chronicle_service import ChronicleService
 from wuxia.application.daily_simulation_producer import DailySimulationProducer
+from wuxia.application.expedition_resolution_service import ExpeditionResolutionService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.sect_evolution_service import (
     SectEvolutionApplyResult,
@@ -36,8 +38,8 @@ from wuxia.domain.events.story_chain_rules import (
     StoryChainStepKind,
     build_story_chain_steps,
 )
-from wuxia.domain.story_prioritization import StoryThreadTransition
 from wuxia.domain.sect.models import SectEvolutionStage
+from wuxia.domain.story_prioritization import StoryThreadTransition
 from wuxia.infrastructure.ai.storyteller import ChronicleStyle
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
@@ -54,9 +56,11 @@ from wuxia.infrastructure.database.orm.world_events import EventOutboxORM
 
 
 def _int_or_zero(value: object) -> int:
+    if not isinstance(value, (int, float, str)):
+        return 0
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
@@ -135,8 +139,9 @@ def build_simulation_scheduler(session: AsyncSession) -> DailySimulationSchedule
 
 
 class DailySimulationWorker:
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(self, session: AsyncSession, *, resolve_expeditions: bool = False) -> None:
         self._session = session
+        self._resolve_expeditions = resolve_expeditions
         self._chronicle_service = ChronicleService()
         self._memory_service = MemoryMaterializationService(session)
         self._sect_evolution_service = SectEvolutionScoringService()
@@ -352,6 +357,12 @@ class DailySimulationWorker:
                 simulation_date=run.simulation_date,
                 deterministic_seed=run.deterministic_seed,
             )
+            if self._resolve_expeditions:
+                await ExpeditionResolutionService(self._session).resolve_pending(
+                    limit=20,
+                    sect_id=run.sect_id,
+                    simulation_date=run.simulation_date,
+                )
             await self.commit_deterministic_result(run=run)
             await StoryIssueProjectionService(self._session).mark_dormant(
                 sect_id=run.sect_id,
@@ -475,7 +486,7 @@ class DailySimulationWorker:
         event_ids_for_memory = [event.id for event in events]
         memory_source_event_id = func.coalesce(MemoryORM.source_event_id, MemoryORM.event_id)
         event_linked_memory = (
-            memory_source_event_id.in_(event_ids_for_memory) if event_ids_for_memory else False
+            memory_source_event_id.in_(event_ids_for_memory) if event_ids_for_memory else false()
         )
         memories_orm = list(
             (
@@ -541,9 +552,11 @@ class DailySimulationWorker:
         )
         sect_row = await self._session.get(SectORM, run.sect_id)
         sect_model = _sect_from_orm(sect_row) if sect_row is not None else None
-        if sect_model is not None:
+        if sect_model is not None and sect_row is not None:
             memory_sources_by_event: dict[uuid.UUID, list[tuple[uuid.UUID, str, float]]] = {}
             for memory in memory_signals:
+                if memory.event_id is None:
+                    continue
                 memory_sources_by_event.setdefault(memory.event_id, []).append(
                     (memory.agent_id, memory.memory_type, memory.importance)
                 )
@@ -985,7 +998,7 @@ class DailySimulationWorker:
         await self._session.flush()
         return processed
 
-    def _extract_hooks(self, payload: dict) -> list[str]:
+    def _extract_hooks(self, payload: dict[str, Any]) -> list[str]:
         hooks: list[str] = []
         for item in payload.get("opportunities", []):
             if not isinstance(item, dict):
@@ -995,7 +1008,7 @@ class DailySimulationWorker:
                 hooks.append(hook)
         return hooks[:4]
 
-    def _extract_opportunities(self, payload: dict) -> list[dict]:
+    def _extract_opportunities(self, payload: dict[str, Any]) -> list[dict[str, Any]]:
         opportunities = payload.get("opportunities", [])
         if not isinstance(opportunities, list):
             return []
@@ -1010,7 +1023,7 @@ class DailySimulationWorker:
         event_id: uuid.UUID,
         sect_id: uuid.UUID,
         interaction_kind: str,
-        opportunities: list[dict],
+        opportunities: list[dict[str, Any]],
         occurred_at: datetime,
         event_severity: float,
     ) -> list[StoryChainStep]:
@@ -1239,6 +1252,8 @@ class DailySimulationWorker:
             milestone = discovery.milestone_event or "recorded achievement"
             return f"{discovery.hall_name} discovered through {milestone}."
         if discovery.discovery_type == "mastery_path_drift" and discovery.mastery is not None:
+            if discovery.prior_mastery_tier is None:
+                raise ValueError("A mastery path drift requires a prior mastery tier.")
             return (
                 f"Sect {discovery.mastery.value} mastery recedes from "
                 f"{discovery.prior_mastery_tier.value.replace('_', ' ')} "
@@ -1266,7 +1281,9 @@ class DailySimulationWorker:
             return f"Sect mastery recognized in {discovery.mastery.value}."
         return "Sect evolution discovery recorded."
 
-    async def _pair_names(self, opportunities: list[dict]) -> dict[uuid.UUID, str] | None:
+    async def _pair_names(
+        self, opportunities: list[dict[str, Any]]
+    ) -> dict[uuid.UUID, str] | None:
         for item in opportunities:
             try:
                 ids = (
@@ -1277,7 +1294,11 @@ class DailySimulationWorker:
                 continue
             people = [await self._session.get(AgentORM, agent_id) for agent_id in ids]
             if all(person is not None for person in people):
-                return {ids[index]: person.name for index, person in enumerate(people)}
+                return {
+                    ids[index]: person.name
+                    for index, person in enumerate(people)
+                    if person is not None
+                }
         return None
 
     def _render_relationship_beat_narrative(

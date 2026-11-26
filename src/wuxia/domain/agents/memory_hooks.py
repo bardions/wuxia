@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from wuxia.domain.agents.memory_rules import score_importance
 from wuxia.domain.agents.models import MemoryType
@@ -60,7 +61,7 @@ def build_relationship_memory_hooks(
     *,
     event_id: uuid.UUID,
     interaction_kind: str,
-    opportunities: list[dict],
+    opportunities: list[dict[str, Any]],
     occurred_at: datetime,
     specialization: SectSpecialization | str | None = None,
     agent_names: Mapping[uuid.UUID, str] | None = None,

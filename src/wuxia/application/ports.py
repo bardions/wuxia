@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from wuxia.domain.events.models import EventParticipantRole
@@ -37,14 +37,17 @@ class AgentRepository(Protocol):
 
 
 class EventRepository(Protocol):
+    async def founding_simulation_date(self, *, sect_id: uuid.UUID) -> date | None: ...
+
     async def create_training_event(
         self,
         *,
         sect_id: uuid.UUID,
         agent_id: uuid.UUID,
-        context: dict,
+        context: dict[str, object],
         severity: float,
         occurred_at: datetime,
+        simulation_date: date,
     ) -> EventORM: ...
 
     async def create_founding_scene(
@@ -52,9 +55,10 @@ class EventRepository(Protocol):
         *,
         sect_id: uuid.UUID,
         participants: list[tuple[uuid.UUID, EventParticipantRole]],
-        context: dict,
+        context: dict[str, object],
         severity: float,
         occurred_at: datetime,
+        simulation_date: date,
     ) -> EventORM: ...
 
     async def list(
@@ -133,9 +137,10 @@ class SectActionIdempotencyRepository(Protocol):
         sect_id: uuid.UUID,
         idempotency_key: str,
         request_hash: str,
-        response_payload: dict,
+        response_payload: dict[str, object],
         status: str = "committed",
         timing_era: str = "developing_sect",
         expected_return_at: datetime | None = None,
         completed_at: datetime | None = None,
+        resolution_event_id: uuid.UUID | None = None,
     ) -> SectActionIdempotencyORM: ...

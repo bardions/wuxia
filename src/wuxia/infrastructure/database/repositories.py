@@ -1,13 +1,14 @@
 """SQLAlchemy repository implementations for FastAPI use cases."""
 
 import uuid
-from collections.abc import Sequence
-from datetime import UTC, datetime
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from wuxia.core.exceptions import DomainError
 from wuxia.domain.activity.models import ActivityType
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.activities import ActivityORM
@@ -17,6 +18,7 @@ from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.qi_allocations import QiAllocationORM
 from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
 
 
@@ -50,7 +52,7 @@ class SQLAlchemyAgentRepository:
         )
         rows = (await self._session.execute(stmt)).scalars().all()
 
-        def marked(row: AgentORM, test) -> bool:
+        def marked(row: AgentORM, test: Callable[[dict[str, object]], bool]) -> bool:
             return any(isinstance(trait, dict) and test(trait) for trait in row.traits or [])
 
         # Founders share a creation time, so row order says nothing about who the elder is.
@@ -85,14 +87,44 @@ class SQLAlchemyEventRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def founding_simulation_date(self, *, sect_id: uuid.UUID) -> date | None:
+        latest_date = await self._session.scalar(
+            select(DailySimulationRunORM.simulation_date)
+            .where(
+                DailySimulationRunORM.sect_id == sect_id,
+                DailySimulationRunORM.committed_at.is_not(None),
+            )
+            .order_by(DailySimulationRunORM.simulation_date.desc())
+            .limit(1)
+        )
+        if latest_date is not None:
+            return latest_date
+        roots = (
+            await self._session.scalars(
+                select(EventORM)
+                .where(
+                    EventORM.sect_id == sect_id,
+                    EventORM.event_type == EventType.RITUAL,
+                    EventORM.context["system"].as_string() == "founding_era",
+                    EventORM.context["resolution_mode"].as_string() == "founding_scene",
+                    EventORM.context["chapter"].as_string().is_(None),
+                )
+                .limit(2)
+            )
+        ).all()
+        if len(roots) > 1:
+            raise DomainError("Founding response has ambiguous opening-event provenance.")
+        return roots[0].simulation_date if roots else None
+
     async def create_training_event(
         self,
         *,
         sect_id: uuid.UUID,
         agent_id: uuid.UUID,
-        context: dict,
+        context: dict[str, object],
         severity: float,
         occurred_at: datetime,
+        simulation_date: date,
     ) -> EventORM:
         occurred_at_utc = (
             occurred_at.astimezone(UTC).replace(tzinfo=None)
@@ -105,6 +137,7 @@ class SQLAlchemyEventRepository:
             severity=severity,
             context=context,
             occurred_at=occurred_at_utc,
+            simulation_date=simulation_date,
         )
         self._session.add(event)
         await self._session.flush()
@@ -121,9 +154,10 @@ class SQLAlchemyEventRepository:
         *,
         sect_id: uuid.UUID,
         participants: list[tuple[uuid.UUID, EventParticipantRole]],
-        context: dict,
+        context: dict[str, object],
         severity: float,
         occurred_at: datetime,
+        simulation_date: date,
     ) -> EventORM:
         occurred_at_utc = (
             occurred_at.astimezone(UTC).replace(tzinfo=None)
@@ -136,6 +170,7 @@ class SQLAlchemyEventRepository:
             severity=severity,
             context=context,
             occurred_at=occurred_at_utc,
+            simulation_date=simulation_date,
         )
         self._session.add(event)
         await self._session.flush()
@@ -387,11 +422,12 @@ class SQLAlchemySectActionIdempotencyRepository:
         sect_id: uuid.UUID,
         idempotency_key: str,
         request_hash: str,
-        response_payload: dict,
+        response_payload: dict[str, object],
         status: str = "committed",
         timing_era: str = "developing_sect",
         expected_return_at: datetime | None = None,
         completed_at: datetime | None = None,
+        resolution_event_id: uuid.UUID | None = None,
     ) -> SectActionIdempotencyORM:
         record = SectActionIdempotencyORM(
             player_id=player_id,
@@ -403,6 +439,7 @@ class SQLAlchemySectActionIdempotencyRepository:
             timing_era=timing_era,
             expected_return_at=expected_return_at or datetime.now(tz=UTC),
             completed_at=completed_at,
+            resolution_event_id=resolution_event_id,
         )
         self._session.add(record)
         await self._session.flush()

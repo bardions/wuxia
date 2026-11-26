@@ -355,7 +355,7 @@ class Agent:
         self,
         now: datetime,
         limit: int = 10,
-        context_types: set | None = None,
+        context_types: set[MemoryType] | None = None,
     ) -> list[tuple["Memory", float]]:
         """
         Return live memories sorted by current strength (importance × retention),

@@ -2,7 +2,7 @@
 
 import uuid
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 
@@ -11,8 +11,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.event_sourcing.events import (
-    StoryThreadResolvedEvent,
-    StoryThreadSupersededEvent,
     ArchiveDestroyedEvent,
     BreakthroughEvent,
     CanonicalDiscoveryEvent,
@@ -49,7 +47,10 @@ from wuxia.domain.event_sourcing.events import (
     SectCollapseSiteOriginEvent,
     SiteCreatedEvent,
     SiteEvolutionEvent,
+    StoryThreadResolvedEvent,
+    StoryThreadSupersededEvent,
     TrainingEvent,
+    TreatyFulfilledEvent,
     VerifiedDiscoveryEvent,
     VerifiedDiscoverySiteOriginEvent,
     WarResolvedEvent,
@@ -66,14 +67,15 @@ from wuxia.domain.event_sourcing.store import (
     IEventStore,
     OptimisticConcurrencyError,
 )
-from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 
 _EVENT_CLASS = {
     EventKind.STORY_THREAD_RESOLVED: StoryThreadResolvedEvent,
     EventKind.STORY_THREAD_SUPERSEDED: StoryThreadSupersededEvent,
+    EventKind.TREATY_FULFILLED: TreatyFulfilledEvent,
     EventKind.DAILY_AGENT_ACTION: DailyAgentActionEvent,
     EventKind.RECORD_REVIEW_REQUESTED: RecordReviewRequestedEvent,
     EventKind.RECORD_REVIEW_COMPLETED: RecordReviewCompletedEvent,
@@ -177,9 +179,10 @@ class PostgresEventStore(IEventStore):
     async def append_many_in_session(
         self,
         session: AsyncSession,
-        events: list[WorldEvent],
+        events: Sequence[WorldEvent],
         *,
         expected_version: int | None = None,
+        outbox_idempotency_keys: dict[uuid.UUID, str] | None = None,
     ) -> None:
         """Append without committing; the caller owns the effects/outbox transaction."""
         stream_groups: dict[uuid.UUID, list[WorldEvent]] = defaultdict(list)
@@ -269,7 +272,11 @@ class PostgresEventStore(IEventStore):
                     )
                 )
                 if self._outbox is not None:
-                    await self._outbox.enqueue(event, session=session)
+                    await self._outbox.enqueue(
+                        event,
+                        session=session,
+                        idempotency_key=(outbox_idempotency_keys or {}).get(event.meta.event_id),
+                    )
                 await session.flush()
 
     async def _sync_narrative_projection(
@@ -280,7 +287,7 @@ class PostgresEventStore(IEventStore):
         sect_id: uuid.UUID,
         stream_id: uuid.UUID,
         stream_version: int,
-        simulation_date,
+        simulation_date: date | None,
     ) -> None:
         projection = await session.get(EventORM, event_id)
         if projection is None:
@@ -299,7 +306,7 @@ class PostgresEventStore(IEventStore):
 
     async def read_stream(self, stream_id: str) -> list[WorldEvent]:
         async with self._session_factory() as session:
-            stmt: Select = (
+            stmt: Select[tuple[WorldEventORM]] = (
                 select(WorldEventORM)
                 .where(WorldEventORM.stream_id == uuid.UUID(stream_id))
                 .order_by(WorldEventORM.stream_version.asc())
@@ -309,7 +316,7 @@ class PostgresEventStore(IEventStore):
 
     async def read_since_global_position(self, after_position: int) -> list[WorldEvent]:
         async with self._session_factory() as session:
-            stmt: Select = (
+            stmt: Select[tuple[WorldEventORM]] = (
                 select(WorldEventORM)
                 .where(WorldEventORM.global_position > after_position)
                 .order_by(WorldEventORM.global_position.asc())
@@ -338,10 +345,17 @@ class PostgresEventStore(IEventStore):
             and existing.sect_id == event.meta.sect_id
             and existing.payload == event.payload
         )
-        return matches and (
-            event.meta.simulation_date is None
-            or existing.simulation_date == event.meta.simulation_date
-        ) and (event.meta.stream_version is None or existing.stream_version == event.meta.stream_version)
+        return (
+            matches
+            and (
+                event.meta.simulation_date is None
+                or existing.simulation_date == event.meta.simulation_date
+            )
+            and (
+                event.meta.stream_version is None
+                or existing.stream_version == event.meta.stream_version
+            )
+        )
 
     async def _resolve_simulation_date(
         self,
@@ -364,15 +378,17 @@ class PostgresEventStore(IEventStore):
                         WorldEventORM.sect_id == event.meta.sect_id,
                     )
                 )
+                parent_date: date | None
                 if parent_world is not None and parent_world.simulation_date is not None:
                     parent_date = parent_world.simulation_date
                 else:
                     parent_narrative = await session.get(EventORM, parent_id)
                     if parent_world is None and (
-                        parent_narrative is None
-                        or parent_narrative.sect_id != event.meta.sect_id
+                        parent_narrative is None or parent_narrative.sect_id != event.meta.sect_id
                     ):
-                        raise ValueError("causal source event is missing or belongs to another sect")
+                        raise ValueError(
+                            "causal source event is missing or belongs to another sect"
+                        )
                     if parent_world is not None and parent_world.sect_id != event.meta.sect_id:
                         raise ValueError("causal source event belongs to another sect")
                     parent_date = (
@@ -427,7 +443,10 @@ class PostgresEventStore(IEventStore):
                 parent_date = parent_world.simulation_date if parent_world is not None else None
                 if parent_date is None:
                     parent_narrative = await session.get(EventORM, parent_id)
-                    if parent_narrative is not None and parent_narrative.sect_id == event.meta.sect_id:
+                    if (
+                        parent_narrative is not None
+                        and parent_narrative.sect_id == event.meta.sect_id
+                    ):
                         parent_date = parent_narrative.simulation_date
             if parent_date is None:
                 raise ValueError("causal source event has no canonical simulation_date")

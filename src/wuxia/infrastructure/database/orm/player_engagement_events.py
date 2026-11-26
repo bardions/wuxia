@@ -23,7 +23,7 @@ class PlayerEngagementEventORM(Base):
         UUID(as_uuid=True), ForeignKey("sects.id", ondelete="SET NULL"), nullable=True, index=True
     )
     event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    payload: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    payload: Mapped[dict[str, object] | None] = mapped_column("metadata", JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )

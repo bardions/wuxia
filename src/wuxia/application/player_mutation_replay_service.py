@@ -41,10 +41,14 @@ class PlayerMutationReplayService:
             )
             if not ids:
                 break
-            result = await self._session.execute(
-                delete(PlayerMutationIdempotencyORM).where(PlayerMutationIdempotencyORM.id.in_(ids))
-            )
-            total += int(result.rowcount or 0)
+            deleted_ids = (
+                await self._session.scalars(
+                    delete(PlayerMutationIdempotencyORM)
+                    .where(PlayerMutationIdempotencyORM.id.in_(ids))
+                    .returning(PlayerMutationIdempotencyORM.id)
+                )
+            ).all()
+            total += len(deleted_ids)
             if len(ids) < batch_size:
                 break
         return total

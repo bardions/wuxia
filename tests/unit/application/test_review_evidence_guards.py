@@ -19,7 +19,9 @@ from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 @pytest.mark.asyncio
 async def test_review_event_kinds_cannot_be_discovery_contest_sources() -> None:
     sect_id = uuid.uuid4()
-    for index, event_kind in enumerate(sorted(RECORD_REVIEW_EVENT_KINDS, key=lambda item: item.value)):
+    for index, event_kind in enumerate(
+        sorted(RECORD_REVIEW_EVENT_KINDS, key=lambda item: item.value)
+    ):
         event_id = uuid.UUID(int=900 + index)
         service = DiscoveryContestService(AsyncMock())
         service._require_world_event = AsyncMock(
@@ -54,7 +56,9 @@ async def test_review_event_kinds_cannot_be_discovery_contest_sources() -> None:
 def test_review_events_cannot_be_legendary_counterevidence() -> None:
     sect_id = uuid.uuid4()
     declaration = {"counterevidence_basis": "record_conflict"}
-    for index, event_type in enumerate(sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)):
+    for index, event_type in enumerate(
+        sorted(RECORD_REVIEW_EVENT_TYPES, key=lambda item: item.value)
+    ):
         source = EventORM(
             id=uuid.UUID(int=1000 + index),
             sect_id=sect_id,
@@ -74,7 +78,9 @@ def test_review_events_cannot_be_legendary_counterevidence() -> None:
 def test_review_event_store_kinds_cannot_be_legendary_counterevidence() -> None:
     sect_id = uuid.uuid4()
     declaration = {"counterevidence_basis": "record_conflict"}
-    for index, event_kind in enumerate(sorted(RECORD_REVIEW_EVENT_KINDS, key=lambda item: item.value)):
+    for index, event_kind in enumerate(
+        sorted(RECORD_REVIEW_EVENT_KINDS, key=lambda item: item.value)
+    ):
         source = WorldEventORM(
             event_id=uuid.UUID(int=1100 + index),
             sect_id=sect_id,

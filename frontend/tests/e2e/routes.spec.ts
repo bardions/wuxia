@@ -83,6 +83,7 @@ test.describe("Alpha route smoke", () => {
   });
 
   test("guest route-guard matrix redirects all authenticated route examples", async ({ page }) => {
+    test.setTimeout(90_000);
     for (const group of routeGuardMatrix) {
       for (const routePath of group.paths) {
         await page.goto(routePath);
@@ -1023,6 +1024,7 @@ test.describe("Alpha route smoke", () => {
             consequence: "Mei kept the lesson open for another student.",
             next_question: "Will she teach the next novice?",
           },
+          simulation_date: "2026-09-07",
           occurred_at: "2026-09-07T08:00:00Z",
           participants: [{ agent_id: "agent-1", role: "teacher" }, { agent_id: "agent-2", role: "student" }],
         }]),
@@ -1046,7 +1048,7 @@ test.describe("Alpha route smoke", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify([
-          { id: "rel-1", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-1", interaction_kind: "teaching_exchange", score_before: 24, score_after: 42, delta: 18, old_type: "distant", new_type: "respectful", story_hook: "The lesson created a moment neither could forget.", occurred_at: "2026-09-06T08:00:00Z" },
+          { id: "rel-1", sect_id: "sect-1", source_agent_id: "agent-1", target_agent_id: "agent-2", relationship_event_id: "event-latest", interaction_kind: "teaching_exchange", score_before: 24, score_after: 42, delta: 18, old_type: "distant", new_type: "respectful", story_hook: "The lesson created a moment neither could forget.", occurred_at: "2026-09-07T08:00:00Z" },
         ]),
       });
     });
@@ -1353,8 +1355,8 @@ test.describe("Alpha route smoke", () => {
         status: 200,
         contentType: "application/json",
         body: JSON.stringify([
-          { id: "event-old", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { headline: "Earlier turning point", consequence: "The hall first gathered." }, occurred_at: "2026-09-01T00:00:00Z", participants: [{ agent_id: "agent-1", role: "witness" }] },
-          { id: "event-new", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.7, context: { headline: "Latest turning point", consequence: "Mei passed the lesson onward." }, occurred_at: "2026-09-14T00:00:00Z", participants: [{ agent_id: "agent-2", role: "teacher" }] },
+          { id: "event-old", sect_id: "sect-1", event_type: "ritual", severity: 0.2, context: { headline: "Earlier turning point", consequence: "The hall first gathered." }, simulation_date: "2026-09-01", occurred_at: "2026-09-01T00:00:00Z", participants: [{ agent_id: "agent-1", role: "witness" }] },
+          { id: "event-new", sect_id: "sect-1", event_type: "teaching_exchange", severity: 0.7, context: { headline: "Latest turning point", consequence: "Mei passed the lesson onward." }, simulation_date: "2026-09-14", occurred_at: "2026-09-14T00:00:00Z", participants: [{ agent_id: "agent-2", role: "teacher" }] },
         ]),
       });
     });

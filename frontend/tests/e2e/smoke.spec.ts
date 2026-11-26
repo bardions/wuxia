@@ -556,6 +556,26 @@ test("dashboard notification entry opens the notifications inbox", async ({
       }),
     });
   });
+  await page.route("**/api/backend/api/v1/sects/*/story-issue", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        snapshot_id: "snapshot-empty",
+        policy_version: "story-issue-v1",
+        as_of_simulation_date: null,
+        main_story: null,
+        secondary_stories: [],
+        character_updates: [],
+      }),
+    });
+  });
+  await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/backend/api/v1/sect-actions/active**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
   await page.route("**/api/backend/api/v1/notifications/summary", async (route) => {
     await route.fulfill({
       status: 200,

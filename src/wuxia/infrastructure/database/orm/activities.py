@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Enum as PgEnum
 from sqlalchemy import Float, ForeignKey
@@ -10,6 +11,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from wuxia.domain.activity.models import ActivityType
 from wuxia.infrastructure.database.base import Base
+
+if TYPE_CHECKING:
+    from wuxia.infrastructure.database.orm.players import PlayerORM
+    from wuxia.infrastructure.database.orm.sects import SectORM
 
 
 class ActivityORM(Base):
@@ -35,5 +40,5 @@ class ActivityORM(Base):
     raw_qi: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     recorded_at: Mapped[datetime] = mapped_column(nullable=False, index=True)
 
-    player: Mapped["PlayerORM"] = relationship("PlayerORM", back_populates="activities")  # noqa: F821
-    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="activities")  # noqa: F821
+    player: Mapped["PlayerORM"] = relationship("PlayerORM", back_populates="activities")
+    sect: Mapped["SectORM"] = relationship("SectORM", back_populates="activities")

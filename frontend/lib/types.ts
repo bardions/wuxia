@@ -484,9 +484,9 @@ export type PublicSectDossier = {
   sect_name: string;
   tier: string;
   specialization: string;
-  historical_title: string;
-  identity_name: string;
-  tradition_stage: string;
+  historical_title: string | null;
+  identity_name: string | null;
+  tradition_stage: string | null;
   accumulated_prestige: number;
   dominant_masteries: string[];
   active_traditions: string[];

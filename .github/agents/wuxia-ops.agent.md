@@ -24,6 +24,13 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 
 ## High-value workflows
 - migration ordering and upgrade verification
+- outbox ORM/schema parity: preserve migrated uniqueness, retry and lease indexes and server defaults; verify on an isolated disposable Postgres cluster without suppressing Alembic drift
+- world-history ORM parity: preserve named replay constraints, check names and composite chronology indexes from migrations; verify against disposable PostgreSQL
+- discovery ORM parity: preserve migration-defined replay keys, checks, defaults and indexes, including the lowercase SHA-256 fragment digest check
+- contest ORM parity: preserve named replay keys, outcome checks, defaults and ownership-related indexes from migrations; verify on disposable PostgreSQL
+- event/run/chronicle and culture ORM parity: preserve migrated uniqueness, chronology indexes, JSONB, timezone and defaults; verify replay and sect bindings on disposable PostgreSQL
+- auth, notification and story-issue ORM parity: preserve case-folded identity indexes, ownership uniqueness, retry indexes and projection checks; verify on disposable PostgreSQL
+- schema index/constraint parity: preserve migration-defined tenant, chronology, replay, site and expedition indexes and constraints; leave ambiguous column types unchanged
 - live Azure PostgreSQL drift diagnosis, Key Vault `DB-URL` synchronization, and secret propagation across API/worker/job revisions before readiness claims
 - scheduler mode and stale lease recovery
 - scheduler mode selection, dependency wiring, and deploy-contract verification across API and worker revisions

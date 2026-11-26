@@ -141,7 +141,7 @@ class SectEvolutionScoringService:
         event_context: dict[str, Any] | None = None,
         event_severity: float = 0.0,
         source_event_id: uuid.UUID | None = None,
-        participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]] = (),
+        participant_ids: Sequence[tuple[uuid.UUID, str]] = (),
         now: datetime | None = None,
         simulation_date: date | None = None,
     ) -> SectEvolutionApplyResult:
@@ -342,7 +342,7 @@ class SectEvolutionScoringService:
         event_id: uuid.UUID,
         event_type: str,
         context: dict[str, Any] | None,
-        participant_ids: Sequence[uuid.UUID | tuple[uuid.UUID, str]],
+        participant_ids: Sequence[tuple[uuid.UUID, str]],
         memory_sources: Sequence[tuple[uuid.UUID, str, float]] = (),
         occurred_at: datetime,
         simulation_date: date | None = None,
@@ -701,6 +701,8 @@ class SectEvolutionScoringService:
             raw_value = goal.get(key, default)
         else:
             raw_value = getattr(goal, key, default)
+        if not isinstance(raw_value, (int, float, str)):
+            return default
         try:
             return float(raw_value)
         except (TypeError, ValueError):
@@ -798,23 +800,23 @@ class SectEvolutionScoringService:
                     )
                 )
 
-            if self._mastery_tier_rank(previous_tier) > self._mastery_tier_rank(
-                current_state.evolution_tier
+            if (
+                self._mastery_tier_rank(previous_tier)
+                > self._mastery_tier_rank(current_state.evolution_tier)
+                and self._mastery_tier_rank(previous_tier)
+                >= self._mastery_tier_rank(MasteryEvolutionTier.SCHOOL)
             ):
-                if self._mastery_tier_rank(previous_tier) >= self._mastery_tier_rank(
-                    MasteryEvolutionTier.SCHOOL
-                ):
-                    discoveries.append(
-                        SectEvolutionDiscovery(
-                            discovery_type="mastery_path_drift",
-                            mastery=mastery,
-                            stage=current_state.stage,
-                            prior_stage=previous_stage,
-                            dominant_masteries=(mastery,),
-                            mastery_tier=current_state.evolution_tier,
-                            prior_mastery_tier=previous_tier,
-                        )
+                discoveries.append(
+                    SectEvolutionDiscovery(
+                        discovery_type="mastery_path_drift",
+                        mastery=mastery,
+                        stage=current_state.stage,
+                        prior_stage=previous_stage,
+                        dominant_masteries=(mastery,),
+                        mastery_tier=current_state.evolution_tier,
+                        prior_mastery_tier=previous_tier,
                     )
+                )
 
         previous_composite = previous_summary.composite_identity
         current_composite = current_summary.composite_identity

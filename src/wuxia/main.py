@@ -1,6 +1,6 @@
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -9,6 +9,8 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, select, text
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from wuxia.api import public
 from wuxia.api.v1.router import router as v1_router
@@ -174,7 +176,7 @@ async def _check_outbox_healthy() -> tuple[bool, str]:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging()
     yield
 
@@ -188,7 +190,9 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
-    async def request_id_middleware(request: Request, call_next):
+    async def request_id_middleware(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
         request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
         request.state.request_id = request_id
         response = await call_next(request)
@@ -257,8 +261,13 @@ def create_app() -> FastAPI:
     app.include_router(v1_router, prefix="/api/v1")
 
     def _error_payload(
-        request: Request, *, code: str, message: str, status: int, details: dict | None = None
-    ) -> dict:
+        request: Request,
+        *,
+        code: str,
+        message: str,
+        status: int,
+        details: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         request_id = getattr(request.state, "request_id", "unknown")
         return ApiErrorPayload(
             code=code,

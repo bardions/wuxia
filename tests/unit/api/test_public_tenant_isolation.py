@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from wuxia.api import dependencies
+from wuxia.api import dependencies, public
 from wuxia.application.auth_service import Principal
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.sect.models import SectTier
@@ -94,6 +94,34 @@ class _AuthServiceNoop:
         self, *, player_id: uuid.UUID, agent_id: uuid.UUID
     ) -> None:  # pragma: no cover
         return
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["target_agent_id", "event_id"])
+@pytest.mark.parametrize("value", [{"invalid": True}, 0, False, {}, [], ""])
+async def test_active_action_rejects_malformed_stored_uuid(field: str, value: object) -> None:
+    class _Repository:
+        async def list_active(self, **kwargs):
+            return [
+                SimpleNamespace(
+                    response_payload={field: value},
+                    id=uuid.uuid4(),
+                    sect_id=uuid.uuid4(),
+                    status="submitted",
+                    timing_era="short",
+                    created_at=datetime.now(UTC),
+                    expected_return_at=None,
+                    completed_at=None,
+                )
+            ]
+
+    with pytest.raises(ValueError):
+        await public.list_active_sect_actions(
+            sect_id=uuid.uuid4(),
+            repository=_Repository(),
+            principal=SimpleNamespace(player_id=uuid.uuid4()),
+            auth_service=_AuthServiceNoop(),
+        )
 
 
 class _ChronicleQueryStub:

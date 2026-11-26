@@ -21,10 +21,10 @@ class MemoryMaterializationService:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    def _model_cls(self):
+    def _model_cls(self) -> type[MemoryORM]:
         try:
             sim_module = importlib.import_module("wuxia.application.simulation_service")
-            model_cls = getattr(sim_module, "MemoryORM", None)
+            model_cls: type[MemoryORM] | None = getattr(sim_module, "MemoryORM", None)
             if model_cls is not None:
                 return model_cls
         except ModuleNotFoundError:
@@ -75,7 +75,7 @@ class MemoryMaterializationService:
 
 
 def _naive_utc(value: datetime) -> datetime:
-    """The memories table stores timestamps without a zone; asyncpg rejects aware values."""
+    """Keep ORM values naive UTC; the mapped type binds them as PostgreSQL timestamptz."""
     return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
 
 

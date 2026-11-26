@@ -13,6 +13,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from wuxia.domain.cultivation import CultivationRealmTier
 
@@ -71,7 +72,7 @@ class TournamentResult:
     runner_up: TournamentParticipant
     rounds: tuple[tuple[TournamentMatch, ...], ...]
     prestige_gains: dict[uuid.UUID, float]
-    social_consequences: tuple[dict, ...]
+    social_consequences: tuple[dict[str, Any], ...]
     chronicle_summary: str
 
 
@@ -147,7 +148,8 @@ def resolve_tournament_match(
     if is_upset:
         narrative = (
             f"In an unexpected {round_title} upset, {winner.champion_name} of {winner.sect_name} "
-            f"{action_verb} {loser.champion_name} of {loser.sect_name} ({score_a:.1f} vs {score_b:.1f})."
+            f"{action_verb} {loser.champion_name} of {loser.sect_name} "
+            f"({score_a:.1f} vs {score_b:.1f})."
         )
     else:
         narrative = (
@@ -248,7 +250,7 @@ def resolve_tournament_bracket(
     }
 
     # Social consequences & relationship bonds
-    social_consequences: list[dict] = []
+    social_consequences: list[dict[str, Any]] = []
     for r_matches in all_rounds:
         for m in r_matches:
             # Respect or Rivalry consequence between champions
@@ -265,8 +267,9 @@ def resolve_tournament_bracket(
 
     chronicle = (
         f"{name} concluded with glory for {champion.sect_name}. "
-        f"Champion {champion.champion_name} triumphed in the Grand Final over {runner_up.champion_name} "
-        f"({runner_up.sect_name}), claiming the tournament laurels and {prestige_gains[champion.sect_id]:.1f} prestige."
+        f"Champion {champion.champion_name} triumphed in the Grand Final over "
+        f"{runner_up.champion_name} ({runner_up.sect_name}), claiming the tournament laurels "
+        f"and {prestige_gains[champion.sect_id]:.1f} prestige."
     )
 
     return TournamentResult(

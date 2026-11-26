@@ -6,17 +6,16 @@ from logging.config import fileConfig
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import wuxia.infrastructure.database.orm  # noqa: F401 — registers all ORM models
 from alembic import context
 
 # Import ORM models so Alembic autogenerate detects all tables.
 from wuxia.infrastructure.database.base import Base
-import wuxia.infrastructure.database.orm  # noqa: F401 — registers all ORM models
 
 config = context.config
-if config.config_file_name is not None:
-    # Some environments keep alembic.ini minimal and omit logging sections.
-    if config.file_config.has_section("loggers"):
-        fileConfig(config.config_file_name)
+# Some environments keep alembic.ini minimal and omit logging sections.
+if config.config_file_name is not None and config.file_config.has_section("loggers"):
+    fileConfig(config.config_file_name)
 
 database_url = os.getenv("DATABASE_URL")
 if not database_url:

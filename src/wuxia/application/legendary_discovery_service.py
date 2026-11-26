@@ -6,7 +6,7 @@ import json
 import re
 import uuid
 from collections import defaultdict
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from hashlib import sha256
 
 from sqlalchemy import select
@@ -25,9 +25,9 @@ from wuxia.domain.discoveries.legendary import (
     LegendaryStatus,
 )
 from wuxia.domain.event_sourcing.events import (
+    RECORD_REVIEW_EVENT_KINDS,
     EventMetadata,
     LegendaryDiscoveryEvaluatedEvent,
-    RECORD_REVIEW_EVENT_KINDS,
 )
 from wuxia.domain.events.models import RECORD_REVIEW_EVENT_TYPES, EventType
 from wuxia.infrastructure.database.orm.events import EventORM
@@ -79,7 +79,9 @@ class LegendaryDiscoveryService:
         narrative_rows = (
             await self._session.scalars(select(EventORM).where(EventORM.id.in_(source_event_ids)))
         ).all()
-        source_by_id = {row.event_id: ("world", row) for row in world_rows}
+        source_by_id: dict[uuid.UUID, tuple[str, WorldEventORM | EventORM]] = {
+            row.event_id: ("world", row) for row in world_rows
+        }
         source_by_id.update({row.id: ("event", row) for row in narrative_rows})
 
         missing = set(source_event_ids) - set(source_by_id)
@@ -92,20 +94,24 @@ class LegendaryDiscoveryService:
         simulation_date_by_source: dict[uuid.UUID, date] = {}
         for event_id in sorted(set(source_event_ids), key=str):
             source_type, source = source_by_id[event_id]
-            if (
-                source_type == "world"
-                and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
-            ) or (
-                source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES
-            ):
-                continue
+            if source_type == "world":
+                if not isinstance(source, WorldEventORM):
+                    raise TypeError("world source must be a WorldEventORM")
+                if source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}:
+                    continue
+                payload = source.payload
+            else:
+                if not isinstance(source, EventORM):
+                    raise TypeError("event source must be an EventORM")
+                if source.event_type in RECORD_REVIEW_EVENT_TYPES:
+                    continue
+                payload = source.context
             source_sect_id = source.sect_id
             if source_sect_id != sect_id:
                 raise ValueError("legendary evidence must come from the evaluated sect")
             if source.simulation_date is None:
                 raise ValueError("legendary evidence source requires canonical simulation_date")
             simulation_date_by_source[event_id] = source.simulation_date
-            payload = source.payload if source_type == "world" else source.context
             declarations = payload.get("legendary_evidence") if isinstance(payload, dict) else None
             if not isinstance(declarations, list):
                 continue
@@ -203,7 +209,7 @@ class LegendaryDiscoveryService:
         ):
             return None
         return concept, LegendaryEvidence.create(
-            source_event_id=source.event_id if source_type == "world" else source.id,
+            source_event_id=source.event_id if isinstance(source, WorldEventORM) else source.id,
             generation_id=generation_id,
             evidence_kind=evidence_kind,
             polarity=polarity,
@@ -219,10 +225,15 @@ class LegendaryDiscoveryService:
         source: WorldEventORM | EventORM,
         declaration: dict[str, object],
     ) -> bool:
-        if (
-            source_type == "world"
-            and source.kind in {kind.value for kind in RECORD_REVIEW_EVENT_KINDS}
-        ) or (source_type == "event" and source.event_type in RECORD_REVIEW_EVENT_TYPES):
+        if source_type == "world":
+            if not isinstance(source, WorldEventORM) or source.kind in {
+                kind.value for kind in RECORD_REVIEW_EVENT_KINDS
+            }:
+                return False
+        elif source_type == "event":
+            if not isinstance(source, EventORM) or source.event_type in RECORD_REVIEW_EVENT_TYPES:
+                return False
+        else:
             return False
         if evidence_kind is LegendaryEvidenceKind.COUNTER_EVIDENCE:
             basis_key = declaration.get("counterevidence_basis")
@@ -235,7 +246,11 @@ class LegendaryDiscoveryService:
         if polarity is not LegendaryPolarity.SUPPORTS:
             return False
         if evidence_kind is LegendaryEvidenceKind.HISTORICAL_SCAR:
-            if source_type != "world" or source.kind != "world.disaster.archive_destroyed":
+            if (
+                source_type != "world"
+                or not isinstance(source, WorldEventORM)
+                or source.kind != "world.disaster.archive_destroyed"
+            ):
                 return False
             payload = source.payload if isinstance(source.payload, dict) else {}
             disaster = payload.get("disaster")

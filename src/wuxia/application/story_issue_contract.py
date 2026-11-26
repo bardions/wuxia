@@ -41,11 +41,15 @@ class StoryIssueDeclaration(BaseModel):
                 self.unresolved_consequence_event_id is None
             ):
                 raise ValueError("Opening declarations require an explicit unresolved fact.")
-        elif self.unresolved_question is not None or self.unresolved_consequence_event_id is not None:
+        elif (
+            self.unresolved_question is not None or self.unresolved_consequence_event_id is not None
+        ):
             raise ValueError("Terminal declarations cannot introduce unresolved facts.")
-        if self.transition in {StoryThreadTransition.RESOLVE, StoryThreadTransition.SUPERSEDE}:
-            if self.target_root_event_id is None:
-                raise ValueError("Terminal declarations must cite the original episode root.")
+        if (
+            self.transition in {StoryThreadTransition.RESOLVE, StoryThreadTransition.SUPERSEDE}
+            and self.target_root_event_id is None
+        ):
+            raise ValueError("Terminal declarations must cite the original episode root.")
         if self.transition == StoryThreadTransition.SUPERSEDE:
             if self.supersedes_thread_id is None or self.supersedes_thread_id == self.thread_id:
                 raise ValueError("Supersession requires a different replacement thread.")

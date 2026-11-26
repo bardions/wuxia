@@ -861,7 +861,8 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
                     :qi_current, :qi_lifetime_total, :qi_last_updated, :created_at,
                     :momentum_current, :momentum_cap, :momentum_last_updated,
                     :specialization, :specialization_tier,
-                    CAST(:evolution_mastery_states AS jsonb), CAST(:evolution_identity_summary AS jsonb)
+                    CAST(:evolution_mastery_states AS jsonb),
+                    CAST(:evolution_identity_summary AS jsonb)
                 )
                 ON CONFLICT (id) DO NOTHING
                 """
@@ -909,8 +910,13 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
         await session.execute(
             text(
                 """
-                INSERT INTO events (id, sect_id, event_type, severity, context, occurred_at)
-                VALUES (:id, :sect_id, :event_type, :severity, CAST(:context AS jsonb), :occurred_at)
+                INSERT INTO events (
+                    id, sect_id, event_type, severity, context, occurred_at, simulation_date
+                )
+                VALUES (
+                    :id, :sect_id, :event_type, :severity, CAST(:context AS jsonb),
+                    :occurred_at, :simulation_date
+                )
                 ON CONFLICT (id) DO NOTHING
                 """
             ),
@@ -921,6 +927,7 @@ async def test_sect_identity_discoveries_replay_without_duplicate_identity_event
                 "severity": 0.85,
                 "context": json.dumps({"source": "integration_identity_replay"}),
                 "occurred_at": now,
+                "simulation_date": now.date(),
             },
         )
         await session.commit()

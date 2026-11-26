@@ -33,7 +33,9 @@ def _sample_sect_record(
         treaties_fulfilled=3,
         feuds_won=1,
         historical_title="Pillars of the Northern Peaks",
-        seasonal_legacy_summary=f"{name} maintained regional dominance and expanded scripture archives.",
+        seasonal_legacy_summary=(
+            f"{name} maintained regional dominance and expanded scripture archives."
+        ),
     )
 
 

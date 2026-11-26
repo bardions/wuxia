@@ -7,7 +7,6 @@ at 50, 100, and 500 sect population tiers.
 """
 from __future__ import annotations
 
-import sys
 import time
 import uuid
 from datetime import UTC, datetime
@@ -44,7 +43,7 @@ def run_benchmark_cohort(cohort_size: int) -> dict[str, float | int]:
     decisions = []
 
     for rival in rival_sects:
-        for p_id in player_sect_ids[:3]:
+        for _ in player_sect_ids[:3]:
             decision = derive_npc_daily_decision(
                 rival_sect=rival,
                 simulation_day=simulation_day,

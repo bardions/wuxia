@@ -44,8 +44,8 @@ class RivalSectService:
         outbox_key: str | None = None,
     ) -> tuple[EventORM, RivalSectDailyEventORM, FeudResolution]:
         """
-        Execute feud resolution, update relation scores, persist canonical EventORM and RivalSectDailyEventORM,
-        and stage an outbox entry for chronicle emission.
+        Execute feud resolution, update relation scores, persist canonical EventORM and
+        RivalSectDailyEventORM, and stage an outbox entry for chronicle emission.
         """
         now = occurred_at or datetime.now(tz=UTC)
 
