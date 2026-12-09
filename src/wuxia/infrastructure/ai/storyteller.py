@@ -158,17 +158,23 @@ _CONTEXT_PRIORITY = (
     "why_it_matters",
 )
 _CONTEXT_NOISE = frozenset({"system", "resolution_mode", "chapter", "action"})
+_CONTEXT_NOT_FOR_NARRATION = frozenset({"research_focus"})
 
 
 def _compact_context(context: dict[str, object], max_length: int = 180) -> str:
     if not context:
         return "no additional context"
-    first = [(k, context[k]) for k in _CONTEXT_PRIORITY if k in context]
+    first = [
+        (k, context[k])
+        for k in _CONTEXT_PRIORITY
+        if k in context and k not in _CONTEXT_NOT_FOR_NARRATION
+    ]
     rest = sorted(
         (
             (k, v)
             for k, v in context.items()
             if k not in _CONTEXT_PRIORITY
+            and k not in _CONTEXT_NOT_FOR_NARRATION
             and not (first and (k in _CONTEXT_NOISE or str(k).endswith("_id")))
         ),
         key=lambda item: str(item[0]),

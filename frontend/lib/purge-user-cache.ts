@@ -1,3 +1,5 @@
+import { clearPendingResearchAttempt } from "./research-action-attempt";
+
 export const CACHE_OWNER_KEY = "wuxia_cache_owner";
 export const SESSION_DATA_RESET_EVENT = "wuxia:session-data-reset";
 
@@ -29,6 +31,9 @@ export async function purgeCacheOnAccountChange(playerId: string): Promise<void>
 
 export async function purgeUserDataCache(options: PurgeUserDataOptions = {}): Promise<void> {
   if (typeof window === "undefined") return;
+  if (!clearPendingResearchAttempt()) {
+    console.warn("Could not clear pending research retry state during session reset.");
+  }
   if (options.notifyQueryClient !== false) {
     window.dispatchEvent(
       new CustomEvent(SESSION_DATA_RESET_EVENT, {

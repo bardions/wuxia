@@ -14,6 +14,7 @@ from typing import TypeVar
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.agent_development_service import record_assigned_research_wisdom
 from wuxia.application.archive_service import ArchiveService
 from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
 from wuxia.application.historical_site_projection import (
@@ -94,10 +95,12 @@ class WorkerPlane:
         session_factory: Callable[[], AsyncSession],
         config: WorkerPlaneConfig,
         *,
+        clock: Callable[[], datetime] | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._config = config
+        self._clock = clock or (lambda: datetime.now(tz=UTC))
         self._logger = logger or logging.getLogger("wuxia.worker")
 
     @staticmethod
@@ -207,7 +210,7 @@ class WorkerPlane:
         batch_limit = limit if limit is not None else self._config.completion_limit
 
         async def _complete(session: AsyncSession) -> int:
-            now = datetime.now(tz=UTC)
+            now = self._clock()
             repository = SQLAlchemySectActionIdempotencyRepository(session)
             due_rows = (
                 (
@@ -217,7 +220,10 @@ class WorkerPlane:
                             SectActionIdempotencyORM.status == "committed",
                             SectActionIdempotencyORM.expected_return_at <= now,
                         )
-                        .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+                        .order_by(
+                            SectActionIdempotencyORM.expected_return_at.asc(),
+                            SectActionIdempotencyORM.id.asc(),
+                        )
                         .limit(batch_limit)
                     )
                 )
@@ -281,6 +287,7 @@ class WorkerPlane:
             )
             if updated:
                 _apply_sect_to_orm(sect, sect_row)
+            await record_assigned_research_wisdom(session, row)
 
     async def run_archive_snapshot_once(
         self, *, year: int = 1, season: Season = Season.SPRING

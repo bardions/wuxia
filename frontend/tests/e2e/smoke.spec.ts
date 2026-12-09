@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Locator } from "@playwright/test";
 
 const localOrigins = [
+  `http://localhost:${process.env.PLAYWRIGHT_PORT ?? "3000"}`,
   "http://127.0.0.1:3000",
   "http://localhost:3000",
   "http://127.0.0.1:13000",
@@ -66,6 +67,8 @@ test("research actor selection survives retry and sends CSRF header", async ({
   page,
   context,
 }) => {
+  const focusEnabled = process.env.NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED === "true";
+  if (focusEnabled) await page.setViewportSize({ width: 390, height: 844 });
   await context.addCookies(
     localOrigins.flatMap((url) => [
       {
@@ -196,6 +199,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
   const csrfHeaders: string[] = [];
   const actionBodies: Record<string, unknown>[] = [];
   let actionAttempts = 0;
+  let committedSpendCount = 0;
 
   await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
     const headers = route.request().headers();
@@ -205,6 +209,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
     actionAttempts += 1;
 
     if (actionAttempts === 1) {
+      committedSpendCount += 1;
       await route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -227,6 +232,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
         qi_current: 0,
         momentum_current: 70,
         occurred_at: "2026-09-07T00:00:00Z",
+        ...(focusEnabled ? { research_focus: "archive_records" } : {}),
       }),
     });
   });
@@ -235,22 +241,44 @@ test("research actor selection survives retry and sends CSRF header", async ({
   await expect(page.getByRole("button", { name: "Support Archive Research" })).toBeVisible();
   await page.getByRole("button", { name: "Support Archive Research" }).click();
   await page.getByLabel("Research led by").selectOption("agent-researcher-1");
+  if (focusEnabled) {
+    await page.getByLabel("Research focus (optional)").selectOption("archive_records");
+  } else {
+    await expect(page.getByLabel("Research focus (optional)")).toHaveCount(0);
+  }
   await page.getByRole("button", { name: "Confirm decision" }).click();
 
   await expect(
-    page.getByText("The decision was not committed. No Momentum was spent.")
+    page.getByText(
+      "The result is uncertain. Retry this same submission; do not make a new decision."
+    )
   ).toBeVisible();
-
-  await page.getByRole("button", { name: "Confirm decision" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.reload();
+  await expect(page.getByLabel("Research led by")).toHaveValue("agent-researcher-1");
+  if (focusEnabled) {
+    await expect(page.getByLabel("Research focus (optional)")).toHaveValue("archive_records");
+  } else {
+    await expect(page.getByLabel("Research focus (optional)")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Retry same submission" }).click();
   await expect(page.getByText(/^Decision (recorded|resolved)\.$/)).toBeVisible();
 
   expect(actionAttempts).toBe(2);
+  expect(committedSpendCount).toBe(1);
   expect(idempotencyKeys[0]).not.toEqual("");
-  expect(idempotencyKeys[1]).toEqual(idempotencyKeys[0]);
   expect(actionBodies[0].acting_agent_id).toEqual("agent-researcher-1");
-  expect(actionBodies[1].acting_agent_id).toEqual("agent-researcher-1");
   expect(csrfHeaders[0]).toEqual("csrf-test-token");
+  expect(idempotencyKeys[1]).toEqual(idempotencyKeys[0]);
+  expect(actionBodies[1].acting_agent_id).toEqual("agent-researcher-1");
   expect(csrfHeaders[1]).toEqual("csrf-test-token");
+  if (focusEnabled) {
+    expect(actionBodies[0].research_focus).toEqual("archive_records");
+    expect(actionBodies[1].research_focus).toEqual("archive_records");
+  } else {
+    expect(actionBodies[0]).not.toHaveProperty("research_focus");
+    expect(actionBodies[1]).not.toHaveProperty("research_focus");
+  }
 });
 
 test("logout mutation route rejects missing CSRF and accepts matching token", async ({
@@ -678,6 +706,16 @@ test("a different signed-in player purges the previous account's data cache", as
   await page.goto("/login");
   await page.evaluate(async () => {
     localStorage.setItem("wuxia_cache_owner", "11111111-1111-4111-8111-111111111111");
+    sessionStorage.setItem(
+      "wuxia_pending_research_action",
+      JSON.stringify({
+        playerId: "11111111-1111-4111-8111-111111111111",
+        sectId: "sect-1",
+        actingAgentId: "agent-1",
+        researchFocus: "archive_records",
+        idempotencyKey: "pending-research-attempt-1",
+      }),
+    );
     const cache = await caches.open("wuxia-data-cache-v3-11111111-1111-4111-8111-111111111111");
     await cache.put("/api/v1/player", new Response("{}"));
   });
@@ -708,6 +746,9 @@ test("a different signed-in player purges the previous account's data cache", as
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("wuxia_cache_owner")))
     .toBe(nextPlayerId);
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("wuxia_pending_research_action")))
+    .toBeNull();
 });
 
 test("sign out purges the user-scoped data cache", async ({ page, context }) => {
@@ -814,6 +855,13 @@ test("offline API cache only serves the matching verified player", async ({ page
     await cache.put(request, new Response(JSON.stringify([{ id: "agent-a" }]), {
       headers: { "content-type": "application/json" },
     }));
+    const developmentRequest = new Request(
+      `${location.origin}/api/backend/api/v1/agents/agent-a/development`,
+      { headers: { "x-wuxia-cache-owner": ownerA } },
+    );
+    await cache.put(developmentRequest, new Response(JSON.stringify({ wisdom: { value: 5 } }), {
+      headers: { "content-type": "application/json" },
+    }));
   }, { ownerA });
 
   await context.setOffline(true);
@@ -832,6 +880,10 @@ test("offline API cache only serves the matching verified player", async ({ page
       ownerA: await read("/api/backend/api/v1/agents", ownerA),
       ownerB: await read("/api/backend/api/v1/agents", ownerB),
       ownerless: await read("/api/backend/api/v1/agents"),
+      privateDevelopment: await read(
+        "/api/backend/api/v1/agents/agent-a/development",
+        ownerA,
+      ),
       privateSites: await read("/api/backend/api/v1/sects/sect-a/historical-sites", ownerA),
     };
   }, { ownerA, ownerB });
@@ -841,6 +893,8 @@ test("offline API cache only serves the matching verified player", async ({ page
   expect(result.ownerB.status).toBe(503);
   expect(result.ownerB.body).not.toContain("agent-a");
   expect(result.ownerless.status).toBe(0);
+  expect(result.privateDevelopment.status).toBe(0);
+  expect(result.privateDevelopment.body).not.toContain('"value":5');
   expect(result.privateSites.status).toBe(0);
   await context.setOffline(false);
   await page.evaluate(async () => {

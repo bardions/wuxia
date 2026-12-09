@@ -264,6 +264,8 @@ main() {
     sleep "$POLL_SECONDS"
   done
 
+  log "Report path: $REPORT_FILE"
+  log "Raw samples written: $SAMPLES_FILE"
   "$VENV_PY" ./scripts/render_alpha_rehearsal_report.py \
     --samples "$SAMPLES_FILE" \
     --report "$REPORT_FILE" \
@@ -276,9 +278,6 @@ main() {
     --duration-minutes "$DURATION_MINUTES" \
     --p95-threshold-seconds "$MAX_CHRONICLE_P95_LATENCY_SECONDS" \
     --max-simulation-failures "$MAX_SIMULATION_FAILURES"
-
-  log "Report written: $REPORT_FILE"
-  log "Raw samples written: $SAMPLES_FILE"
 }
 
 main "$@"

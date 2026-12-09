@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,10 +19,19 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
+import { ApiClientError } from "@/lib/api-client";
 import { mutationMessage, useAgents, useExecuteSectAction, usePlayer, useSectActionPreview } from "@/lib/hooks";
-import type { SectActionPreview, SectActionResult } from "@/lib/types";
+import { RESEARCH_FOCUS_OPTIONS, type ResearchFocus, type SectActionPreview, type SectActionResult } from "@/lib/types";
 import { EventSourceLink } from "@/components/events/consequence-timeline";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import {
+  clearPendingResearchAttempt,
+  readPendingResearchAttempt,
+  savePendingResearchAttempt,
+  type PendingResearchAttempt,
+} from "@/lib/research-action-attempt";
+
+const researchFocusEnabled = process.env.NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED === "true";
 
 const decisions = [
   {
@@ -190,6 +199,10 @@ function DecisionSheet({
   agentsError,
   actingAgentId,
   onActingAgentChange,
+  researchFocus,
+  researchFocusEnabled,
+  researchAttemptUncertain,
+  onResearchFocusChange,
   onClose,
   onConfirm,
   onRetry,
@@ -209,6 +222,10 @@ function DecisionSheet({
   agentsError: boolean;
   actingAgentId: string;
   onActingAgentChange: (agentId: string) => void;
+  researchFocus: ResearchFocus | null;
+  researchFocusEnabled: boolean;
+  researchAttemptUncertain: boolean;
+  onResearchFocusChange: (focus: ResearchFocus | null) => void;
   onClose: () => void;
   onConfirm: () => void;
   onRetry: () => void;
@@ -327,7 +344,7 @@ function DecisionSheet({
                 id="research-actor"
                 value={actingAgentId}
                 onChange={(event) => onActingAgentChange(event.target.value)}
-                disabled={pending || Boolean(result) || agentsLoading}
+                disabled={pending || Boolean(result) || agentsLoading || researchAttemptUncertain}
                 className="mt-2 min-h-11 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jade)] disabled:opacity-60"
               >
                 <option value="">No person assigned</option>
@@ -346,6 +363,43 @@ function DecisionSheet({
               {agentsError && (
                 <p role="alert" className="mt-2 text-[11px] text-[var(--cinnabar)]">
                   Sect members could not be loaded. You can continue without assigning a researcher.
+                </p>
+              )}
+              {researchFocusEnabled && (
+                <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
+                  <label
+                    htmlFor="research-focus"
+                    className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]"
+                  >
+                    Research focus (optional)
+                  </label>
+                  <select
+                    id="research-focus"
+                    value={researchFocus ?? ""}
+                    onChange={(event) =>
+                      onResearchFocusChange(
+                        (RESEARCH_FOCUS_OPTIONS.find(
+                          (option) => option.value === event.target.value,
+                        )?.value ?? null),
+                      )
+                    }
+                    disabled={pending || Boolean(result) || researchAttemptUncertain}
+                    className="mt-2 min-h-11 w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jade)] disabled:opacity-60"
+                  >
+                    <option value="">No focus selected</option>
+                    {RESEARCH_FOCUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                  <p className="mt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    This records your chosen topic only; it does not affect the research outcome or Wisdom award.
+                  </p>
+                </div>
+              )}
+              {!researchFocusEnabled && researchAttemptUncertain && researchFocus && (
+                <p className="mt-3 text-[11px] text-[var(--text-secondary)]">
+                  Saved focus: {RESEARCH_FOCUS_OPTIONS.find((option) => option.value === researchFocus)?.label ?? "Recorded topic"}.
+                  Retry uses the original submission.
                 </p>
               )}
             </div>
@@ -446,9 +500,8 @@ function DecisionSheet({
               disabled={
                 !isOnline ||
                 pending ||
-                !previewReady ||
-                previewExpired ||
-                !preview?.can_execute
+                (!researchAttemptUncertain &&
+                  (!previewReady || previewExpired || !preview?.can_execute))
               }
               className="h-11 flex-1 rounded-md bg-[var(--jade-deep)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -456,15 +509,17 @@ function DecisionSheet({
                 ? "Recording..."
                 : !isOnline
                   ? "Unavailable offline"
-                  : previewLoading
-                  ? "Refreshing preview..."
-                  : previewError
-                    ? "Preview unavailable"
-                      : previewExpired
-                        ? "Estimate expired"
-                        : previewReady && preview?.can_execute
-                  ? "Confirm decision"
-                  : "Not available yet"}
+                  : researchAttemptUncertain
+                    ? "Retry same submission"
+                    : previewLoading
+                      ? "Refreshing preview..."
+                      : previewError
+                        ? "Preview unavailable"
+                        : previewExpired
+                          ? "Estimate expired"
+                          : previewReady && preview?.can_execute
+                            ? "Confirm decision"
+                            : "Not available yet"}
             </button>
           )}
         </div>
@@ -480,8 +535,14 @@ export function DailyDecisionsScreen() {
   const [selected, setSelected] = useState<Decision | null>(null);
   const [requestKey, setRequestKey] = useState("");
   const [actingAgentId, setActingAgentId] = useState("");
+  const [researchFocus, setResearchFocus] = useState<ResearchFocus | null>(null);
+  const [pendingResearchAttempt, setPendingResearchAttempt] =
+    useState<PendingResearchAttempt | null>(null);
+  const [researchAttemptUncertain, setResearchAttemptUncertain] = useState(false);
+  const [researchStorageAvailable, setResearchStorageAvailable] = useState(true);
   const [result, setResult] = useState<SectActionResult>();
   const [error, setError] = useState("");
+  const restoredScope = useRef("");
   const currentMomentum = sect?.momentum_current || 0;
   const mutation = useExecuteSectAction(sect?.id);
   const agentsQuery = useAgents(sect?.id);
@@ -490,16 +551,83 @@ export function DailyDecisionsScreen() {
   const makeRequestKey = (decision: Decision) =>
     globalThis.crypto?.randomUUID?.() || `${Date.now()}-${decision.id}`;
 
+  useEffect(() => {
+    const playerId = player.data?.id;
+    const sectId = sect?.id;
+    if (!player.isSuccess || !playerId || !sectId) return;
+    const scope = `${playerId}:${sectId}`;
+    if (restoredScope.current === scope) return;
+    restoredScope.current = scope;
+
+    const stored = readPendingResearchAttempt(playerId, sectId);
+    if (stored.status === "unavailable") {
+      setResearchStorageAvailable(false);
+      setError("This browser cannot access the saved research retry state.");
+      return;
+    }
+    setResearchStorageAvailable(true);
+    if (stored.status === "invalid") {
+      setError("A previous research retry record was invalid and was cleared; no request was resumed.");
+      return;
+    }
+    if (!stored.attempt) return;
+
+    setPendingResearchAttempt(stored.attempt);
+    setSelected(decisions.find((decision) => decision.family === "research") ?? null);
+    setRequestKey(stored.attempt.idempotencyKey);
+    setActingAgentId(stored.attempt.actingAgentId ?? "");
+    setResearchFocus(stored.attempt.researchFocus);
+    setResearchAttemptUncertain(true);
+    setError("A previous research submission has no confirmed response. Retry the same submission; do not make a new decision.");
+  }, [player.data?.id, player.isSuccess, sect?.id]);
+
   const commitDecision = (decision: Decision) => {
     if (!isOnline) return;
-    if (!previewQuery.data?.can_execute || !previewQuery.isSuccess || previewQuery.isFetching) return;
-    const nextKey = requestKey || makeRequestKey(decision);
+    const reusedAttempt =
+      decision.family === "research" && researchAttemptUncertain
+        ? pendingResearchAttempt
+        : null;
+    if (
+      !reusedAttempt &&
+      (!previewQuery.data?.can_execute || !previewQuery.isSuccess || previewQuery.isFetching)
+    ) return;
+
+    let attempt = reusedAttempt ?? undefined;
+    const shouldPersistResearch = decision.family === "research";
+    if (shouldPersistResearch && !attempt) {
+      const playerId = player.data?.id;
+      const sectId = sect?.id;
+      if (!playerId || !sectId || !researchStorageAvailable) {
+        setError("Research was not sent because its retry state could not be saved.");
+        return;
+      }
+      attempt = {
+        playerId,
+        sectId,
+        actingAgentId: actingAgentId || null,
+        researchFocus: researchFocusEnabled ? researchFocus : null,
+        idempotencyKey: requestKey || makeRequestKey(decision),
+      };
+      if (!savePendingResearchAttempt(attempt)) {
+        setResearchStorageAvailable(false);
+        setError("Research was not sent because this browser could not save its retry state.");
+        return;
+      }
+      setPendingResearchAttempt(attempt);
+    }
+
+    const nextKey = attempt?.idempotencyKey || requestKey || makeRequestKey(decision);
+    const nextActorId = attempt?.actingAgentId ?? actingAgentId;
+    const nextResearchFocus = attempt?.researchFocus ??
+      (researchFocusEnabled ? researchFocus : null);
     setRequestKey(nextKey);
     setError("");
+    setResearchAttemptUncertain(false);
     mutation.mutate(
       {
         action: decision.family,
-        actingAgentId: decision.family === "research" ? actingAgentId || undefined : undefined,
+        actingAgentId: decision.family === "research" ? nextActorId || undefined : undefined,
+        researchFocus: decision.family === "research" ? nextResearchFocus ?? undefined : undefined,
         idempotencyKey: nextKey,
       },
       {
@@ -507,14 +635,34 @@ export function DailyDecisionsScreen() {
           setResult(nextResult);
           setError("");
           setRequestKey("");
+          if (attempt) {
+            if (!clearPendingResearchAttempt(nextKey)) {
+              console.warn("The completed research retry record could not be cleared.");
+            }
+            setPendingResearchAttempt(null);
+            setResearchAttemptUncertain(false);
+          }
         },
         onError: (mutationError) => {
           const nextError = mutationMessage(mutationError);
-          setError(
-            nextError.startsWith("Request failed with status")
-              ? "The decision was not committed. No Momentum was spent."
-              : nextError
-          );
+          const definitelyRejected =
+            mutationError instanceof ApiClientError &&
+            mutationError.status >= 400 &&
+            mutationError.status < 500 &&
+            ![408, 409, 429].includes(mutationError.status);
+          if (attempt && definitelyRejected) {
+            if (!clearPendingResearchAttempt(nextKey)) {
+              console.warn("The rejected research retry record could not be cleared.");
+            }
+            setPendingResearchAttempt(null);
+            setResearchAttemptUncertain(false);
+            setRequestKey("");
+          } else if (attempt) {
+            setResearchAttemptUncertain(true);
+          }
+          setError(attempt && !definitelyRejected
+            ? "The result is uncertain. Retry this same submission; do not make a new decision."
+            : nextError);
           setResult(undefined);
           void previewQuery.refetch();
         },
@@ -524,16 +672,27 @@ export function DailyDecisionsScreen() {
 
   function openDecision(decision: Decision) {
     setSelected(decision);
-    setRequestKey(makeRequestKey(decision));
-    setActingAgentId("");
+    const pending = pendingResearchAttempt;
+    const savedAttempt =
+      decision.family === "research" &&
+      pending?.playerId === player.data?.id &&
+      pending?.sectId === sect?.id
+        ? pending
+        : null;
+    setRequestKey(savedAttempt?.idempotencyKey ?? makeRequestKey(decision));
+    setActingAgentId(savedAttempt?.actingAgentId ?? "");
+    setResearchFocus(savedAttempt?.researchFocus ?? null);
+    setResearchAttemptUncertain(Boolean(savedAttempt));
     setResult(undefined);
-    setError("");
+    setError(savedAttempt
+      ? "A previous research submission has no confirmed response. Retry the same submission; do not make a new decision."
+      : "");
   }
 
   function closeDecision() {
     if (!mutation.isPending) {
       setSelected(null);
-      setRequestKey("");
+      if (!pendingResearchAttempt) setRequestKey("");
     }
   }
 
@@ -609,6 +768,10 @@ export function DailyDecisionsScreen() {
           agentsError={agentsQuery.isError}
           actingAgentId={actingAgentId}
           onActingAgentChange={setActingAgentId}
+          researchFocus={researchFocus}
+          researchFocusEnabled={researchFocusEnabled}
+          researchAttemptUncertain={researchAttemptUncertain}
+          onResearchFocusChange={setResearchFocus}
           onClose={closeDecision}
           onConfirm={() => commitDecision(selected)}
           onRetry={() => commitDecision(selected)}

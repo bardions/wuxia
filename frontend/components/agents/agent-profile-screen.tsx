@@ -1,40 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowUpRight,
-  Award,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  Compass,
-  Crown,
-  Flame,
-  GitFork,
-  Heart,
-  Link2,
-  Medal,
-  Mountain,
-  RefreshCw,
-  Shield,
-  Sparkles,
-  Swords,
   Users,
-  Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { StoryStatus } from "@/components/chronicles/story-status";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
-import type { Agent, Event, RelationshipHistoryEntry } from "@/lib/types";
+import type { Agent, Event } from "@/lib/types";
 import { AgentMemories } from "@/components/agents/agent-memories";
+import { CharacterDevelopmentPanel } from "@/components/agents/character-development-panel";
 import { AgentEventTimeline, AgentRelationships } from "@/components/agents/agent-history";
-import { getAgentProfileViewModel, type ProfileMilestoneViewModel } from "@/components/agents/people-view-model";
-import { evaluateMilestones, getSectDay } from "@/lib/early-game";
+import { getAgentProfileViewModel, type ProfileRecentMomentViewModel } from "@/components/agents/people-view-model";
 import { deriveAgentVignette } from "@/lib/agent-identity";
 import { useOnlineStatus } from "@/lib/use-online-status";
+import { EventSourceLink } from "@/components/events/consequence-timeline";
+import { formatSimulationDate } from "@/lib/event-chronology";
 
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -58,7 +43,7 @@ function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title
   );
 }
 
-function CurrentThreadPanel({ events }: { events: Event[] }) {
+function RecentEventContextPanel({ events }: { events: Event[] }) {
   const latest = events[0];
   const consequence = latest?.context?.consequence;
   const question = latest?.context?.next_question;
@@ -70,7 +55,7 @@ function CurrentThreadPanel({ events }: { events: Event[] }) {
   const futureHook = typeof latest?.context?.future_hook === "string" ? latest.context.future_hook : undefined;
   return (
     <section className="border-t border-[var(--border-subtle)] pt-7">
-      <SectionHeading eyebrow="What is still unfolding" title="Current Thread" icon={BookOpen} />
+      <SectionHeading eyebrow="From the event record" title="Recorded Context" icon={BookOpen} />
       {latest ? (
         <div className="space-y-4 border-l-2 border-[var(--gold)] pl-4">
           {typeof scene === "string" && <p className="font-serif text-sm leading-6 text-[var(--text-primary)]">{scene}</p>}
@@ -102,13 +87,13 @@ function CurrentThreadPanel({ events }: { events: Event[] }) {
               href={`/story-chains/${latest.id}`}
               className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
             >
-              <span>Follow this story thread</span>
+              <span>Open linked story record</span>
               <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
       ) : (
-        <p className="text-xs text-[var(--text-secondary)] italic">This person&apos;s next turn has not yet entered the record.</p>
+        <p className="text-xs text-[var(--text-secondary)] italic">No participant-linked event appears in this recent record.</p>
       )}
     </section>
   );
@@ -136,7 +121,7 @@ function CharacterVignetteCard({ agent }: { agent: Agent }) {
 
       {!recordedDetails && (
         <p className="text-sm italic leading-6 text-[var(--text-secondary)]">
-          No personal history has entered the record yet.
+          No personal details are recorded in this profile yet.
         </p>
       )}
 
@@ -174,14 +159,14 @@ function IdentityDetail({ label, tone, value }: { label: string; tone: "gold" | 
   );
 }
 
-function MilestoneSummary({ agent, summary }: { agent: Agent; summary?: ProfileMilestoneViewModel }) {
+function RecentMomentPanel({ summary }: { summary?: ProfileRecentMomentViewModel }) {
   if (!summary) {
     return (
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
-        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
-        <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">No milestone is recorded yet</h2>
+        <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Recent Recorded Moment</p>
+        <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">No participant-linked event in this record</h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
-          {agent.name} has not yet entered a major turning point in the sect’s record.
+          This view uses the recent sect event feed and may not include a person&apos;s full history.
         </p>
       </section>
     );
@@ -189,11 +174,16 @@ function MilestoneSummary({ agent, summary }: { agent: Agent; summary?: ProfileM
 
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
-      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Milestone Summary</p>
+      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Recent Recorded Moment</p>
       <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">
         {titleCase(summary.event.event_type)}
       </h2>
-      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{summary.headline}</p>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">
+        {formatSimulationDate(summary.event.simulation_date)} · {summary.participantRole ? titleCase(summary.participantRole) : "Participant role not recorded"}
+      </p>
+      <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">
+        {summary.headline || "No additional account is recorded for this event."}
+      </p>
       {summary.whyItMatters && (
         <p className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
           <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {summary.whyItMatters}
@@ -209,6 +199,9 @@ function MilestoneSummary({ agent, summary }: { agent: Agent; summary?: ProfileM
           {summary.nextQuestion}
         </p>
       )}
+      <div className="mt-3 border-t border-[var(--border-subtle)] pt-2">
+        <EventSourceLink eventId={summary.event.id}>Open source event</EventSourceLink>
+      </div>
     </section>
   );
 }
@@ -220,25 +213,93 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
   const eventsQuery = useEvents(sect?.id);
   const isOnline = useOnlineStatus();
   const relationshipsQuery = useRelationshipHistory(sect?.id);
-  const sectDay = getSectDay(sect);
 
   const profile = getAgentProfileViewModel(agentId, agentsQuery.data || [], eventsQuery.data || [], relationshipsQuery.data || []);
   const { agent, events, role } = profile;
 
-  const milestoneState = evaluateMilestones({
-    sect,
-    events: eventsQuery.data || [],
-    relationships: relationshipsQuery.data || [],
-  });
+  if (player.isPending && !player.data) {
+    return (
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        <h1 className="sr-only">Character Dossier</h1>
+        <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading the current sect…" : "The current sect is not available offline."} />
+      </AppShell>
+    );
+  }
+
+  if (player.isError && !player.data) {
+    return (
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        <h1 className="sr-only">Character Dossier</h1>
+        <AsyncStateNotice
+          kind={isOnline ? "error" : "offline"}
+          message={isOnline ? "The current sect could not be loaded." : "The current sect is not available offline."}
+          onRetry={isOnline ? () => void player.refetch() : undefined}
+        />
+      </AppShell>
+    );
+  }
+
+  if (!sect) {
+    return (
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        {player.isError && player.data && (
+          <AsyncStateNotice
+            kind="stale"
+            message="The current sect could not be refreshed. The available player record has no sect."
+            onRetry={isOnline ? () => void player.refetch() : undefined}
+          />
+        )}
+        <div className="py-16 text-center">
+          <CircleHelp className="mx-auto h-8 w-8 text-[var(--gold)]" />
+          <h1 className="mt-4 font-serif text-2xl">
+            {player.isError && player.data ? "No Active Sect in Available Record" : "No Active Sect"}
+          </h1>
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">
+            {player.isError && player.data
+              ? "The last available player record contains no sect; its current state could not be confirmed."
+              : "A character roster is not available without an active sect."}
+          </p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (agentsQuery.isPending && !agentsQuery.data) {
+    return (
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        <h1 className="sr-only">Character Dossier</h1>
+        <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading the sect roster…" : "The sect roster is not available offline."} />
+      </AppShell>
+    );
+  }
+
+  if (agentsQuery.isError && !agentsQuery.data) {
+    return (
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        <h1 className="sr-only">Character Dossier</h1>
+        <AsyncStateNotice
+          kind={isOnline ? "error" : "offline"}
+          message={isOnline ? "The sect roster could not be loaded." : "The sect roster is not available offline."}
+          onRetry={isOnline ? () => void agentsQuery.refetch() : undefined}
+        />
+      </AppShell>
+    );
+  }
 
   if (!agent || !role) {
     return (
-      <AppShell headerTitle="Cultivator Dossier" headerSubtitle="Person">
+      <AppShell headerTitle="Character Dossier" headerSubtitle="Person">
+        {player.isError && player.data && (
+          <AsyncStateNotice kind="stale" message="The sect could not be refreshed. The available roster may be out of date." onRetry={isOnline ? () => void player.refetch() : undefined} />
+        )}
+        {agentsQuery.isError && agentsQuery.data && (
+          <AsyncStateNotice kind="stale" message="The roster could not be refreshed. The available list may be out of date." onRetry={isOnline ? () => void agentsQuery.refetch() : undefined} />
+        )}
         <div className="py-16 text-center">
           <CircleHelp className="mx-auto h-8 w-8 text-[var(--gold)]" />
-          <h1 className="mt-4 font-serif text-2xl">Cultivator Not Found</h1>
+          <h1 className="mt-4 font-serif text-2xl">Person Not In Available Roster</h1>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">
-            The requested disciple is not part of the active sect roster.
+            The requested person is not in the roster currently available to this profile.
           </p>
           <Link className="mt-5 inline-flex text-xs font-semibold text-[var(--jade)]" href="/agents">
             Return to Lineage Roster
@@ -250,9 +311,15 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
 
   return (
     <AppShell headerTitle={agent.name} headerSubtitle={`Dossier • ${agent.cultivation_stage}`}>
+      {player.isError && player.data && (
+        <AsyncStateNotice kind="stale" message="The sect could not be refreshed. The available profile is preserved." onRetry={isOnline ? () => void player.refetch() : undefined} />
+      )}
+      {agentsQuery.isError && agentsQuery.data && (
+        <AsyncStateNotice kind="stale" message="The roster could not be refreshed. The available profile is preserved." onRetry={isOnline ? () => void agentsQuery.refetch() : undefined} />
+      )}
       <Link
         href="/agents"
-        className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        className="mb-6 inline-flex min-h-11 items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       >
         <ChevronLeft className="h-4 w-4" /> Back to Lineage Roster
       </Link>
@@ -301,87 +368,53 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </header>
 
           <CharacterVignetteCard agent={agent} />
+          <CharacterDevelopmentPanel agentId={agent.id} />
           {eventsQuery.isPending && !eventsQuery.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading recorded deeds…" : "Recorded deeds are not available offline."} />}
           {eventsQuery.isError && <AsyncStateNotice kind={eventsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={eventsQuery.data !== undefined ? "Event history could not be refreshed. Available recorded deeds are preserved below." : isOnline ? "Event history could not be loaded." : "Recorded deeds are not available offline."} onRetry={isOnline ? () => void eventsQuery.refetch() : undefined} />}
           {eventsQuery.data !== undefined && !eventsQuery.isPending && (
             <>
-              <MilestoneSummary agent={agent} summary={profile.milestone} />
+              <RecentMomentPanel summary={profile.recentMoment} />
+              <RecentEventContextPanel events={events} />
               <AgentEventTimeline events={events} />
-              <CurrentThreadPanel events={events} />
             </>
           )}
         </div>
 
         {/* Sidebar Dossier Panels: Temperament, Aspirations & Social Ties */}
         <aside className="space-y-6">
-          {/* Canonical continuity note */}
-          <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 space-y-3 shadow-sm">
-            <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              What the record knows
-            </h3>
-            <div className="space-y-2">
-              {eventsQuery.isPending && !eventsQuery.data ? (
-                <p role="status" className="text-xs text-[var(--text-secondary)]">Loading event context…</p>
-              ) : eventsQuery.isError && eventsQuery.data === undefined ? (
-                <p className="text-xs text-[var(--text-secondary)]">Event context is unavailable until the record can be read.</p>
-              ) : events.length ? (
-                <>
-                  <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
-                    <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
-                    <span>
-                      {typeof events[0].context?.scene === "string"
-                        ? events[0].context.scene
-                        : "This person is present in a current chronicle thread."}
-                    </span>
-                  </div>
-                  {events[0].context?.next_question && (
-                    <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif italic">
-                      <BookOpen className="h-3.5 w-3.5 text-[var(--jade)] shrink-0 mt-0.5" />
-                      <span>{String(events[0].context.next_question)}</span>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-2.5 text-xs text-[var(--text-secondary)] font-serif">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--gold)] shrink-0 mt-0.5" />
-                  <span>There is not yet enough written history to name a private ambition or temperament.</span>
-                </div>
-              )}
-            </div>
-          </section>
-
           <AgentMemories agentId={agentId} />
 
           {/* Social Relationships */}
           {relationshipsQuery.isPending && !relationshipsQuery.data ? (
             <section className="space-y-3">
               <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
-              <p role="status" className="text-xs text-[var(--text-secondary)]">Loading relationship record…</p>
+              <AsyncStateNotice
+                kind={isOnline ? "loading" : "offline"}
+                message={isOnline ? "Loading relationship record…" : "Relationship history is not available offline."}
+              />
             </section>
           ) : relationshipsQuery.isError ? (
             <section className="space-y-3">
               <SectionHeading eyebrow="Between Cultivators" title="Social Bonds" icon={Users} />
-              <div role="alert" className="text-xs text-[var(--text-secondary)]">
-                <p>Relationship history could not be refreshed. No conclusion can be drawn from this read failure.</p>
-                <button type="button" onClick={() => void relationshipsQuery.refetch()} className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold text-[var(--jade)]">
-                  <RefreshCw className="h-4 w-4" /> Retry
-                </button>
-              </div>
+              <AsyncStateNotice
+                kind={relationshipsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"}
+                message={relationshipsQuery.data !== undefined
+                  ? "Relationship history could not be refreshed. No conclusion can be drawn from this read failure."
+                  : isOnline
+                    ? "Relationship history could not be loaded."
+                    : "Relationship history is not available offline."}
+                onRetry={isOnline ? () => void relationshipsQuery.refetch() : undefined}
+              />
               {relationshipsQuery.data?.length ? (
                 <AgentRelationships agent={agent} agents={agentsQuery.data || []} relationships={profile.relationships} />
               ) : null}
             </section>
-          ) : milestoneState.hasFirstRelationship ? (
+          ) : (
             <AgentRelationships
               agent={agent}
               agents={agentsQuery.data || []}
               relationships={profile.relationships}
             />
-          ) : (
-            <section className="space-y-3">
-              <SectionHeading eyebrow="Between Cultivators" title="Bonds" icon={Users} />
-              <p className="text-xs leading-5 text-[var(--text-secondary)] italic">The first bonds have not yet entered the record.</p>
-            </section>
           )}
         </aside>
       </div>

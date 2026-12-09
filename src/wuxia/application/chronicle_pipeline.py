@@ -1309,11 +1309,14 @@ class ChroniclePipeline:
         )
 
     def _fact_line(self, event: Event) -> str:
+        context_keys = sorted(
+            key for key in event.context if key != "research_focus"
+        )
         return (
             f"{event.simulation_date.isoformat() if event.simulation_date else 'date_unknown'}|"
             f"{event.stream_version if event.stream_version is not None else 'sequence_unknown'}|"
             f"{event.event_type}|{event.severity:.2f}|"
-            f"participants={len(event.participants)}|context={sorted(event.context.keys())}"
+            f"participants={len(event.participants)}|context={context_keys}"
         )
 
     def _truncate_words(self, text: str, max_words: int) -> str:

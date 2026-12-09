@@ -1,26 +1,47 @@
 """Production-style Postgres integration checks for auth abuse controls.
 
-Set POSTGRES_INTEGRATION_URL (and DATABASE_URL) to run this suite.
+Set the Sprint 18 disposable-target variables documented in
+``tests/integration/conftest.py`` before running destructive cases.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
+import secrets
+import shutil
+import signal
+import socket
+import uuid
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
+import uvicorn
+from fastapi import Header, HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+import wuxia.application.worker_plane as worker_plane_module
 import wuxia.infrastructure.database.session as session_module
 import wuxia.main as main_module
+from wuxia.application.agent_development_service import record_assigned_research_wisdom
+from wuxia.application.worker_plane import WorkerPlane, WorkerPlaneConfig
 from wuxia.core.config import settings
+from wuxia.domain.events.models import EventParticipantRole, EventType
+from wuxia.infrastructure.database.orm.agent_development import (
+    AgentAttributeGrowthORM,
+    AgentAttributeStateORM,
+)
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.auth import UserORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
+from wuxia.infrastructure.database.orm.sects import SectORM
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -31,13 +52,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest_asyncio.fixture(scope="function")
-async def integration_engine():
-    assert POSTGRES_INTEGRATION_URL is not None
-    engine = create_async_engine(POSTGRES_INTEGRATION_URL, echo=False)
-    try:
-        yield engine
-    finally:
-        await engine.dispose()
+async def integration_engine(sprint18_migrated_postgres_engine):
+    yield sprint18_migrated_postgres_engine
 
 
 @pytest_asyncio.fixture
@@ -478,3 +494,766 @@ async def test_concurrent_refresh_consumes_token_once_and_revokes_family(
     )
     assert after_reuse.status_code == 401
     assert after_reuse.json()["error"]["code"] == "AUTH_REFRESH_REVOKED"
+
+
+@pytest.mark.asyncio
+async def test_assigned_research_growth_is_transactional_replay_safe_and_owner_scoped(
+    auth_client: AsyncClient,
+    session_factory,
+    monkeypatch,
+) -> None:
+    owner = await _register_user(
+        auth_client,
+        email="wisdom-owner@example.com",
+        username="wisdom_owner",
+        ip="198.51.100.61",
+    )
+    player_response = await auth_client.get(
+        "/api/v1/player",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+    )
+    assert player_response.status_code == 200, player_response.text
+    player_id = uuid.UUID(player_response.json()["id"])
+    sect_id = uuid.UUID(player_response.json()["sects"][0]["id"])
+    starting_momentum = player_response.json()["sects"][0]["momentum_current"]
+
+    async with session_factory() as session:
+        agent_id = await session.scalar(
+            select(AgentORM.id)
+            .where(AgentORM.sect_id == sect_id)
+            .order_by(AgentORM.id.asc())
+            .limit(1)
+        )
+        assert agent_id is not None
+        initial_event_count = await session.scalar(
+            select(func.count()).select_from(EventORM).where(EventORM.sect_id == sect_id)
+        )
+        assert initial_event_count is not None
+
+    monkeypatch.setattr(settings, "research_focus_enabled", True)
+    idempotency_key = f"wisdom-{uuid.uuid4()}"
+    research_request = {
+        "sect_id": str(sect_id),
+        "action": "research",
+        "acting_agent_id": str(agent_id),
+        "research_focus": "archive_records",
+    }
+    submitted = await auth_client.post(
+        "/api/v1/sect-actions",
+        json=research_request,
+        headers={
+            "Authorization": f"Bearer {owner['access_token']}",
+            "Idempotency-Key": idempotency_key,
+        },
+    )
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["momentum_after"] < starting_momentum
+
+    async with session_factory() as session:
+        action = await session.scalar(
+            select(SectActionIdempotencyORM).where(
+                SectActionIdempotencyORM.player_id == player_id,
+                SectActionIdempotencyORM.idempotency_key == idempotency_key,
+            )
+        )
+        assert action is not None
+        assert action.status == "committed"
+        action_id = action.id
+        committed_event_id = action.resolution_event_id
+        assert committed_event_id is not None
+        worker_now = action.expected_return_at + timedelta(microseconds=1)
+
+    plane = WorkerPlane(
+        session_factory,
+        WorkerPlaneConfig(worker_id=f"wisdom-integration-{action_id}"),
+        clock=lambda: worker_now,
+    )
+    original_growth_writer = worker_plane_module.record_assigned_research_wisdom
+
+    async def fail_growth_writer(*_args, **_kwargs) -> bool:
+        raise RuntimeError("forced Wisdom write failure")
+
+    monkeypatch.setattr(
+        worker_plane_module,
+        "record_assigned_research_wisdom",
+        fail_growth_writer,
+    )
+    with pytest.raises(RuntimeError, match="forced Wisdom write failure"):
+        await plane.run_action_lifecycle_once(limit=1)
+
+    async with session_factory() as session:
+        action = await session.get(SectActionIdempotencyORM, action_id)
+        event_count = await session.scalar(
+            select(func.count()).select_from(EventORM).where(EventORM.sect_id == sect_id)
+        )
+        assert action is not None
+        assert action.status == "committed"
+        assert action.resolution_event_id == committed_event_id
+        assert await session.get(EventORM, committed_event_id) is None
+        assert event_count == initial_event_count
+        assert await session.scalar(
+            select(func.count()).select_from(EventParticipantORM).where(
+                EventParticipantORM.event_id == committed_event_id,
+            )
+        ) == 0
+        assert await session.scalar(
+            select(func.count()).select_from(AgentAttributeGrowthORM).where(
+                AgentAttributeGrowthORM.source_action_id == action_id,
+            )
+        ) == 0
+        assert (await session.get(SectORM, sect_id)).momentum_current == (
+            submitted.json()["momentum_after"]
+        )
+        assert await session.scalar(
+            select(AgentAttributeStateORM).where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == "wisdom",
+            )
+        ) is None
+
+    monkeypatch.setattr(
+        worker_plane_module,
+        "record_assigned_research_wisdom",
+        original_growth_writer,
+    )
+    assert await plane.run_action_lifecycle_once(limit=1) == 1
+    assert await plane.run_action_lifecycle_once(limit=1) == 0
+
+    async with session_factory() as session:
+        action = await session.get(SectActionIdempotencyORM, action_id)
+        state = await session.scalar(
+            select(AgentAttributeStateORM).where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == "wisdom",
+            )
+        )
+        growth_records = (
+            await session.execute(
+                select(AgentAttributeGrowthORM).where(
+                    AgentAttributeGrowthORM.source_action_id == action_id,
+                    AgentAttributeGrowthORM.attribute_key == "wisdom",
+                )
+            )
+        ).scalars().all()
+        assert action is not None
+        assert action.status == "resolved"
+        assert action.resolution_event_id == committed_event_id
+        resolution_event = await session.get(EventORM, action.resolution_event_id)
+        assert resolution_event is not None
+        assert resolution_event.context["research_focus"] == "archive_records"
+        assert state is not None
+        assert state.current_value == 5
+        assert len(growth_records) == 1
+        assert growth_records[0].source_event_id == action.resolution_event_id
+        assert growth_records[0].source_occurred_at == action.expected_return_at
+        initiator = await session.scalar(
+            select(EventParticipantORM).where(
+                EventParticipantORM.event_id == action.resolution_event_id,
+                EventParticipantORM.agent_id == agent_id,
+                EventParticipantORM.role == EventParticipantRole.INITIATOR,
+            )
+        )
+        assert initiator is not None
+
+    replay = await auth_client.post(
+        "/api/v1/sect-actions",
+        json=research_request,
+        headers={
+            "Authorization": f"Bearer {owner['access_token']}",
+            "Idempotency-Key": idempotency_key,
+        },
+    )
+    assert replay.status_code == 201, replay.text
+    # Resolution adds its committed completion timestamp to the saved receipt;
+    # the original action, source identity, actor, focus, and spend stay unchanged.
+    replay_payload = replay.json()
+    completed_at = replay_payload.pop("completed_at")
+    submitted_payload = submitted.json()
+    assert submitted_payload.pop("completed_at") is None
+    assert replay_payload == submitted_payload
+    assert datetime.fromisoformat(completed_at) == action.completed_at
+    refreshed_player = await auth_client.get(
+        "/api/v1/player",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+    )
+    assert refreshed_player.status_code == 200
+    assert refreshed_player.json()["sects"][0]["momentum_current"] == (
+        submitted.json()["momentum_after"]
+    )
+
+    development_response = await auth_client.get(
+        f"/api/v1/agents/{agent_id}/development",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+    )
+    assert development_response.status_code == 200, development_response.text
+    assert development_response.headers["cache-control"] == "private, no-store"
+    wisdom = development_response.json()["wisdom"]
+    assert wisdom["status"] == "available"
+    assert wisdom["value"] == 5
+    assert wisdom["recent_changes"][0]["source_event_id"] == str(action.resolution_event_id)
+    assert wisdom["recent_changes"][0]["research_focus"] == "archive_records"
+
+    # Exercise migrated guards on real committed provenance; each rejected write
+    # uses a savepoint so later checks and the owner read keep their original data.
+    state_updates = [
+        ("current_value = -1", "ck_agent_attribute_states_value_range"),
+        ("current_value = 101", "ck_agent_attribute_states_value_range"),
+        ("attribute_key = 'strength'", "ck_agent_attribute_states_supported_key"),
+        ("agent_id = :missing_id", "fk_agent_attribute_states_agent"),
+    ]
+    growth_updates = [
+        ("attribute_key = 'strength'", "ck_agent_attribute_growth_records_supported_key"),
+        ("previous_value = -1, new_value = 4", "ck_agent_attribute_growth_records_previous_range"),
+        ("previous_value = 100, gained_value = 1, new_value = 101",
+         "ck_agent_attribute_growth_records_previous_range"),
+        ("gained_value = 0, new_value = previous_value",
+         "ck_agent_attribute_growth_records_value_transition"),
+        ("new_value = 6", "ck_agent_attribute_growth_records_value_transition"),
+        ("previous_value = 99, gained_value = 2, new_value = 101",
+         "ck_agent_attribute_growth_records_value_transition"),
+        ("source_action_id = :missing_id", "fk_agent_attribute_growth_action"),
+        ("source_event_id = :missing_id", "fk_agent_attribute_growth_event"),
+        ("agent_id = :missing_id", "fk_agent_attribute_growth_records_agent"),
+    ]
+    guards = [
+        (f"UPDATE agent_attribute_states SET {update} WHERE agent_id = :agent_id", constraint)
+        for update, constraint in state_updates
+    ] + [
+        (f"UPDATE agent_attribute_growth_records SET {update} "
+         "WHERE source_action_id = :action_id", constraint)
+        for update, constraint in growth_updates
+    ] + [
+        ("INSERT INTO agent_attribute_growth_records "
+         "(id, agent_id, attribute_key, source_action_id, source_event_id, previous_value, "
+         "gained_value, new_value, ruleset_version, source_occurred_at) "
+         "SELECT :missing_id, agent_id, attribute_key, source_action_id, source_event_id, "
+         "previous_value, gained_value, new_value, ruleset_version, source_occurred_at "
+         "FROM agent_attribute_growth_records WHERE source_action_id = :action_id",
+         "uq_agent_attribute_growth_source"),
+        ("DELETE FROM sect_action_idempotency WHERE id = :action_id",
+         "fk_agent_attribute_growth_action"),
+        ("DELETE FROM events WHERE id = :event_id", "fk_agent_attribute_growth_event"),
+    ]
+    async with session_factory() as session:
+        for statement, constraint in guards:
+            with pytest.raises(IntegrityError, match=constraint):
+                async with session.begin_nested():
+                    await session.execute(
+                        text(statement),
+                        {"agent_id": agent_id, "action_id": action_id,
+                         "event_id": committed_event_id, "missing_id": uuid.uuid4()},
+                    )
+        assert await session.scalar(
+            select(func.count()).select_from(AgentAttributeGrowthORM).where(
+                AgentAttributeGrowthORM.source_action_id == action_id,
+            )
+        ) == 1
+        assert await session.scalar(
+            select(AgentAttributeStateORM.current_value).where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == "wisdom",
+            )
+        ) == 5
+
+    other_owner = await _register_user(
+        auth_client,
+        email="wisdom-other-owner@example.com",
+        username="wisdom_other_owner",
+        ip="198.51.100.62",
+    )
+    forbidden_response = await auth_client.get(
+        f"/api/v1/agents/{agent_id}/development",
+        headers={"Authorization": f"Bearer {other_owner['access_token']}"},
+    )
+    assert forbidden_response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_research_wisdom_rejects_foreign_actor_and_skips_unassigned_or_capped_growth(
+    auth_client: AsyncClient,
+    session_factory,
+    monkeypatch,
+) -> None:
+    owner = await _register_user(
+        auth_client,
+        email="wisdom-boundary-owner@example.com",
+        username="wisdom_boundary_owner",
+        ip="198.51.100.63",
+    )
+    player_response = await auth_client.get(
+        "/api/v1/player",
+        headers={"Authorization": f"Bearer {owner['access_token']}"},
+    )
+    assert player_response.status_code == 200, player_response.text
+    player_id = uuid.UUID(player_response.json()["id"])
+    sect_id = uuid.UUID(player_response.json()["sects"][0]["id"])
+    owner_sect = player_response.json()["sects"][0]
+
+    foreign_owner = await _register_user(
+        auth_client,
+        email="wisdom-boundary-foreign@example.com",
+        username="wisdom_boundary_foreign",
+        ip="198.51.100.64",
+    )
+    foreign_player = await auth_client.get(
+        "/api/v1/player",
+        headers={"Authorization": f"Bearer {foreign_owner['access_token']}"},
+    )
+    assert foreign_player.status_code == 200, foreign_player.text
+    foreign_sect_id = uuid.UUID(foreign_player.json()["sects"][0]["id"])
+    async with session_factory() as session:
+        agent_id = await session.scalar(
+            select(AgentORM.id)
+            .where(AgentORM.sect_id == sect_id)
+            .order_by(AgentORM.id.asc())
+            .limit(1)
+        )
+        foreign_agent_id = await session.scalar(
+            select(AgentORM.id)
+            .where(AgentORM.sect_id == foreign_sect_id)
+            .order_by(AgentORM.id.asc())
+            .limit(1)
+        )
+        assert agent_id is not None
+        assert foreign_agent_id is not None
+
+    owner_headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    foreign_actor_response = await auth_client.post(
+        "/api/v1/sect-actions",
+        json={
+            "sect_id": str(sect_id),
+            "action": "research",
+            "acting_agent_id": str(foreign_agent_id),
+        },
+        headers={**owner_headers, "Idempotency-Key": f"foreign-actor-{uuid.uuid4()}"},
+    )
+    assert foreign_actor_response.status_code == 400
+    unchanged_player = await auth_client.get("/api/v1/player", headers=owner_headers)
+    assert unchanged_player.status_code == 200
+    assert unchanged_player.json()["sects"][0]["momentum_current"] == (
+        owner_sect["momentum_current"]
+    )
+
+    monkeypatch.setattr(settings, "research_focus_enabled", True)
+
+    async def submit_and_resolve(
+        *,
+        key: str,
+        acting_agent_id: uuid.UUID | None,
+        research_focus: str | None = None,
+    ) -> uuid.UUID:
+        payload = {"sect_id": str(sect_id), "action": "research"}
+        if acting_agent_id is not None:
+            payload["acting_agent_id"] = str(acting_agent_id)
+        if research_focus is not None:
+            payload["research_focus"] = research_focus
+        response = await auth_client.post(
+            "/api/v1/sect-actions",
+            json=payload,
+            headers={**owner_headers, "Idempotency-Key": key},
+        )
+        assert response.status_code == 201, response.text
+        async with session_factory() as session:
+            action = await session.scalar(
+                select(SectActionIdempotencyORM).where(
+                    SectActionIdempotencyORM.player_id == player_id,
+                    SectActionIdempotencyORM.idempotency_key == key,
+                )
+            )
+            assert action is not None
+            action_id = action.id
+            worker_now = action.expected_return_at + timedelta(microseconds=1)
+        plane = WorkerPlane(
+            session_factory,
+            WorkerPlaneConfig(worker_id=f"wisdom-boundary-{action_id}"),
+            clock=lambda: worker_now,
+        )
+        assert await plane.run_action_lifecycle_once(limit=1) == 1
+        return action_id
+
+    unassigned_action_id = await submit_and_resolve(
+        key=f"unassigned-research-{uuid.uuid4()}",
+        acting_agent_id=None,
+    )
+
+    async with session_factory() as session:
+        state = AgentAttributeStateORM(
+            agent_id=agent_id,
+            attribute_key="wisdom",
+            current_value=100,
+        )
+        session.add(state)
+        await session.commit()
+
+    capped_action_id = await submit_and_resolve(
+        key=f"capped-research-{uuid.uuid4()}",
+        acting_agent_id=agent_id,
+        research_focus="archive_records",
+    )
+
+    async with session_factory() as session:
+        unassigned_action = await session.get(
+            SectActionIdempotencyORM, unassigned_action_id
+        )
+        capped_action = await session.get(SectActionIdempotencyORM, capped_action_id)
+        assert unassigned_action is not None
+        assert capped_action is not None
+        assert unassigned_action.status == "resolved"
+        assert capped_action.status == "resolved"
+        unassigned_event = await session.get(EventORM, unassigned_action.resolution_event_id)
+        assert unassigned_event is not None
+        assert "evidence_types" not in unassigned_event.context
+        state = await session.scalar(
+            select(AgentAttributeStateORM).where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == "wisdom",
+            )
+        )
+        assert state is not None
+        assert state.current_value == 100
+        growth_records = (
+            await session.execute(
+                select(AgentAttributeGrowthORM).where(
+                    AgentAttributeGrowthORM.source_action_id.in_(
+                        [unassigned_action_id, capped_action_id]
+                    ),
+                    AgentAttributeGrowthORM.attribute_key == "wisdom",
+                )
+            )
+        ).scalars().all()
+        assert growth_records == []
+
+        capped_action.response_payload = {
+            **capped_action.response_payload,
+            "research_focus": "natural_observation",
+        }
+        await session.flush()
+        with pytest.raises(ValueError, match="focus do not match"):
+            await record_assigned_research_wisdom(session, capped_action)
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_research_focus_http_gate_preserves_committed_identity(
+    auth_client: AsyncClient,
+    session_factory,
+    monkeypatch,
+) -> None:
+    owner = await _register_user(
+        auth_client,
+        email="focus-contract@example.com",
+        username="focus_contract",
+        ip="198.51.100.63",
+    )
+    authorization = {"Authorization": f"Bearer {owner['access_token']}"}
+    player = await auth_client.get("/api/v1/player", headers=authorization)
+    assert player.status_code == 200
+    player_id = uuid.UUID(player.json()["id"])
+    sect = player.json()["sects"][0]
+    sect_id = uuid.UUID(sect["id"])
+    payload = {"sect_id": str(sect_id), "action": "research"}
+
+    async def submit(body: dict, key: str):
+        return await auth_client.post(
+            "/api/v1/sect-actions",
+            json=body,
+            headers={**authorization, "Idempotency-Key": key},
+        )
+
+    async def persisted():
+        async with session_factory() as session:
+            balance = await session.scalar(
+                select(SectORM.momentum_current).where(SectORM.id == sect_id)
+            )
+            count = await session.scalar(
+                select(func.count()).select_from(SectActionIdempotencyORM).where(
+                    SectActionIdempotencyORM.player_id == player_id,
+                )
+            )
+            return balance, count
+
+    monkeypatch.setattr(settings, "research_focus_enabled", False)
+    assert (await submit(
+        {**payload, "research_focus": "unbounded_free_text"}, "unknown"
+    )).status_code == 422
+    assert (await submit(
+        {**payload, "action": "train_disciple", "research_focus": "archive_records"},
+        "non-research",
+    )).status_code == 400
+    assert (await submit(
+        {**payload, "research_focus": "archive_records"}, "disabled-new"
+    )).status_code == 400
+    assert await persisted() == (sect["momentum_current"], 0)
+
+    legacy = await submit(payload, "no-focus")
+    assert legacy.status_code == 201, legacy.text
+    null_replay = await submit({**payload, "research_focus": None}, "no-focus")
+    assert null_replay.status_code == 201
+    assert null_replay.json() == legacy.json()
+    balance = legacy.json()["momentum_after"]
+    assert await persisted() == (balance, 1)
+
+    monkeypatch.setattr(settings, "research_focus_enabled", True)
+    receipts = []
+    for focus in ("archive_records", "natural_observation", "methods_and_practice"):
+        response = await submit({**payload, "research_focus": focus}, focus)
+        assert response.status_code == 201, response.text
+        receipt = response.json()
+        assert receipt["research_focus"] == focus
+        assert receipt["cost"] == legacy.json()["cost"]
+        assert (
+            datetime.fromisoformat(receipt["expected_return_at"])
+            - datetime.fromisoformat(receipt["occurred_at"])
+        ) == (
+            datetime.fromisoformat(legacy.json()["expected_return_at"])
+            - datetime.fromisoformat(legacy.json()["occurred_at"])
+        )
+        balance -= receipt["cost"]
+        receipts.append(receipt)
+    assert await persisted() == (balance, 4)
+
+    monkeypatch.setattr(settings, "research_focus_enabled", False)
+    focused = {**payload, "research_focus": "archive_records"}
+    replay = await submit(focused, "archive_records")
+    assert replay.status_code == 201
+    assert replay.json() == receipts[0]
+    for changed in (
+        {**payload, "research_focus": "natural_observation"},
+        {**payload, "research_focus": None},
+        payload,
+    ):
+        assert (await submit(changed, "archive_records")).status_code == 409
+    assert (await submit(focused, "another-disabled-new")).status_code == 400
+    assert await persisted() == (balance, 4)
+
+
+@pytest.mark.skipif(
+    os.getenv("SPRINT18_REAL_BROWSER_TEST") != "1",
+    reason="Real browser stack requires explicit SPRINT18_REAL_BROWSER_TEST=1 opt-in.",
+)
+@pytest.mark.parametrize("focus_enabled", [False, True])
+@pytest.mark.asyncio
+async def test_real_browser_committed_research_response_loss(
+    session_factory,
+    _clean_auth_tables,
+    monkeypatch,
+    tmp_path: Path,
+    focus_enabled: bool,
+) -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    frontend = repo_root / "frontend"
+    assert (frontend / "node_modules/.bin/playwright").exists(), (
+        "The existing frontend Playwright dependencies must be installed first."
+    )
+    isolated_frontend = tmp_path / "frontend"
+    shutil.copytree(
+        frontend,
+        isolated_frontend,
+        ignore=shutil.ignore_patterns(
+            "node_modules",
+            ".next*",
+            ".env*",
+            "tsconfig.tsbuildinfo",
+            "test-results",
+            "playwright-report",
+        ),
+    )
+    (isolated_frontend / "node_modules").symlink_to(
+        frontend / "node_modules", target_is_directory=True
+    )
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", session_factory)
+    monkeypatch.setattr(main_module, "AsyncSessionLocal", session_factory)
+    monkeypatch.setattr(settings, "research_focus_enabled", focus_enabled)
+    app = main_module.create_app()
+    control_token = secrets.token_urlsafe(32)
+
+    async def prepare_decisions(
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        token: str = Header(alias="X-Sprint18-Test-Token"),
+    ) -> dict[str, bool]:
+        if not secrets.compare_digest(token, control_token):
+            raise HTTPException(status_code=403, detail="Test-control token required.")
+        async with session_factory() as session:
+            sect = await session.get(SectORM, sect_id)
+            if sect is None or sect.player_id != player_id:
+                raise HTTPException(status_code=404, detail="Test sect not found.")
+            session.add(
+                EventORM(
+                    id=uuid.uuid4(),
+                    sect_id=sect_id,
+                    event_type=EventType.TRAINING,
+                    severity=0.0,
+                    context={"system": "decision", "test_fixture": "s18_decisions_unlock"},
+                    occurred_at=datetime.now(UTC),
+                )
+            )
+            await session.commit()
+        return {"prepared": True}
+
+    async def snapshot(
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        agent_id: uuid.UUID,
+        key: str,
+        token: str = Header(alias="X-Sprint18-Test-Token"),
+    ) -> dict[str, object]:
+        if not secrets.compare_digest(token, control_token):
+            raise HTTPException(status_code=403, detail="Test-control token required.")
+        async with session_factory() as session:
+            action = await session.scalar(
+                select(SectActionIdempotencyORM).where(
+                    SectActionIdempotencyORM.player_id == player_id,
+                    SectActionIdempotencyORM.sect_id == sect_id,
+                    SectActionIdempotencyORM.idempotency_key == key,
+                )
+            )
+            if action is None or action.response_payload.get("acting_agent_id") != str(agent_id):
+                raise HTTPException(status_code=404, detail="Assigned test action not found.")
+            sect = await session.get(SectORM, sect_id)
+            assert sect is not None
+            event_id = action.resolution_event_id
+            event = await session.get(EventORM, event_id) if event_id is not None else None
+            growth = (
+                await session.scalars(
+                    select(AgentAttributeGrowthORM).where(
+                        AgentAttributeGrowthORM.source_action_id == action.id,
+                    )
+                )
+            ).all()
+            return {
+                "action_id": str(action.id),
+                "action_count": await session.scalar(
+                    select(func.count())
+                    .select_from(SectActionIdempotencyORM)
+                    .where(
+                        SectActionIdempotencyORM.player_id == player_id,
+                    )
+                ),
+                "status": action.status,
+                "momentum": sect.momentum_current,
+                "cost": action.response_payload["cost"],
+                "event_id": str(event_id) if event_id is not None else None,
+                "event_count": await session.scalar(
+                    select(func.count())
+                    .select_from(EventORM)
+                    .where(
+                        EventORM.sect_id == sect_id,
+                        EventORM.context["system"].astext == "sect_action_lifecycle",
+                        EventORM.context["action"].astext == "research",
+                    )
+                ),
+                "initiator_count": await session.scalar(
+                    select(func.count())
+                    .select_from(EventParticipantORM)
+                    .where(
+                        EventParticipantORM.event_id == event_id,
+                        EventParticipantORM.agent_id == agent_id,
+                        EventParticipantORM.role == EventParticipantRole.INITIATOR,
+                    )
+                ),
+                "growth_count": len(growth),
+                "growth_event_ids": [str(row.source_event_id) for row in growth],
+                "wisdom_value": await session.scalar(
+                    select(AgentAttributeStateORM.current_value).where(
+                        AgentAttributeStateORM.agent_id == agent_id,
+                        AgentAttributeStateORM.attribute_key == "wisdom",
+                    )
+                ),
+                "event_focus": event.context.get("research_focus") if event is not None else None,
+            }
+
+    async def resolve(
+        player_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        agent_id: uuid.UUID,
+        key: str,
+        token: str = Header(alias="X-Sprint18-Test-Token"),
+    ) -> dict[str, object]:
+        before = await snapshot(player_id, sect_id, agent_id, key, token)
+        async with session_factory() as session:
+            action = await session.get(
+                SectActionIdempotencyORM, uuid.UUID(str(before["action_id"]))
+            )
+            assert action is not None
+            worker_now = action.expected_return_at + timedelta(microseconds=1)
+        plane = WorkerPlane(
+            session_factory,
+            WorkerPlaneConfig(worker_id=f"response-loss-{before['action_id']}"),
+            clock=lambda: worker_now,
+        )
+        processed = await plane.run_action_lifecycle_once(limit=1)
+        replay_processed = await plane.run_action_lifecycle_once(limit=1)
+        return {
+            **await snapshot(player_id, sect_id, agent_id, key, token),
+            "worker_processed": processed,
+            "worker_replay_processed": replay_processed,
+        }
+
+    app.add_api_route("/__sprint18_test/snapshot", snapshot, methods=["GET"])
+    app.add_api_route("/__sprint18_test/prepare", prepare_decisions, methods=["POST"])
+    app.add_api_route("/__sprint18_test/resolve", resolve, methods=["POST"])
+    backend_socket = socket.socket()
+    backend_socket.bind(("127.0.0.1", 0))
+    backend_port = backend_socket.getsockname()[1]
+    with socket.socket() as frontend_socket:
+        frontend_socket.bind(("127.0.0.1", 0))
+        frontend_port = frontend_socket.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=backend_port, access_log=False)
+    )
+    server_task = asyncio.create_task(server.serve(sockets=[backend_socket]))
+    process = None
+    try:
+        async with asyncio.timeout(10):
+            while not server.started:
+                if server_task.done():
+                    await server_task
+                    pytest.fail("The test-owned API exited before readiness.")
+                await asyncio.sleep(0.05)
+        async with AsyncClient() as client:
+            health = await client.get(f"http://127.0.0.1:{backend_port}/healthz")
+            assert health.status_code == 200
+        environment = {
+            **os.environ,
+            "SPRINT18_REAL_BACKEND_URL": f"http://127.0.0.1:{backend_port}",
+            "SPRINT18_REAL_FRONTEND_PORT": str(frontend_port),
+            "SPRINT18_REAL_CONTROL_TOKEN": control_token,
+            "SPRINT18_REAL_OUTPUT_DIR": str(tmp_path / "playwright-results"),
+            "NEXT_DIST_DIR": ".next-sprint18-real",
+            "NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED": str(focus_enabled).lower(),
+            "NEXT_PUBLIC_DEMO_MODE": "false",
+            "NEXT_TELEMETRY_DISABLED": "1",
+            "NODE_ENV": "development",
+        }
+        process = await asyncio.create_subprocess_exec(
+            str(frontend / "node_modules/.bin/playwright"),
+            "test",
+            "--config",
+            "playwright.research-real.config.ts",
+            cwd=isolated_frontend,
+            env=environment,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
+        )
+        output, _ = await asyncio.wait_for(process.communicate(), timeout=500)
+        print(output.decode(errors="replace"))
+        assert process.returncode == 0, output.decode(errors="replace")
+    finally:
+        try:
+            if process is not None:
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    await asyncio.wait_for(process.wait(), timeout=10)
+                except TimeoutError:
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    await process.wait()
+        finally:
+            server.should_exit = True
+            try:
+                await asyncio.wait_for(server_task, timeout=10)
+            finally:
+                backend_socket.close()

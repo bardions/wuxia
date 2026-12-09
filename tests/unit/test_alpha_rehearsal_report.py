@@ -74,7 +74,8 @@ def test_render_alpha_rehearsal_report_passes_when_within_thresholds(tmp_path: P
     sample_path = tmp_path / "samples.ndjson"
     report_path = tmp_path / "report.md"
     sample_path.write_text(
-        "\n".join(json.dumps(_sample()) for _ in range(2)) + "\n",
+        "\n".join(json.dumps(sample) for sample in (_sample(chronicle_attempts=0), _sample()))
+        + "\n",
         encoding="utf-8",
     )
 
@@ -110,6 +111,9 @@ def test_render_alpha_rehearsal_report_passes_when_within_thresholds(tmp_path: P
     assert result.returncode == 0, result.stderr
     report = report_path.read_text(encoding="utf-8")
     assert "Overall result: PASS" in report
+    assert "sampled thresholds only; not Sprint 13 signoff" in report
+    assert "| Chronicle activity | 12 | > 0 on metric date | PASS |" in report
+    assert "Target user range: 50-100 (declared; not verified by this report)" in report
     assert "Max queue dead-letter: 0" in report
     assert "Max worker failure ticks: 1" in report
     assert "Max storyteller fallbacks: 2" in report
@@ -175,21 +179,14 @@ def test_render_alpha_rehearsal_report_fails_when_thresholds_are_breached(tmp_pa
     assert "Worker failures" in report
 
 
-def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempts(
+def test_render_alpha_rehearsal_report_fails_activity_gate_when_no_attempts(
     tmp_path: Path,
 ) -> None:
     sample_path = tmp_path / "samples.ndjson"
     report_path = tmp_path / "report.md"
-    sample_path.write_text(
-        json.dumps(
-            _sample(
-                success_rate=0.0,
-                chronicle_attempts=0,
-            )
-        )
-        + "\n",
-        encoding="utf-8",
-    )
+    sample = _sample(success_rate=0.0, chronicle_attempts=0)
+    sample["dashboard"]["alerts"] = [{"code": "CHRONICLE_FAILURE_RATE", "triggered": True}]
+    sample_path.write_text(json.dumps(sample) + "\n", encoding="utf-8")
 
     result = subprocess.run(
         [
@@ -220,8 +217,9 @@ def test_render_alpha_rehearsal_report_ignores_chronicle_failure_when_no_attempt
         check=False,
     )
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     report = report_path.read_text(encoding="utf-8")
-    assert "Overall result: PASS" in report
-    assert "Chronicle failure rate | n/a (0 attempts)" in report
+    assert "Overall result: FAIL" in report
+    assert "| Chronicle activity | 0 | > 0 on metric date | FAIL |" in report
+    assert "| Chronicle failure rate | n/a (0 attempts) | <= 10.00% | N/A |" in report
     assert "CHRONICLE_FAILURE_RATE" not in report

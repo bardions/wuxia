@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const playwrightPort = Number(process.env.PLAYWRIGHT_PORT ?? "3000");
+if (!Number.isInteger(playwrightPort) || playwrightPort < 1024 || playwrightPort > 65535) {
+  throw new Error("PLAYWRIGHT_PORT must be an integer between 1024 and 65535.");
+}
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -7,13 +12,13 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: `http://localhost:${playwrightPort}`,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: "npm run dev -- --port 3000",
-    url: "http://localhost:3000",
+    command: `npm run dev -- --port ${playwrightPort}`,
+    url: `http://localhost:${playwrightPort}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: {
@@ -21,6 +26,7 @@ export default defineConfig({
       ADMIN_API_KEY: "test-admin-key",
       NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED: "true",
       NEXT_PUBLIC_STORY_ISSUES_ENABLED: process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED ?? "true",
+      NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED: process.env.NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED ?? "false",
     },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

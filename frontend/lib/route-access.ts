@@ -18,7 +18,7 @@ export const routeGuardMatrix = [
 export const guestAccessibleRouteMatrix = [
   { path: "/login", heading: "Enter your sect" },
   { path: "/register", heading: "Begin your chronicle" },
-  { path: "/forgot-password", heading: "Find your gate" },
+  { path: "/forgot-password", heading: "Password recovery unavailable" },
   { path: "/session-expired", heading: "The gate closed" },
 ] as const;
 

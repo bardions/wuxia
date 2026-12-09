@@ -25,6 +25,17 @@ async function setup(page: Page, context: BrowserContext) {
   await page.route(`${API}/**`, (route) => route.fulfill(json([])));
   await page.route(`${API}/player`, (route) => route.fulfill(json({ id: "p1", username: "keeper", email: "k@example.test", arrival_letter_completed_at: event.occurred_at, sects: [{ id: "sect-1", name: "Stonefjord", tier: "mortal", momentum_current: 0, momentum_cap: 100 }] })));
   await page.route(`${API}/agents?**`, (route) => route.fulfill(json(agents)));
+  await page.route(`${API}/agents/*/development`, (route) =>
+    route.fulfill(json({
+      wisdom: {
+        status: "not_started",
+        value: null,
+        max_value: 100,
+        recent_changes: [],
+        history_truncated: false,
+      },
+    })),
+  );
   await page.route(`${API}/notifications/summary`, (route) => route.fulfill(json({ unread_count: 0 })));
   await page.route(`${API}/sects/sect-1/terms`, (route) => route.fulfill(json({}, 503)));
   await page.route(`${API}/events/older-event/consequences`, (route) => route.fulfill(json(record)));

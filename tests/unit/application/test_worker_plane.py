@@ -449,7 +449,11 @@ async def test_lifecycle_projects_research_evidence_idempotently() -> None:
             return _Rows()
 
     due_row = SimpleNamespace(
+        id=uuid.uuid4(),
         response_payload={"action": "research", "acting_agent_id": str(actor_id)},
+        status="resolved",
+        expected_return_at=now,
+        completed_at=now,
         resolution_event_id=event_id,
         sect_id=sect_id,
     )

@@ -7,8 +7,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, status
-from sqlalchemy import String, cast, func, or_, select, text
+from fastapi import APIRouter, Header, Query, Response, status
+from sqlalchemy import String, and_, cast, func, or_, select, text
 from sqlalchemy.orm import aliased, selectinload
 
 from wuxia.api.dependencies import (
@@ -28,9 +28,12 @@ from wuxia.api.dependencies import (
     enforce_sect_ownership,
 )
 from wuxia.api.schemas import (
+    AgentAttributeGrowthRead,
+    AgentDevelopmentRead,
     AgentJournalRead,
     AgentMemoryRead,
     AgentRead,
+    AgentWisdomRead,
     ArrivalLetterCompletionRead,
     ChronicleRead,
     DailyChronicleRead,
@@ -68,7 +71,12 @@ from wuxia.application.founding_situation_contract import FoundingSituationRespo
 from wuxia.application.founding_situation_service import FoundingSituationService
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
+from wuxia.domain.agents.research_focus import ResearchFocus, parse_research_focus
 from wuxia.domain.events.models import EventType
+from wuxia.infrastructure.database.orm.agent_development import (
+    AgentAttributeGrowthORM,
+    AgentAttributeStateORM,
+)
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
 from wuxia.infrastructure.database.orm.events import EventORM
@@ -83,6 +91,7 @@ from wuxia.infrastructure.database.orm.player_mutation_replay_metrics import (
 from wuxia.infrastructure.database.orm.player_notifications import PlayerNotificationORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
 from wuxia.infrastructure.database.orm.relationship_changes import RelationshipChangeORM
+from wuxia.infrastructure.database.orm.sect_action_idempotency import SectActionIdempotencyORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
@@ -660,6 +669,138 @@ async def list_agents(
     return [AgentRead.model_validate(agent) for agent in agents]
 
 
+@router.get("/agents/{agent_id}/development", response_model=AgentDevelopmentRead)
+async def get_agent_development(
+    agent_id: UUID,
+    session: DB,
+    response: Response,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> AgentDevelopmentRead:
+    await enforce_agent_ownership(
+        service=auth_service,
+        principal=principal,
+        agent_id=agent_id,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    recent_growth_subquery = (
+        select(AgentAttributeGrowthORM)
+        .where(
+            AgentAttributeGrowthORM.agent_id == agent_id,
+            AgentAttributeGrowthORM.attribute_key == "wisdom",
+        )
+        .order_by(
+            AgentAttributeGrowthORM.new_value.desc(),
+            AgentAttributeGrowthORM.id.desc(),
+        )
+        .limit(11)
+        .subquery()
+    )
+    recent_growth = aliased(AgentAttributeGrowthORM, recent_growth_subquery)
+    growth_action = aliased(SectActionIdempotencyORM)
+    growth_event = aliased(EventORM)
+    development_rows = (
+        await session.execute(
+            select(AgentAttributeStateORM, recent_growth, growth_action, growth_event)
+            .select_from(AgentORM)
+            .outerjoin(
+                AgentAttributeStateORM,
+                and_(
+                    AgentAttributeStateORM.agent_id == AgentORM.id,
+                    AgentAttributeStateORM.attribute_key == "wisdom",
+                ),
+            )
+            .outerjoin(recent_growth, recent_growth.agent_id == AgentORM.id)
+            .outerjoin(
+                growth_action,
+                growth_action.id == recent_growth.source_action_id,
+            )
+            .outerjoin(
+                growth_event,
+                growth_event.id == recent_growth.source_event_id,
+            )
+            .where(AgentORM.id == agent_id)
+            .order_by(recent_growth.new_value.desc(), recent_growth.id.desc())
+        )
+    ).all()
+    if not development_rows:
+        raise ApiError(
+            code="AUTH_OWNERSHIP_VIOLATION",
+            message="You do not own this agent.",
+            status=403,
+        )
+    state = development_rows[0][0]
+    recent_rows: list[tuple[AgentAttributeGrowthORM, ResearchFocus | None]] = []
+    for _, growth_row, action_row, event_row in development_rows:
+        if growth_row is None:
+            continue
+        if action_row is None or event_row is None:
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            )
+        action_payload = (
+            action_row.response_payload
+            if isinstance(action_row.response_payload, dict)
+            else {}
+        )
+        event_context = event_row.context if isinstance(event_row.context, dict) else {}
+        try:
+            action_focus = parse_research_focus(action_payload.get("research_focus"))
+            event_focus = parse_research_focus(event_context.get("research_focus"))
+        except ValueError as exc:
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            ) from exc
+        if (
+            action_row.status != "resolved"
+            or action_row.resolution_event_id != growth_row.source_event_id
+            or action_payload.get("action") != "research"
+            or str(action_payload.get("acting_agent_id")) != str(agent_id)
+            or action_row.sect_id != event_row.sect_id
+            or action_focus != event_focus
+        ):
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            )
+        recent_rows.append((growth_row, action_focus))
+    if (state is None) != (not recent_rows) or (
+        state is not None
+        and recent_rows
+        and state.current_value != recent_rows[0][0].new_value
+    ):
+        raise ApiError(
+            code="AGENT_DEVELOPMENT_PROJECTION_INCONSISTENT",
+            message="Character development records could not be reconciled.",
+            status=500,
+        )
+
+    return AgentDevelopmentRead(
+        wisdom=AgentWisdomRead(
+            status="available" if state is not None else "not_started",
+            value=state.current_value if state is not None else None,
+            recent_changes=[
+                AgentAttributeGrowthRead(
+                    previous_value=row.previous_value,
+                    gained_value=row.gained_value,
+                    new_value=row.new_value,
+                    source_event_id=row.source_event_id,
+                    source_occurred_at=row.source_occurred_at,
+                    ruleset_version=row.ruleset_version,
+                    research_focus=research_focus,
+                )
+                for row, research_focus in recent_rows[:10]
+            ],
+            history_truncated=len(recent_rows) > 10,
+        )
+    )
+
+
 @router.get("/events", response_model=list[EventRead])
 async def list_events(
     service: EventQuery,
@@ -1126,6 +1267,7 @@ async def execute_sect_action(
         idempotency_key=idempotency_key,
         target_agent_id=payload.target_agent_id,
         acting_agent_id=payload.acting_agent_id,
+        research_focus=payload.research_focus,
         response_kind=payload.response_kind,
     )
     _record_engagement_event(

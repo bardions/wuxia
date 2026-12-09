@@ -21,6 +21,8 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 5. If a fix depends on environment setup, document the exact setup and prove the result with a command.
 6. Use low-token investigation rounds: search first, then open only evidence-bearing files.
 7. Expand context by at most 3 files per round unless an explicit blocker requires wider reads.
+8. Before destructive Postgres integration tests, require explicit owner approval and verify the configured Alembic and test URLs identify the same expected database/schema. Use migration-required fixtures, never `create_all`, for acceptance evidence.
+9. For Sprint 18 committed-response-loss proof, use `SPRINT18_REAL_BROWSER_TEST=1 .venv/bin/pytest tests/integration/test_auth_abuse_postgres.py::test_real_browser_committed_research_response_loss -q` only after that preflight. The harness owns the API socket, temporary frontend copy, and browser processes; never substitute a shared server or count collection as real-flow proof.
 
 ## High-value workflows
 - migration ordering and upgrade verification
@@ -55,6 +57,7 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - admin-only rehearsal sect bootstrap for synthetic cohorts via `/api/v1/admin/events/rehearsal/seed-sects` before enqueue attempts
 - PostgreSQL leasing verification using `FOR UPDATE SKIP LOCKED` plus advisory-lock singleton guards for global loops
 - idempotency validation across replay and crash recovery using deterministic identities and duplicate suppression
+- paired feature-gate rollout compatibility for player mutations: preserve legacy request hashes, permit exact committed retries while new submissions are gated, and keep workers compatible until accepted actions resolve
 - approved-principal vs unauthorized-path validation for admin metrics routes with both FastAPI and BFF test coverage
 
 ## Output expectations
@@ -69,5 +72,6 @@ You are the project-specific operations agent for Chronicles of the Unknown.
 - For scheduler/runtime mode work, include the exact commands for `tests/unit/application/test_simulation_scheduler_job.py`, `tests/unit/api/test_simulation_scheduler_dependency.py`, and `bash ./scripts/check_deploy_hardening.sh`, plus whether staging/prod declare `SIMULATION_SCHEDULER_MODE=job` explicitly.
 - For rehearsal-gate work, include the exact command for `bash ./scripts/staging_alpha_rehearsal_report.sh`, the output report path, the raw sample path, and whether the report passed or failed each threshold line.
 - For synthetic throughput-proof tasks, include the cohort size, seed response (`created_count`, `existing_count`, `missing_players`), enqueue status distribution, and whether `chronicle_attempts > 0` was observed for the metric date.
+- Zero Chronicle attempts make the separate activity gate fail; the failure rate remains `n/a`. Attempts may predate sampling, and a report PASS does not verify the declared cohort, actual work, drain, recovery, revision, or approvals.
 - When rehearsal proof fails with enqueue `500`s or outbox lag, identify the exact runtime signature from logs (for example signed-int overflow or duplicate outbox idempotency key) before widening investigation.
 - For admin/internal authorization work, report both the backend guard result and the BFF route result, and include the exact commands for `tests/unit/api/test_admin_authorization_guards.py`, `tests/integration/test_admin_metrics_postgres.py`, and `frontend/tests/e2e/admin-authorization.spec.ts` when those paths are touched.

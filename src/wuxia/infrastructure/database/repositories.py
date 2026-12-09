@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from wuxia.core.exceptions import DomainError
 from wuxia.domain.activity.models import ActivityType
+from wuxia.domain.agents.research_focus import parse_research_focus
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.activities import ActivityORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -307,6 +308,11 @@ class SQLAlchemySectActionIdempotencyRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def lock_player_scope(self, *, player_id: uuid.UUID) -> None:
+        await self._session.execute(
+            select(PlayerORM.id).where(PlayerORM.id == player_id).with_for_update()
+        )
+
     async def list_active(
         self, *, player_id: uuid.UUID, sect_id: uuid.UUID
     ) -> Sequence[SectActionIdempotencyORM]:
@@ -330,7 +336,10 @@ class SQLAlchemySectActionIdempotencyRepository:
                         SectActionIdempotencyORM.status == "committed",
                         SectActionIdempotencyORM.expected_return_at <= now,
                     )
-                    .order_by(SectActionIdempotencyORM.expected_return_at.asc())
+                    .order_by(
+                        SectActionIdempotencyORM.expected_return_at.asc(),
+                        SectActionIdempotencyORM.id.asc(),
+                    )
                     .with_for_update(skip_locked=True)
                     .limit(limit)
                 )
@@ -356,6 +365,10 @@ class SQLAlchemySectActionIdempotencyRepository:
                 row.resolution_event_id = event_id
             event_uuid = uuid.UUID(str(event_id))
             action = str(payload.get("action", "train_disciple"))
+            raw_research_focus = payload.get("research_focus")
+            research_focus = parse_research_focus(raw_research_focus)
+            if research_focus is not None and action != "research":
+                raise ValueError("A persisted research focus belongs only to research actions.")
             context = {
                 "system": "sect_action_lifecycle",
                 "action": action,
@@ -368,6 +381,8 @@ class SQLAlchemySectActionIdempotencyRepository:
             if action == "research" and acting_agent_id:
                 context["evidence_types"] = ["knowledge"]
                 context["evidence_qualifier"] = "research"
+            if research_focus is not None:
+                context["research_focus"] = research_focus.value
             event = EventORM(
                 id=event_uuid,
                 sect_id=row.sect_id,

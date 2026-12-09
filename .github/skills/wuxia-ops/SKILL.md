@@ -54,6 +54,7 @@ This skill is for operational work on the Wuxia codebase.
 - For event/run/chronicle and culture metadata, preserve migrated uniqueness, chronology indexes, JSONB, timezone and defaults; verify replay and sect bindings on disposable PostgreSQL.
 - For auth and projection metadata, preserve case-folded identity indexes, ownership uniqueness, retry indexes and story-issue checks; verify on disposable PostgreSQL.
 - For index/constraint parity, preserve migration-defined tenant, chronology, replay, site and expedition guards; verify on disposable PostgreSQL and leave ambiguous types unchanged.
+- For destructive PostgreSQL integration tests, require explicit owner approval, `POSTGRES_INTEGRATION_DESTRUCTIVE_APPROVAL=approved`, expected database/schema values, and matching `DATABASE_URL`/`POSTGRES_INTEGRATION_URL` targets. Use migration-required fixtures that verify Alembic revision and tables without `create_all`; never run destructive tests against an unapproved or ambiguous target.
 - Do not broad-scope unrelated refactors while fixing a production issue.
 - No silent retry loops: all retryable work must persist `last_error`, `retry_count`, and `dead_lettered_at` before escalating to dead-letter state.
 - Outbox and story-chain materialization must be idempotent; repeated processing of the same identity must not create duplicate chain rows or duplicate world events.
@@ -63,10 +64,13 @@ This skill is for operational work on the Wuxia codebase.
 
 ## Verification commands
 - Story Issue validation requires API `STORY_ISSUES_ENABLED=true` and frontend build `NEXT_PUBLIC_STORY_ISSUES_ENABLED=true`; both default off. Section 10 of `docs/architecture/story-prioritization-implementation-plan.md` owns rollback, explicit outcome command, self-report telemetry semantics, and the accepted bounded daily-update-query exception.
+- Sprint 17 research-focus remains disabled until Product/Narrative approval: API `RESEARCH_FOCUS_ENABLED` and frontend build `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED` both default off. If approved later, deploy compatible API/worker code before the frontend flag; rollback disables new submissions first and drains committed work with compatible workers. Preserve exact legacy no-focus request hashes and committed same-key replay.
+- Sprint 18 real response-loss proof: after the documented disposable-target approval and migrated-head checks, run `SPRINT18_REAL_BROWSER_TEST=1 .venv/bin/pytest tests/integration/test_auth_abuse_postgres.py::test_real_browser_committed_research_response_loss -q`. The harness owns its loopback API, temporary Next copy, test-control token, and Playwright processes; it uses destructive auth cleanup. Do not run its Playwright config against shared servers. Collection/typecheck are preparation, not a passing real-browser/database gate.
 - Query rehearsal: `.venv/bin/python scripts/rehearse_story_issues.py --sect-id <owned-synthetic-sect-uuid> --samples 200 --concurrency 4` with `POSTGRES_INTEGRATION_URL` supplied in the terminal. The tool is read-only and redacts predicates; service latency alone is not staging acceptance. Set `AUTO_REGISTER_PROVIDERS=false` for read-only staging preflight.
 - Unit/scheduler checks: `.venv/bin/python -m pytest tests/unit/application -q`
 - Local Postgres integration: `.venv/bin/python -m pytest tests/integration/test_relationship_system_postgres.py -q`
 - Migration validation: `.venv/bin/python -m alembic upgrade head`
+- Sprint 18 migrated PostgreSQL fixtures require `POSTGRES_INTEGRATION_EXPECTED_DATABASE`, `POSTGRES_INTEGRATION_EXPECTED_SCHEMA`, and the approval marker above; a passing fixture check does not prove the full migration chain from an empty database.
 - Backend admin authorization unit checks: `.venv/bin/python -m pytest tests/unit/api/test_admin_authorization_guards.py tests/unit/api/test_admin_metrics_api.py -q`
 - Backend admin authorization Postgres checks: `bash ./scripts/postgres_integration_gate.sh tests/integration/test_admin_metrics_postgres.py`
 - Frontend admin authorization checks: `bash ./scripts/frontend_admin_authorization_e2e.sh`
@@ -74,5 +78,6 @@ This skill is for operational work on the Wuxia codebase.
 - Staging rehearsal gate: `bash ./scripts/staging_alpha_rehearsal_report.sh`
 - Synthetic cohort sect bootstrap: `POST /api/v1/admin/events/rehearsal/seed-sects` (bearer + `X-Admin-Key` required)
 - For rehearsal gate auth, prefer `ACCESS_TOKEN` + `REFRESH_TOKEN` so long sampling windows survive token expiry without manual interruption.
-- For chronicle failure-rate interpretation, treat `chronicle_attempts == 0` as a no-attempt window (`n/a`) instead of a hard failure.
+- For chronicle failure-rate interpretation, treat `chronicle_attempts == 0` as `n/a`, not a rate breach; the separate activity gate fails and the report exits nonzero. Metric-date attempts may predate the sampling window.
+- A passing sample report does not verify its declared target cohort, actual work, queue drain, recovery, deployed revision, or approvals; capture those independently before Sprint 13 signoff.
 - Staging rehearsal access preflight: `bash ./scripts/check_staging_rehearsal_access.sh`

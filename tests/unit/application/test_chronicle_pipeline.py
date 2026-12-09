@@ -1,4 +1,5 @@
 import uuid
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -373,6 +374,84 @@ async def test_budget_skips_oversized_top_fact_and_keeps_later_compact_event() -
 
     assert compact.id in result.selected_event_ids
     assert oversized.id not in result.selected_event_ids
+
+
+@pytest.mark.parametrize(
+    ("budget_position", "expected_count"),
+    [
+        ("below", 1),
+        ("at", 2),
+        ("above", 2),
+        ("reported", 2),
+        ("default", 2),
+    ],
+)
+@pytest.mark.asyncio
+async def test_declared_research_focus_does_not_change_chronicle_budget_selection(
+    budget_position: str, expected_count: int, monkeypatch
+) -> None:
+    first = _event(event_type=EventType.BREAKTHROUGH, severity=0.9, minutes=0)
+    first.context["x" * 17] = "value"
+    second = _event(event_type=EventType.TRAINING, severity=0.4, minutes=1)
+    unfocused_events = [first, second]
+    focused_events = deepcopy(unfocused_events)
+    focused_events[0].context["research_focus"] = "archive_records"
+    sizing_pipeline = ChroniclePipeline()
+    combined_fact_chars = sum(
+        len(sizing_pipeline._fact_line(event)) for event in unfocused_events
+    )
+    budget_chars = {
+        "below": combined_fact_chars - 1,
+        "at": combined_fact_chars,
+        "above": combined_fact_chars + 1,
+        "reported": 200,
+        "default": ChronicleBudget().max_fact_chars,
+    }[budget_position]
+    pipeline = ChroniclePipeline(
+        budget=ChronicleBudget(max_events=2, max_fact_chars=budget_chars)
+    )
+    storyteller_calls = 0
+
+    async def storyteller_result(_request):
+        nonlocal storyteller_calls
+        storyteller_calls += 1
+        return ChronicleResult(
+            narrative="The breakthrough was recorded.",
+            prompt_tokens=12,
+            completion_tokens=5,
+            model_deployment="test",
+            style=ChronicleStyle.CLASSICAL,
+            locale="en-US",
+            event_ids=[first.id],
+        )
+
+    monkeypatch.setattr(
+        "wuxia.application.chronicle_pipeline.generate_daily_chronicle",
+        storyteller_result,
+    )
+
+    unfocused = await pipeline.generate(
+        events=unfocused_events,
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=True,
+    )
+    focused = await pipeline.generate(
+        events=focused_events,
+        memories=[],
+        relationships=[],
+        agent_names={},
+        allow_llm=True,
+    )
+
+    assert focused.selected_event_ids == unfocused.selected_event_ids
+    assert len(focused.selected_event_ids) == expected_count
+    assert focused.selected_event_ids[0] == first.id
+    assert focused.scoring_trace[0].score == unfocused.scoring_trace[0].score
+    assert focused.generation_mode == unfocused.generation_mode == "llm"
+    assert focused.daily_chronicle == unfocused.daily_chronicle
+    assert storyteller_calls == 2
 
 
 @pytest.mark.asyncio

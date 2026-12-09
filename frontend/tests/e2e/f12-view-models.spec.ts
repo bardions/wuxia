@@ -33,19 +33,33 @@ test("People selector preserves input grouping and selects latest canonical fact
   expect(model.disciples[0].relatedAgentName).toBe("Jun Wei");
 });
 
-test("Profile selector filters canonical events by participant and does not invent a missing person", () => {
+test("Profile selects the latest canonical participant event without calling it a milestone", () => {
   const profile = getAgentProfileViewModel("mei", agents, events, relationships);
-  expect(profile.events.map((event) => event.id)).toEqual(["old", "new"]);
-  expect(profile.milestone?.event.id).toBe("old");
-  expect(profile.milestone?.headline).toBe("No account of this milestone has been written yet.");
+  expect(profile.events.map((event) => event.id)).toEqual(["new", "old"]);
+  expect(profile.recentMoment?.event.id).toBe("new");
+  expect(profile.recentMoment?.participantRole).toBe("student");
+  expect(profile.recentMoment?.headline).toBeUndefined();
   expect(profile.relationships.map((relationship) => relationship.id)).toEqual(["bond-new", "bond-old"]);
 
   const missing = getAgentProfileViewModel("unknown", agents, events, relationships);
   expect(missing.agent).toBeUndefined();
   expect(missing.role).toBeUndefined();
   expect(missing.events).toEqual([]);
-  expect(missing.milestone).toBeUndefined();
+  expect(missing.recentMoment).toBeUndefined();
   expect(missing.relationships).toEqual([]);
+});
+
+test("Profile chronology uses stream version and stable event ID tie-breakers", () => {
+  const sameDayEvents: Event[] = [
+    { id: "event-b", event_type: "training", severity: 0.1, simulation_date: "2026-10-03", stream_version: 4, occurred_at: "2026-10-03T08:00:00Z", participants: [{ agent_id: "mei", role: "witness" }] },
+    { id: "event-a", event_type: "training", severity: 0.1, simulation_date: "2026-10-03", stream_version: 4, occurred_at: "2026-10-03T08:00:00Z", participants: [{ agent_id: "mei", role: "initiator" }] },
+    { id: "older-version", event_type: "training", severity: 0.1, simulation_date: "2026-10-03", stream_version: 3, occurred_at: "2026-10-03T08:00:00Z", participants: [{ agent_id: "mei", role: "target" }] },
+  ];
+
+  const profile = getAgentProfileViewModel("mei", agents, sameDayEvents, []);
+
+  expect(profile.events.map((event) => event.id)).toEqual(["event-b", "event-a", "older-version"]);
+  expect(profile.recentMoment?.participantRole).toBe("witness");
 });
 
 test("Identity selector requires canonical discovery support and preserves contested interpretation", () => {

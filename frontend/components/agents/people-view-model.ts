@@ -17,9 +17,10 @@ export type PeopleRosterViewModel = {
   disciples: PersonCardModel[];
 };
 
-export type ProfileMilestoneViewModel = {
+export type ProfileRecentMomentViewModel = {
   event: Event;
-  headline: string;
+  participantRole?: string;
+  headline?: string;
   whyItMatters?: string;
   futureHook?: string;
   nextQuestion?: string;
@@ -29,7 +30,7 @@ export type AgentProfileViewModel = {
   agent?: Agent;
   role?: ReturnType<typeof deriveAgentRole>;
   events: Event[];
-  milestone?: ProfileMilestoneViewModel;
+  recentMoment?: ProfileRecentMomentViewModel;
   relationships: RelationshipHistoryEntry[];
 };
 
@@ -103,17 +104,19 @@ export function getAgentProfileViewModel(
 ): AgentProfileViewModel {
   const agent = agents.find((candidate) => candidate.id === agentId);
   const profileEvents = agent
-    ? events.filter((event) => event.participants?.some((participant) => participant.agent_id === agentId))
+    ? events
+      .filter((event) => event.participants?.some((participant) => participant.agent_id === agentId))
+      .sort((left, right) => compareEventChronology(right, left))
     : [];
   const latest = profileEvents[0];
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : undefined;
-  const milestone = latest ? {
+  const recentMoment = latest ? {
     event: latest,
+    participantRole: latest.participants?.find((participant) => participant.agent_id === agentId)?.role,
     headline: text(latest.context?.what_changed)
       || text(latest.context?.summary)
       || text(latest.context?.consequence)
-      || text(latest.context?.scene)
-      || "No account of this milestone has been written yet.",
+      || text(latest.context?.scene),
     whyItMatters: text(latest.context?.why_it_matters),
     futureHook: text(latest.context?.future_hook),
     nextQuestion: text(latest.context?.next_question),
@@ -122,7 +125,7 @@ export function getAgentProfileViewModel(
     agent,
     role: agent ? deriveAgentRole(agent) : undefined,
     events: profileEvents,
-    milestone,
+    recentMoment,
     relationships: dedupeRelationshipHistory(
       relationships.filter((item) => item.source_agent_id === agentId || item.target_agent_id === agentId),
       agentId,

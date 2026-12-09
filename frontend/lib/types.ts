@@ -185,6 +185,36 @@ export type Agent = {
   created_at?: string;
 };
 
+export type AgentAttributeGrowth = {
+  previous_value: number;
+  gained_value: number;
+  new_value: number;
+  source_event_id: string;
+  source_occurred_at: string;
+  ruleset_version: string;
+  research_focus?: ResearchFocus | null;
+};
+
+export const RESEARCH_FOCUS_OPTIONS = [
+  { value: "archive_records", label: "Texts and records" },
+  { value: "natural_observation", label: "Natural observation" },
+  { value: "methods_and_practice", label: "Methods and practice" },
+] as const;
+
+export type ResearchFocus = (typeof RESEARCH_FOCUS_OPTIONS)[number]["value"];
+
+export type AgentWisdom = {
+  status: "not_started" | "available";
+  value: number | null;
+  max_value: number;
+  recent_changes: AgentAttributeGrowth[];
+  history_truncated: boolean;
+};
+
+export type AgentDevelopment = {
+  wisdom: AgentWisdom;
+};
+
 export type RelationshipHistoryEntry = {
   id: string;
   sect_id: string;
@@ -282,6 +312,7 @@ export type SectActionResult = {
   event_id?: string | null;
   target_agent_id?: string | null;
   acting_agent_id?: string | null;
+  research_focus?: ResearchFocus | null;
   response_kind?: string | null;
   consequence?: string | null;
   what_changed?: string | null;

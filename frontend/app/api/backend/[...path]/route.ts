@@ -81,7 +81,17 @@ async function handler(request: Request, context: { params: Promise<{ path: stri
   }
 
   const responseBody = await response.text();
-  const nextResponse = new NextResponse(responseBody, { status: response.status, headers: { "content-type": response.headers.get("content-type") || "application/json" } });
+  const responseHeaders = new Headers({
+    "content-type": response.headers.get("content-type") || "application/json",
+  });
+  const cacheControl = response.headers.get("cache-control");
+  if (cacheControl) {
+    responseHeaders.set("cache-control", cacheControl);
+  }
+  const nextResponse = new NextResponse(responseBody, {
+    status: response.status,
+    headers: responseHeaders,
+  });
   if (rotated) {
     const options = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
     nextResponse.cookies.set("wuxia_access_token", rotated.access_token, options);

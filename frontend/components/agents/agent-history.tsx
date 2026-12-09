@@ -27,7 +27,10 @@ export function AgentEventTimeline({ events }: { events: Event[] }) {
   const orderedEvents = [...events].sort((left, right) => compareEventChronology(right, left));
   return (
     <section>
-      <SectionHeading eyebrow="Recorded Deeds" title="Chronicle Timeline" icon={History} />
+      <SectionHeading eyebrow="Recent Participant History" title="Event Record" icon={History} />
+      <p className="mb-4 text-xs leading-5 text-[var(--text-muted)]">
+        This is the recent sect event feed available here, not a complete lifetime history.
+      </p>
       <div className="relative ml-3 space-y-6 border-l border-[var(--border-strong)] pl-7">
         {orderedEvents.length ? (
           orderedEvents.map((event) => (

@@ -15,8 +15,13 @@ let lastAuthHeader: string | undefined;
 let lastAdminHeader: string | undefined;
 let refreshCalls = 0;
 
-function writeJson(response: ServerResponse<IncomingMessage>, status: number, payload: unknown) {
-  response.writeHead(status, { "content-type": "application/json" });
+function writeJson(
+  response: ServerResponse<IncomingMessage>,
+  status: number,
+  payload: unknown,
+  headers: Record<string, string> = {},
+) {
+  response.writeHead(status, { "content-type": "application/json", ...headers });
   response.end(JSON.stringify(payload));
 }
 
@@ -61,6 +66,17 @@ test.describe("admin operational dashboard authorization and BFF server contract
           return;
         }
         writeJson(response, 401, { error: { code: "AUTH_INVALID_TOKEN" } });
+        return;
+      }
+
+      if (request.url?.startsWith("/api/v1/agents/agent-cache-")) {
+        const unavailable = request.url.includes("unavailable");
+        writeJson(
+          response,
+          unavailable ? 503 : 200,
+          { wisdom: { status: "not_started", value: null } },
+          { "cache-control": "private, no-store" },
+        );
         return;
       }
 
@@ -151,6 +167,22 @@ test.describe("admin operational dashboard authorization and BFF server contract
       backendServer.close(() => resolve());
     });
     backendServer = undefined;
+  });
+
+  test("BFF preserves private no-store headers on development success and failure", async ({
+    request,
+  }) => {
+    const success = await request.get(
+      "/api/backend/api/v1/agents/agent-cache-success/development",
+    );
+    const failure = await request.get(
+      "/api/backend/api/v1/agents/agent-cache-unavailable/development",
+    );
+
+    expect(success.status()).toBe(200);
+    expect(success.headers()["cache-control"]).toBe("private, no-store");
+    expect(failure.status()).toBe(503);
+    expect(failure.headers()["cache-control"]).toBe("private, no-store");
   });
 
   test("rejects BFF admin route without session cookie", async ({ page }) => {

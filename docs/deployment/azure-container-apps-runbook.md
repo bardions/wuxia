@@ -96,6 +96,19 @@ Worker-specific settings:
 - WORKER_OUTBOX_STALE_SECONDS
 - WORKER_INSTANCE_ID
 
+Sprint 17's proposed research-focus feature is gated separately:
+
+- `RESEARCH_FOCUS_ENABLED` (API; defaults to `false`)
+- `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED` (frontend build; defaults to `false`)
+
+Keep both disabled until Product/Narrative approves the focus vocabulary and a
+reviewed API/worker revision can preserve the action-to-event contract. If later
+approved, deploy compatible API and worker code before enabling the frontend
+build flag. During rollback, disable new submissions first and continue running
+compatible workers until already committed focused actions resolve. Do not use
+Azure staging as part of Sprint 17 implementation; hosted validation remains at
+the final gate.
+
 Readiness-specific outbox thresholds:
 
 - READINESS_OUTBOX_PENDING_BACKLOG_AGE_SECONDS
@@ -225,7 +238,9 @@ The gate fails if any sampled interval breaches:
 Chronicle failure-rate interpretation:
 
 - evaluate chronicle failure-rate only when sampled `chronicle_attempts > 0`
-- if `chronicle_attempts == 0` for the full window, report `n/a (0 attempts)` instead of forcing a failure-rate breach
+- if `chronicle_attempts == 0` for the full window, report the failure rate as `n/a (0 attempts)`; the separate Chronicle activity gate fails, so the report exits nonzero
+- attempts are cumulative for the metric date and may precede the sampling window; prove separately that the rehearsal caused work
+- `TARGET_USER_RANGE` is a declared label, not a measured cohort. A passing sample report alone does not establish cohort size, queue drain, recovery, deployment revision, or Sprint 13 signoff
 
 Rehearsal sect bootstrap (admin-only):
 

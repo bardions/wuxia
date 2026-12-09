@@ -80,6 +80,21 @@ test.describe("Alpha route smoke", () => {
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
+    await page.route("**/api/backend/api/v1/agents/*/development", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          wisdom: {
+            status: "not_started",
+            value: null,
+            max_value: 100,
+            recent_changes: [],
+            history_truncated: false,
+          },
+        }),
+      });
+    });
   });
 
   test("guest route-guard matrix redirects all authenticated route examples", async ({ page }) => {
@@ -226,6 +241,16 @@ test.describe("Alpha route smoke", () => {
       await expect(page.getByRole("heading", { name: route.heading })).toBeVisible();
       expect(new URL(page.url()).pathname).toBe(route.path);
     }
+  });
+
+  test("password recovery clearly reports that no reset service is available", async ({ page }) => {
+    await page.goto("/forgot-password");
+
+    await expect(page.getByRole("heading", { name: "Password recovery unavailable" })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("No recovery email has been sent.");
+    await expect(page.getByRole("link", { name: "Return to sign in" })).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("textbox", { name: "Email" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Send recovery link" })).toHaveCount(0);
   });
 
   test("login return targets stay on the same origin", () => {
@@ -1220,7 +1245,8 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("No snapshots for selected filter.")).toBeVisible();
   });
 
-  test("agent profile surfaces milestone summaries and notifications fan-out", async ({ page, context }) => {
+  test("agent profile shows its recent sourced moment and notifications fan-out", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await context.addCookies(
       localOrigins.flatMap((url) => [
         { name: "wuxia_access_token", value: "access-token", url },
@@ -1259,7 +1285,7 @@ test.describe("Alpha route smoke", () => {
         ]),
       });
     });
-    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -1308,12 +1334,161 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.goto("/agents/agent-1");
-    await expect(page.getByText("Milestone Summary")).toBeVisible();
+    await expect(page.getByText("Not yet recorded")).toBeVisible();
+    await expect(page.getByText(/No starting score is assumed/)).toBeVisible();
+    await expect(page.getByText("Recent Recorded Moment")).toBeVisible();
     await expect(page.getByText("A promise between disciples changed the tone of the hall.")).toBeVisible();
+    await expect(page.getByText(/Mentor/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open source event" })).toHaveAttribute("href", "/story-chains/event-1");
+    await expect(page.getByText("This is the recent sect event feed available here, not a complete lifetime history.")).toBeVisible();
+    await expect(page.getByText("Milestone Summary")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByText("Recent Recorded Moment")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 
     await page.goto("/notifications");
     await expect(page.getByText("Consequence loop")).toBeVisible();
     await expect(page.getByRole("heading", { name: "A promise between disciples begins to alter the sect." }).first()).toBeVisible();
+  });
+
+  test("agent profile reports roster failure instead of claiming the person is missing", async ({ page, context }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "unavailable" }) });
+    });
+
+    await page.goto("/agents/agent-1");
+
+    await expect(page.getByText("The sect roster could not be loaded.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Character Dossier" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Person Not In Available Roster" })).toHaveCount(0);
+  });
+
+  test("agent dossier shows Wisdom growth with its committed source event", async ({ page, context }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/agents?*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "agent-wisdom",
+            sect_id: "sect-1",
+            name: "Mei",
+            cultivation_stage: "Breath Gathering",
+            loyalty: 0.8,
+            qi_affinity: 0.7,
+            traits: [],
+            goals: [],
+          },
+        ]),
+      });
+    });
+    await page.route(
+      "**/api/backend/api/v1/agents/agent-wisdom/development",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            wisdom: {
+              status: "available",
+              value: 5,
+              max_value: 100,
+              recent_changes: [
+                {
+                  previous_value: 0,
+                  gained_value: 5,
+                  new_value: 5,
+                  source_event_id: "event-research-1",
+                  source_occurred_at: "2026-09-08T02:00:00Z",
+                  ruleset_version: "wisdom_assigned_research_v1",
+                },
+              ],
+              history_truncated: false,
+            },
+          }),
+        });
+      },
+    );
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/agents/agent-wisdom");
+
+    await expect(page.getByRole("heading", { name: "Wisdom" })).toBeVisible();
+    await expect(page.getByText("5 / 100")).toBeVisible();
+    await expect(page.getByText("0 to 5 (+5)")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open source event" })).toHaveAttribute(
+      "href",
+      "/story-chains/event-research-1",
+    );
+    await expect(page.getByText(/Only completed assigned research contributes/)).toBeVisible();
+  });
+
+  test("agent dossier keeps development read failures distinct from no history", async ({
+    page,
+    context,
+  }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/agents?*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "agent-wisdom-error",
+            sect_id: "sect-1",
+            name: "Mei",
+            cultivation_stage: "Breath Gathering",
+            loyalty: 0.8,
+            qi_affinity: 0.7,
+            traits: [],
+            goals: [],
+          },
+        ]),
+      });
+    });
+    await page.route(
+      "**/api/backend/api/v1/agents/agent-wisdom-error/development",
+      async (route) => {
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ detail: "unavailable" }),
+        });
+      },
+    );
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/agents/agent-wisdom-error");
+
+    const developmentPanel = page.locator(
+      'section[aria-labelledby="character-development-heading"]',
+    );
+    await expect(
+      developmentPanel.getByText("Character development could not be loaded."),
+    ).toBeVisible();
+    await expect(developmentPanel.getByText("Not yet recorded")).toHaveCount(0);
+    await expect(developmentPanel.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
+  test("agent profile keeps a page heading when the player read fails", async ({ page, context }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "unavailable" }) });
+    });
+
+    await page.goto("/agents/agent-1");
+
+    await expect(page.getByRole("heading", { level: 1, name: "Character Dossier" })).toBeVisible();
+    await expect(page.getByText("The current sect could not be loaded.")).toBeVisible();
   });
 
   test("Day 10 exposes Annals as a living archive and keeps sect history hidden", async ({ page, context }) => {
@@ -2965,7 +3140,7 @@ test.describe("Alpha route smoke", () => {
         }]),
       });
     });
-    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -3133,7 +3308,7 @@ test.describe("Alpha route smoke", () => {
   test("Person dossier keeps event history unavailable distinct from no history and retries", async ({ page, context }) => {
     await seedSession(page, context, 20);
     let allowEvents = false;
-    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -3164,7 +3339,11 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("No event naming this person as a participant is available in this record.")).toHaveCount(0);
 
     allowEvents = true;
-    await page.getByRole("button", { name: /Retry/i }).click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Event history could not be loaded." })
+      .getByRole("button", { name: /Retry/i })
+      .click();
     await expect(page.getByText("Mei completed the opening form.").first()).toBeVisible();
   });
 
@@ -3215,7 +3394,7 @@ test.describe("Alpha route smoke", () => {
         body: JSON.stringify([unrelatedEvent, sharedEvent, ...foundingEvents]),
       });
     });
-    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -3281,7 +3460,7 @@ test.describe("Alpha route smoke", () => {
       "href",
       "/story-chains/event-parity-42",
     );
-    await expect(page.getByRole("link", { name: /Follow this story thread/i })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /Open linked story record/i })).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",
     );

@@ -117,6 +117,8 @@ class QiAllocationRepository(Protocol):
 
 
 class SectActionIdempotencyRepository(Protocol):
+    async def lock_player_scope(self, *, player_id: uuid.UUID) -> None: ...
+
     async def list_active(
         self, *, player_id: uuid.UUID, sect_id: uuid.UUID
     ) -> Sequence[SectActionIdempotencyORM]: ...

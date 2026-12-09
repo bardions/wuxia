@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       active_rehearsal:
-        description: "Run the active 50-100 user rehearsal gate after deployment"
+        description: "Sample active rehearsal metrics after deployment (load generated separately)"
         required: false
         default: false
         type: boolean
@@ -284,7 +284,7 @@ jobs:
           POLL_SECONDS=30 \
           bash ./scripts/staging_worker_shadow_burn_in.sh
 
-      - name: Active staging rehearsal gate
+      - name: Sample active staging rehearsal metrics
         if: ${{ inputs.active_rehearsal }}
         env:
           RESOURCE_GROUP: ${{ env.RESOURCE_GROUP }}

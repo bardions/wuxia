@@ -17,6 +17,7 @@ from wuxia.application.ports import (
     SectActionIdempotencyRepository,
     SectRepository,
 )
+from wuxia.core.config import settings
 from wuxia.core.exceptions import (
     DomainError,
     InsufficientMomentumError,
@@ -26,6 +27,7 @@ from wuxia.core.exceptions import (
 )
 from wuxia.domain.agents.memory_hooks import build_founding_response_memory_hooks
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
+from wuxia.domain.agents.research_focus import ResearchFocus, parse_research_focus
 from wuxia.domain.events.models import EventParticipantRole
 from wuxia.domain.momentum.models import (
     EXECUTABLE_MOMENTUM_ACTIONS,
@@ -224,10 +226,14 @@ class SectActionService:
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
         acting_agent_id: uuid.UUID | None = None,
+        research_focus: ResearchFocus | str | None = None,
         response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
         action_value = self._validate_executable_action(action)
+        focus = parse_research_focus(research_focus)
+        if focus is not None and action_value != MomentumAction.RESEARCH.value:
+            raise DomainError("A research focus can only be assigned to a research action.")
         request_hash = self._request_hash(
             sect_id=sect_id,
             action=action_value,
@@ -235,8 +241,31 @@ class SectActionService:
             efficiency_bonus=0.0,
             target_agent_id=target_agent_id,
             acting_agent_id=acting_agent_id,
+            research_focus=focus,
             response_kind=response_kind,
         )
+
+        if idempotency_key and self._idempotency_repository is not None:
+            await self._idempotency_repository.lock_player_scope(player_id=player_id)
+            existing = await self._idempotency_repository.get(
+                player_id=player_id,
+                idempotency_key=idempotency_key,
+            )
+            if existing is not None:
+                if existing.request_hash != request_hash:
+                    raise RequestIdempotencyConflictError(
+                        "Idempotency key was reused with a different daily decision payload."
+                    )
+                return dict(existing.response_payload)
+
+        if focus is not None and not settings.research_focus_enabled:
+            raise DomainError("Research focus selection is not currently enabled.")
+
+        sect = await self._sect_repository.get(sect_id, for_update=True)
+        if sect is None:
+            raise SectNotFoundError(f"Sect {sect_id} does not exist.")
+        if sect.player_id != player_id:
+            raise DomainError("action must be executed against the player-owned sect.")
 
         if idempotency_key and self._idempotency_repository is not None:
             existing = await self._idempotency_repository.get(
@@ -249,12 +278,6 @@ class SectActionService:
                         "Idempotency key was reused with a different daily decision payload."
                     )
                 return dict(existing.response_payload)
-
-        sect = await self._sect_repository.get(sect_id, for_update=True)
-        if sect is None:
-            raise SectNotFoundError(f"Sect {sect_id} does not exist.")
-        if sect.player_id != player_id:
-            raise DomainError("action must be executed against the player-owned sect.")
 
         target_agent = None
         if target_agent_id is not None:
@@ -335,6 +358,7 @@ class SectActionService:
             "occurred_at": occurred_at_value,
             "target_agent_id": target_agent_id,
             "acting_agent_id": acting_agent.id if acting_agent is not None else None,
+            "research_focus": focus.value if focus is not None else None,
             "response_kind": response_kind,
             "status": status,
             "timing_era": timing_era,
@@ -1136,18 +1160,22 @@ class SectActionService:
         efficiency_bonus: float,
         target_agent_id: uuid.UUID | None,
         acting_agent_id: uuid.UUID | None,
+        research_focus: ResearchFocus | None = None,
         response_kind: str | None,
     ) -> str:
+        request = {
+            "sect_id": str(sect_id),
+            "action": action,
+            "sect_size": int(sect_size),
+            "efficiency_bonus": round(float(efficiency_bonus), 6),
+            "target_agent_id": str(target_agent_id) if target_agent_id else None,
+            "acting_agent_id": str(acting_agent_id) if acting_agent_id else None,
+            "response_kind": response_kind,
+        }
+        if research_focus is not None:
+            request["research_focus"] = research_focus.value
         canonical = json.dumps(
-            {
-                "sect_id": str(sect_id),
-                "action": action,
-                "sect_size": int(sect_size),
-                "efficiency_bonus": round(float(efficiency_bonus), 6),
-                "target_agent_id": str(target_agent_id) if target_agent_id else None,
-                "acting_agent_id": str(acting_agent_id) if acting_agent_id else None,
-                "response_kind": response_kind,
-            },
+            request,
             sort_keys=True,
             separators=(",", ":"),
         )

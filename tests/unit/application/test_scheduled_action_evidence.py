@@ -110,6 +110,31 @@ async def test_completed_research_persists_actor_and_typed_knowledge_provenance(
 
 
 @pytest.mark.asyncio
+async def test_completed_focused_research_copies_declared_focus_to_event() -> None:
+    now = datetime(2026, 10, 12, tzinfo=UTC)
+    event_id = uuid.uuid4()
+    row = SimpleNamespace(
+        status="committed",
+        expected_return_at=now,
+        response_payload={
+            "action": "research",
+            "acting_agent_id": str(uuid.uuid4()),
+            "research_focus": "archive_records",
+            "event_id": str(event_id),
+        },
+        resolution_event_id=event_id,
+        sect_id=uuid.uuid4(),
+        completed_at=None,
+    )
+    session = _Session(row)
+
+    await SQLAlchemySectActionIdempotencyRepository(session).complete_due(now=now, limit=1)  # type: ignore[arg-type]
+
+    (event,) = [item for item in session.added if isinstance(item, EventORM)]
+    assert event.context["research_focus"] == "archive_records"
+
+
+@pytest.mark.asyncio
 async def test_legacy_research_completion_without_actor_has_no_knowledge_tag() -> None:
     now = datetime(2026, 10, 12, tzinfo=UTC)
     event_id = uuid.uuid4()

@@ -380,6 +380,9 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
         def __init__(self) -> None:
             self._records: dict[tuple[uuid.UUID, str], SimpleNamespace] = {}
 
+        async def lock_player_scope(self, *, player_id: uuid.UUID) -> None:
+            return None
+
         async def get(self, *, player_id: uuid.UUID, idempotency_key: str):
             return self._records.get((player_id, idempotency_key))
 
@@ -495,6 +498,9 @@ def test_sect_action_service_rejects_idempotency_key_reuse_with_changed_payload(
     class _IdempotencyRepo:
         def __init__(self) -> None:
             self._records: dict[tuple[uuid.UUID, str], SimpleNamespace] = {}
+
+        async def lock_player_scope(self, *, player_id: uuid.UUID) -> None:
+            return None
 
         async def get(self, *, player_id: uuid.UUID, idempotency_key: str):
             return self._records.get((player_id, idempotency_key))

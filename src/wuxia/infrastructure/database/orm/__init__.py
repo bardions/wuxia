@@ -3,6 +3,10 @@
 #   → relationships/memories/stories/activities
 
 from wuxia.infrastructure.database.orm.activities import ActivityORM
+from wuxia.infrastructure.database.orm.agent_development import (
+    AgentAttributeGrowthORM,
+    AgentAttributeStateORM,
+)
 from wuxia.infrastructure.database.orm.agent_skill_mutations import AgentSkillMutationORM
 from wuxia.infrastructure.database.orm.agent_skills import AgentSkillORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -126,6 +130,8 @@ __all__ = [
     "PlayerEngagementEventORM",
     "SectORM",
     "AgentORM",
+    "AgentAttributeStateORM",
+    "AgentAttributeGrowthORM",
     "SkillORM",
     "AgentSkillORM",
     "SkillModifierORM",

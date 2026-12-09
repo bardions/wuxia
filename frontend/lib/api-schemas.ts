@@ -2,6 +2,7 @@ import { z } from "zod";
 import type {
   AgentJournalEntry,
   AgentMemory,
+  AgentDevelopment,
   Chronicle,
   DailyChronicle,
   Event,
@@ -132,6 +133,30 @@ const AgentMemorySchema: z.ZodType<AgentMemory> = z.object({
   created_at: timestamp,
 }).passthrough();
 
+const AgentAttributeGrowthSchema = z.object({
+  previous_value: z.number().int().min(0).max(100),
+  gained_value: z.number().int().positive(),
+  new_value: z.number().int().min(1).max(100),
+  source_event_id: identifier,
+  source_occurred_at: timestamp,
+  ruleset_version: z.string().min(1),
+  research_focus: z.enum([
+    "archive_records",
+    "natural_observation",
+    "methods_and_practice",
+  ]).nullable().optional(),
+}).passthrough();
+
+export const AgentDevelopmentSchema: z.ZodType<AgentDevelopment> = z.object({
+  wisdom: z.object({
+    status: z.enum(["not_started", "available"]),
+    value: z.number().int().min(0).max(100).nullable(),
+    max_value: z.literal(100),
+    recent_changes: z.array(AgentAttributeGrowthSchema),
+    history_truncated: z.boolean(),
+  }).passthrough(),
+}).passthrough();
+
 export const EventConsequencesSchema: z.ZodType<EventConsequences> = z.object({
   event: EventSchema,
   linked_events: z.array(EventSchema),
@@ -200,6 +225,11 @@ export const SectActionResultSchema: z.ZodType<SectActionResult> = z.object({
   event_id: identifier.nullable().optional(),
   target_agent_id: identifier.nullable().optional(),
   acting_agent_id: identifier.nullable().optional(),
+  research_focus: z.enum([
+    "archive_records",
+    "natural_observation",
+    "methods_and_practice",
+  ]).nullable().optional(),
   response_kind: z.string().nullable().optional(),
   consequence: z.string().nullable().optional(),
   what_changed: z.string().nullable().optional(),

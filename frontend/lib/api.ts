@@ -21,6 +21,7 @@ import { getCacheOwner, purgeCacheOnAccountChange } from "./purge-user-cache";
 import { DEFAULT_TERMS, type SectTerms } from "./terms";
 import {
   EventConsequencesSchema,
+  AgentDevelopmentSchema,
   EventSchema,
   HistoricalExpeditionSchema,
   HistoricalSiteSchema,
@@ -33,6 +34,7 @@ import {
 } from "./api-schemas";
 import type {
   Agent,
+  AgentDevelopment,
   AgentMemory,
   Chronicle,
   DailyChronicle,
@@ -49,6 +51,7 @@ import type {
   PublicSectDossier,
   RegionalLandmarkInfluence,
   RelationshipHistoryEntry,
+  ResearchFocus,
   RivalSectRelation,
   SeasonalRealmSnapshot,
   SectActionPreview,
@@ -171,6 +174,24 @@ export async function getAgentMemories(
   const limit = query.limit ?? 50;
   const offset = query.offset ?? 0;
   return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories?limit=${limit}&offset=${offset}`);
+}
+export async function getAgentDevelopment(agentId: string): Promise<AgentDevelopment> {
+  if (demoMode) {
+    return {
+      wisdom: {
+        status: "not_started",
+        value: null,
+        max_value: 100,
+        recent_changes: [],
+        history_truncated: false,
+      },
+    };
+  }
+  return requestValidated(
+    `/api/v1/agents/${encodeURIComponent(agentId)}/development`,
+    AgentDevelopmentSchema,
+    "Character development",
+  );
 }
 export async function getEvents(sectId?: string): Promise<Event[]> {
   const schema = z.array(EventSchema);
@@ -296,7 +317,7 @@ export async function getSectCulture(sectId: string): Promise<SectCulture | null
   }
 }
 
-export async function executeSectAction({ sectId, action, targetAgentId, actingAgentId, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; actingAgentId?: string; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
+export async function executeSectAction({ sectId, action, targetAgentId, actingAgentId, researchFocus, responseKind, idempotencyKey }: { sectId: string; action: string; targetAgentId?: string; actingAgentId?: string; researchFocus?: ResearchFocus; responseKind?: string; idempotencyKey: string }): Promise<SectActionResult> {
   if (demoMode) {
     const cost =
       action === "research" ? 20 :
@@ -306,11 +327,11 @@ export async function executeSectAction({ sectId, action, targetAgentId, actingA
       action === "expedition" ? 15 :
       10;
     const momentumAfter = Math.max(0, 72 - cost);
-    return parseDemo({ sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), acting_agent_id: actingAgentId, consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." }, SectActionResultSchema, "Sect action result");
+    return parseDemo({ sect_id: sectId, player_id: "demo-player", action, cost, momentum_before: 72, momentum_after: momentumAfter, qi_current: 0, momentum_current: momentumAfter, occurred_at: new Date().toISOString(), acting_agent_id: actingAgentId, research_focus: researchFocus, consequence: "The chosen disciple stayed after the others left. The first promise has become part of today's story.", relationship_consequence: "The disciple and elder now carry this moment between them." }, SectActionResultSchema, "Sect action result");
   }
   return requestMutationValidated({
     path: "/api/v1/sect-actions",
-    body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, response_kind: responseKind },
+    body: { sect_id: sectId, action, target_agent_id: targetAgentId, acting_agent_id: actingAgentId, research_focus: researchFocus, response_kind: responseKind },
     idempotencyKey,
   }, SectActionResultSchema, "Sect action result");
 }

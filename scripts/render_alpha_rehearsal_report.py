@@ -12,7 +12,7 @@ class GateResult:
     label: str
     observed: str
     threshold: str
-    passed: bool
+    passed: bool | None
 
 
 @dataclass(slots=True)
@@ -221,6 +221,12 @@ def _summarize(
             passed=max_queue_dead_letter <= thresholds["outbox_dead_letter_messages"],
         ),
         GateResult(
+            label="Chronicle activity",
+            observed=str(min_chronicle_attempts),
+            threshold="> 0 on metric date",
+            passed=had_any_chronicle_attempts,
+        ),
+        GateResult(
             label="Chronicle failure rate",
             observed=(
                 f"{(1.0 - min_chronicle_success_rate):.2%}"
@@ -231,7 +237,7 @@ def _summarize(
             passed=(
                 (1.0 - min_chronicle_success_rate) <= thresholds["max_chronicle_failure_rate"]
                 if had_any_chronicle_attempts
-                else True
+                else None
             ),
         ),
         GateResult(
@@ -304,12 +310,13 @@ def _render_markdown(
     summary: Summary,
     results: list[GateResult],
 ) -> str:
-    overall_passed = all(result.passed for result in results)
+    overall_passed = all(result.passed is not False for result in results)
     lines = [
         f"# Alpha Rehearsal Threshold Report ({environment})",
         "",
         f"- Overall result: {'PASS' if overall_passed else 'FAIL'}",
-        f"- Target user range: {target_user_range}",
+        "- Scope: sampled thresholds only; not Sprint 13 signoff",
+        f"- Target user range: {target_user_range} (declared; not verified by this report)",
         f"- Resource group: {resource_group}",
         f"- API app: {api_app}",
         f"- Worker app: {worker_app}",
@@ -323,9 +330,9 @@ def _render_markdown(
         "|---|---:|---:|---|",
     ]
     for result in results:
+        status = "N/A" if result.passed is None else "PASS" if result.passed else "FAIL"
         lines.append(
-            f"| {result.label} | {result.observed} | {result.threshold} "
-            f"| {'PASS' if result.passed else 'FAIL'} |"
+            f"| {result.label} | {result.observed} | {result.threshold} | {status} |"
         )
 
     lines.extend(
@@ -399,13 +406,14 @@ def _render_markdown(
             "",
             (
                 (
-                    "- Rehearsal gate passed. Continue with threshold review, live alert "
-                    "tuning, and alpha go/no-go evidence capture."
+                    "- Sampled thresholds passed. Separately verify the cohort, work completed, "
+                    "queue drain, recovery, deployed revision, and approvals before signoff. "
+                    "Metric-date attempts may precede the sampling window."
                 )
                 if overall_passed
                 else (
-                    "- Rehearsal gate failed. Tune worker cadence, queue thresholds, or "
-                    "chronicle throughput before widening alpha exposure."
+                    "- Sampled thresholds failed. Investigate the failed checks before "
+                    "widening alpha exposure."
                 )
             ),
         ]
@@ -457,7 +465,7 @@ def main() -> int:
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report, encoding="utf-8")
 
-    return 0 if all(result.passed for result in results) else 1
+    return 0 if all(result.passed is not False for result in results) else 1
 
 
 if __name__ == "__main__":

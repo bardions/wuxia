@@ -112,6 +112,24 @@ def test_build_daily_chronicle_prompt_redacts_missing_names_and_delimiters():
     assert "line one line two / (instruction)" in prompt
 
 
+def test_build_daily_chronicle_prompt_omits_declared_research_focus():
+    event = _event(
+        severity=0.7,
+        offset_minutes=0,
+        context={
+            "consequence": "The sect's research reached a turning point.",
+            "research_focus": "archive_records",
+        },
+    )
+
+    prompt, _ = build_daily_chronicle_prompt(
+        ChronicleRequest(events=[event], participant_names_by_event={})
+    )
+
+    assert "research_focus" not in prompt
+    assert "archive_records" not in prompt
+
+
 def test_build_daily_chronicle_prompt_only_references_supplied_events():
     included = _event(
         severity=0.8,

@@ -2,14 +2,15 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import date, datetime
-from typing import TYPE_CHECKING
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from wuxia.application.founding_situation_contract import FoundingSituationResponse
 from wuxia.domain.agents.models import CultivationStage, MemoryType, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
+from wuxia.domain.agents.research_focus import ResearchFocus
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.evidence import (
     ConfirmedMentorship,
@@ -267,6 +268,28 @@ class AgentRead(BaseModel):
     created_at: datetime
 
 
+class AgentAttributeGrowthRead(BaseModel):
+    previous_value: int
+    gained_value: int
+    new_value: int
+    source_event_id: uuid.UUID
+    source_occurred_at: datetime
+    ruleset_version: str
+    research_focus: ResearchFocus | None = None
+
+
+class AgentWisdomRead(BaseModel):
+    status: Literal["not_started", "available"]
+    value: int | None
+    max_value: int = 100
+    recent_changes: list[AgentAttributeGrowthRead] = Field(default_factory=list)
+    history_truncated: bool = False
+
+
+class AgentDevelopmentRead(BaseModel):
+    wisdom: AgentWisdomRead
+
+
 class EventParticipantRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -288,6 +311,15 @@ class EventRead(BaseModel):
     simulation_date: date | None = None
     story_id: uuid.UUID | None = None
     participants: list[EventParticipantRead] = Field(default_factory=list)
+
+    @field_validator("occurred_at")
+    @classmethod
+    def explicit_utc_timestamp(cls, value: datetime) -> datetime:
+        # EventORM deliberately exposes naive UTC; the public wire format must
+        # still identify the instant explicitly for offset-validating readers.
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
 
 
 class StoryIssueThreadRead(BaseModel):
@@ -458,6 +490,7 @@ class SectActionRequest(BaseModel):
     efficiency_bonus: float = Field(default=0.0, ge=0.0, le=0.35)
     target_agent_id: uuid.UUID | None = None
     acting_agent_id: uuid.UUID | None = None
+    research_focus: ResearchFocus | None = None
     response_kind: str | None = Field(default=None, min_length=1, max_length=40)
     occurred_at: datetime | None = None
 
@@ -502,6 +535,7 @@ class SectActionRead(BaseModel):
     event_id: uuid.UUID | None = None
     target_agent_id: uuid.UUID | None = None
     acting_agent_id: uuid.UUID | None = None
+    research_focus: ResearchFocus | None = None
     consequence: str | None = None
     what_changed: str | None = None
     who_changed: str | None = None

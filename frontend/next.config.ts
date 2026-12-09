@@ -9,6 +9,7 @@ if (process.env.NODE_ENV === "production" && !process.env.FASTAPI_INTERNAL_URL) 
 }
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",
   poweredByHeader: false,
   typedRoutes: true,

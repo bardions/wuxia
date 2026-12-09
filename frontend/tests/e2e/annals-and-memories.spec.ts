@@ -28,6 +28,17 @@ async function base(page: Page, context: BrowserContext) {
   await page.route(`${API}/chronicle**`, (route) => route.fulfill(json([])));
   await page.route(`${API}/relationships/history**`, (route) => route.fulfill(json([])));
   await page.route(`${API}/agents?**`, (route) => route.fulfill(json([agent])));
+  await page.route(`${API}/agents/*/development`, (route) =>
+    route.fulfill(json({
+      wisdom: {
+        status: "not_started",
+        value: null,
+        max_value: 100,
+        recent_changes: [],
+        history_truncated: false,
+      },
+    })),
+  );
   await page.route(`${API}/sects/sect-1/terms`, (route) => route.fulfill(json({}, 503)));
 }
 

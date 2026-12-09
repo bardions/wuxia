@@ -11,7 +11,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import wuxia.infrastructure.database.orm  # noqa: F401
 import wuxia.main as main_module
@@ -19,10 +19,10 @@ from wuxia.api import dependencies
 from wuxia.api.public import _get_player_mutation_replay, _store_player_mutation_response
 from wuxia.application.auth_service import Principal
 from wuxia.core.api_errors import ApiError
+from wuxia.core.config import settings
 from wuxia.domain.agents.models import CultivationStage
 from wuxia.domain.events.models import EventType
 from wuxia.domain.sect.models import SectTier
-from wuxia.infrastructure.database.base import Base
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
@@ -44,16 +44,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest_asyncio.fixture(scope="function")
-async def integration_engine():
-    assert POSTGRES_INTEGRATION_URL is not None
-    engine = create_async_engine(POSTGRES_INTEGRATION_URL, echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    try:
-        yield engine
-    finally:
-        # Other integration tests share this migrated schema; tables are cleaned, never dropped.
-        await engine.dispose()
+async def integration_engine(sprint18_migrated_postgres_engine):
+    yield sprint18_migrated_postgres_engine
 
 
 @pytest_asyncio.fixture
@@ -94,13 +86,88 @@ async def clean_sect_action_tables(session_factory):
         await session.commit()
 
 
+async def _overlapped_sect_action_posts(
+    client, session_factory, monkeypatch, payloads, headers
+):
+    """Require the second real connection to block on the first player's lock."""
+    original_lock = SQLAlchemySectActionIdempotencyRepository.lock_player_scope
+    first_lock_acquired = asyncio.Event()
+    second_lock_started = asyncio.Event()
+    release_first = asyncio.Event()
+    second_backend_pid: int | None = None
+    lock_calls = 0
+
+    async def hold_first_player_lock(repository, *, player_id):
+        nonlocal lock_calls, second_backend_pid
+        lock_calls += 1
+        if lock_calls == 1:
+            await original_lock(repository, player_id=player_id)
+            first_lock_acquired.set()
+            await release_first.wait()
+            return
+        if lock_calls == 2:
+            second_backend_pid = await repository._session.scalar(
+                text("SELECT pg_backend_pid()")
+            )
+            second_lock_started.set()
+        await original_lock(repository, player_id=player_id)
+
+    first_request = None
+    second_request = None
+    with monkeypatch.context() as lock_patch:
+        lock_patch.setattr(
+            SQLAlchemySectActionIdempotencyRepository,
+            "lock_player_scope",
+            hold_first_player_lock,
+        )
+        first_request = asyncio.create_task(
+            client.post("/api/v1/sect-actions", json=payloads[0], headers=headers)
+        )
+        try:
+            await asyncio.wait_for(first_lock_acquired.wait(), timeout=5)
+            second_request = asyncio.create_task(
+                client.post("/api/v1/sect-actions", json=payloads[1], headers=headers)
+            )
+            await asyncio.wait_for(second_lock_started.wait(), timeout=5)
+            assert second_backend_pid is not None
+            async with session_factory() as monitor:
+                blockers = []
+                for _ in range(50):
+                    blockers = await monitor.scalar(
+                        text("SELECT pg_blocking_pids(:pid)"),
+                        {"pid": second_backend_pid},
+                    )
+                    if blockers:
+                        break
+                    await asyncio.sleep(0.02)
+            assert blockers, "the second request was not blocked by the first player lock"
+            release_first.set()
+            return await asyncio.wait_for(
+                asyncio.gather(first_request, second_request), timeout=10
+            )
+        finally:
+            release_first.set()
+            pending_requests = [
+                request
+                for request in (first_request, second_request)
+                if request is not None and not request.done()
+            ]
+            for request in pending_requests:
+                request.cancel()
+            if pending_requests:
+                await asyncio.gather(*pending_requests, return_exceptions=True)
+
+
 @pytest.mark.asyncio
 async def test_sect_action_idempotency_persists_and_replays_with_real_db_session(
     session_factory,
     clean_sect_action_tables,
+    monkeypatch,
 ) -> None:
+    monkeypatch.setattr(settings, "research_focus_enabled", True)
     owner_player_id = uuid.uuid4()
     sect_id = uuid.uuid4()
+    second_sect_id = uuid.uuid4()
     now = datetime.now(UTC)
 
     async with session_factory() as session:
@@ -118,6 +185,21 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
                 id=sect_id,
                 player_id=owner_player_id,
                 name=f"Iron Fist {uuid.uuid4().hex[:6]}",
+                tier=SectTier.MORTAL,
+                qi_current=200.0,
+                qi_lifetime_total=500.0,
+                qi_last_updated=now,
+                created_at=now,
+                momentum_current=80.0,
+                momentum_cap=100.0,
+                momentum_last_updated=now,
+            )
+        )
+        session.add(
+            SectORM(
+                id=second_sect_id,
+                player_id=owner_player_id,
+                name=f"Jade Cloud {uuid.uuid4().hex[:6]}",
                 tier=SectTier.MORTAL,
                 qi_current=200.0,
                 qi_lifetime_total=500.0,
@@ -223,6 +305,146 @@ async def test_sect_action_idempotency_persists_and_replays_with_real_db_session
             event = await session.get(EventORM, uuid.UUID(first_payload["event_id"]))
             assert event is not None
             await session.commit()
+
+        focused_payload = {
+            "sect_id": str(sect_id),
+            "action": "research",
+            "research_focus": "archive_records",
+        }
+        focused_headers = {"Idempotency-Key": "research-focus-persist-001"}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            focused_first, focused_replay = await _overlapped_sect_action_posts(
+                client, session_factory, monkeypatch,
+                (focused_payload, focused_payload), focused_headers,
+            )
+
+        assert focused_first.status_code == 201, focused_first.text
+        assert focused_replay.status_code == 201, focused_replay.text
+        assert focused_replay.json() == focused_first.json()
+        assert focused_first.json()["research_focus"] == "archive_records"
+        assert focused_first.json()["momentum_after"] == (
+            first_payload["momentum_after"] - focused_first.json()["cost"]
+        )
+
+        async with session_factory() as session:
+            focused_rows = (
+                (
+                    await session.execute(
+                        select(SectActionIdempotencyORM).where(
+                            SectActionIdempotencyORM.player_id == owner_player_id,
+                            SectActionIdempotencyORM.idempotency_key
+                            == "research-focus-persist-001",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(focused_rows) == 1
+            focused_row = focused_rows[0]
+            assert focused_row.response_payload["research_focus"] == "archive_records"
+            assert await SQLAlchemySectActionIdempotencyRepository(session).complete_due(
+                now=focused_row.expected_return_at,
+                limit=1,
+            ) == 1
+            focused_event = await session.get(EventORM, focused_row.resolution_event_id)
+            assert focused_event is not None
+            assert focused_event.context["research_focus"] == "archive_records"
+            await session.commit()
+
+        async with session_factory() as session:
+            persisted_sect = await session.get(SectORM, sect_id)
+            assert persisted_sect is not None
+            assert persisted_sect.momentum_current == focused_first.json()["momentum_after"]
+
+        same_sect_headers = {"Idempotency-Key": "same-sect-focus-conflict-001"}
+        same_sect_payloads = (
+            {
+                "sect_id": str(sect_id),
+                "action": "research",
+                "research_focus": "archive_records",
+            },
+            {
+                "sect_id": str(sect_id),
+                "action": "research",
+                "research_focus": "natural_observation",
+            },
+        )
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            same_sect_responses = await _overlapped_sect_action_posts(
+                client, session_factory, monkeypatch, same_sect_payloads, same_sect_headers,
+            )
+
+        assert sorted(response.status_code for response in same_sect_responses) == [201, 409]
+        async with session_factory() as session:
+            same_sect_rows = (
+                (
+                    await session.execute(
+                        select(SectActionIdempotencyORM).where(
+                            SectActionIdempotencyORM.player_id == owner_player_id,
+                            SectActionIdempotencyORM.idempotency_key
+                            == "same-sect-focus-conflict-001",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(same_sect_rows) == 1
+            same_sect = await session.get(SectORM, sect_id)
+            assert same_sect is not None
+            same_sect_after = same_sect.momentum_current
+            assert same_sect_after == (
+                focused_first.json()["momentum_after"]
+                - same_sect_rows[0].response_payload["cost"]
+            )
+
+        cross_sect_headers = {"Idempotency-Key": "cross-sect-replay-001"}
+        cross_sect_payloads = (
+            {
+                "sect_id": str(sect_id),
+                "action": "research",
+                "research_focus": "archive_records",
+            },
+            {
+                "sect_id": str(second_sect_id),
+                "action": "research",
+                "research_focus": "archive_records",
+            },
+        )
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            cross_sect_responses = await _overlapped_sect_action_posts(
+                client, session_factory, monkeypatch, cross_sect_payloads, cross_sect_headers,
+            )
+
+        assert sorted(response.status_code for response in cross_sect_responses) == [201, 409]
+        async with session_factory() as session:
+            cross_sect_rows = (
+                (
+                    await session.execute(
+                        select(SectActionIdempotencyORM).where(
+                            SectActionIdempotencyORM.player_id == owner_player_id,
+                            SectActionIdempotencyORM.idempotency_key
+                            == "cross-sect-replay-001",
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(cross_sect_rows) == 1
+            first_sect = await session.get(SectORM, sect_id)
+            second_sect = await session.get(SectORM, second_sect_id)
+            assert first_sect is not None
+            assert second_sect is not None
+            cross_sect_cost = cross_sect_rows[0].response_payload["cost"]
+            if cross_sect_rows[0].sect_id == sect_id:
+                assert first_sect.momentum_current == same_sect_after - cross_sect_cost
+                assert second_sect.momentum_current == 80
+            else:
+                assert cross_sect_rows[0].sect_id == second_sect_id
+                assert first_sect.momentum_current == same_sect_after
+                assert second_sect.momentum_current == 80 - cross_sect_cost
     finally:
         app.dependency_overrides.clear()
 

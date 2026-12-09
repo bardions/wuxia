@@ -9,6 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from wuxia.api import dependencies
 from wuxia.application.auth_service import Principal
 from wuxia.core.exceptions import RequestIdempotencyConflictError
+from wuxia.domain.agents.research_focus import ResearchFocus
 from wuxia.main import app
 
 
@@ -32,6 +33,7 @@ class _SectActionServiceReplayStub:
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
         acting_agent_id: uuid.UUID | None = None,
+        research_focus: ResearchFocus | None = None,
         response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
@@ -49,6 +51,7 @@ class _SectActionServiceReplayStub:
                 "occurred_at": occurred_at or datetime.now(tz=UTC),
                 "target_agent_id": target_agent_id,
                 "acting_agent_id": acting_agent_id,
+                "research_focus": research_focus.value if research_focus else None,
                 "event_id": uuid.uuid4() if target_agent_id else None,
                 "consequence": "The first promise has been answered." if target_agent_id else None,
             }
@@ -67,6 +70,7 @@ class _SectActionServiceConflictStub:
         efficiency_bonus: float = 0.0,
         target_agent_id: uuid.UUID | None = None,
         acting_agent_id: uuid.UUID | None = None,
+        research_focus: ResearchFocus | None = None,
         response_kind: str | None = None,
         occurred_at: datetime | None = None,
     ) -> dict[str, object]:
@@ -226,12 +230,48 @@ async def test_sect_action_accepts_and_returns_research_actor() -> None:
                     "sect_id": str(sect_id),
                     "action": "research",
                     "acting_agent_id": str(acting_agent_id),
+                    "research_focus": "archive_records",
                 },
                 headers={"Idempotency-Key": "research-actor-123"},
             )
 
         assert response.status_code == 201
         assert response.json()["acting_agent_id"] == str(acting_agent_id)
+        assert response.json()["research_focus"] == "archive_records"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_sect_action_rejects_unknown_research_focus_code() -> None:
+    owner_player_id = uuid.uuid4()
+    sect_id = uuid.uuid4()
+
+    async def _principal_override() -> Principal:
+        return Principal(
+            user_id=uuid.uuid4(),
+            player_id=owner_player_id,
+            session_id=uuid.uuid4(),
+            jti=uuid.uuid4(),
+        )
+
+    app.dependency_overrides[dependencies.get_current_principal] = _principal_override
+    app.dependency_overrides[dependencies.get_auth_service] = _AuthServiceNoop
+    app.dependency_overrides[dependencies.get_sect_action_service] = _SectActionServiceReplayStub
+
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/sect-actions",
+                json={
+                    "sect_id": str(sect_id),
+                    "action": "research",
+                    "research_focus": "unbounded_free_text",
+                },
+                headers={"Idempotency-Key": "research-focus-invalid"},
+            )
+
+        assert response.status_code == 422
     finally:
         app.dependency_overrides.clear()
 
