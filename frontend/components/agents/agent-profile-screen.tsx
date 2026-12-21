@@ -2,16 +2,14 @@
 
 import Link from "next/link";
 import {
-  BookOpen,
   ChevronLeft,
-  ChevronRight,
   CircleHelp,
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { useAgents, useEvents, usePlayer, useRelationshipHistory } from "@/lib/hooks";
-import type { Agent, Event } from "@/lib/types";
+import type { Agent } from "@/lib/types";
 import { AgentMemories } from "@/components/agents/agent-memories";
 import { CharacterDevelopmentPanel } from "@/components/agents/character-development-panel";
 import { AgentEventTimeline, AgentRelationships } from "@/components/agents/agent-history";
@@ -24,11 +22,6 @@ import { formatSimulationDate } from "@/lib/event-chronology";
 const titleCase = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-const formatDate = (value: string) =>
-  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
-    new Date(value)
-  );
-
 function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title: string; icon?: any }) {
   return (
     <div className="mb-4 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
@@ -40,62 +33,6 @@ function SectionHeading({ eyebrow, title, icon: Icon }: { eyebrow: string; title
         </h2>
       </div>
     </div>
-  );
-}
-
-function RecentEventContextPanel({ events }: { events: Event[] }) {
-  const latest = events[0];
-  const consequence = latest?.context?.consequence;
-  const question = latest?.context?.next_question;
-  const scene = latest?.context?.scene;
-  const whatChanged = typeof latest?.context?.what_changed === "string" ? latest.context.what_changed : undefined;
-  const actorReaction = typeof latest?.context?.actor_reaction === "string" ? latest.context.actor_reaction : undefined;
-  const witnessReaction = typeof latest?.context?.witness_reaction === "string" ? latest.context.witness_reaction : undefined;
-  const socialPressure = typeof latest?.context?.social_pressure === "string" ? latest.context.social_pressure : undefined;
-  const futureHook = typeof latest?.context?.future_hook === "string" ? latest.context.future_hook : undefined;
-  return (
-    <section className="border-t border-[var(--border-subtle)] pt-7">
-      <SectionHeading eyebrow="From the event record" title="Recorded Context" icon={BookOpen} />
-      {latest ? (
-        <div className="space-y-4 border-l-2 border-[var(--gold)] pl-4">
-          {typeof scene === "string" && <p className="font-serif text-sm leading-6 text-[var(--text-primary)]">{scene}</p>}
-          {typeof whatChanged === "string" && <p className="text-sm leading-6 text-[var(--text-secondary)]">{whatChanged}</p>}
-          {typeof consequence === "string" && <p className="text-sm leading-6 text-[var(--text-secondary)]">{consequence}</p>}
-          {typeof actorReaction === "string" && (
-            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--jade)]">Actor reaction:</span> {actorReaction}
-            </p>
-          )}
-          {typeof witnessReaction === "string" && (
-            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--gold)]">Witness reaction:</span> {witnessReaction}
-            </p>
-          )}
-          {typeof socialPressure === "string" && (
-            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--gold)]">Social pressure:</span> {socialPressure}
-            </p>
-          )}
-          {typeof futureHook === "string" && (
-            <p className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-              <span className="font-semibold text-[var(--jade)]">Unresolved future pressure:</span> {futureHook}
-            </p>
-          )}
-          {typeof question === "string" && <p className="font-serif text-sm italic leading-6 text-[var(--gold)]">{question}</p>}
-          <div className="pt-2">
-            <Link
-              href={`/story-chains/${latest.id}`}
-              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-[var(--jade)] hover:underline"
-            >
-              <span>Open linked story record</span>
-              <ChevronRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <p className="text-xs text-[var(--text-secondary)] italic">No participant-linked event appears in this recent record.</p>
-      )}
-    </section>
   );
 }
 
@@ -164,7 +101,7 @@ function RecentMomentPanel({ summary }: { summary?: ProfileRecentMomentViewModel
     return (
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
         <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Recent Recorded Moment</p>
-        <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">No participant-linked event in this record</h2>
+        <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">No participant-linked event appears in the available record</h2>
         <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
           This view uses the recent sect event feed and may not include a person&apos;s full history.
         </p>
@@ -172,9 +109,27 @@ function RecentMomentPanel({ summary }: { summary?: ProfileRecentMomentViewModel
     );
   }
 
+  const context = summary.event.context || {};
+  const contextEntries = [
+    ["Scene", context.scene],
+    ["What changed", context.what_changed],
+    ["Recorded consequence", context.consequence],
+    ["Why it matters", summary.whyItMatters],
+    ["Actor reaction", context.actor_reaction],
+    ["Witness reaction", context.witness_reaction],
+    ["Social pressure", context.social_pressure],
+    ["Recorded follow-up", summary.futureHook],
+    ["Unresolved question", summary.nextQuestion],
+  ].filter((entry): entry is [string, string] =>
+    typeof entry[1] === "string" && Boolean(entry[1].trim()),
+  );
+  const visibleContext = contextEntries.filter(([label, value], index, entries) =>
+    value !== summary.headline && entries.findIndex((entry) => entry[1] === value) === index,
+  );
+
   return (
     <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 shadow-sm">
-      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Recent Recorded Moment</p>
+      <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-[var(--gold)]">Latest returned participant record</p>
       <h2 className="mt-2 font-serif text-xl font-bold text-[var(--text-primary)]">
         {titleCase(summary.event.event_type)}
       </h2>
@@ -184,24 +139,25 @@ function RecentMomentPanel({ summary }: { summary?: ProfileRecentMomentViewModel
       <p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">
         {summary.headline || "No additional account is recorded for this event."}
       </p>
-      {summary.whyItMatters && (
-        <p className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-3 text-xs leading-5 text-[var(--text-secondary)]">
-          <span className="font-semibold text-[var(--jade)]">Why it matters:</span> {summary.whyItMatters}
-        </p>
-      )}
-      {summary.futureHook && (
-        <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
-          {summary.futureHook}
-        </p>
-      )}
-      {summary.nextQuestion && (
-        <p className="mt-3 border-l-2 border-[var(--jade)] pl-3 font-serif text-sm italic leading-6 text-[var(--gold)]">
-          {summary.nextQuestion}
-        </p>
+      {visibleContext.length > 0 && (
+        <details className="mt-3 border-t border-[var(--border-subtle)] pt-2">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--jade)]">More from this record</summary>
+          <dl className="space-y-3 pb-2 text-sm leading-6 text-[var(--text-secondary)]">
+            {visibleContext.map(([label, value]) => (
+              <div key={label}>
+                <dt className="font-semibold text-[var(--text-primary)]">{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
       <div className="mt-3 border-t border-[var(--border-subtle)] pt-2">
         <EventSourceLink eventId={summary.event.id}>Open source event</EventSourceLink>
       </div>
+      <p className="mt-2 text-xs text-[var(--text-muted)]">
+        This view uses the recent sect event feed and may not include a person&apos;s full history.
+      </p>
     </section>
   );
 }
@@ -368,15 +324,19 @@ export function AgentProfileScreen({ agentId }: { agentId: string }) {
           </header>
 
           <CharacterVignetteCard agent={agent} />
-          <CharacterDevelopmentPanel agentId={agent.id} />
           {eventsQuery.isPending && !eventsQuery.data && <AsyncStateNotice kind={isOnline ? "loading" : "offline"} message={isOnline ? "Loading recorded deeds…" : "Recorded deeds are not available offline."} />}
           {eventsQuery.isError && <AsyncStateNotice kind={eventsQuery.data !== undefined ? "stale" : isOnline ? "error" : "offline"} message={eventsQuery.data !== undefined ? "Event history could not be refreshed. Available recorded deeds are preserved below." : isOnline ? "Event history could not be loaded." : "Recorded deeds are not available offline."} onRetry={isOnline ? () => void eventsQuery.refetch() : undefined} />}
           {eventsQuery.data !== undefined && !eventsQuery.isPending && (
-            <>
-              <RecentMomentPanel summary={profile.recentMoment} />
-              <RecentEventContextPanel events={events} />
-              <AgentEventTimeline events={events} />
-            </>
+            <RecentMomentPanel summary={profile.recentMoment} />
+          )}
+          {player.data && <CharacterDevelopmentPanel key={`${player.data.id}-${agent.id}`} agentId={agent.id} playerId={player.data.id} />}
+          {eventsQuery.data !== undefined && !eventsQuery.isPending && profile.events.length > 1 && (
+            <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-4">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--text-primary)]">
+                Earlier participant history ({profile.events.length - 1})
+              </summary>
+              <AgentEventTimeline events={profile.events.slice(1)} />
+            </details>
           )}
         </div>
 

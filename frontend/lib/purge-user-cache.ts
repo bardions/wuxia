@@ -1,4 +1,5 @@
 import { clearPendingResearchAttempt } from "./research-action-attempt";
+import { clearPhysicalChallengeAttempt } from "./physical-challenge-attempt";
 
 export const CACHE_OWNER_KEY = "wuxia_cache_owner";
 export const SESSION_DATA_RESET_EVENT = "wuxia:session-data-reset";
@@ -31,6 +32,11 @@ export async function purgeCacheOnAccountChange(playerId: string): Promise<void>
 
 export async function purgeUserDataCache(options: PurgeUserDataOptions = {}): Promise<void> {
   if (typeof window === "undefined") return;
+  try {
+    clearPhysicalChallengeAttempt();
+  } catch (error) {
+    console.warn("Could not clear pending physical challenge state during session reset.", error);
+  }
   if (!clearPendingResearchAttempt()) {
     console.warn("Could not clear pending research retry state during session reset.");
   }

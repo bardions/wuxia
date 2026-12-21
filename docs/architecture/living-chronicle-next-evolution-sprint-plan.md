@@ -3,7 +3,47 @@
 **Date:** 2026-11-04
 **Status:** Proposed execution backlog. The clean-account local walkthrough is complete and the bounded courtyard-response UI is functional. Moderated player acceptance and staging remain outstanding. This document does not claim product acceptance or deployment authorization.
 **Strategy:** [Living Chronicle Next Evolution Implementation Plan](living-chronicle-next-evolution-implementation-plan.md).
-**Immediate commitment recommendation:** Prepare the Phase 1 product review and Sprint 14 locally. The sequencing adjustment below defers staged and participant validation until after implementation sprints. Lineage integrity remains mandatory before any Sprint 10 history exposure; Sprints 4-10 remain conditional backlog, not promised scope.
+**Immediate commitment recommendation:** Continue the approved local implementation work and add the remaining character-status implementation before final acceptance. The sequencing below defers staging and participant validation until implementation and the new UI are complete. Lineage integrity remains mandatory before any Sprint 10 history exposure; Sprints 4-10 remain conditional backlog, not promised scope.
+
+## Latest Execution Decision (2026-12-09)
+
+### Endurance contract resolution (2026-12-30)
+
+The proposed alpha exclusion is withdrawn: no owner-approved scope change
+supersedes the implementation-entry requirement. Sprint 25 remains required
+before final-gate entry; deferral or exclusion alone does not satisfy it.
+
+Sprint 25 now specifies a bounded **sustained route-work** design below:
+an explicitly selected performer completes source-linked work checkpoints,
+and pre-award Endurance increases that task's work budget. Work is measured by
+committed operations, never elapsed time, assignment, attendance, or prose.
+This is a concrete design specification for review before implementation,
+not an approval record, implemented mechanic, balance acceptance, or gate pass.
+Product/Simulation must accept the specified task and rules before runtime
+implementation; do not infer that acceptance from this document.
+
+Only Wisdom, Discovery, Exploration, Perception, Survival, and Strength have
+existing supported slices. Endurance stays absent from runtime and UI until
+its canonical producer, consumer, persistence, and verification are complete.
+All candidate, database, balance, staging, player, and release gates remain.
+
+**UI remediation addition (2026-12-29):** The [frontend design review](../design/frontend-design-review-2026-12-29.md) adds five implementation sprints, **29-33**, without renumbering existing tasks or historical evidence. There are now **34 numbered sprints (0-33)**. Sprint IDs are backlog identifiers, not a mandatory execution order: **Sprint 29 was the next recommended implementation sprint** when this addition was recorded. Sprint 28 retains its final-acceptance ID but executes **after Sprints 29-33 and all other implementation work are complete**. Dispositioning unfinished work does not satisfy that entry gate. The critical readability repairs are not deferred behind unsupported attribute mechanics.
+
+**Remediation order:** 29 accessibility -> 30 truthful progression/state -> 31 mobile action access -> 32 people/consequence hierarchy -> 33 boundary recovery/consistency -> 28 final acceptance. Sprints 24-27 retain their source/consumer prerequisites; local UI repairs do not authorize hazard generation, Survival rules, artifact equipment, new gameplay, or feature enablement. No player study, staging provisioning, or release gate is passed by this addition.
+
+The user deferred all player-experience studies, participant recruitment, player feedback, comprehension/recall measurements, and their protocol decisions until **all implementation sprints and the new UI are complete**. This supersedes earlier scheduling statements, not canonical source, privacy, or acceptance requirements. Deferred work is not passed or waived; do not request further study approvals or recruit participants before that milestone.
+
+**Sprint 23 update (2026-12-29):** Default-off clue and active-hazard detection is locally implemented. The explicit source writer can supply canonical `perception_difficulty`; the explicit `record_site_hazard` command appends active/inactive `unstable_passage` state through the existing event store/outbox for an existing same-sect site. Neither has an automatic caller. New authoring and attempts derive difficulty from validated canonical sources and reject client overrides; only missing/inactive/mismatched rules return `DETECTION_RULE_UNAVAILABLE`. Accepted legacy snapshots still drain under their recorded rules. Corrective head `2026_12_29_0061` extends the source-backed check for typed hazards. Actual isolated PostgreSQL acceptance passed: populated `0056` to `0058`, upgrade through head `0061`, and 30 route/detection tests. Product/balance, staging, player and release gates remain open.
+
+The user also deferred **real staging provisioning, deployment, hosted compatibility/load/recovery/rollback rehearsal, and deployed technical/operational approval until all implementation sprints and the new UI are complete**. Do not request staging target, budget, or provisioning approvals before that milestone. Local engineering checks, static deployment checks, and runbook preparation may continue during implementation; they do not establish staging acceptance. After the milestone, confirm target/cost authority before cloud writes and gather actual deployed evidence. Separate **technical/operational staging approval** from **public/closed-alpha release approval**; public release remains held until the deferred product/player validation is completed and accepted. Neither deferred gate is passed or waived.
+
+The user wants to continue the incomplete character-status work. Character-status scope extends through Sprint 27; UI remediation adds Sprints 29-33 before final acceptance in Sprint 28. The seven proposed attributes are Exploration, Perception, Strength, Endurance, Wisdom, Survival, and Discovery; Luck and Resources remain excluded. Wisdom, Discovery, and Exploration have local backend/read-contract support. Sprint 21 implements Wisdom's bounded research-duration consumer locally behind a default-off setting; normal disabled behavior remains unchanged. Discovery's PostgreSQL, deterministic balance, and attribution gates passed local Sprint 20 acceptance; player/population validation and staging/release acceptance remain deferred and are not passed. Its dossier presentation stays deferred to Sprint 27. Sprint 22's default-off Exploration traversal slice is locally implemented, with initial PostgreSQL acceptance at `0057`; independent follow-up results belong to its verification record. Sprint 23 locally implements default-off source-backed clues and explicit active passage hazards, canonical source difficulty, rostered detector attribution and confirmed-result feedback. Its isolated hazard/API/migration PostgreSQL acceptance passed at `0061`; design/balance/staging/player/release gates remain open. The other three attributes need deterministic outcome producers and consumers, not counters. Planning authorization does not imply balance approval, feature enablement or release acceptance.
+
+**Artifact proposal (2026-12-21):** Defer the personal/sect artifact inventory and equipment pilot from Sprints 20-27 because there is no reachable ownership/custody/equipment-to-action-consumer path. Permanent character development remains separate from any future temporary equipment contribution. Existing expedition artifacts are structured recovery evidence, not an equippable inventory. The Discovery modifier uses committed recovery evidence in profiled expeditions; it does not create artifact ownership or equipment effects. Re-entry requires the explicit origin, ownership, and deterministic action-consumer prerequisites below; tentative effects and numbers are not approved.
+
+Current operational evidence: `bash scripts/check_deploy_hardening.sh` passed; the targeted scheduler/dependency/operational-report unit checks passed **12 tests**. A fresh read-only staging preflight still fails because `wuxia-api-staging` is absent; the inspected `wuxia-staging-rg` resource inventory is empty. No provisioning, database writes, deployment, push, or feature enablement was performed. Billable provisioning requires an authoritative subscription, region, resource scope, budget/cost owner, and explicit permission.
+
+The active committed source is now `2ad65b3ff1400c2363190f53ec2e105599417398` (`sprint 18`). Comparison with reviewed candidate `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0` found only the sprint-plan document and generated frontend build-info differences, not runtime source changes. The prior candidate's verification does not establish a deployed image or staging revision.
 **Sprint 0 execution record:** [Readiness audit and exit decision](living-chronicle-sprint-0-readiness-record.md). Current technical recommendation is `READY WITH NAMED BLOCKERS`; moderated acceptance and staging remain gates. The original rework recommendation is retained as history.
 
 ## Current Assessment Addendum (2026-11-17)
@@ -55,11 +95,39 @@ The findings and the closeout sequence below are readiness work, not permission 
 | 16 | Character development | Deliver one deterministic, evidence-backed Wisdom attribute | B, local implementation | Sprint 15 dossier; explicit assigned-research actor and canonical event provenance | Capped growth, owner-scoped source read, replay-safe worker transaction, PostgreSQL migration/rollback/replay proof; player and release acceptance remain deferred |
 | 17 | Character development | Preserve an explicitly selected research focus as source-linked context for Wisdom | B, proposed local implementation | Sprint 16 lifecycle and owner-scoped read; Product approval of a bounded focus vocabulary | Selected focus survives retries and resolution, matches canonical event provenance, appears in the dossier without changing awards; hosted and player validation remain deferred |
 | 18 | Readiness | Close character-development engineering acceptance gaps | B, in progress | Approved disposable database and isolated real-browser proof | Migration, PostgreSQL matrix, and real response-loss proof pass on one candidate; product and release decisions remain separate |
-| 19 | Readiness | Decide controlled closed-alpha readiness for one candidate | A/B, blocked | Sprint 18 engineering acceptance, candidate authority, environment approval, and product/research decisions | Candidate-bound engineering, operational, player, and explicit release decisions |
+| 19 | Character development | Audit proposed attributes, define source/consumer gates, and implement the bounded Wisdom contract/presentation follow-up | B, review accepted for scoped Wisdom work; expanded-scope approval pending | Sprint 18 Wisdom pilot; repository source audit | Wisdom-only informational status is truthful and source-linked; status/value contracts reject inconsistent data; unsupported proposals stay out of live state |
+| 20 | P0 Discovery | Finish database, balance, and explicit-investigator attribution acceptance | B, local implementation in progress; acceptance open | Sprint 19; approved disposable PostgreSQL target; simulation-domain attribution review | Migration, rollback, replay, concurrency, cap, ownership, and measured effectiveness pass; explicit investigator contract reviewed |
+| 21 | P0 Wisdom | Make research scheduling consume Wisdom with committed timing evidence | A/B, implemented locally and PostgreSQL verified; default-off | Sprint 20 accepted; research-effect and compatibility contract | Bounded, recorded research benefit from pre-award Wisdom without changing legacy growth or focus semantics |
+| 22 | P1 Exploration | Resolve authoritative route traversal and novelty with growth and a useful consumer | A/B, local implementation; `0058` retest pending CI execution | Sprint 21 shared contract; authored route inputs and traversal/consumer rules | Reachable committed traversal, participant/novelty facts, replay-safe growth, measurable route effect |
+| 23 | P1 Perception | Resolve source-backed clues and explicit active passage hazards with canonical difficulty | A/B, default-off local implementation and isolated PostgreSQL acceptance passed; product/balance and rollout approval remain open | Sprint 22 traversal; same-sect source and approved source-authored detection difficulty | Actual detector and detected fact; rejected near-misses; bounded Perception growth; no hazard mitigation |
+| 24 | P2 Survival | Resolve successful hazard response and safe retreat | A/B, local default-off slice; rollout gates open | Explicit canonical hazard difficulty and immutable exposure inputs | Explicit responder, committed success/failure, permanent withdrawal, first-source growth |
+| 25 | P2 Endurance | Resolve measurable sustained effort | Concrete task/consumer contract specified; approval and implementation pending; entry blocker retained | Sprint 22 route model; Product/Simulation acceptance of the sustained-work contract below | Measured performer work, bounded task effect and atomic source-linked growth verified before entry; no empty attribute counter |
+| 26 | P2 Strength | Resolve completed physical challenges | A/B, implemented locally and PostgreSQL verified; default-off | Sprint 21 award contract; weighted-form challenge and bounded force consumer | Explicit performer, measured force, once-per-date attempts, no-charge duplicate lockout, atomic replay-safe growth; rollout gates open |
+| 27 | Character identity/UI | Integrate completed development and effective capabilities in the dossier | A/B, engineering complete and locally verified; rollout gates open | Sprints 20-26 completed or explicitly deferred; stable owner-scoped reads | Permanent growth, source history, and contextual effects distinct; unsupported attributes omitted |
+| 29 | UI P0/P1 accessibility | Make core reading and navigation legible in both themes | A/B, implemented locally; manual screen-reader and actual 200% zoom checks open | Existing tokens/components and measured review evidence; no Sprint 24 dependency | AA contrast, accessible controls/focus, mobile reflow verified locally; preserve visual identity |
+| 30 | UI P1 truth/progression | Make standing, milestones and outcome states authoritative | A/B, implemented locally; PostgreSQL runtime acceptance pending | Stable canonical reads; Sprint 29 for readable presentation | Truthful standing/completion/outcome states; local UI checks pass |
+| 31 | UI P1 mobile action loop | Make the next supported decision obvious and reachable | A, implemented and locally verified; device/player/release acceptance open | Sprints 29-30; existing navigation/action-preview contracts | Decisions/More access, action hierarchy and retry semantics locally verified; Sprint 30 PostgreSQL gate remains open |
+| 32 | UI P1/P2 people and consequences | Surface who changed and why without overwhelming the story | A, implemented and locally verified; player/staging/balance/release acceptance open | Stable owner-scoped person/event/development reads; 29-31; Sprint 27 only for newly integrated attributes | Supported latest deed/change/source, concise hierarchy, no fabricated biographies or unsupported stats |
+| 33 | UI P2/P3 boundary recovery | Close account/export/operator friction and terminology gaps | A/B, implemented and locally verified; candidate, deployment, player and release acceptance open | Sprints 29-32; existing auth/export/route contracts | Honest failure/retry, operator-aware navigation, consistent route/state labels verified locally |
+| 28 | Readiness | Decide controlled closed-alpha readiness for one candidate | A/B, deferred final gate; executed last | All implementation/UI complete, including Sprint 25; candidate/environment authority and product/research decisions | Candidate-bound engineering, operational, player, and explicit release decisions |
+
+### Outcome-First Expansion Decision (2026-12-21)
+
+The primary gap is insufficient structured gameplay resolution, not missing attribute counters. Every activated character attribute must have **a legitimate way to grow, a meaningful deterministic gameplay effect, and an explainable source history**. Wisdom's existing informational slice remains valid compatibility history; Sprint 21 adds its locally verified, default-off research-duration consumer.
+
+This replaces the training-first Sprint 21 and multi-attribute Sprint 22 proposals with one complete outcome-to-growth-to-consumer slice per sprint. The old Sprint 23 UI becomes Sprint 27; the old Sprint 24 final gate becomes Sprint 28. This December 21 decision originally produced 29 numbered sprints, 0-28 inclusive. The December 29 UI remediation addition expands the current backlog to **34 numbered sprints, 0-33 inclusive**, preserving Sprint 28 as the final gate executed after the new work. Historical verification records remain history, not evidence for the expanded scope.
+
+**Minimal shared outcome/award contract:** Reuse the existing event store, outbox, worker transaction, and development ledger. Each owning domain commits a versioned outcome with stable source/outcome identity, subject IDs, explicit participant/contributor roles, qualifying result, and actual consumed deterministic inputs/adjustments. Share only validated award application, caps, identity/duplicate checks, locking, and source-linked reads where real producers need them. Qualification and consumer rules stay attribute-specific; do not build a generic event bus, speculative framework, or six copy-pasted award implementations. Preserve Wisdom's action identity and Discovery's event identity; changes require migration/compatibility proof, never dummy action IDs.
+
+**Effect boundary:** Snapshot effective inputs before applying growth so an outcome cannot benefit from the growth it awards. Permanent development is distinct from contextual capability. Missing facts fail explicitly or leave the operation unavailable. A generic result must not award multiple attributes; each award needs its own qualifying outcome and explicit contributor. Narrative, roster presence, time passing, and client flags never establish qualification.
+
+**Required for every new slice:** Approve the exact growth formula, cap, repeat eligibility, rounding, source identity, and consumer bounds before adding persisted keys. Extend domain/ORM/migration, owner-scoped API, and frontend runtime contracts together for only that supported attribute. Verify consumer effect/no-effect thresholds, positive and rejected outcomes, participant ownership, replay, conflicting duplicates, rollback, and concurrent resolution against PostgreSQL. Record separate Agent, Relationship, Memory, and Event impacts, including justified no-change cases; new outcomes do not automatically create memories or relationships. A skipped database test or synthetic UI fixture cannot establish end-to-end acceptance.
+
+**Future compatibility, not future features:** Record ruleset versions and consumed inputs so later artifact interactions and PvP calculations can use reviewed deterministic contracts. Do not implement equipment, temporary item bonuses, PvP, public character reads, extra currencies, or identity selection here. Culture and AI remain presentation-only. Player studies and staging remain deferred until implementation/UI completion; synthetic local checks are not player acceptance.
 
 ### Sequencing Adjustment (2026-12-02)
 
-At the user's direction, defer Azure provisioning and deployment, hosted staging/recovery/capacity testing, and final player-acceptance testing until after the planned implementation sprints. Sprint 14 preparation and approved character-dossier implementation work may proceed locally; retain Sprint 13 and Sprint 14 acceptance as open final-release gates, not completed sprints. Finish the approved character-development implementation slices before that final gate.
+At the user's direction, defer Azure provisioning and deployment, hosted staging/recovery/capacity testing, and final player-acceptance testing until after all implementation sprints, including the newly planned complete character-status work and its UI. Continue implementation and focused local verification now. Sprint 13 staging and Sprint 14 player acceptance remain open final-release gates; neither is completed or waived.
 
 This adjusts the timing of the earlier staging and moderated-research entry gates for local implementation only; it does not waive final evidence, feature-freeze rules, source and ownership contracts, security, or Product/Narrative decisions about semantics and conditional scope. Sprints 4-10 remain conditional; any implemented but unvalidated feature must remain unexposed until its own product and release gates pass. Do not invent canonical producers or enable a feature merely because its validation is deferred.
 
@@ -848,8 +916,13 @@ The following technical semantics match the implementation and the reported fres
 
 **Goal:** Close the engineering evidence gaps in the Sprint 16 Wisdom pilot and Sprint 17 declared-focus slice, and record separate product and release decisions before making focus available or adding character-progression scope.
 **Priority / value:** A for risk reduction and release clarity; no new player-facing mechanic is proposed.
-**Entry:** Sprint 16 and 17 implementation and candidate-bound engineering verification are complete. Owner candidate freeze/review, Product/Narrative vocabulary decision, real participant evidence, and authorized staging/release decisions remain outstanding; the narrative-budget defect and migration/replay test gaps have been fixed and verified.
-**Status:** Engineering verification passed on local immutable review candidate `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0`. Sprint 18 is not accepted pending owner freeze/review and external Product/Narrative and player decisions. Both research-focus gates remain off.
+**Entry:** Sprint 16 and 17 implementation and candidate-bound engineering verification are complete. The user froze the candidate for technical review and approved all three research-focus labels; an independent technical review found no actionable high-confidence findings. Player feedback, real staging, and deployed technical/operational decisions are deferred until all implementation sprints and the new UI are complete. Local verification may continue.
+**Status (historical candidate):** Engineering was completed on candidate
+`60cd4987aafa7e80f3e9a8ab6852423050b3d9e0`; that candidate predates the current
+worktree and is not the final candidate. The latest execution decision defers
+real staging and player validation until all implementation sprints and the new
+UI are complete. Staging proof, technical/operational approval, and product/
+public-release acceptance remain open. Both research-focus gates remain off.
 
 #### Verified Starting Point (Historical Pre-Implementation Baseline)
 
@@ -934,11 +1007,11 @@ The opt-in launches test-owned API/Next/browser processes and performs the auth 
 
 #### Immutable Local Candidate And Remaining Owner Gates (2026-12-09)
 
-**Candidate:** `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0`, retained by local branch `review/sprint-18-20261209`. It contains the current non-generated source/documentation snapshot, including preceding implementation work: 65 changed paths relative to `a7c10979d8d773b1a04b738f6606147952a2f853`, including required previously untracked files, excluding the generated `frontend/tsconfig.tsbuildinfo` change. An isolated Git index and detached worktree preserved the active branch, index, and unrelated working files. The review worktree is clean after removing only test dependency symlinks. This is a local review candidate, not an approved freeze or release; nothing was pushed. The acceptance evidence below is recorded outside the frozen source commit.
+**Candidate:** `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0`, retained by local branch `review/sprint-18-20261209`. It contains the current non-generated source/documentation snapshot, including preceding implementation work: 65 changed paths relative to `a7c10979d8d773b1a04b738f6606147952a2f853`, including required previously untracked files, excluding the generated `frontend/tsconfig.tsbuildinfo` change. An isolated Git index and detached worktree preserved the active branch, index, and unrelated working files. The review worktree is clean after removing only test dependency symlinks. The user approved this local candidate frozen for technical review; nothing was pushed. It is not a deployment or release approval. The acceptance evidence below is recorded outside the frozen source commit.
 
 **Corrected migration proof:** A fresh test-owned PostgreSQL 16 cluster reached `2026_11_10_0053` from empty. At that revision, the synthetic legacy research action used sect UUID `00000000-0000-0000-0000-000000000001` and the exact original no-focus hash `f830b0ce5583ae75e1797841e3f880e4917aa266fff9eff5642d85544d117e5a`. After upgrading to `2026_12_03_0054`, the same row, full saved receipt, timestamps, and hash survived. Before any truncating fixture, replay through the actual API route returned the saved 201 receipt; one action remained, Momentum stayed 60, and no growth record appeared. No post-upgrade replacement or correction of the seeded row occurred. A repeated head upgrade and API replay passed again. This focused migration check used test-only session/principal overrides; real authentication is exercised separately by the integration/browser suite.
 
-**Candidate-bound verification:** The catalog verified 12 validated development constraints, four indexes, all 15 non-null columns, timestamp defaults, and agent-cascade/source-restrict foreign keys. The migrated PostgreSQL/real-browser matrix passed **17 tests, zero skips**, including focus off/on at 390x844 and 1440x900, committed response loss, identical retry, real worker resolution, and one source/award. The focused backend matrix passed **115 tests**. Ruff passed on all 31 changed Python paths; its only newly found defect was import ordering in migration 0054, fixed without changing DDL or behavior in a successor commit (no amendment). In separate temporary copies of this exact candidate, `npm run typecheck -- --incremental false` and `npm run build:validation` passed independently with `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED=false` and `true`. The private PostgreSQL cluster, test processes, and temporary build copies were stopped/removed, with the private TCP port confirmed unavailable.
+**Candidate-bound verification:** The catalog verified 12 validated development constraints, four indexes, all 15 non-null columns, timestamp defaults, and agent-cascade/source-restrict foreign keys. The migrated PostgreSQL/real-browser matrix passed **17 tests, zero skips**, including focus off/on at 390x844 and 1440x900, committed response loss, identical retry, real worker resolution, and one source/award. The focused backend matrix passed **115 tests**. Ruff passed on all 31 changed Python paths; its only newly found defect was import ordering in migration 0054, fixed without changing DDL or behavior in a successor commit (no amendment). In separate temporary copies of this exact candidate, `npm run typecheck -- --incremental false` and `npm run build:validation` passed independently with `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED=false` and `true`. An independent, read-only code review of the frozen candidate reported no actionable high-confidence findings across the Wisdom service/migration, research-focus validation/idempotency, worker completion, owner-scoped development API/cache headers, frontend retry persistence, and narrative filtering. This is technical review, not Product, Player, Operations, or release acceptance. The private PostgreSQL cluster, test processes, and temporary build copies were stopped/removed, with the private TCP port confirmed unavailable.
 
 **Validation identity:** Python 3.12.3; pytest 9.1.1; SQLAlchemy 2.0.52; asyncpg 0.31.0; Alembic 1.19.1; Node 24.20.0; npm 11.19.0; Next 15.5.25; React 19.2.8; TypeScript 5.9.3. Candidate manifest SHA-256: `pyproject.toml` = `772730820676aa8992e570f7907da7d38550e7b0c8b11a46b6b1c24ec216f4d1`; `frontend/package-lock.json` = `7191b550bdafd58ab22bb05699e05182de081d76b4574ec532599f278e567ba1`. A final content comparison confirmed the changed source files match the candidate; only this external acceptance record and the excluded generated build-info change differ.
 
@@ -946,42 +1019,1323 @@ The opt-in launches test-owned API/Next/browser processes and performs the auth 
 
 | Remaining decision/evidence | Status | Required owner action |
 | --- | --- | --- |
-| Candidate scope and freeze/review | Awaiting owner | Review the identified 65-path local candidate and explicitly approve its scope/freeze. Technical checks alone are not owner approval. |
-| `archive_records` / **Texts and records** | Awaiting Product/Narrative | Approve, reject, or defer the existing label and meaning: player-declared interest in texts/records, not a claim that records were found or research succeeded. |
-| `natural_observation` / **Natural observation** | Awaiting Product/Narrative | Approve, reject, or defer the existing label and meaning: player-declared interest in natural phenomena, not a claim that an observation occurred. |
-| `methods_and_practice` / **Methods and practice** | Awaiting Product/Narrative | Approve, reject, or defer the existing label and meaning: player-declared interest in methods/practice, not a skill, mastery, or training-outcome claim. |
-| Player acceptance | No qualifying results supplied | Select/approve the study protocol and supply genuine anonymized, candidate-bound participant observations and numerator/denominator results; resolve protocol/sample-size conflicts before recruitment. The [existing protocol](people-before-sect-playtest-protocol.md) records no participant results. |
-| Staging execution | Blocked by missing target resources/authority | Confirm the authoritative subscription/resource group and approve exact provisioning/deployment operations and cost ownership, or supply another authorized existing target. Then verify actual API/BFF/worker revisions and run the approved rehearsal. |
-| Release decision | Technical recommendation: **NO-GO** | Obtain independent owner decisions after the missing product/player/operational evidence. This recommendation is not a fabricated owner rejection or approval. |
+| Candidate scope and freeze/review | Technical review complete; final release acceptance pending | The user approved candidate `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0` for technical review. An independent read-only review found no actionable high-confidence findings. This does not constitute final release approval, push, deployment, or flag authorization. |
+| `archive_records` / **Texts and records** | Approved by user (2026-12-09) | User approved this meaning: player-declared interest in texts/records, not a claim that records were found or research succeeded. This vocabulary decision alone does not enable focus or authorize deployment. |
+| `natural_observation` / **Natural observation** | Approved by user (2026-12-09) | User approved this meaning: player-declared interest in observing nature, not a claim that an observation occurred or research succeeded. This vocabulary decision alone does not enable focus or authorize deployment. |
+| `methods_and_practice` / **Methods and practice** | Approved by user (2026-12-09) | User approved this meaning: player-declared interest in methods/practice, not a skill, mastery, training outcome, or gameplay bonus. This vocabulary decision alone does not enable focus or authorize deployment. |
+| Player acceptance | Deferred by user until all implementation sprints and new UI are complete | After that milestone, select the protocol/sample size and collect genuine anonymized, candidate-bound results. This is not a passed gate and does not block current operational preparation. |
+| Staging execution | Deferred by user until all implementation sprints and new UI are complete | After that milestone, confirm the authoritative target and exact provisioning/deployment and cost authority. Then verify actual API/BFF/worker revisions and run the approved rehearsal. Missing resources remain unresolved, not a current implementation blocker. |
+| Release decision | Deployed technical/operational decision deferred; public release held | After the implementation milestone, gather staging and recovery evidence for a separate technical/operational decision. Public/closed-alpha release additionally waits for deferred product/player acceptance. Neither decision is inferred from this work request. |
 
 Focus remains disabled; no vocabulary approval, player outcome, staging success, or release authorization is inferred from the local candidate tests.
 
-**Owner decision attempt:** A structured request presented the exact candidate scope/freeze, each vocabulary decision, genuine player-study evidence, and authoritative staging/provisioning permissions. No human response was available. The safe holding action is to leave focus unavailable, preserve the local candidate for review, and perform no Azure writes or participant recruitment. This operational deferral is not a Product/Narrative approval, rejection, study result, or owner release decision.
+**Owner decision record:** The user approved the candidate's technical-review freeze and all three declared-focus labels, then deferred both player-experience/feedback work and real staging until all implementation sprints and the new UI are complete. The user now wants to work on completing the character-status system first. Current priority is local implementation and verification, not cloud authorization requests or hosted rehearsal. Exact billable provisioning/deployment authority will still be required after that milestone; no feature enablement or public-release permission is inferred.
 
-### Sprint 19: Final Candidate Acceptance and Closed-Alpha Readiness
+### Sprint 19: Audit and Gate Character-Status Scope
+
+**Historical baseline:** Wisdom-only/informational statements in this section describe Sprint 19's accepted scope. Sprint 20 adds Discovery; Sprint 21 adds the default-off Wisdom research-duration consumer. Refer to those later sections for current implementation status.
+
+**Goal:** Audit the seven-attribute proposal, define an implementation-ready contract for supported development, and prevent unsupported attributes from becoming empty bars or decorative progression.
+**Status:** Repository audit and draft contract recorded; the bounded Wisdom-only contract/presentation follow-up is implemented and locally verified (2026-12-21). The user accepted Sprint 19 review for this scoped work (2026-12-21). Product approval of expanded attribute scope is pending. No gameplay rules, persisted database schema, or growth behavior changed; API response validation was tightened without changing valid response shape. Wisdom remains the only supported growth attribute; artifact ownership/effects, staging, and player validation remain future work.
+**Proposed attributes:** Exploration, Perception, Strength, Endurance, Wisdom, Survival, and Discovery. Luck and Resources are explicitly excluded as character attributes. A proposal is not permission to persist, display, or grant an attribute.
+
+The Sprint 19 audit and source tables below describe the baseline before Sprint 20; their Wisdom-only and Discovery-proposed dispositions are superseded by the Sprint 20 implementation record.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S19-01` | Trace each proposed producer to a canonical source, committed qualifying outcome, eligible participant role, stable source identity, and owner-scoped read. | The matrix states who may receive credit, the exact outcome predicate, uniqueness key, current availability, and whether another attribute may be awarded from the same event. No prose, memory, relationship delta, cultivation rank, or submission is proof. |
+| `LC-S19-02` | Resolve gaps where a producer, participant provenance, or consumer does not exist. | Unsupported attributes are explicitly deferred and excluded from live persistence/API/UI; future work is conditional on a separate approved producer-and-consumer contract, not automatically assigned as deliverable scope. |
+| `LC-S19-03` | Define exact growth, attribution, deduplication, and novelty semantics for each supported producer. | Wisdom's existing formula and action identity are documented exactly. No formula is generalized to another attribute without approval and tests. Duplicate delivery cannot award twice; repeatable-content eligibility requires an authoritative producer rule. |
+| `LC-S19-04` | Specify presentation scope and distinct states. | The first status view includes only supported attributes. Wisdom `not_started`, recorded, and capped states are distinct; loading, stale, failed, and offline reads remain distinct. The current API has no per-attribute `unavailable` state: unsupported proposals are omitted, and read failures use the established error/offline states. |
+| `LC-S19-05` | Decide whether each attribute is informational or has a deterministic gameplay consumer; defer milestone/specialization labels absent criteria. | Wisdom is explicitly informational and dossier-only in the current slice, with no simulation effect. Every other attribute needs an approved consumer before live storage/display. No label is inferred from attribute totals, prose, or cultivation rank. |
+| `LC-S19-06` | Audit artifact source, ownership, equipment, action-consumer, and effect contracts using the pilot matrix below. | Identify a reachable canonical origin and a real eligible investigation consumer; otherwise record the missing prerequisites and keep acquisition/effects gated. Treat +2 Discovery and the 10-15% balance target as hypotheses, not approved rules. |
+| `LC-S19-07` | Apply the Wisdom-only presentation contract to the existing dossier without changing response shape or growth behavior. | No visible raw score/delta; recorded, not-started, and capped states are clear; source event remains linked; repeated eligible research is described accurately; unsupported attributes remain absent. Focused browser coverage passes at mobile and desktop sizes. |
+
+#### Repository Source Audit (2026-12-21)
+
+This is an implementation inventory, not semantic approval. A persisted event with a matching name is insufficient unless it records the eligible person, committed outcome, and stable source identity required by the rule.
+
+| Attribute / capability | Verified existing source | Audit conclusion | Sprint implication |
+| --- | --- | --- | --- |
+| Wisdom | Completed assigned research records actor/action, resolution event and evidence; worker awards bounded, diminishing, replay-safe Wisdom in the lifecycle transaction; owner-scoped read exposes recent source-linked growth. | **Implemented, narrow producer.** Research focus is optional context and does not affect the award. | Preserve as compatibility baseline; generalization must not alter existing hashes, awards, or history. |
+| Strength | `TRAIN_DISCIPLE` is an executable action family and event repository has a training-event path. The inspected `create_training_event` call writes a founding-response consequence for a target, not a measured physical-training completion contract. | **No verified Strength growth producer.** Training-shaped naming does not establish a qualifying physical outcome. | Before awards, identify/implement an explicit deterministic training action result and actor provenance; otherwise leave unavailable. |
+| Endurance | No inspected canonical sustained-effort or qualifying journey result feeds character development. | **Not implemented.** | Do not use waiting, elapsed time, routine tick, or narrative text; requires a committed qualifying outcome. |
+| Exploration | Expedition resolver can produce a committed roster-linked result when the site/profile/source/date/ownership guards pass. It is not evidence that an agent traversed an unfamiliar route, and worker resolution is gated by `alpha_history_layer_enabled` (default false). | **No general Exploration growth producer; conditional expedition facts only.** | Define a narrow eligible exploration outcome or keep unavailable. Never award at submission/202 receipt. |
+| Perception | No verified structured observation, clue-detection, or hazard-recognition outcome feeds the agent development ledger. | **Not implemented.** | Requires a deterministic producer with explicit detection result and participant provenance. AI interpretation is not evidence. |
+| Survival | Expeditions persist deterministic outcome facts including injuries, but the inspected contract does not establish a successful mitigation, retreat, or emergency-response producer eligible for Survival growth. | **No verified Survival growth producer.** | Injury or exposure alone must not award. Add only when the simulation commits a qualifying response/outcome. |
+| Discovery | Successful artifact recovery can emit a canonical discovery event with artifact IDs and explicit leader/participant data, subject to the same conditional site-resolution path. Generic discovery events do not prove person-level discovery ability. | **History/evidence exists conditionally; no Discovery attribute or growth rule.** | Define a specific qualifying investigation/recovery event and attribution before granting growth. Do not count generic events or site creation. |
+| Personal/sect artifacts | `SiteArtifactProfile` and `KnowledgeArtifact` are profile/resolver data. Resolved expedition outcomes/discovery events contain recovered IDs/details. | **No independent ArtifactInstance, custody/inventory, equipment slot, or activation model found.** Recovery facts are not ownership records. | Do not expose equip/activate UI until canonical instance creation and same-sect custody are implemented. |
+| Artifact capability effects | Site investigation progress is a site-profile input to expedition preparation power. No archive-analysis action or artifact-derived Discovery contribution to a committed action was found. | **No verified consumer for the proposed Lens or Forgotten Archive effects.** | Do not ship a bonus or “advanced analysis” unlock as prose/UI-only. First define and test a server-authoritative action consumer. |
+
+#### Sprint 19 Attribute Contract
+
+These are proposed semantics, not a claim that seven live stats or their gameplay consumers exist. Wisdom is the only supported attribute and is informational in the current dossier; it has no effect on simulation, action eligibility, costs, or outcomes. The other six are not live fields and must not be rendered as empty bars or zero values. Before any one is enabled, Product and the owning simulation domain must approve both its source/award contract and a useful consumer. A status bar alone is not sufficient justification to activate a new attribute.
+
+| Attribute | Player-facing meaning | Eligible evidence contract | Explicitly not evidence |
+| --- | --- | --- | --- |
+| Exploration | Experience navigating unfamiliar places and completing a qualifying route. | A future canonical route/exploration completion with stable route identity, explicit participating agent, and a committed outcome. Repeated known route must be marked non-novel by authoritative route state before it can grant anything. | Expedition submission, site ownership, revisiting a known route, generated prose. |
+| Perception | Experience noticing a specific relevant clue or hazard. | A future deterministic observation/resolution event with the detected clue/hazard ID, agent participant, and outcome persisted before narrative rendering. | A general observation action without a recorded detection, AI interpretation, or another person's finding. |
+| Strength | Demonstrated physical exertion or training. | A future completed physical-training/challenge result with a selected agent, structured training class, and committed result. | A training-labeled founding response, meditation, research, or action submission alone. |
+| Endurance | Demonstrated ability to sustain effort through a qualifying task. | A future completed sustained task/route whose required effort band and agent participation are explicit canonical outcome facts. | Time passing, idle/offline duration, login streak, or merely being assigned to a long task. |
+| Wisdom | Applied learning from completed research. | Existing qualifying assigned-research lifecycle: resolved action, same-sect explicit actor as canonical event initiator, source event and action identity; award is persisted atomically and replay-safe. | Research focus, unassigned research, submitted/pending action, winning an argument, or generated text. |
+| Survival | Effective response to a concrete danger. | A future committed mitigation, safe retreat, or emergency-response result with the agent and hazard/source event recorded. | Injury, exposure, danger severity, failure, or survival inferred from returning. |
+| Discovery | Recovering or verifying new structured evidence. | A future qualifying investigation/recovery event with a structured recovered/verified evidence ID and explicit contributing agent(s). | Generic discovery event, site creation alone, artifact-shaped prose, or another member's discovery. |
+
+#### Attribute Source and Award Matrix
+
+The six non-Wisdom proposals have no current award path. The matrix defines the minimum fields a future producer must commit before it can be enabled; role names are contract requirements, not claims that current event schemas already provide them. New event-based producers deduplicate per `(agent_id, attribute_key, source_type, source_id, outcome_id)`. A single generic outcome cannot award multiple attributes. Multiple awards from one event require a distinct qualifying outcome ID and explicit eligible participant for each attribute.
+
+| Attribute | Qualifying committed fact and eligible participant | Required source identity | Cross-attribute award rule |
+| --- | --- | --- | --- |
+| Wisdom | Completed assigned-research lifecycle; the action's explicit same-sect actor must match the canonical event initiator. | Existing `(source_action_id, attribute_key)` identity; retain canonical `source_event_id` for audit. | Wisdom award only under the current producer. Another attribute could qualify only from a separately structured outcome and an approved producer. |
+| Exploration | Future successful unfamiliar-route completion; only agents explicitly recorded as route traversers/contributors qualify, not the full expedition roster by default. | Future route-completion `outcome_id` plus the route/source identity. Familiarity/novelty must be authoritative. | Route completion alone cannot also award Discovery; recovery must be a separate qualifying outcome with its own contributors. |
+| Perception | Future structured clue/hazard detection result; only the explicitly recorded detecting agent qualifies. | Future detection `outcome_id` plus detected clue/hazard identity. | A detection is not Discovery; recovered/verified evidence needs a separate outcome and contributor attribution. |
+| Strength | Future completed physical-training/challenge result; only the explicitly recorded trainee/performer qualifies. | Future training-result `outcome_id` plus the training/action identity. | One training result cannot award Endurance as well unless a separate sustained-effort outcome is recorded and independently qualifies. |
+| Endurance | Future completed qualifying sustained-effort result; only agents explicitly recorded as meeting the effort condition qualify. | Future sustained-effort `outcome_id` plus the task/route identity. | Assignment duration or route completion is not a second attribute outcome; a distinct qualifying result is required. |
+| Survival | Future committed successful mitigation, safe retreat, or emergency-response result; only the explicitly recorded responder qualifies. | Future response `outcome_id` plus the hazard/source-event identity. | The danger or injury event alone awards nothing and cannot be reused as a separate attribute outcome. |
+| Discovery | Future completed investigation/recovery with structured verified evidence; only explicit evidence contributors qualify (leader status alone is insufficient). | Future recovery/investigation `outcome_id` plus the recovered/verified evidence identity. | Artifact recovery is not available until its source, ownership, and analysis consumer gates pass; no second attribute without a distinct outcome. |
+
+#### Attribute Consumer and Activation Gate
+
+| Attribute | Current approved consumer | Simulation/gameplay effect | Scope decision |
+| --- | --- | --- | --- |
+| Wisdom | Owner-scoped, source-linked development detail in the existing character dossier. | None. It is an informational record of completed assigned research, not a skill check, action modifier, or reward multiplier. | Supported now; preserve existing growth behavior. |
+| Exploration, Perception, Strength, Endurance, Survival, Discovery | None approved. | None approved. | Deferred proposals. Do not add persisted keys, API values, or live UI bars until a canonical producer and a specific useful consumer are approved together. |
+
+For any future attribute, its consumer contract must name the actual decision or player question it serves, the input state it reads, the deterministic effect (if any), and the no-source/no-effect behavior. If Product chooses informational tracking only, document the player-facing question it answers and explicitly state that it has no simulation effect. If neither a useful informational purpose nor gameplay consumer is defined, do not implement that attribute. No bonus or outcome dependency may be inferred from its name or bar.
+
+#### Participant Attribution and Multi-Outcome Rules
+
+- Every award must reference a committed canonical outcome and the exact eligible participant role recorded for that outcome. Roster membership, target status, event authorship, or being present in a narrative is insufficient unless the producer contract explicitly makes that role eligible.
+- A multi-agent outcome awards only the agents explicitly listed as eligible contributors. It never credits every roster member by default.
+- One event may support multiple attributes only when it contains a distinct, structured qualifying outcome for each attribute and each predicate is independently true. A generic success, shared event ID, or narrative sentence cannot award several attributes.
+- Deduplicate on the stable identity of the qualifying outcome, per credited agent and attribute. For new event-based producers, define `(agent_id, attribute_key, source_type, source_id, outcome_id)` before implementation; retries/replays must preserve that identity. If the event model cannot identify a distinct outcome, it is not eligible.
+- Wisdom retains its existing action identity: one award per `(source_action_id, attribute_key)` for the action's explicit same-sect actor, with the canonical source event retained for audit. Do not migrate or reinterpret existing Wisdom identities.
+- Repeated or familiar content is not novel by default. A producer may grant for repeatable content only when its owning deterministic rules define and persist why the repeated outcome qualifies; otherwise the same canonical content identity cannot grant again.
+
+**Exact existing Wisdom growth rule:** Values are bounded to 0-100, start with no assumed earned baseline (the first qualifying award calculates from current value 0), and use ruleset `wisdom_assigned_research_v1`. For current value `v < 100`, gain is `ceil((100 - v) / 20)`, equivalently `(100 - v + 19) // 20`; at `v = 100`, gain is 0. The award is computed from the locked current projection and recorded atomically with source action/event, before/after values, and ruleset version. The current action ID plus attribute key is the idempotency identity. This diminishing curve does **not** itself prevent a player from repeating eligible research; no generic novelty/farming protection is claimed.
+
+**Future growth rule:** Do not reuse the Wisdom curve by default. Each newly supported attribute must choose and version its exact bounded formula, whether a zero-gain outcome is recorded, stable source/outcome key, eligibility/familiarity rule, and concurrent/replay behavior before its producer is implemented. No decay, passive daily increment, random/luck bonus, culture modifier, or reset on cultivation advancement.
+
+**Identity labels:** Do not ship attribute bands, milestones, or specialization labels in the current Wisdom-only slice. If a future attribute uses qualitative range descriptors, its thresholds and source meaning require separate approval and tests. A specialization additionally needs a separately versioned deterministic evaluator, canonical multi-source criteria, and a supported projection; no attribute-total-only class assignment is in scope.
+
+#### Sprint 19 Artifact Gate Decision
+
+**Decision: DEFER the Archive Keeper's Lens / Forgotten Archive gameplay pilot from Sprints 20-27.** Repository evidence does not establish a normal reachable acquisition origin plus an implemented eligible analysis consumer. Existing `SiteArtifactProfile`/`KnowledgeArtifact` is site resolver input; expedition recovery records IDs/details on the resolved outcome and discovery event only when its guarded, `alpha_history_layer_enabled` path runs. No artifact-instance custody/equipment model or archive-analysis action exists. The existing site investigation progress is a site preparation input, not a sect-owned archive action and not an artifact modifier.
+
+This is a scope gate, not a rejection of the concept. Do not add a generic inventory schema, +2 Discovery, default-off UI, or artifact tables without first scoping a complete source-to-effect vertical slice. Reconsider after an approved canonical site/artifact origin and a concrete, server-authoritative record-analysis action are available. The personal one-slot constraint remains a good future limit; the proposal of two sect slots remains unapproved, and one active sect slot would be a simpler pilot if revisited. Artifact equipment must not alter permanent character growth. Tentative +2 and 10-15% effect targets remain unvalidated and are not implementation constants.
+
+#### Sprint 19 Player-Facing Status Contract
+
+- Show only Wisdom in the current development section. Distinguish a supported producer with no qualifying event (**No recorded development yet**) from a recorded value and from loading, stale, failed, or offline reads. Unsupported proposals are not rendered as rows or empty bars; explain them only in roadmap/product material, not as live character state.
+- Do not expose raw numeric values as the primary display or present the bar as a probability, combat statistic, cultivation meter, or promised action bonus.
+- Explain the latest change as `person + committed activity/outcome + source`; link only canonical IDs returned by the owner-scoped API.
+- Keep personal story, current cultivation stage, relationships, and recent recorded moment ahead of the optional status detail in the existing dossier. No new standalone inventory/dashboard for deferred artifacts.
+- Keep individual character growth, temporary item contribution, sect-wide capabilities, and Momentum separate. Momentum remains the sect's canonical runtime resource; no Resources or Luck character attribute.
+
+#### Sprint 19 Implementation/Acceptance Handoff
+
+1. Sprint 20 completes Discovery's database, balance, and attribution acceptance while preserving Wisdom compatibility.
+2. Sprints 21-26 implement one real outcome/consumer slice at a time under the outcome-first decision, with positive, near-miss, rollback, replay, concurrency, and ownership tests. Missing gates defer the attribute, not its correctness checks.
+3. Sprint 27 renders only supported API-returned development and actual contextual capabilities in the dossier. No empty bars, demo values, inferred bands, or specialization labels.
+4. Do not start Azure staging or player studies; both remain deferred until all implementation sprints and the new UI are complete.
+5. Artifact pilot is outside the committed implementation path pending its own origin-and-consumer design.
+
+**Sprint 19 completion boundary:** repository source audit, Wisdom baseline, proposed attribution rules, consumer gates, artifact go/no-go, and UI truth contract are documented; the existing Wisdom panel's presentation-only follow-up is implemented. This completes the audit/draft and bounded UI work only. Product approval of expanded attribute scope is still pending; neither the seven-attribute set nor its gameplay value is approved, and no new producer, artifact support, player value, or expanded gameplay implementation acceptance is claimed.
+
+**Verification evidence:** read-only code tracing of `domain/momentum/models.py`, `application/backend_services.py`, `application/agent_development_service.py`, `api/schemas.py`, `api/public.py`, `domain/sect/evidence.py`, `domain/expeditions/ruins.py`, `domain/sites/source_predicates.py`, `application/historical_site_projection.py`, `application/expedition_resolution_service.py`, `application/simulation_service.py`, and `application/worker_plane.py`; ORM search found no separate artifact inventory/equipment model. The Wisdom panel follow-up removes visible numeric totals/deltas, preserves canonical source links, clarifies repeat eligibility, and rejects inconsistent status/value pairs. Focused API/schema and dossier browser tests, frontend typecheck, and Ruff passed; the browser view was inspected at 390x844 and 1440x900. No gameplay rules, database schema, or growth behavior changed, and no database or Azure operation was performed.
+
+**Status/value contract follow-up (2026-12-21):** Wisdom `not_started` requires a null value and `available` requires a non-null value. Backend and frontend validation reject mismatched pairs; the panel presents a failed read instead of falsely claiming no development. Valid response shape and growth behavior are unchanged. Focused API tests and dossier browser tests cover both mismatches and valid states.
+
+**Exit:** Contracts are recorded; code implementation must still honor producer/consumer gates. No cloud or player validation is part of this sprint.
+
+### Sprint 20: Verify Discovery Attribution, Database, and Balance
+
+**Goal:** Finish Discovery's PostgreSQL, balance, and contribution-attribution acceptance. Preserve Wisdom's existing data, awards, ownership/privacy, and replay guarantees; its new research consumer belongs to Sprint 21.
+**Depends on:** Sprint 19 review accepted; owner-approved Discovery purpose/consumer, canonical producer and committed outcome, eligible participant role, exact growth rule, and stable source identity.
+**Status:** Local implementation, the owner-approved deterministic Discovery design, and PostgreSQL acceptance are complete on an isolated local target. The explicit player-designated investigator is the contribution contract, and the bounded 1.00-1.05 Discovery effect is accepted for this sprint. This is not empirical population/player-balance evidence; player validation remains deferred. Combat contribution is not used to select Discovery growth recipients. The frontend accepts Discovery but its dossier presentation remains deferred to Sprint 27. This is not seven-attribute completion.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S20-00` | Run the candidate entry gate before code or migration work. Name exactly which additional attribute, if any, is in scope. | Discovery is bounded to successful artifact recovery at a committed expedition site. A player may explicitly designate one roster member as evidence investigator; only that same-sect initiator may receive growth. Combat power and roster presence do not establish investigation. |
+| `LC-S20-01` | Generalize domain validation from Wisdom only for the approved candidate and no broader set. | Domain, ORM constraints, API schemas, and frontend types support exactly Wisdom and Discovery with 0-100 bounds. Unsupported keys reject explicitly; Wisdom formula/ruleset and existing valid response remain unchanged. |
+| `LC-S20-02` | Define persistence and idempotency for the selected producer before changing ORM/migration. | Wisdom retains `(source_action_id, attribute_key)`. Discovery uses the canonical artifact-recovery event ID, with `(agent_id, attribute_key, source_event_id)` uniqueness for event-backed awards. Discovery rows require a null action ID; no dummy action IDs or generic source framework. |
+| `LC-S20-03` | Add a forward-only migration and transaction-safe projection/write path for the approved candidate. | Existing Wisdom state/history is untouched. State and append-only growth record commit atomically with the owning producer; explicit participant/sect checks, row locking, duplicate delivery, retry, rollback, and concurrent same-source attempts have deterministic outcomes. No producer stub or passive award is added if its canonical outcome is not implemented. |
+| `LC-S20-04` | Extend the owner-scoped development API and both runtime contracts. | Response contains only supported attributes; status/value pairs are internally consistent; source links resolve to canonical IDs; owner authorization precedes data exposure; response remains `private, no-store`. Current Wisdom data and provenance remain readable. |
+| `LC-S20-05` | Update frontend types/schema to accept the exact approved response while keeping Sprint 27 presentation scope. | Unknown/unsupported attribute keys or malformed status/value/source payloads fail validation. Do not display a new attribute bar or empty placeholder before its producer is live and Sprint 27 authorizes its presentation. |
+| `LC-S20-06` | Prove compatibility and isolation with focused tests. | Domain/API positive and near-miss tests cover bounds, actor/participant attribution, ownership, status/value invariants, and source identity. PostgreSQL tests cover populated Wisdom migration, rollback, retry/replay, concurrent duplication, and owner isolation. Frontend typecheck and contract/E2E checks pass. |
+| `LC-S20-07` | Keep artifacts outside this sprint under the Sprint 19 gate. | No artifact tables, equip/activation APIs, UI, or stat effects; reconsider only after a separately approved origin/acquisition/custody/consumer design. |
+| `LC-S20-08` | Review recovery attribution separately from combat contribution. | Persist an optional investigator assignment. The server records `recovery_investigation.status=completed` and the recovered artifact IDs only when a selected roster member's expedition successfully recovers artifacts. Growth requires that committed result and matching initiator provenance; assignment alone, failed attempts, and artifactless successes award nothing. Keep legacy v1 provenance readable and never rewrite old attribution. |
+| `LC-S20-09` | Complete the disposable PostgreSQL matrix. | Apply 0056 after 0055 on populated Wisdom state; prove schema/FK parity, transaction rollback, duplicate replay, concurrent same-source and different-source awards, cap, and owner isolation. Record candidate/database revision. An unset URL or skipped test is not a pass; never mutate shared/unapproved targets. |
+| `LC-S20-10` | Measure and approve the Discovery modifier. | Compare designated-investigator values 0/1/50/100, mixed/reordered rosters, both strategies, success/recovery thresholds, and rounding boundaries with identical other inputs. Prove 1.00-1.05 bounds, no effect outside profiled expeditions, and pre-award snapshots. Record actual result changes; formula tests alone do not establish balance approval. |
+
+#### Discovery Vertical Slice and Remaining Gates (2026-12-21)
+
+The selected slice supports only Wisdom and Discovery and reuses the event-backed expedition pipeline; it adds no artifact inventory/equipment model. New Discovery growth is `+1` per successful artifact-recovery event, capped at 100, under `discovery_designated_recovery_v2`; a capped outcome records no zero-gain row. The profiled-expedition effect uses only the explicitly assigned investigator's pre-award Discovery value (`multiplier = 1 + value / 2000`, bounded to 1.00-1.05), and persists the consumed investigator, value, and effect ruleset. The resolver commits a structured `recovery_investigation` completion with the recovered artifact IDs; the award writer and read API require that completed outcome, not the submission assignment alone. Other roster members' scores and combat power do not affect attribution. If no investigator is assigned, the expedition can record artifact recovery, but emits no Discovery growth event. Legacy `discovery_artifact_recovery_v1` records remain readable under their original combat-provenance contract; no historical rows are rewritten.
+
+**Owner decision (2026-12-21):** Treat the selected roster member as the evidence investigator of record; do not claim the simulation independently observes which person physically found or identified the artifact. The server records completion only after a committed successful artifact recovery, binds the evidence to the exact recovered artifact IDs, and requires that investigator to be the same-sect event initiator. Accept the existing capped 1.00-1.05 modifier as the deterministic Sprint 20 candidate. This decision does not claim population balance, player comprehension, or retention evidence.
+
+| Blocker / prerequisite | Disposition | Evidence or exact next requirement |
+| --- | --- | --- |
+| Unsupported attributes/fields were silently accepted by development response validators. | **Fixed.** | Backend and frontend reject unknown fields at development, Wisdom, and growth-record levels. A dossier receiving an unsupported attribute shows the established read error rather than rendering or silently accepting it. |
+| Backend allowed out-of-range Wisdom, a changed/nonpositive cap, and boolean scores. | **Fixed.** | Read schemas enforce integer values in 0-100 and the fixed cap of 100; the frontend retains the same bounds. Consistent `not_started/null`, recorded zero, and capped values remain valid. |
+| Growth records could claim a transition inconsistent with the persisted ledger constraints. | **Fixed.** | Both contracts require a previous value below 100, a positive gain, bounded new value, and `new_value = previous_value + gained_value`; backend also rejects empty ruleset versions. No growth formula, ledger identity, or historical row was changed. |
+| Explicit investigator assignment, resolved outcome, and growth attribution. | **Owner-approved; PostgreSQL matrix passed locally.** | The owner accepts a player-designated roster investigator as the attribution contract; completion is recorded only for committed artifact recovery with matching evidence IDs and same-sect initiator provenance. This is a declared role, not a claim that the simulation independently detects an individual's physical action. The submission persists the optional investigator; the canonical artifact-recovery event carries the completed evidence object. Assignment alone, failure, or no recovered artifact produces no award. Migration 0056 adds the nullable submission input. |
+| Legacy Discovery records and active award/effect rulesets. | **Compatibility and migration/replay proof passed locally.** | New awards use `discovery_designated_recovery_v2` and effects use `discovery_expedition_investigator_v2`; historical v1 rows retain their prior combat-provenance read validation. The migrated PostgreSQL integration matrix and focused compatibility tests passed; no retroactive attribution rewrite is performed. |
+| Combat power as Discovery contribution. | **Removed from new-award attribution and validated locally.** | Combat power remains an input to expedition resolution, not evidence that a character identified/recovered an artifact. PostgreSQL and focused tests cover the explicit investigator provenance, actor role, ownership, replay, and committed event evidence. |
+| Strength, Endurance, Exploration, Perception, Survival sources and consumers. | **Still blocked.** | Existing generic training is not a measured physical result; no sustained-effort completion, unfamiliar-route novelty, explicit clue detection, or successful hazard-response outcome is available. Implement each smallest legitimate gameplay action/outcome first, with participant facts and a specific consumer; do not infer from names, injuries, attendance, or prose. |
+| Discovery gameplay weight/balance evidence. | **Deterministic candidate accepted; empirical balance remains unmeasured.** | The owner accepts the capped 1.00-1.05 modifier for Sprint 20. Tests cover values 0/1/50/100 for both strategies, selected-vs-other roster values and order, both strategy success crossings, and a near-threshold rounding case. Sample threshold cases change effective power 86.4→90.72 (grouped) and 85.785→90.07425 (split), crossing the 90% recovery threshold and changing artifact recovery. These deterministic results do not imply population balance or player acceptance; player studies remain deferred. |
+| Migration compatibility, concurrency, rollback, and PostgreSQL replay proof. | **Passed on isolated local PostgreSQL 16.** | On a fresh temporary database, migration to 0055 was followed by the populated-Wisdom upgrade test to 0056 (1 passed); the remaining historical-site and Discovery integration matrix passed on 0056 (28 passed, none skipped). Coverage includes replay, rollback, cap, owner isolation, exact investigation provenance, and concurrent same- and different-source awards. This is local engineering evidence, not staging or production evidence. Migration 0056 remains additive and nullable. |
+| Artifact origin, custody, equipment, and action consumer are absent. | **Intentionally deferred, not fixed.** | Preserve the Sprint 19 artifact gate. Recovery evidence alone is not inventory or an effect consumer; a separate approved end-to-end slice is required. |
+| `Resources` as a permanent character attribute. | **Not added.** | Repository policy identifies Momentum as the sect's canonical runtime resource; the game-design resource list is sect-level (Momentum, reputation, knowledge, supplies, territory influence). No character-level Resources attribute or source/consumer is defined. Keep it out of the character ledger pending a separate domain decision. |
+| Real staging and player validation. | **Deferred by the existing user decision, not passed.** | These remain final acceptance gates after implementation/UI work. No cloud writes, deployment, feature enablement, or player study was performed. |
+
+**Local verification (2026-12-21):** 82 focused domain/application/API tests pass; Ruff passes; frontend typecheck passes; all five historical-sites Chromium E2E tests pass. An isolated temporary PostgreSQL 16 cluster was bound to loopback and a new `wuxia_sprint20_acceptance` database. Migration to 0055, populated-Wisdom migration to head, and the current-head integration matrix passed (29 total; 0 skipped); the verified head is `2026_12_21_0056`. The database was not shared with or connected to staging/production. The existing deterministic balance matrix and owner decision are recorded above; no population/player study or deployment acceptance is claimed.
+
+**Candidate identity:** The tested code baseline is commit `60e2b5a14d7d98244d28851ee1b332607312e853`, plus the uncommitted `tests/integration/test_historical_sites_postgres.py` patch with SHA-256 `a1167bdb69f96a3747c3576d5e6c1e5f794fee57de18f981e8f549c052209da5`. This identifies the exact code/test candidate used for the local verification above; the sprint-plan documentation edits are excluded from that code/test fingerprint. Database revision: `2026_12_21_0056`.
+
+**Re-entry and sequencing:** Discovery's database, deterministic balance, and attribution gates are closed for local engineering acceptance. Player/population balance and staging/release validation remain deferred and are not passed. Sprint 21 adds Wisdom's research consumer; Sprints 22-26 add the missing outcome slices individually. Discovery is backend-readable now, but keep its new dossier presentation hidden until Sprint 27.
+
+#### Sprint 20 Implementation Sequence
+
+1. **Gate and source boundary:** Keep Discovery limited to committed successful artifact recovery and an explicitly selected, rostered investigator; never award from combat power, submissions, or generic discovery labels.
+2. **Implement and verify the vertical slice:** The domain rule, source facts, event-backed ledger identity, transactional growth, expedition consumer, owner-scoped API, and runtime validation are implemented. Preserve Wisdom unchanged.
+3. **Prove database behavior:** Apply the migration chain through 0055 on a fresh temporary PostgreSQL 16 database; seed Wisdom, upgrade through 0056, then verify Discovery award/replay, rollback, concurrent same-source and distinct-source, cap, and owner-isolation cases. **Complete locally (29 passed, 0 skipped).**
+4. **Review and measure:** The owner-approved contract treats the selected roster member as investigator of record only after committed artifact recovery. The deterministic 1.00-1.05 effectiveness matrix is accepted for this sprint; player/population validation remains deferred and historical awards remain unchanged.
+5. **Continue incrementally:** Add Wisdom's consumer next, then individual outcome slices. Keep dossier bars deferred to Sprint 27; no staging/cloud writes/player study here.
+
+**Exit:** Sprint 20's local engineering and owner-design gates pass on the tested worktree, including the migration and PostgreSQL matrix. This is not staging, production, or player-study acceptance. Other attributes remain unavailable until their own producer, contributor, growth, consumer, and replay tests exist.
+
+### Sprint 21: Make Wisdom Matter in Research Scheduling
+
+**Goal:** Use existing Wisdom to reduce the server-authoritative eligibility duration of a newly scheduled research action, without changing Wisdom progression or inventing research rewards.
+**Priority / status:** P0, implemented locally with isolated PostgreSQL verification; default-off. The user-provided formula and safeguards define the implementation contract. An explicit rollout decision is still required to enable the setting outside local tests; staging/player acceptance is not claimed.
+**Depends on:** Sprint 20 acceptance. Preserve the existing assigned-research lifecycle, source evidence, action idempotency, and worker boundary.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S21-01` | Confirm the existing duration baselines, schedule commit boundary, assigned-actor validation, and effective worker cadence before implementation. | Current baselines are 15 minutes (sect age through day 7), 4 hours (days 8-13), and 12 hours (day 14+). Worker defaults and deployment workflow wiring use a 2-second poll interval; measure actual eligibility-to-completion lag locally and do not equate saved duration with guaranteed wall-clock savings. |
+| `LC-S21-02` | Apply the bounded Wisdom calculation exactly once in the existing research scheduling transaction. | For a valid pre-award Wisdom value `W` in 0-100, calculate `effective_seconds = ceil(base_seconds * (2000 - W) / 2000)` with integer arithmetic. Maximum reduction is 5%. Persist an immutable snapshot/audit object and derive the authoritative `expected_return_at` from the effective duration. |
+| `LC-S21-03` | Carry committed calculation facts through the existing completion worker and canonical event. | The worker uses persisted `expected_return_at`; it never rereads Wisdom or recalculates. Completion, research evidence, and the unchanged Wisdom growth remain atomic. Old actions/events without the new audit object remain readable and keep their original timestamps. |
+| `LC-S21-04` | Expose truthful owner-scoped scheduled/completed feedback and verify compatibility. | Show saved/effective duration and the submitted-time Wisdom input for new schedules; distinguish eligibility from actual worker completion and link completed outcomes to their canonical source. Keep polling after transient status-read failures until a terminal state is received. Test flag-off, missing/zero Wisdom, no assignment, legacy records, ownership, rounding, replay, response loss, transient status-read failure, rollback, and concurrency. Keep the effect default-off and separate from the research-focus flag. |
+
+**Demo / exit:** With the setting enabled in a local test configuration, compare otherwise identical assigned research schedules at Wisdom 0/60/100 and show their persisted eligibility timestamps and source-linked explanations. Prove worker completion cannot occur before the persisted timestamp, retries do not recalculate or add growth, and old schedules remain unchanged. No staging, player validation, or default-on release is implied.
+
+#### Sprint 21 Implementation Plan (2026-12-21)
+
+**Repository-grounded lifecycle:** `SectActionService.execute_action` in [backend_services.py](../../src/wuxia/application/backend_services.py) validates an optional same-sect actor, spends Momentum, computes the era-dependent duration, and persists `expected_return_at` plus the response payload. The current payload is stored in the existing `sect_action_idempotency.response_payload` JSONB column. `SQLAlchemySectActionIdempotencyRepository.complete_due` in [repositories.py](../../src/wuxia/infrastructure/database/repositories.py) selects rows whose persisted `expected_return_at <= now`, creates the scheduled research event and initiator, and records the actual worker `completed_at`. [worker_plane.py](../../src/wuxia/application/worker_plane.py) runs evidence projection and existing Wisdom growth in the same transaction. The completion event's `occurred_at` currently uses the expected-return time while the row's `completed_at` records actual processing time; keep UI wording precise and preserve existing event chronology semantics.
+
+The worker's default poll is 2 seconds (`worker_poll_seconds`); deployment workflow configuration also sets `WORKER_POLL_SECONDS=2`. This is the configured interval, not a completion-time guarantee: backlog and processing latency can add delay. At Wisdom 100, the formula saves 45 seconds from 15-minute research, 12 minutes from 4-hour research, and 36 minutes from 12-hour research (22.5, 360, and 1080 nominal poll intervals respectively). At Wisdom 60, 4-hour research saves 7 minutes 12 seconds and becomes eligible after 3 hours 52 minutes 48 seconds. Validate actual worker lag locally; if cadence/load makes those deltas ineffective, report the measured issue and recommend only the smallest compatible scheduling adjustment.
+
+**Calculation contract:** Read only an authoritative stored Wisdom integer in `0..100`; reject booleans and invalid persisted values. Missing state maps to zero for calculation and is recorded as missing; an existing zero is recorded as zero. For integer `base_seconds > 0`, calculate:
+
+```text
+wisdom_input = recorded_value if state exists else 0
+effective_seconds = (base_seconds * (2000 - wisdom_input) + 1999) // 2000
+saved_seconds = base_seconds - effective_seconds
+```
+
+This is ceiling division to whole seconds; it never grants more than the 5% maximum reduction. Use the existing base durations without floats or a new scale. Bound duration input to the currently supported schedule range (15 minutes through 12 hours), and test minimum, maximum, non-divisible values, and result validity before timestamp addition. Do not add a generic arbitrary-duration API.
+
+**Committed audit object:** For each newly scheduled research action, persist a server-generated `research_timing_effect` object in the existing action response payload, containing:
+
+```json
+{
+  "ruleset_version": "wisdom_research_duration_v1",
+  "effect_enabled": true,
+  "effect_applied": true,
+  "researcher_id": "canonical assigned agent UUID",
+  "wisdom_snapshot": 60,
+  "wisdom_state": "recorded",
+  "base_duration_seconds": 14400,
+  "effective_duration_seconds": 13968,
+  "saved_duration_seconds": 432,
+  "reduction_basis_points": 300
+}
+```
+
+`wisdom_state` distinguishes `recorded` (including recorded zero), `missing` (assigned actor has no state row), and `unassigned`; for missing/unassigned cases the snapshot is null and timing remains baseline. `effect_enabled` snapshots the server setting; `effect_applied` is true only when the setting is enabled and whole-second rounding actually shortens eligibility. When disabled, still record the flag state and applicable snapshot, but set `effect_applied=false`, reduction to zero, and effective duration to base. The basis-point field is the nominal reduction derived from the committed Wisdom value when enabled; saved seconds remain the authoritative realized benefit after rounding. The containing idempotency row is the canonical action identity; do not add a competing action ID or expected timestamp to this object. The existing `expected_return_at` column remains authoritative for eligibility. No client-supplied Wisdom, modifier, or duration is accepted. Copy this immutable object into the canonical completion event context. The existing action `response_payload` and event context are JSONB, so no new table or column is expected; add a forward-only migration only if an implementation test proves the existing structures cannot preserve the required contract. Legacy schedules lacking the object remain on their persisted baseline and remain readable.
+
+**Implementation order:**
+
+1. **Confirm cadence and source behavior (`LC-S21-01`).** Keep the source facts above in tests and implementation notes. Exercise baseline timings, configured polling, due-row backlog behavior, and `expected_return_at` versus actual `completed_at`. Avoid changing polling infrastructure unless measured local evidence shows the effect is not meaningful.
+2. **Add the default-off setting and pure calculation (`LC-S21-02`).** Add a server setting using the existing settings/feature-flag pattern, proposed `WISDOM_RESEARCH_EFFECT_ENABLED=false`. Do not reuse `RESEARCH_FOCUS_ENABLED`, which gates player-declared context only. Add a pure integer-seconds helper and boundary tests; do not alter the existing Wisdom growth formula.
+3. **Snapshot and schedule atomically (`LC-S21-02`).** In the existing action transaction, retain sect ownership and assigned-research validation. For an assigned researcher, lock the actor row and then the Wisdom state row in the same order used by the growth writer, including when the state row is absent; compute from the pre-award snapshot. If unassigned, missing, zero, or disabled, use exact baseline timing. Persist the audit object and derive both the idempotent response payload and `expected_return_at` once. The existing idempotency request hash must remain byte-for-byte compatible: do not include Wisdom, flag state, or calculated duration.
+4. **Carry facts through completion (`LC-S21-03`).** The worker reads due rows only by their already committed `expected_return_at`; it must not recompute the modifier, re-read Wisdom, or apply a second reduction. Copy the persisted audit object into the canonical event. Preserve event/action IDs, initiator provenance, research focus, event/evidence/wisdom-growth transactionality, and old schedule behavior. A flag change after commit affects only new schedules.
+5. **Expose honest owner-scoped feedback (`LC-S21-04`).** Extend the existing action and lifecycle schemas only as needed for the optional audit object. In Daily Decisions distinguish scheduled eligibility from worker-committed completion. Show base duration, Wisdom snapshot/status, benefit, saved time, and effective duration for new records; at Wisdom 60 and 4 hours, show 3%, 7m12s saved, and 3h52m48s effective. Never imply a pending action has completed. For completed results link the canonical event and distinguish persisted eligibility from actual `completed_at`. For legacy records with no audit object, omit modifier claims rather than inventing evidence. Keep owner-scoped `private, no-store` behavior and existing response-loss retry handling; no dossier redesign or offline mutation queue.
+6. **Verify and record (`LC-S21-04`).** Run focused formula, scheduling, worker, API, and frontend tests, followed by migrated disposable PostgreSQL verification. Record exact commands, candidate identity, database revision, pass/skip counts, and remaining gates. No staging, deployment, or player validation is part of this sprint.
+
+**Required acceptance cases:**
+
+- Formula: Wisdom 0/1/50/100, missing state, minimum/maximum supported duration, non-divisible whole-second ceiling, invalid/bool/out-of-range persisted values, unsupported duration rejection, no overflow at the maximum supported duration, and no floating-point arithmetic.
+- Eligibility: non-research actions and unassigned research remain unchanged; whole-second duration addition preserves the original schedule timestamp precision.
+- Scheduling: flag on/off, assigned/unassigned research, invalid and foreign-sect actors, same-transaction Wisdom snapshot, concurrent growth/scheduling, duplicate key, and no additional Momentum spend.
+- Completion: persisted deadline blocks early processing; later flag or Wisdom changes do not recalculate; exact committed facts reach the canonical event; duplicate worker delivery/replay cannot add time reductions, events, or growth.
+- Compatibility: exact legacy request hashes, committed same-key replay after flag changes, response loss/retry, existing scheduled rows without audit fields, unchanged research focus, Wisdom growth/source history, and Discovery behavior.
+- Database: atomic Momentum/action/audit/eligibility persistence, rollback, row-lock/concurrency ordering, migration/schema compatibility, owner isolation, and concurrent same-key submission using an explicitly disposable migrated PostgreSQL target.
+- Frontend/API: scheduled versus completed states, correct integer duration formatting, absent/legacy/disabled audit behavior, malformed audit rejection, source links, private/no-store response, and no invented Knowledge/clue/research-achievement reward.
+- Cadence: with a controlled clock, test just-before, at, and after the committed eligibility timestamp; compare actual `completed_at - expected_return_at` with the configured 2-second polling interval and report any local backlog separately.
+
+**Completion boundary and report:** Mark only what evidence proves: `IMPLEMENTED LOCALLY`, `DATABASE VERIFIED`, `STAGING VERIFIED`, and `PLAYER VALIDATED` are separate states. Local acceptance requires higher Wisdom to move server eligibility earlier, capped at 5%; immutable pre-award facts; no change to growth, Momentum, ownership, replay, or historical records; truthful source-linked feedback; and passing targeted tests plus disposable PostgreSQL verification. Report lifecycle findings, formula/rounding, worker cadence, changed files, persistence/API/frontend changes, Wisdom regression, replay/concurrency, database status, candidate/database revision, and remaining gates. Staging/player validation and Sprint 27 dossier work remain deferred and not passed.
+
+#### Sprint 21 Implementation/Acceptance Handoff (2026-12-21)
+
+**Disposition:** `IMPLEMENTED LOCALLY` and `DATABASE VERIFIED`. `WISDOM_RESEARCH_EFFECT_ENABLED` remains false by default. `STAGING VERIFIED` and `PLAYER VALIDATED` are not passed.
+
+- The pure integer timing rule lives in [research_timing.py](../../src/wuxia/domain/agents/research_timing.py). Scheduling snapshots owned actor/state under transactional locks; worker completion validates and copies the immutable audit without recalculation. Strict action/lifecycle response contracts expose the evidence, enforce actor/deadline consistency, and retain private/no-store behavior. Wisdom growth, Momentum cost, Discovery, legacy action hashes, and historical records remain compatible.
+- Daily Decisions renders recorded/missing Wisdom and base/effective/saved duration from server evidence only. Pending schedules are not outcomes; completed receipts link their canonical source and show actual worker completion separately. Legacy records omit unsupported benefit claims.
+- Persistence reuses the existing action JSONB payload, event context, and eligibility column. No migration or new table was required.
+- Backend verification: **189 tests passed** across character development, Momentum, founding-choice scheduling, scheduled evidence, research focus, development writer, worker, action API, development API, and tenant-isolation tests. Focused Ruff and `git diff --check` passed.
+- Frontend verification: `cd frontend && npm run typecheck` passed. `PLAYWRIGHT_PORT=13521 npx playwright test tests/e2e/smoke.spec.ts --project=chromium --workers=1 --grep 'research timing contract|research actor selection'` passed **6 tests**, and the same selector with `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED=true` passed **6 tests**. Cases cover malformed contracts, scheduled/completed/disabled/missing/legacy feedback, same-key response-loss retries, canonical links, and mobile/desktop viewports. Mocked browser proof is not live transport-loss proof.
+- PostgreSQL verification: a fresh isolated loopback PG16.16 database migrated from empty to `2026_12_21_0056`. **27 tests passed, 0 skipped**: timing/deadline/replay (16), malformed audit rollback (3), concurrent state writers including absent state (2), transactional growth/rollback (1), ownership/cap (1), and existing action-idempotency matrix (4). The temporary cluster was stopped and removed; no shared service, staging, or production database was mutated.
+
+**Controlled-clock cadence evidence:** At Wisdom 100, 900/14400/43200-second baselines became 855/13680/41040 seconds (45/720/2160 seconds saved). Each case refused completion one microsecond before eligibility and persisted completion at eligibility or two seconds afterward. This proves persisted deadline behavior and controlled 0/2-second processing lag, not autonomous polling or load performance. No infrastructure/cadence change was made.
+
+**PostgreSQL reproduction selectors:** After explicit disposable-target approval, matching database URLs, expected database/schema checks, and migration to the required revision, run:
+
+```bash
+.venv/bin/pytest \
+  tests/integration/test_auth_abuse_postgres.py::test_research_timing_committed_api_replay_and_controlled_worker_deadline \
+  tests/integration/test_auth_abuse_postgres.py::test_audited_research_completion_rejects_corruption_atomically \
+  tests/integration/test_auth_abuse_postgres.py::test_research_snapshot_serializes_concurrent_state_writer \
+  tests/integration/test_auth_abuse_postgres.py::test_assigned_research_growth_is_transactional_replay_safe_and_owner_scoped \
+  tests/integration/test_auth_abuse_postgres.py::test_research_wisdom_rejects_foreign_actor_and_skips_unassigned_or_capped_growth \
+  tests/integration/test_sect_action_idempotency_postgres.py -q
+```
+
+**Candidate identity:** Base commit `60e2b5a14d7d98244d28851ee1b332607312e853` plus the tracked source/test/frontend/guidance worktree patch, SHA-256 `c12308f52e45dfc4b8b42e1adc9ddb828d6c406741465a3db205515fd4c30225` (generated with `git diff --binary -- src tests frontend .github`), and the added `src/wuxia/domain/agents/research_timing.py`, SHA-256 `3cd4969266d9eff5dc935beba909af4ea2a1188e883bd70e43591bc565d20386`. Documentation edits are excluded from this code/test fingerprint. Database revision: `2026_12_21_0056`. No commit, push, deployment, or feature enablement was performed.
+
+**Remaining gates:** An actual transport-response-loss injection with the new timing effect and autonomous worker load/cadence measurements are not claimed; committed same-key receipt replay and mocked browser response-loss recovery are verified. Rollout/default-on approval, staging, and player/population validation remain separate deferred acceptance work. Sprint 27 still owns the dossier integration.
+
+### Sprint 22: Authoritative Route Traversal and Exploration
+
+**Goal:** Build the first new complete attribute slice around a reachable traversal of an authored route, not expedition attendance.
+**Priority / status:** P1, `IMPLEMENTED LOCALLY` behind default-off route flags. Initial PostgreSQL acceptance passed at `0057`; the `0058` foreign-source regression retest is pending. Focused backend, frontend typecheck, and browser checks pass. Staging, player validation, balance/feature enablement, and release gates remain deferred and not passed.
+**Depends on:** Sprint 21 shared contract; approved route inputs, per-agent familiarity scope, traversal result, growth rule, and consumer.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S22-01` | Extend the owning journey/expedition flow with stable authored routes and familiarity. | Persist route identity, traversability, explicit selected participants, and access/ownership rules. Novelty comes from committed per-agent familiarity, never a client boolean, prose, or site creation. No automatic historical-site creation. |
+| `LC-S22-02` | Add reachable submission-to-worker traversal resolution. | Committed completion records route/outcome IDs, actual traversers, verified novelty, inputs, and result. Failed/pending/blocked traversals do not establish completion/familiarity. Outcome, familiarity, outbox, and growth share a transaction. |
+| `LC-S22-03` | Connect Exploration growth and one bounded route consumer. | Approve concrete route effectiveness or cost behavior and record pre-award inputs/actual results. Only novel qualifying traversers gain; known routes may consume capability without novelty growth. Stable identity/locking prevents repeated or concurrent novelty awards. |
+| `LC-S22-04` | Extend exact ledger/read contracts and existing route/result feedback. | Owner sees route, qualifying novelty, source, and actual effect. Test first/repeat/mixed-familiarity rosters, foreign actors, failed/pending results, concurrent first visits, cap, rollback, and replay. No map framework or unsupported dossier bars. |
+
+**Demo / exit:** Complete a new route, inspect attributed growth and effect, revisit without novelty growth, and retry safely. The producer is reachable gameplay, not a test-only event writer.
+
+#### Sprint 22 Implementation Plan (2026-12-21)
+
+**Scope:** Deliver one authored route through the existing owner-selected expedition journey: route read/selection -> durable submission -> worker traversal -> canonical traversal result -> per-agent familiarity and Exploration growth -> owner-scoped feedback. Preserve existing expeditions without route data. Do not implement a map framework, automatic site creation, artifact equipment, Perception detection, Survival responses, Strength combat, or Sprint 27 dossier bars.
+
+**Implementation anchors at Sprint 22 start:** [ExpeditionSubmissionORM](../../src/wuxia/infrastructure/database/orm/expedition_submissions.py) persisted the selected leader/roster, player-scoped idempotency key/hash, and pending/resolved expedition receipt, but had no route identity, traversal lifecycle, or per-agent familiarity. [ExpeditionResolutionService](../../src/wuxia/application/expedition_resolution_service.py) claims pending submissions with `FOR UPDATE SKIP LOCKED` and requires persisted site/profile/participant facts before materializing outcomes. Traversal is integrated into the existing worker journey without treating the ruin resolver's result as route completion. At the start of Sprint 22, [character_development.py](../../src/wuxia/domain/agents/character_development.py) and [agent_development.py](../../src/wuxia/infrastructure/database/orm/agent_development.py) supported Wisdom and Discovery only; the growth-source check excluded Exploration. The migration baseline was `2026_12_21_0056`; Sprint 22 adds forward-only migrations `2026_12_21_0057` and `2026_12_22_0058`.
+
+**Design gate before implementation (`LC-S22-01`):**
+
+- Approve one persistent, authored route linked to an existing eligible site, with stable identity, versioned inputs, positive base traversal duration, explicit traversability, and an authorized authoring/provisioning path. The route is not a historical-site producer. Missing/unsupported route facts leave traversal unavailable; do not infer terrain or access from names/prose.
+- Novelty is scoped to `(agent_id, route_id)`, across submissions, not to roster, request, expedition, or profile version. Cosmetic route revisions never reset familiarity. Define access at submission and completion, roster eligibility, and how an unavailable route blocks rather than succeeds.
+- **Implemented numerical pilot, not balance/release approval:** At the user's direction to implement this plan, the proposed rule was used behind default-off flags: Exploration is an integer in `0..100`; one first successful traversal of a route grants `+1`, capped at 100. Pre-award Exploration reduces each traverser's eligibility duration by at most 5%, using `(base_seconds * (2000 - exploration) + 1999) // 2000`. Missing state means zero with explicit missing provenance. For grouped traversal, eligibility is the maximum of participants' effective durations; the server persists each input and the group-duration saving. High Exploration on a non-limiting participant is not presented as shortening the group schedule. Known routes may use the consumer but grant no novelty growth.
+- These values remain a pilot, not inherited balance approval from Wisdom or Discovery. Keep the rollout disabled until the separate product/release decision; if a different consumer is selected, revise the rule and acceptance matrix rather than adding another consumer.
+- A successful traversal and later ruin investigation are separate outcomes. A failed investigation does not erase an already committed traversal, but an expedition receipt, pending traversal, blocked route, or failed traversal never establishes familiarity. Do not award Exploration for attendance, arrival labels, combat, artifact recovery, or an entire roster without explicit actual-traverser provenance.
+
+**Implementation sequence:**
+
+1. **Persist route and source identities (`LC-S22-01`).** Add the smallest route/profile and familiarity persistence needed, plus optional route selection and a traversal lifecycle on the existing expedition submission. Keep stable route IDs separate from profile versions. Snapshot the accepted route inputs, explicit traversers, pre-award capability, ruleset version, and eligibility deadline at the scheduling boundary. Extend player-scoped request hashing only for route-bearing requests; preserve old hashes and exact committed retries. Do not backfill legacy submissions as successful traversals.
+2. **Build the deterministic resolver (`LC-S22-02`).** Validate authored route/access and explicit same-sect participants; calculate the approved duration once and persist it. The worker never recalculates a committed deadline or capability snapshot. Before eligibility, leave the traversal pending. At the boundary, revalidate required ownership/access, then record success/failure/blockers with a stable canonical event identity, actual traversers, route/profile references, expected eligibility and actual completion time. Do not resolve the containing expedition solely because traversal completed.
+3. **Commit familiarity and growth atomically (`LC-S22-03`).** On successful traversal only, claim first familiarity per agent/route, record its source event, and award qualifying Exploration with pre/post values and the approved ruleset. Serialize participant/state updates in stable agent-ID order and enforce a database uniqueness boundary on familiarity: two concurrent first visits may both complete but only one establishes novelty/growth for the same person/route. Preserve a familiarity record even at cap, where no positive growth row is created. Outcome, familiarity, positive growth, and outbox must commit or roll back together.
+4. **Extend exact contracts (`LC-S22-04`).** Add Exploration to domain validation, ORM and forward-only migration checks, event provenance validation, and the owner-scoped development read. Extend the growth-source constraint deliberately for event-backed Exploration without weakening Wisdom action-source or Discovery event-source checks. Preserve the existing event-based replay index and add any route-specific uniqueness needed; verify both migrated schema and ORM parity. Older records remain readable; no arbitrary attribute keys or generic event labels qualify.
+5. **Expose the reachable player flow (`LC-S22-04`).** Extend the existing expedition API, BFF schemas/hooks and result screen with eligible authored route selection and explicit selected participants. Show submitted/pending, blocked/failed, and canonically completed traversal separately from the ruin investigation outcome. Feedback lists actual traversers, first/known familiarity, pre-award input, realized duration effect, and canonical source IDs. Keep private route/familiarity/status reads online-only and uncached; offline mode remains read-only. Do not derive novelty, durations, or growth in React.
+6. **Prove compatibility and close locally.** Use a separate default-off traversal rollout switch, compatible with the existing history gate. Disabling new route submissions must not prevent exact committed retries or draining already accepted traversals. Run the focused matrix below; keep Wisdom, Discovery, legacy expeditions, and historical-site provenance unchanged. Update owning API/architecture documentation and frontend/ops agent/skill guidance with the implemented contracts.
+
+**Focused verification matrix:**
+
+| Boundary | Required proof |
+| --- | --- |
+| Pure rules | Approved min/max and non-divisible durations; Exploration 0/60/100; missing/invalid values; actual group-saving versus per-person nominal saving; cap |
+| Attribution | First route, repeat route, different route, mixed familiar/novel roster, excluded/non-traversing member, foreign actor; route version changes do not reset novelty |
+| Lifecycle | Reachable authenticated submission -> normal worker path -> canonical traversal event; no early completion; blocked/failed/pending traversal grants nothing; traversal success is distinct from expedition investigation success |
+| PostgreSQL | Upgrade from 0056 preserving Wisdom/Discovery; ORM/check/index parity; concurrent first visits and overlapping rosters; event/outbox/familiarity/growth rollback; replay and one-award uniqueness |
+| Transport and UI | Lost submission response with exact retry; initial status-read failure then completion; truthful pending/blocked/completed feedback; owner isolation; no private offline cache or mutation queue |
+| Rollback compatibility | Flag-off baseline unchanged; legacy submissions/hash replay unchanged; accepted route submissions drain without recomputation after new submissions are disabled |
+
+Use `.venv/bin/pytest` for focused domain/application/API tests and an explicitly approved isolated disposable PostgreSQL database for destructive integration verification. Run frontend typecheck and the route-selection/result browser slice. Do not use shared database writes or claim an intercepted browser response proves the real worker path.
+
+**Local implementation evidence (2026-12-22):** Focused backend API/domain and worker-plane tests passed together (**107 passed**), including route-drain coverage for both history-enabled and history-disabled cycles; Ruff passed on the database fixes and tests. Frontend typecheck passed previously. Default-off API-contract/historical-site browser selection passed (**8 passed, 1 route test skipped**); the opt-in route traversal browser test passed (**1 passed**) and checked pending-to-completed feedback plus offline hiding at mobile/desktop widths. The latest migration head is `2026_12_22_0058`; its PostgreSQL acceptance remains pending.
+
+**PostgreSQL acceptance closeout (2026-12-22):** At the user's direction, a fresh isolated loopback PostgreSQL 16.16 cluster was created; no existing/shared service or staging database was used. It migrated from empty to `2026_12_21_0056`, then the populated-upgrade test migrated to `2026_12_21_0057` and preserved Wisdom/Discovery state and the existing Discovery ledger exactly. **13 tests passed, 0 skipped**: populated upgrade (1), first/repeat traversal (1), cap and just-before/at-deadline (2), blocked route/foreign roster with no award (2), failure after outbox enqueue with atomic rollback and single retry/replay (1), migrated schema/default/index/constraint-name parity (1), migrated duration and receipt-shape checks (2), authenticated submission and exact receipt replay through the normal worker with new submissions/history projections disabled (1), and concurrent first/overlapping-roster visits with one award per agent (2).
+
+The live checks exposed and fixed an unbalanced traversal-shape constraint in migration/ORM, growth insertion preceding its required event row, and the missing canonical site-source causation link. The owning ORM also now preserves migrated defaults and foreign-key names. The worker-path case verifies the immutable eligibility snapshot and a canonical event/outbox, while the enclosing expedition remains independently pending. This is controlled-clock local persistence/ASGI evidence, not autonomous polling/load proof or actual socket-response-loss injection. The isolated clusters were stopped and removed. Product balance/rollout approval, staging, player validation, and release readiness are not claimed; both route flags remain default-off.
+
+**Shared-site route finding follow-up (2026-12-22):** Route listing, creation, and route-bearing expedition submission now require the canonical site source to belong to the requesting sect. Regional/world visibility alone no longer permits a cross-sect causal parent; the API returns `CROSS_SECT_ROUTE_PROVENANCE_UNSUPPORTED` while preserving site visibility for non-route use. Migration `2026_12_22_0058` permits a durable terminal blocked receipt without a traversal event when no same-sect canonical date/source exists; the worker does not infer a date or enter retry/dead-letter cycling. Existing rows already in dead-letter state remain subject to explicit operational repair/replay. Added `test_authored_route_regional_foreign_source_is_rejected_and_blocked` to the PostgreSQL suite, covering API rejection and that defensive worker path, plus a focused API rejection test. Focused API/domain/worker tests pass (**35 passed**), Ruff and frontend typecheck pass, and the opt-in Playwright route/shared-site regression passes (**1 passed**); offline migration SQL rendering succeeds. PostgreSQL was not configured in this environment, so the new integration test was skipped; the earlier 13-test PostgreSQL result predates this guard and does not verify it.
+
+**Reproduction on explicitly approved disposable targets:** First migrate a fresh target to `2026_12_21_0056` and run `.venv/bin/pytest tests/integration/test_historical_sites_postgres.py::test_sprint22_migration_preserves_populated_development -q`; that test upgrades through `0057` to `0058`. Then run `.venv/bin/pytest tests/integration/test_historical_sites_postgres.py -k authored_route -q`. Both stages require matching `DATABASE_URL`/`POSTGRES_INTEGRATION_URL`, the expected database/schema variables, and `POSTGRES_INTEGRATION_DESTRUCTIVE_APPROVAL=approved`. Do not run the complete historical-sites file in this target: older fixtures require earlier revisions and some legacy fixtures rebuild tables.
+
+**Local exit / handoff:** All four task IDs require the approved rule, a reachable route source and API-to-worker producer, canonical source-linked traversal, exactly-once per-agent familiarity/growth, one demonstrable bounded consumer, compatible reads/UI, and the focused matrix. Report actual commands/results and unresolved blockers; a proposal or test-only route writer is not completion. Sprint 23 may then extend the committed traversal with authored detection facts. Player studies, real staging provisioning/deployment/load rehearsal, feature enablement and release acceptance remain deferred, not passed.
+
+### Sprint 23: Source-Backed Clue/Hazard Detection and Perception
+
+**Goal:** Resolve a source-backed site-origin clue or explicitly active passage hazard in route traversal and attribute it to the actual detector, only with canonical source-authored difficulty. Detection never implies mitigation.
+**Priority / status:** P1, locally implemented default-off explicit producer, source validation, API, worker and UI. Valid canonical difficulty enables reachable authoring/attempts; missing/inactive/mismatched sources fail closed. Existing accepted snapshots still drain without recomputing rules. No automatic hazard producer caller exists. Isolated PostgreSQL hazard/API/migration acceptance passed; product/balance and staging/player/release gates remain open.
+**Depends on:** Sprint 22 flow; exact same-sect canonical site-origin facts; an approved server-authored detection difficulty and growth rule.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S23-01` | Define authoritative clue inputs and resolution. | A same-sect canonical site-origin fact and its source-authored approved difficulty supply the clue and deterministic detectability. Client thresholds, prose, and hazard inference are rejected. Record detector, subject/outcome identity, confirmed/missed status, and inputs. |
+| `LC-S23-02` | Consume Perception and award qualified growth. | Pre-award capability changes an approved bounded detection threshold/output. Only confirmed eligible detections award under the approved repeat rule; misses and another agent's detection grant nothing. Detection does not imply Discovery recovery. |
+| `LC-S23-03` | Commit outcome/outbox/growth and authorized feedback atomically. | Existing result surfaces distinguish confirmed fact, missed/unknown state, detector, and actual effect. Undetected private facts do not leak in previews, errors, or offline caches. |
+| `LC-S23-04` | Verify deterministic and privacy behavior. | Positive/near-miss, threshold, duplicate detection, competing detectors, foreign actor, rollback, concurrent/replay PostgreSQL cases pass. AI/narrative never selects facts or detectors. |
+
+**Demo / exit:** Invoke the explicit canonical source command with structured difficulty, author a route using only `detection_kind`, select a rostered investigator, and inspect committed detector/outcome. Compare clue/hazard positive and near-miss outcomes, then inactive/mismatched rejection and exact replay. Keep default-off and do not claim database or release acceptance from unit/browser results.
+
+#### Sprint 23 Implementation Plan (2026-12-22)
+
+**Scope:** Add one structured detection outcome to the existing route traversal/investigation flow, connect pre-award Perception to a bounded deterministic effect, and attribute any growth to the committed detector and detection fact. Do not add a general perception score, hazard response/mitigation (Sprint 24), Discovery recovery, or Sprint 27 dossier bars.
+
+**Current evidence and blockers:** The [route model](../../src/wuxia/infrastructure/database/orm/exploration_routes.py) retains `site_origin_record` and `active_site_hazard` facts validated by [source rules](../../src/wuxia/domain/agents/route_detection.py). `SiteOriginEventProducer.record_source_outcome` can explicitly supply integer `perception_difficulty`; its separate `record_site_hazard` emits canonical `historical_site.hazard_recorded` state for an existing site. `site_hazard_facts` must match site/subject/region/sect/visibility and explicit exposure, with `hazard_type=unstable_passage`, `active=true`, and valid difficulty for new attempts. No automatic caller, client threshold, fallback difficulty, or inferred hazard exists. Real PostgreSQL acceptance passed on a fresh task-owned loopback-only cluster at head `0061`.
+
+**Required product/rollout gate (not met by this local default-off implementation):**
+
+- Approve one concrete clue or hazard fact family, stable fact ID, structured detectability inputs, canonical source/provenance, and an authorized authoring path. Missing facts leave detection unavailable; they are not generated from an expedition or its narrative.
+- Define owner/sect visibility for the fact and its unknown/detected states. Unknown private facts must not appear in previews, validation errors, offline caches, or owner-ineligible responses.
+- Approve a pure deterministic rule mapping pre-award Perception and authored inputs to confirmed, missed, or explicitly unavailable. Specify bounds, threshold boundaries, ruleset version, and deterministic tie-breaking; do not introduce unstated randomness or use prose/model output.
+- Decide how the actual detector is selected from eligible participants and how competing detectors are resolved. Detector identity must come from an authorized roster participant and a committed outcome, never the full roster, a client-confirmed result, or highest-stat inference unless explicitly approved.
+- Approve the repeat/novelty rule and bounded Perception growth. Confirmed eligible detection alone may award; misses, pending/blocked cases, duplicates, attendance, and another person's detection award nothing. Detection does not imply investigation success or Discovery recovery.
+
+**Implementation sequence:**
+
+1. **Persist authored facts and visibility.** Add only the selected structured fact contract and explicit authoring/provisioning path. Keep stable fact identity separate from revisions; do not mutate historical site origin or let expeditions create facts.
+2. **Implement pure detection rules.** Validate supported inputs and deterministically resolve positive, near-miss, and unavailable cases. Snapshot pre-award Perception and the ruleset at submission; workers must not recalculate accepted inputs or deadlines.
+3. **Integrate with the existing worker.** Resolve only due, eligible traversals/investigations. Persist the actual detector, fact ID, inputs, outcome, and source-linked canonical event/outbox; misses or blocked facts must not claim detection.
+4. **Commit attribution and growth atomically.** Enforce replay and uniqueness for the approved repeat rule; commit outcome, event/outbox, and any growth in one transaction. Preserve source, actor, previous/current capability, and ruleset provenance.
+5. **Expose owner-scoped feedback.** Show only committed detections and actual detector/effect. Keep unknown facts private, online-only, uncached, and out of offline UI; do not calculate outcomes in React.
+6. **Prove compatibility and privacy.** Keep default-off behavior and legacy route/investigation flows unchanged. Add schema/API/read parity and rollback-safe forward migration coverage if persistence requires it.
+
+**Focused verification:** Explicit canonical clue/hazard difficulty; threshold override rejection (422); missing/inactive/foreign/site/subject/region/visibility near-misses; rostered detector snapshot acceptance; positive/near-miss/known worker results; exact retry and legacy snapshot drain; rollback/concurrent uniqueness; default-off and online-only privacy. Actual disposable PostgreSQL verification passed populated `0056`→`0058` (1 test), migration through head `0061`, and `tests/integration/test_historical_sites_postgres.py -k 'authored_route or perception_detection' -q` (30 tests). This includes SQL NULL compatibility, source/outbox rollback and replay, latest inactive hazard rejection, immutable accepted hazard snapshots after later deactivation and flag-off, threshold boundaries, provenance rejection, growth and migration/ORM parity. Focused backend regressions passed (115 tests), as did focused Ruff. Hosted CI, staging/load and release acceptance are separate and not claimed.
+
+**Local implementation status (2026-12-29):** Corrective migration `2026_12_29_0061` permits explicit active-hazard facts alongside existing clue/legacy rows without rewriting accepted snapshots. The explicit source commands, conditional canonical difficulty validation, reachable APIs, and clue/hazard UI are implemented behind default-off flags. Exact retries precede new-input gates; accepted snapshots drain without recomputing Perception/deadlines. Legacy markers remain content-free. No Survival response/mitigation or automatic hazard inference is implemented.
+
+The default-off flags remain `PERCEPTION_DETECTION_ENABLED` and `NEXT_PUBLIC_PERCEPTION_DETECTION_ENABLED`. Valid explicit source difficulty permits new attempts; no client override or inferred balance default is accepted. The local inclusive threshold, first-detection +1 and cap 100 still require product/balance rollout approval. Misses, known facts, blocked traversals and skipped attempts grant no growth. Confirmed content remains owner-scoped, online-only and uncached. Local PostgreSQL hazard/API/migration acceptance passed; product/balance and deferred staging/player/release gates are not waived.
+
+### Sprint 24: Hazard Response and Survival
+
+**Local contract / implementation (2026-12-29):** The user authorized the smallest
+SafeRetreat vertical slice, not product balance or rollout approval. Existing
+explicit `record_site_hazard` may carry independent optional
+`retreat_difficulty` (integer 0–100); existing sources without it stay unchanged.
+New enabled route submissions snapshot roster Survival (missing → 0) and
+preparation 0 with `missing_producer` provenance. A known/detected active passage
+hazard pauses traversal before familiarity, Exploration growth or expedition
+resolution. An explicitly chosen currently owned immutable-roster responder
+succeeds iff snapshotted Survival + 0 − difficulty ≥ 0; success withdraws the
+entire passage permanently, failure leaves it unresolved with one committed
+response and no retry. Only the successful responder gains +1 capped at100,
+once per responder/canonical hazard source. No Luck, randomness, inferred
+detector, client preparation, automatic hazard production or prose evidence.
+
+Migration `2026_12_29_0062` stores exposures, responses, first-success receipts
+and nullable submission snapshots. Atomic synchronous response writes canonical
+event/outbox, consequence, receipt and growth under group/submission/exposure
+and stable-agent locks. Accepted exposures and exact retries drain even with
+flags off; legacy accepted snapshots are not rewritten. The existing
+owner-scoped historical-sites results provide online-only uncached response,
+pending, failure, withdrawal, growth and canonical source feedback.
+`SURVIVAL_RETREAT_ENABLED` and `NEXT_PUBLIC_SURVIVAL_RETREAT_ENABLED` default off.
+See the canonical historical-sites contract. Executed verification is tracked
+separately; balance/staging/player/release gates remain open.
+
+**Final local verification:** At migrated head `2026_12_29_0062`, the coordinator
+executed the combined route/Perception/SafeRetreat PostgreSQL selector:
+**47 passed, 30 deselected** (**17 retreat + 30 legacy compatibility cases**).
+Focused backend tests passed **71**, existing historical-sites/API-contract
+Playwright tests passed **11**, and frontend typecheck/Ruff passed. Final CI YAML
+validation and CRLF-aware whole-worktree diff checks passed; these are static
+checks, not a hosted CI result. The task-owned PostgreSQL instance was stopped
+and its port verified unresponsive after acceptance. No production, hosted CI,
+balance, staging, player or release approval is implied.
+
+**Goal:** Make an explicit responder's successful mitigation or safe retreat change a real hazard's consequences.
+**Priority / status:** P2, implementation locally complete and verified. Product/balance approval, hosted CI, staging, player validation, and release acceptance remain open.
+**Depends on:** Sprint 23's explicit `unstable_passage` canonical hazard producer/visibility contract plus an approved response, resolution, growth and consumer. Sprint 23 implements detection only; detection does not imply successful response.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S24-01` | Extend the existing flow with one authorized response and hazard resolver. | Persist hazard/source identity, selected eligible responder, inputs, and success/failure. No inferred hazards from injury/prose; missing facts leave responses unavailable. |
+| `LC-S24-02` | Consume Survival in mitigation/retreat and award qualifying growth. | Pre-award capability affects an approved bounded loss/injury/retreat result; record base/effective consequences. Only successful qualifying responders gain. Exposure, failure, returning, and roster presence grant nothing. |
+| `LC-S24-03` | Commit and explain the response atomically. | Outcome, canonical consequences, outbox, growth, and any supported memory hooks share the owner transaction. Feedback names responder and changed consequence; no invented relationships or safety guarantee. |
+| `LC-S24-04` | Verify response edge cases. | Unknown/foreign hazard, unauthorized responder, failed/already-resolved response, cap, replay, rollback, and concurrency pass. Detection and mitigation have distinct outcomes/awards. |
+
+**Demo / exit:** Detect a hazard, choose a response, inspect actual mitigation and source-linked growth, then retry without extra effects.
+
+### Sprint 25: Measurable Sustained Effort and Endurance
+
+**Goal:** Resolve one genuine sustained-effort task from measured simulation work and make Endurance useful in it.
+**Priority / status (2026-12-30):** P2 feature, P0 implementation-entry
+prerequisite. A concrete design is specified below; Product/Simulation approval,
+runtime implementation and acceptance are pending. No approved alpha exclusion
+exists. Until its producer and consumer are implemented together, do not add
+persisted Endurance state, API output, growth, or UI.
+**Depends on:** Sprint 22 route/task model; Sprint 21 award contract; approved effort and consumer rules. Strength is not a prerequisite.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S25-01` | Implement one authored sustained task/route with measured work. | Persist required effort band, actual completed workload/steps, contributors, and outcome identity. Wall time, offline time, waiting, and assignment duration do not qualify. |
+| `LC-S25-02` | Consume Endurance and award qualified growth. | Approve a bounded completion/fatigue/consequence effect from existing domain facts; do not invent a fatigue subsystem for a counter. Pre-award inputs, result, cap, and repeat qualification are explicit. |
+| `LC-S25-03` | Integrate transaction, source history, feedback, and tests. | Outcome/outbox/growth are atomic. Test below/at effort qualification, interruption/failure, passive participants, ownership, replay, rollback, concurrency, and consumer bounds. Route novelty is a separate Exploration outcome, not automatic dual growth. |
+
+**Design gate before implementation:** Approve one reachable task with a canonical outcome, required measured work, per-agent contribution facts, interruption/failure semantics, and a bounded deterministic Endurance effect. Also approve the qualification threshold, cap, growth repeat rule, stable source identity, and ruleset version. Wall/offline time, waiting, assignment, attendance, route completion/novelty, and narrative prose are not qualifying evidence.
+
+#### Bounded sustained route-work design for approval
+
+**Task and reachability.** Add one explicit `sustained_route_work` task to the
+existing owner-scoped historical-site route workflow, not a new world system
+or a generic training award. It requires an existing same-sect site and authored
+route, and a player-selected currently owned performer from the eligible roster.
+Its concrete operation is maintaining authored route waymarkers: each checkpoint
+records the performer's completed maintenance operation. Waymarker work must be
+explicitly authored as task data; current site names, danger or narrative do not
+prove that maintenance is needed. It creates no site, artifact or detection fact.
+Route authoring must explicitly record a separate work profile with immutable
+checkpoint IDs and work units; the current route's duration/detection fields
+do not establish this profile. Missing profile means unavailable, not a generated
+default. An eligible player can submit the task without first having Endurance;
+submission is not completion. It does not submit or resolve an expedition.
+
+**Profile and inputs.** Proposed ruleset `endurance_route_work_v1` allows 8-10
+ordered checkpoints of exactly 10 work units each (80, 90 or 100 required
+units). Profile identity includes route ID, route version and a profile version.
+The server snapshots profile, performer ID, pre-award Endurance, committed
+simulation date and rule version when accepting the task. Endurance is an
+integer 0-100; an absent pre-first-award state uses 0 for this calculation with
+explicit `not_started` provenance, not a persisted/displayed invented score.
+Invalid/corrupt existing values fail explicitly. These proposed numbers require
+Product/Simulation acceptance; they are not approved balance.
+
+**Command boundary.** Extend the owner-validated route authoring/read path with
+this optional versioned work profile, preserving no-profile legacy routes.
+Task submission takes route/profile version, explicit performer ID and a durable
+idempotency key; clients never supply completed units, Endurance, budgets, dates,
+growth or outcomes. Separate owner-scoped task reads and an idempotent cancel
+command expose persisted lifecycle state. A changed payload with the same key
+conflicts before writes; a confirmed terminal task cannot be cancelled or
+resubmitted as a new result. Profile edits create a new immutable version and
+do not rewrite accepted task snapshots. Final API paths/schema additions are
+owned by the existing sect/site router and must be specified with its validation
+and privacy tests during implementation, not treated as already available APIs.
+
+**Useful consumer.** The task-local work budget is
+`80 + floor(pre_award_endurance / 5)` units, bounded to 80-100. Each successfully
+committed checkpoint consumes exactly 10 units from this budget. A checkpoint
+cannot execute without enough remaining budget. This changes achievable work
+and success for the same profile, not time or an unrelated stat:
+an 80-unit task can succeed without prior growth; a 90-unit task requires
+Endurance at least 50; a 100-unit task requires 100. Record base budget 80,
+effective budget, Endurance contribution, actual completed units, and result.
+No global fatigue, injury, speed, combat, resource regeneration, or equipment
+system is added; Exploration duration and other attributes are unchanged.
+
+**Measured operation and lifecycle.** Reuse the normal worker execution plane,
+with a dedicated deterministic checkpoint handler in its existing transaction
+cycle. Each checkpoint is a real committed task-local effort operation, not a
+claim that a fictional journey occurred because a deadline passed. Persist its
+ordinal, checkpoint ID, work units, performer and source task. At most two
+checkpoints are processed per task per worker cycle; cycles merely schedule work
+and are not evidence. Durable checkpoint uniqueness prevents replay from adding
+work. Completion requires all authored checkpoints. If budget cannot cover the
+next checkpoint, commit `failed` with exact partial work; partial work grants
+no growth. No countdown or configured poll interval is advertised as measured
+effort or guaranteed completion time.
+
+**Failure and interruption.** Transport failure leaves a submission uncertain
+and retryable with its original payload/key. Worker/database failure rolls back
+the current operation, retains earlier committed checkpoints, and uses the
+existing bounded retry/dead-letter policy; it does not imply task failure.
+An explicit owner cancellation serializes with checkpoint execution and records
+`cancelled`; completed partial work is retained, with no growth. If current
+performer ownership or source-route/profile validity fails before an operation,
+record `blocked` without new work or growth. No auto-selected replacement,
+recomputed snapshot, or automatic resumption under changed facts is permitted.
+New profile versions alone do not invalidate an accepted immutable snapshot;
+blocking refers to missing/corrupt source or lost ownership, not later edits.
+Read failures are not terminal task outcomes.
+
+**Attribution and repeat qualification.** Only the explicit performer of a
+successful complete task with at least 80 committed work units earns +1 Endurance,
+capped at 100. Other roster members, failed/cancelled/blocked tasks, and ordinary
+traversals earn none. Source identity is the task outcome ID with route/profile
+version and performer; a receipt permits at most one award for that source.
+Accept at most one new task per performer and committed simulation date,
+regardless of profile, with concurrent submissions serialized before acceptance.
+Exact idempotency retries remain valid after the daily limit or rollback.
+This proposal has zero Momentum cost and no rewards besides qualifying Endurance;
+it neither uses nor changes the existing paid physical-challenge price.
+The daily limit prevents unlimited zero-cost growth. A new committed date permits
+another task; wall-clock midnight is not a new simulation date.
+
+**Persistence and authority.** Extend the existing async PostgreSQL/outbox
+architecture with task, checkpoint and award-receipt persistence; do not store
+progress only in process memory. Final task outcome, canonical source event,
+event participant, WorldEvent/outbox, growth receipt and attribute update commit
+atomically. Partial checkpoint writes remain task-local work records, not new
+discovery/Exploration evidence. Lock task and stable performer state consistently
+with the other attribute writers. A forward-only migration must preserve legacy
+routes and accepted submissions; do not modify applied migrations or backfill
+invented profiles/Endurance. No AI/culture/prose establishes units or outcomes.
+
+**Presentation and rollback.** Integrate task choice/status into Historical
+Sites and source-linked Endurance detail into the existing dossier only after
+implementation. Show required/completed units, performer, server-authored budget
+effect, pending/failed/cancelled/blocked/completed and cap feedback; distinguish
+task completion from traversal/expedition completion. Keep reads owner-scoped,
+private/no-store, online-only and excluded from service-worker caches.
+Proposed paired `ENDURANCE_ROUTE_WORK_ENABLED` /
+`NEXT_PUBLIC_ENDURANCE_ROUTE_WORK_ENABLED` flags default off. Disable new profile
+authoring/submissions on rollback while compatible workers drain accepted tasks
+and exact retries using immutable rules. Do not enable flags in this design task.
+
+**Acceptance cases before entry.**
+- 80-unit bootstrap success from absent state; 90-unit failure at 49 and success
+  at 50; 100-unit failure at 99 and success at 100 with no cap overflow.
+- Same profile with different snapshotted Endurance changes only actual budget/
+  completed work/result; no elapsed-time, attendance or dual-attribute award.
+- Cancellation before work and after partial work; checkpoint/retry/dead-letter
+  rollback; source/ownership changes; no silent fallback to another performer.
+- Repeated worker cycles, concurrent task/daily-limit writers, cancellation
+  racing completion, and exact response-loss retries cause no extra units/award.
+- Migration/legacy preservation, flag-off drain, cross-owner denial, API-to-worker
+  provenance, bounded private history and honest offline/mobile UI.
+
+**Approval and implementation handoff.** Product/Simulation must accept or
+revise the task, budgets, checkpoint semantics, zero cost, daily limit, +1/cap
+rule and failure meanings as one contract. Then implement `LC-S25-01` producer/
+work records, `LC-S25-02` consumer/growth, and `LC-S25-03` transaction/tests plus
+`LC-S25-UI`; verify on an approved disposable migrated database. Document review
+does not prove a runtime outcome or authorize staging/player work. Sprint 25
+remains an entry blocker until this implementation and acceptance are complete.
+
+**Demo / exit:** After the design gate, complete measurable sustained work and show its actual effect plus source-linked growth; idle or merely assigned agents receive nothing. Until then, Sprint 25 remains deferred and must not ship an empty attribute.
+
+### Sprint 26: Completed Physical Challenges and Strength
+
+**Goal:** Resolve one actual physical challenge/training result and make Strength improve a concrete physical outcome.
+**Priority / status:** P2, engineering complete and locally verified behind default-off flags. Ruleset v3 blocks duplicate failed attempts and post-success same-date attempts before charging; its PostgreSQL regression is closed. Product/balance approval for the existing 30 Momentum attempt cost, hosted CI, staging, player validation and release acceptance remain separate open/deferred gates; generic training events do not qualify.
+**Depends on:** Sprint 21 award contract; authored reachable challenge and approved performer, completion, growth, and consumer rules. Endurance is not a prerequisite.
+
+**Sprint 26 local pilot contract (2026-12-29; ruleset v3):** Implementation authorization
+selects a weighted-form physical training challenge, with foundation (required
+force 50) and advanced (60) variants. Force units are normalized simulation
+measurements, not claims about real-world exercise. The server executes the
+selected form synchronously: achieved force = 50 + floor(pre-award Strength / 2),
+bounded 50–100. Missing Strength is explicitly snapshotted as 0; foundation
+permits initial development without seeding a counter. Advanced succeeds at
+Strength 20. This is a local ruleset, not product/balance or release approval.
+
+The player chooses a currently owned performer. Each accepted attempt costs the
+existing `elite_training` Momentum cost (30); a successful, qualified attempt
+grants that performer +1 Strength capped at 100. Each challenge can be attempted
+once per performer per canonical simulation date. A failed challenge consumes
+its cost, and that same challenge cannot be repeated that date; the performer
+may try a different available challenge before a success.
+After a successful challenge (including a success at the attribute cap), or
+after another same-date Strength award, new attempts for that performer are
+rejected before cost, event or receipt. The rejection says no Momentum was
+charged. Thus a failed first challenge can still be followed by the distinct
+foundation/advanced option, while no same-date paid retry loop is possible. A
+later canonical simulation date permits a new attempt. Exact idempotency
+replays return the original receipt without charge; changed inputs conflict.
+No skill XP, Endurance, injuries, relationship changes, or combat bonuses are
+produced. Foundation remains an intentional bootstrap challenge for missing
+Strength; its guaranteed initial success is bounded by the attempt rule and
+attribute cap, not by random rolls.
+At the current 30-Momentum price, development from missing/zero Strength to 20
+requires at least 20 award-bearing simulation dates and 600 Momentum; to 100
+requires at least 100 such dates and 3,000 Momentum, assuming each growth attempt
+succeeds on the first accepted attempt for that date. A distinct failed
+challenge before success can add another 30 Momentum. These are lower-bound
+local rule costs, not real-time duration or player-retention claims. Product/
+population tuning of the inherited `elite_training` price remains a separate
+gate; this slice does not alter daily Momentum generation.
+The run identity, immutable inputs/ruleset, measured result, Momentum debit,
+canonical training event, outbox and growth share one transaction. There is no
+scheduled/interruption state in this synchronous slice: interrupted requests
+either roll back or replay the already committed receipt.
+
+Default-off backend/frontend flags gate new attempts and presentation. Accepted
+receipts replay with the backend flag off. Owner-scoped, online-only uncached
+catalog/history reads and the existing Daily Decisions UI expose requirements,
+cost, performer, pending versus committed results, source links and growth.
+`PHYSICAL_CHALLENGES_ENABLED` and `NEXT_PUBLIC_PHYSICAL_CHALLENGES_ENABLED`
+remain false. Recorded history remains visible after flag rollback; uncertain
+browser attempts preserve their owner/sect/performer/key across reload and
+never become an offline queue. Session reset purges that retry state.
+Canonical dates use the existing committed-simulation/founding-scene anchor;
+missing anchors reject without spending Momentum, rather than inferring a date
+from wall-clock time.
+
+**Prior ruleset v1 verification:** A fresh task-owned PostgreSQL database migrated through
+`2026_12_29_0063`. The combined physical challenge/route/Perception/retreat
+selector passed **58 tests** (**11 physical + 47 compatibility**, 30 deselected),
+including paid repeated training, cap, ownership, immutable response replay,
+duplicate canonical append, outbox rollback, independent concurrent writers,
+missing-date rejection, migration reexecution and ORM constraint parity.
+Browser fixtures passed success/failure, pending and growth feedback, desktop
+response-loss/reload with the same key, mobile no-overflow/offline privacy, and
+flag-disabled committed history. These are local fixture and database results,
+not hosted deployment or player validation. Dossier-wide Strength presentation
+remains Sprint 27 work.
+
+Final focused backend regressions passed **102 tests**; changed-file Ruff,
+frontend typecheck, CI YAML and scoped whitespace validation passed.
+The enabled challenge/retreat/site/API-contract browser selection passed
+**13 tests**, with three feature-specific cases skipped; the physical
+flag-disabled history case separately passed. `alembic check` reported no new
+upgrade operations on the private migrated database. The task-owned PostgreSQL
+process was stopped, its port checked closed, and its temporary data removed.
+No shared database or running player browser server was modified.
+
+**Ruleset v2 final local acceptance, superseded by v3 (2026-12-29):** A newly created task-owned
+PostgreSQL 16 database, `s26_closeout` / `public`, used a private Unix socket and
+no TCP listener. It migrated from empty through head `2026_12_29_0063`.
+The physical-challenge suite passed **14 tests**; the combined physical/route/
+Perception/retreat selector passed **61 tests** (**14 physical + 47 compatibility**,
+30 deselected). This supersedes the earlier unexecuted v2 SQL gate.
+
+SQL proves same-date and cross-challenge limits, independent performers,
+next-date eligibility from a committed simulation run, replay across date
+changes, legacy v1 awards/flag-off receipts, failed-attempt eligibility, cap,
+ownership, concurrent same/distinct keys, canonical/outbox uniqueness and
+outbox-failure rollback followed by a qualifying same-key retry. Immutable v2
+inputs now include daily qualification and the prior growth source event ID;
+legacy receipts are not rewritten. `alembic check` reported no new operations;
+no new migration was necessary.
+
+Focused domain tests passed **9**; changed Python files passed Ruff and scoped
+MyPy passed for the domain/service; frontend typecheck passed. The enabled
+browser/contract selection passed **10 cases**, with the flag-off case skipped.
+The separate flag-off legacy v1 history case passed. Browser checks cover pending,
+success/failure, daily-limited/capped feedback, recorded simulation date,
+response loss/reload, offline privacy, v2/v3 qualification contracts, and the
+no-charge duplicate-attempt rejection. Browser APIs are fixtures, not proof of
+a deployed browser/API/database path.
+
+**Ruleset v3 follow-up:** A new private PostgreSQL 16 target migrated from empty
+to head and passed **16 physical-challenge tests**; the combined physical/route/
+Perception/retreat selector passed **63 tests** (**16 physical + 47 compatibility**,
+30 deselected), followed by a clean `alembic check`. Coverage now proves a
+rejected post-success attempt has no charge, receipt, event, outbox, or growth;
+same-date retry of a prior failure is rejected without another charge; a
+different failure can still be followed by the other challenge; a success at
+the attribute cap also blocks further charges; a legacy v1 growth receipt
+or v2 capped-success receipt blocks a new v3 attempt without charge, while
+exact legacy replay remains unchanged; and concurrent distinct-key
+submissions commit exactly one outcome/charge/growth while exact-key replay
+returns the same receipt. Next-date eligibility and outbox rollback/retry remain
+covered.
+
+The CI PostgreSQL job includes a separately named physical-growth/replay step.
+Its local SQL equivalent passed; no dirty-worktree candidate was pushed or
+executed on hosted CI. CI YAML/wiring checks and CRLF-aware worktree whitespace
+checks passed. The task-owned PostgreSQL process was stopped, its private socket
+verified closed, and the task-owned database and isolated frontend scratch
+directories were removed. No shared database or shared browser server was
+modified.
+Product/balance approval remains open; staging, player validation and release
+remain deferred until the remaining implementation/UI sprints and final
+acceptance prerequisites are satisfied. Both flags stay off.
+
+**API:** `GET /api/v1/sects/{sect_id}/physical-challenges` returns the enabled
+catalog and up to ten committed owner results, including a truncation marker.
+`POST` to that path accepts only `challenge_id` and `performer_agent_id` plus
+`Idempotency-Key`; force, Strength, cost and outcome are never client inputs.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S26-01` | Extend the owning challenge/training flow with a completed physical result. | Persist challenge/class, explicit performer, measurable required/achieved result, committed outcome, and stable source. Founding-response labels, scheduling, meditation, and research do not qualify. |
+| `LC-S26-02` | Consume Strength and award growth. | Same authored challenge has a measurable approved bounded pre-award capability effect. Record actual base/effective result; enforce one award per performer/simulation date and test the date boundary; no universal combat/PvP bonus. Endurance requires a distinct sustained-effort outcome, not a second award by default. |
+| `LC-S26-03` | Integrate transaction, source feedback, and tests. | Outcome/outbox/growth commit together. Test incomplete/failed/unsupported challenges, nonperformers, ownership, threshold/cap, replay, rollback, concurrency, and legacy training compatibility. |
+
+**Demo / exit:** Complete a physical challenge, explain actual contribution/growth, and replay safely. Without a genuine approved challenge/consumer, explicitly defer Strength rather than ship a counter.
+
+### Sprint 27: Complete the Supported Development-Status UI
+
+**Goal:** Explain permanent development, why it grew, and what it actually changes in the dossier without unsupported effects, milestones, or specialization.
+**Depends on:** Sprints 20-26 completed or explicitly deferred with recorded consequences, and stable owner-scoped reads. Only accepted complete slices appear.
+**Status:** Engineering complete and locally verified. Product/player, staging and release acceptance remain separate deferred gates.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S27-01` | Integrate development into the existing dossier, not a parallel dashboard. | People, recent moments, relationships, and history remain primary; status detail is optional/discoverable. |
+| `LC-S27-02` | Separate permanent growth, canonical history, and contextual effective capability. | Supported attributes have accessible text and eligible-activity explanations. Actual effects cite committed result facts; previews are not outcomes. An expedition multiplier is not probability or universal combat power. No fabricated scores or empty/demo bars. |
+| `LC-S27-03` | Keep milestones, specialization, equipment, and PvP outside scope. | No class picker, automatic class assignment, temporary artifact bonus, public opponent stat feed, or prose-derived labels. |
+| `LC-S27-04` | Verify responsive, accessible, and honest states. | Loading/not-started/recorded/cap/stale/error/offline/truncated history, keyboard/screen-reader labels, touch targets, mobile/desktop checks pass. Unsupported attributes are omitted, not shown as zero. |
+| `LC-S27-05` | Preserve privacy through account/session and PWA transitions. | Owner-scoped reads remain private/no-store, outside service-worker storage, and cannot retain another user's records across account changes. |
+| `LC-S27-06` | Prepare and locally verify the explanation path for player validation. | Canonical fixtures answer who improved, which outcome qualified, and what changed. Genuine comprehension/recall research waits for Sprint 28; browser tests are not player understanding. |
+
+**Exit:** Integrated UI is locally verified and shows only accepted source-to-consumer slices. Record explicit deferrals, never silently count them complete. Player research and staging remain deferred to Sprint 28.
+
+**Local implementation record (2026-12-29):** The existing owner-scoped
+development read now includes typed Perception and Strength projections alongside
+Wisdom, Discovery, Exploration and Survival. New projections reconcile permanent
+state and source-linked growth against committed canonical events and explicit
+participant attribution, with legacy physical v1/v2/v3 history retained.
+No new attribute producer, growth rule, migration, equipment or combat effect is
+introduced. Endurance remains deferred; Luck and Resources are excluded.
+Agent impact is read-only development integration; Relationship and Memory
+rules are unchanged. Event impact is a tightly coupled provenance correction:
+paused traversal detection now persists the actual detector as a canonical
+witness even when SafeRetreat exposure clears completed-traverser IDs. This
+does not imply completed traversal, expedition resolution or Exploration growth.
+Paused Perception reads validate immutable exposure/detector facts, not mutable
+submission status. Legacy paused sources without a witness participant row remain
+readable only when the canonical detector, detection receipt, and immutable
+exposure roster all agree. Other missing or inconsistent provenance fails
+explicitly; no participant backfill or data repair is performed.
+
+The existing dossier now presents optional development detail after recorded
+deeds, not a parallel dashboard. Each returned attribute renders independently
+with its permanent value/cap, qualifying activity, bounded recent growth and
+canonical event links. Conditional consumer explanations are distinct from
+applied effects and feature enablement; the UI does not compute effective scores
+or infer effects from growth. Actual numeric effects remain in the linked
+committed action records, not a new aggregate capability score.
+
+Development requests are private/no-store, online-only, outside service-worker
+persistence and keyed by player/agent. Discarded requests receive cancellation
+signals. Offline and session-reset states hide retained values and source links;
+authorization/not-found failures also hide previously available private records.
+Transient read failures preserve explicitly stale same-account records and offer
+retry. Unsupported or absent attributes are omitted, not shown as zero.
+
+The isolated dossier/contract/session/PWA browser selector passed **16 tests**,
+including 390x844 and 1440x900 reflow, keyboard disclosure, cap/truncation,
+transient failure/recovery, access loss, account reset, logout, session expiry and
+matching-owner offline cache boundaries, with primary controls measured at
+least 44px high. A separate BFF development success/failure case passed, preserving
+`private, no-store` headers. Frontend typecheck and the isolated validation
+production build passed. Real Playwright screenshots were inspected
+at both viewports using local API fixtures; those fixtures do not establish
+player comprehension or a live browser/API/database deployment.
+The focused development/tenant/Strength/traversal unit selector passed **100
+tests**. Changed Python files passed Ruff; scoped MyPy passed for the new
+projection module and API schemas. Including the existing public API module in
+MyPy still reports its nine pre-existing diagnostics; no new diagnostics were
+introduced there. A fresh task-owned PostgreSQL 16 database migrated from empty
+to head `2026_12_29_0063`. The combined physical/route/Perception/retreat SQL
+selector passed **63 tests**, with 30 unrelated cases deselected, including
+positive development reads, canonical source checks and paused detection/retreat
+compatibility. The repeated-retreat SQL case now also removes the detector
+witness row after commit and confirms the legacy canonical detection receipt
+and immutable exposure roster still support the development read without
+participant backfill. `alembic check` reported no new upgrade operations.
+The task-owned database was stopped, its private socket verified closed, and
+its database/frontend/screenshot scratch directories removed; shared databases
+and browser servers were not modified.
+Default-off gameplay flags remain unchanged. The Sprint 26 attempt-price balance
+decision and hosted CI, player research, staging and release gates remain open
+or deferred; local dossier integration does not pass them.
+
+#### Artifact Concept: Deferred Pilot Contract
+
+**Recommendation:** A small number of historical artifacts can strengthen attachment when a player can say who found one, whom it helps, and what decision it changes. Do not build a generic loot treadmill or assume artifacts improve retention before player validation. The first proposed slice is one personal item and one sect-held archive; later systems are not prerequisites for this pilot.
+
+**Current code, not proposed behavior:** `KnowledgeArtifact` and `RuinSpec` in `src/wuxia/domain/expeditions/ruins.py` describe site-profile artifacts. `ExpeditionResolutionService` materializes recovered artifact IDs and details in resolved outcome/discovery events and the submission result; this is not an owned inventory, equipment slot, or artifact stat bonus. An expedition receipt is pending, not a recovery. Resolution already requires an existing qualified site, a persisted profile, selected/validated roster, canonical dates and inputs; missing profiles, missing dates, and foreign-origin disclosure restrictions can block it. Archive-fire is an explicit command without an ordinary gameplay caller. Wisdom and Discovery are the implemented development attributes, and the ledger supports exactly those keys. Discovery has locally accepted growth and a bounded profiled-expedition consumer; Sprint 21 implements Wisdom's default-off research-duration consumer with isolated PostgreSQL verification. The current research focus is declared context, not an observation, artifact acquisition, or bonus. Do not claim existing production reachability for the proposed pilot.
+
+| Pilot concept | Proposed holder / action | Proposed player value | Required source and consumer |
+| --- | --- | --- | --- |
+| Archive Keeper's Lens | One character may equip one personal artifact; unused items remain in sect custody. | Tentative: +2 **temporary effective Discovery** for a defined archive investigation, not +2 permanent growth. | An explicitly authored pre-existing artifact with a separate canonical origin, then a committed eligible acquisition; a real server-side investigation must define and consume Discovery. No effect while that attribute or consumer is unavailable. |
+| Forgotten Archive | A sect-owned collection, distinct from a historical-site entity; one active sect artifact in this pilot. | Tentative: permit a defined advanced record-analysis option for an eligible owned member. It does not create records, discoveries, or a historical site. | The archive's own canonical origin/acquisition and explicit contents, plus an implemented, authorized analysis action with a committed outcome. A declared research focus or generic research completion is not proof of analysis. |
+
+Names, +2, activation limits beyond the personal one-slot rule, and the precise investigation action are **proposals**, not claims of existing content or approved balance. Start with one active sect artifact as the simpler pilot recommendation; evaluate two slots only as a separately reviewed expansion. Zero or one personal item may be equipped: equipping another atomically replaces the previous item, which returns to storage. Only same-sect eligible members may equip it; a personal instance cannot be equipped twice. No character-bound Resource or Luck stat, new maintenance currency, culture-dependent mechanics, paid power, or paid active slots.
+
+**Minimal authority and lifecycle:**
+
+1. **Origin and acquisition:** The server accepts only explicitly authored artifact identities with a qualifying canonical origin, and materializes ownership only from a committed, successful acquisition event containing those IDs. A qualifying expedition may recover existing artifacts from an already-created site; it cannot invent a site or an unsupported artifact history. No pending, failed, artifact-free, foreign, or duplicate delivery grants ownership. If existing production sources cannot supply the origin and result, first implement and test the missing legitimate producer; never silently seed a reward or promote a test fixture to live content.
+2. **Custody:** For the pilot, each instance has exactly one owning sect; personal versus sect category and character assignment/activation are separate state, not competing ownership records. Store the stable instance/definition ID, owning sect, category, explicit source-event ID, and permitted state; use only the tables needed to enforce constraints. A same-sect equipment reference is optional and unique both by character and by artifact. Sect activation has a database-enforced or transactionally serialized one-slot limit. No cross-sect transfer, trading, loss, inheritance, or public disclosure is included in the pilot.
+3. **Transactions and history:** The owning domain service validates authorization and source facts, locks rows in a documented stable order, and atomically persists the canonical acquisition/equip/replace/unequip/activation event and state projection through the existing event/outbox transaction. Unique source-event/artifact identities and the existing durable command-idempotency pattern prevent duplicate acquisition or spend; concurrent slot changes have one consistent winner, with conflicting or stale commands surfaced explicitly. Artifact history is append-only, owner-scoped, source-linked, and does not imply an unrecorded past.
+4. **Effect boundary:** Add a separate, explicitly authorized archive-investigation action or extend a separately defined eligible consumer; do not reinterpret existing generic research or its declared focus. The server computes its effect in one versioned, bounded investigation rule using explicit eligible inputs, including the actual equipped and activated instance IDs. Permanent earned attributes and growth records never change when equipment changes. Capture the effective artifact IDs, effects, and ruleset in the accepted action's durable payload; resolution and same-key retry use that snapshot even if equipment changes later. Previews and mutation validation call the same server rule. Existing saved requests, Wisdom awards, focus-off behavior, and action costs remain unchanged. No general relationship/specialization bonus or global effective-stat formula is assumed.
+5. **Balance and presentation:** Compare no artifact, Lens only, archive only, both, unavailable attribute, cap, mismatch, and high/low base values against the same fixed eligible investigation scenarios. Treat the proposed 10-15% total outcome contribution as a hypothesis requiring a defined metric and measured cases; do not claim a cap has been met by a +2 display value. Show temporary contribution and actual action result separately from permanent growth, and never describe a bonus as applied when the consumer did not use it.
+6. **Security and visibility:** API reads and mutations authorize the player, sect, artifact, and selected character; no foreign or private site history is revealed through a source link. Use `private, no-store`, no service-worker caching for private artifact data, and no queued offline writes. An expired session or account switch must not expose another player's items. UI uses the existing dossier/sect routes, 44px touch targets, accessible labels, and honest pending/empty/error/offline states.
+
+**Verification and rollout:** Focused domain tests cover value boundaries, eligibility, stacking/cap and no-artifact compatibility. PostgreSQL integration on an explicitly approved disposable target proves migration from populated Wisdom state, duplicate event delivery, rollback, simultaneous equip/replacement/activation, stale requests, owner isolation, and one source per acquired instance. API/worker and browser tests prove accepted-command snapshot on retry, unequip restoring the prior effective contribution, unchanged earned growth, and 390x844 plus desktop presentation. Compare flags off/on with existing action hashes and old persisted payloads. Plan separate default-off artifact API/frontend exposure flags; these do not replace or enable the existing research-focus flags. Rollback disables new equip/activation/submission first while compatible workers finish already accepted actions with their stored snapshots; it never deletes provenance, rewrites history, or strands committed actions. Record actual supported operations and blockers; test fixtures alone are not player-facing completion.
+
+**Future only:** Additional artifact types, two-or-more sect slots, crafting/generation, transfers, inheritance, lost/recovered ownership, deterministic evolution, legendary items, specialization synergies, diplomacy/trading, and PvP need separately scoped source, privacy, fairness, counterplay, and balance contracts. Historical significance does not automatically add power. Visual cosmetics may be considered later, but no purchase may grant stats, better odds, or extra active slots. Culture and AI remain presentation-only. Do not treat any of these future phases as implemented or a current release promise.
+
+**Decision after implementation:** Player comprehension and attachment testing remains deferred until all implementation sprints and the new UI are complete. Then ask whether players understand origin, ownership, choice and actual effect; do not claim player value before real results. Engineering may use synthetic fixtures now, but those do not establish player understanding or justify expanding the system.
+
+### Sprint 29: Core Reading, Theme Contrast and Accessibility
+
+**Goal / priority:** P0 first: make Today readable and essential navigation usable without changing the approved parchment/ink direction.
+**Status / dependencies:** Implemented locally with focused browser/build verification (2026-12-30); manual screen-reader and actual browser 200% zoom checks remain unverified. Independent of Sprint 24's unresolved hazard-response rules.
+**Audit mapping:** UX-01, UX-02, UX-08; baseline dark Today text 2.14:1, metadata as low as 1.07:1, light mobile navigation approximately 2.48-3.06:1.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S29-01` | Correct Today Chronicle and shared navigation surface/foreground token contexts; repair Sect primary link and Archive badge contrast. | Same fixtures in light/dark: normal text >=4.5:1, large text >=3:1; essential control states remain discernible. Existing fonts/palette/components retained. |
+| `LC-S29-02` | Adopt existing accessible control variants for essential guide/actions; repair page headings and form error associations. | Primary hit areas >=44px; meaningful page h1; keyboard focus visible; registration errors associated with fields. Do not report missing h1 alone as a WCAG failure. |
+| `LC-S29-03` | Verify Decisions dialog focus entry/containment/Escape/restoration, mobile reflow and reading comfort. | Keyboard/manual screen-reader checks plus axe, 390x844 and narrower mobile, 200% zoom, reduced motion and forced colors. Record unverified checks explicitly. |
+| `LC-S29-04` | Capture before/after theme evidence and focused regressions. | Typecheck, affected behavioral/visual tests and measured contrast pass; no gameplay, auth, feature-gate or source-link regression. Screenshots alone are not passing behavior tests. |
+
+**Local implementation evidence (2026-12-30):** Today Chronicle now uses the
+theme's opaque semantic surface instead of a fixed translucent parchment
+background. Shared mobile navigation uses the matching theme surface. The
+existing button variants have a dedicated white on-accent foreground on the
+existing deep-jade background and keep that background on hover; essential
+guide controls, Sect Mastery Ladder links, registration submit and Decisions
+confirmation reuse those variants. Guide icon controls and primary links have
+44px hit areas. Archive season badges use semantic foregrounds on raised
+surfaces rather than hard-coded teal/blue colors, and Archive has a meaningful
+page h1. Registration invalid fields reference their error IDs; the password
+hint remains associated. Decisions uses a native modal dialog for focus entry,
+containment, background inertness and Escape, with explicit trigger restoration;
+the existing pending-mutation close guard remains unchanged.
+
+Measured Chronicle primary/secondary/muted/gold contrast is respectively
+**12.84 / 5.96 / 5.09 / 5.61:1 light**, and
+**16.30 / 12.18 / 7.05 / 10.83:1 dark**, at 390px and 1440px.
+Focused axe contrast checks pass for Chronicle/shared navigation, Sect links
+and all four Archive seasons in both themes. Registration has no serious or
+critical axe violations in the tested invalid-form state. Keyboard checks
+verify visible focus, dialog containment, Escape and restoration; the dialog
+also runs under reduced motion and forced colors. Reflow passes at 320px.
+Actual screen-reader use, browser 200% zoom and comprehensive forced-color
+visual inspection remain unverified; automated checks are not WCAG certification.
+
+`cd frontend && npm run typecheck` and `npm run build:validation` passed.
+The combined focused Chromium selector in `routes.spec.ts` and `smoke.spec.ts`
+passed **17 tests**, including the **8 Sprint 29 cases**, Today/Annals navigation,
+auth keyboard focus and six research selection/retry/legacy compatibility
+cases. These are mocked browser API flows, not deployed database evidence.
+Playwright saves four theme/viewport after screenshots and explicitly named
+original-hero-surface reconstructions in its test output; those reconstructed
+images are not pre-edit candidate captures or snapshot-baseline acceptance.
+Mobile dark and desktop light after images were visually inspected.
+No gameplay, API/auth, flags or navigation destinations changed; Decisions/More
+hierarchy remains Sprint 31, and standing/progression remains Sprint 30.
+
+**Exit:** Critical reading/navigation defects repaired locally. No redesign, new framework, replacement design system, or claim of participant/retention acceptance.
+
+### Sprint 30: Truthful Progression and Outcome Feedback
+
+**Status:** Implemented locally; PostgreSQL runtime acceptance remains pending.
+Local browser fixtures are not deployed, database or player-comprehension proof.
+
+**Goal / priority:** P1: make standing, completion and consequences consistent with canonical state.
+**Depends on:** Stable authoritative reads; Sprint 29 for legible presentation. Any missing durable projection is implemented by its owning backend service, not inferred in React.
+**Audit mapping:** UX-03, UX-04, UX-06.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S30-01` | Remove invented Social Standing fallback and Momentum-to-prestige substitution. | Zero/absent prestige and nonzero lifetime Momentum never create reputation; render authoritative standing or explicit unavailable state. |
+| `LC-S30-02` | Unify founding completion, navigation and evolution eligibility using one durable milestone contract. | Six-response completion before day 20, old founding events outside a recent window, stale/failed reads and all gated destinations agree. Preserve exact retries and existing founding behavior. |
+| `LC-S30-03` | Align action names and proposed/eligible/pending/blocked/committed language across Decisions, Diplomacy and Sites. | Training is not institution funding; proposed treaty status is not enactment, while active/terminal status is reported only when returned by the server; non-null site profile is not guaranteed resolver readiness; completed traversal can coexist with pending expedition. |
+| `LC-S30-04` | Correct relationship direction/unchanged labels and unsupported Gossip faction interpretation. | Directional source rows remain directional; zero delta is unchanged; UI grouping never asserts unsupported faction/motive or historical truth. |
+
+**Exit:** Canonical fixtures explain actual state and missing evidence. No new mechanics, inferred readiness, private-data exposure or waived source/balance gate.
+
+#### Local implementation and verification
+
+- **`LC-S30-01`:** Today uses only returned prestige for standing. Missing prestige
+  displays unavailable; authoritative zero stays zero. Lifetime Momentum and
+  sect tier do not create reputation. The Sect model has no authoritative
+  prestige producer, so player summaries and public dossiers return nullable
+  prestige; Archive displays missing prestige as unavailable rather than zero.
+- **`LC-S30-02`:** The owner-scoped player repository loads
+  `founding_responses_completed` from all persisted same-sect events satisfying
+  `context.system=founding_era` and `context.resolution_mode=immediate`.
+  The action producer now reads the same all-history count through an
+  owner-scoped repository query instead of counting only the latest 50 events;
+  that keeps response chapter selection aligned with the read projection.
+  The player value remains a query-only ORM expression, not a new column or
+  migration. Repeated reads refresh the projection in an existing identity map.
+  Summaries also expose UTC calendar age from creation, not invented simulation
+  progress.
+  Today, navigation and evolution eligibility share the milestone evaluator:
+  six responses complete founding before day 20; authoritative zero overrides
+  recent-event estimates. Missing legacy counts retain the existing event-based
+  and day-20 compatibility rules. Recent-history failure cannot erase a returned
+  durable count. The event writer, founding choices and exact retry contract
+  remain unchanged; only the canonical count used to select the next chapter
+  changed.
+- **`LC-S30-03`:** Decisions labels describe training/expedition actions rather
+  than institution funding or unsupported benefits. Diplomacy distinguishes
+  returned `proposed` from returned active/terminal status. The current
+  deterministic proposal producer can return `active`; the UI must not falsely
+  call that record unenacted. Missing status surfaces a recoverable error and
+  preserves the same proposal payload/idempotency key. Sites explain that a
+  non-null profile does not guarantee resolver readiness or success; a submission
+  remains pending independently of a committed route traversal.
+- **`LC-S30-04`:** Relationship rows show source toward target and zero delta as
+  unchanged. Social records group only by source (relationship change or event
+  context); removed inferred Admiration/Tension/Suspicion/Rumor labels and the
+  faction-conflict filter. No category is derived from relationship type, delta,
+  severity or free-form context. Recorded context remains distinct from
+  historical truth.
+
+#### Review remediation
+
+- The first implementation left chapter selection in the action producer on a
+  latest-50 event read. It now obtains the same owner- and sect-scoped durable
+  predicate count used by the player projection. A focused unit regression
+  returns five persisted responses with an empty recent-page result and verifies
+  the next action records the final founding chapter. The PostgreSQL read-query
+  regression also covers old responses beyond 51 newer scene events.
+- Gossip previously mapped rival/enemy types and event attributes to
+  `Suspicion`, `Tension`, or related labels. It now presents neutral source
+  groups and factual recorded direction only; the social UX contract and the
+  frontend guidance were aligned.
+
+| Verification | Result / limit |
+| --- | --- |
+| Targeted Chromium run across `app-shell-policy`, `routes`, `realm-surfaces` and `historical-sites` | **19 passed**: missing/zero/nonzero prestige, durable/legacy milestones, failed recent reads, gated destinations, directional/unchanged social rows, proposal status/retries, preview and founding-recap compatibility, profile-present pending expedition. |
+| `NEXT_PUBLIC_EXPLORATION_ROUTE_TRAVERSAL_ENABLED=true PLAYWRIGHT_PORT=13000 npx playwright test tests/e2e/historical-sites.spec.ts --project=chromium --workers=1 --grep 'player records a route and sees traversal and shared-site feedback'` | **1 passed**: committed traversal and pending expedition remain distinct. The flag was enabled only for the task-owned fixture run; rollout defaults unchanged. |
+| `.venv/bin/pytest tests/unit/api/test_public_tenant_isolation.py -q` | **27 passed**; player projection/ownership API behavior uses stubs, not a PostgreSQL query run. |
+| `.venv/bin/pytest tests/unit/application/test_founding_choice_journey.py -q` | **32 passed**; includes final-chapter selection from durable count when the recent-page fake is empty. |
+| `.venv/bin/pytest tests/unit/application/test_founding_choice_journey.py tests/unit/domain/test_momentum_economy.py -q -k 'not replays_same_idempotency_key_without_double_spend and not rejects_idempotency_key_reuse_with_changed_payload'` | **54 passed, 2 deselected**. The two idempotency tests have existing fake action records without the `id` expected by result serialization; this change does not modify that unrelated fixture behavior. |
+| Focused Social Records Chromium run in `tests/e2e/routes.spec.ts` | **2 passed**: directional/unchanged relationship copy and rival/enemy plus event entries with neutral source labels and preserved canonical links. |
+| Frontend `npm run typecheck` and `npm run build:validation` | **PASS**. |
+| Ruff on changed backend files and focused tests | **PASS**. |
+| `.venv/bin/mypy src/wuxia/application/backend_services.py src/wuxia/application/ports.py src/wuxia/infrastructure/database/repositories.py --follow-imports=silent` | **PASS**, 3 source files. Broader API checking still has the previously recorded unrelated nullable `kind` diagnostic in `api/v1/sects.py`; no clean workspace-wide type-check is claimed. |
+| New PostgreSQL regression `test_player_founding_count_is_durable_owner_scoped_and_refreshed` | **1 collected, not executed**. Covers six old responses behind 51 newer scene records, another owner's count, authoritative zero and same-session refresh. Requires explicit approval of the existing destructive fixture's disposable target. |
+
+Browser fixtures do not prove a live BFF/backend connection; unrelated unmocked
+reads logged connection refusals during the targeted run. No PostgreSQL target
+was touched. The new durable-query regression remains an explicit database
+acceptance gate, alongside existing unexecuted SQL gates. No economy cost, event
+schema, migration, authorization boundary, feature default or release sequencing
+changed. Action chapter selection now consumes the durable count.
+Manual screen-reader, player, hosted, staging and release acceptance remain
+unclaimed and deferred under the existing Sprint 28 entry decision.
+
+### Sprint 31: Mobile Insight-to-Action and Decision Hierarchy
+
+**Status (2026-12-30):** Implemented and verified locally. Device, player and
+release acceptance remain separate; pending Sprint 30 PostgreSQL acceptance is
+not waived by these frontend checks.
+
+**Goal / priority:** P1: make the next supported action obvious on a phone without displacing the Chronicle or People.
+**Depends on:** Sprints 29-30 and existing action preview/submission contracts.
+**Audit mapping:** UX-05; UX-09's orientation and expedition-form hierarchy only.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S31-01` | Provide labeled thumb-accessible Decisions access and coherent secondary More/Settings navigation. | Founding and returning states preserve allowed routes; active destination is clear; compact percentage pill is not the only discoverability cue. Back/return paths remain available. |
+| `LC-S31-02` | Reduce competing pre-action promotions; compact budget and make the action list primary. | Compare same mobile fixture against first action at y approximately 646; the primary task is recognizable in the initial viewport. Preserve server cost/requirements/risks and confirmation. |
+| `LC-S31-03` | Make orientation milestone-specific; separate required expedition choices from optional approach/detection detail. | No founding-response dead end for returning players; selected roster/investigator and retry payload survive disclosure changes; no hidden required fields or client-calculated outcomes. |
+| `LC-S31-04` | Verify navigation, long names, touch keyboard, scroll end and safe-area behavior. | 390x844 plus desktop/narrower viewport; focused controls not stranded behind fixed navigation; route/gate/preview/replay regressions pass. Prepare an unprompted next-action task with a <=3-interaction hypothesis, not a claimed player result. |
+
+**Exit:** Locally verified mobile action path, not measured usability/retention improvement. More contains secondary destinations; operator eligibility is finalized in Sprint 33.
+
+#### Implementation and local acceptance
+
+- **`LC-S31-01`:** Returning mobile navigation has Today, Chronicle, Decisions,
+  People and a native More disclosure. Eligible secondary routes, Annals and
+  Settings remain accessible without crowding the primary row. Early founding
+  keeps Today/People and exposes Decisions only under the existing explicit
+  milestone eligibility. More marks a secondary current destination, closes on
+  navigation, and supports Escape with focus restored to its summary. Desktop
+  navigation and authorization are unchanged; operator eligibility remains
+  Sprint 33.
+- **`LC-S31-02`:** Compacted the existing Momentum budget, shortened the header
+  and moved the Realm promotion and physical-challenge panel after the standard
+  action list. The 390x844 fixture asserts the first action's top is at most
+  **440 CSS px** and its entire card is above the bottom navigation; the earlier
+  audit reported approximately 646px. This is a local fixture comparison, not
+  a new pre-edit capture or measured player improvement. Server cost,
+  availability, ETA, risks, actor selection and native confirmation are retained.
+- **`LC-S31-03`:** Both Today variants pass the shared milestone state into
+  orientation. Returning/explicitly eligible keepers are directed to Decisions,
+  not the missing founding response anchor; founding guidance names the current
+  chapter. Required expedition leader/roster/strategy controls stay outside
+  native optional approach/detection and evidence-investigator disclosures.
+  Their selected values persist when collapsed and reopened.
+  The retry regression exposed a pre-existing fresh-key-per-call submission
+  hook. The caller now retains a player/sect/payload-scoped key until confirmed
+  success, payload change or account/sect reset, and passes it to the hook.
+  A failed transport retry after disclosure changes sends exactly the same body
+  and key. This is mounted-session retry protection, not reload persistence.
+- **`LC-S31-04`:** Verified 390x844 mobile, 320px reflow, 768px tablet and desktop,
+  long sect and
+  roster names, keyboard More recovery and last-action focus above fixed
+  navigation. Navigation height and content/scroll padding include safe-area
+  insets, including an explicit tablet breakpoint assertion that bottom padding
+  is at least 112px rather than being overridden by general vertical spacing;
+  actual nonzero hardware insets and soft-keyboard behavior were not
+  measured. Inspected mobile/desktop Decisions screenshots generated by the
+  focused route test; these are current after images, not Figma or visual-baseline
+  acceptance.
+
+| Local check | Result / limit |
+| --- | --- |
+| Targeted Chromium selector across `app-shell-policy`, `routes`, `realm-surfaces` and `historical-sites` | **31 passed**: Sprint 31 navigation/threshold/orientation plus Sprint 29/30 accessibility/truthfulness, preview failures/timing, founding gates/recap and expedition disclosure/retry compatibility. |
+| Route-enabled historical-site traversal test | **1 passed**, including route-selection retention after collapsing/reopening the optional disclosure, offline boundaries and committed traversal versus pending expedition. |
+| Focused mobile/desktop Decisions evidence rerun | **1 passed**; current after screenshots retained. This repeats a case in the 31-test integrated run, not an additional distinct acceptance case. |
+| Frontend `npm run typecheck` and `npm run build:validation` | **PASS**. |
+
+The primary next-action hypothesis is **Today -> Decisions -> choose action ->
+confirm**: at most three interactions after reading, with server preview loading
+between selection and confirmation. Prepare this as a later unprompted player
+task, not a successful usability result. Browser fixtures include unrelated
+unmocked BFF reads that logged backend connection refusals; no live database,
+staging, player, balance or release proof is claimed. Existing feature defaults,
+API/auth contracts, deterministic gameplay and deferred Sprint 28 entry gates
+remain unchanged.
+
+### Sprint 32: Character Attachment, Growth and Consequence Hierarchy
+
+**Goal / priority:** P1/P2: make supported people and changes easier to recognize while preserving the living-story experience.
+**Depends on:** Sprints 29-31 and stable owner-scoped reads. Sprint 27 owns new attribute integration; this sprint may improve existing supported records without waiting for unavailable attributes.
+**Audit mapping:** UX-07; UX-09's dossier, Today, Sect/Evolution and Archive hierarchy.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S32-01` | Lead person cards/dossiers with one recorded latest deed or stake and compact supported development change. | Who changed, actual value/delta where returned, qualifying outcome and source are accessible; absent history stays absent. No invented personalities, biographies, starting stats or seven-attribute placeholder bars. |
+| `LC-S32-02` | Reuse existing consequence components for what happened / who / what changed / supported next step. | Narrative remains available; committed facts, interpretations and pending work stay distinct; every link uses an authorized returned ID. |
+| `LC-S32-03` | Deduplicate hooks/source actions and progressively disclose empty/evidence-heavy history panels. | Canonical evidence and contested/absent states remain reachable; no loss of chronology or source provenance; no new standalone inventory/discovery screens. |
+| `LC-S32-04` | Verify rich/sparse/error states and prepare later attachment/comprehension comparison. | Focused fixture/tests and viewport comparisons pass; prepare person recall, change/source finding and next-day recall hypotheses without recruiting or claiming human outcomes. |
+
+**Exit:** Clearer supported person/change hierarchy, not proven attachment. Permanent development remains separate from any future contextual equipment effects.
+
+**Status (2026-12-30):** Implemented and locally verified. Attachment,
+comprehension, player, staging, balance and release acceptance remain open.
+
+#### Implementation and local acceptance
+
+- **`LC-S32-01`:** People cards lead with the latest *returned*
+  participant-linked event type, simulation date, participant role and available
+  recorded account. Missing events say unavailable in this record; a card never
+  substitutes inferred personality or a fabricated deed. The dossier leads with
+  one sourced latest event and puts supported server-returned attribute values,
+  caps, change deltas and canonical source links in a compact at-a-glance panel.
+  Full activity/rules/history explanation remains available in the existing
+  development detail disclosure. Unsupported/absent fields stay omitted.
+- **`LC-S32-02`:** The dossier uses `EventSourceLink` for its recent event and
+  existing relationship/development sources. Returned participant role and
+  event context are presented as recorded account, not evidence of hidden cause
+  or gameplay outcome. The action-free UI does not alter server results, API
+  contracts, permissions or feature defaults.
+- **`LC-S32-03`:** Removed the duplicate latest-event context panel and duplicate
+  source action. Additional context remains in a native disclosure; older
+  participant-linked events remain in a separate disclosure and preserve
+  chronology. The bounded-feed notice is shown once. Missing participant
+  history remains explicit and does not appear as an empty lifetime claim.
+- **`LC-S32-04`:** Verified a rich current event plus older record, sparse
+  no-event card and dossier, existing event-read failure/retry, roster/identity
+  flow, and one canonical event's continuity across Today, Chronicle, People
+  and Story Thread. Keyboard Enter opens/closes the context disclosure. Captured
+  and inspected 390x844 and 1440x900 dossier renders; both had no horizontal
+  overflow. Screenshots are current synthetic-fixture renders, not Figma or
+  player acceptance. No 320px, dark-theme, native screen-reader, 200%-zoom,
+  hardware safe-area or soft-keyboard claim is made for this sprint.
+
+| Local check | Result / limit |
+| --- | --- |
+| Targeted Chromium route selection (`Sprint 32`, People bonds, event continuity, and dossier read-failure retry) | **6 passed**. |
+| Frontend `npm run typecheck` | **PASS**. |
+| Frontend `npm run build:validation` | **PASS**. |
+
+Browser fixtures logged unrelated unmocked BFF requests refused at
+`127.0.0.1:18000`; targeted tests passed and do not claim a live backend path.
+Later person-recall, supported-change/source-finding and next-day recall tasks
+remain hypotheses only until real player validation is allowed by the Sprint 28
+sequencing decision.
+
+### Sprint 33: Recoverable Boundaries and Interface Consistency
+
+**Goal / priority:** P2/P3: remove misleading success states and secondary-route friction.
+**Depends on:** Sprints 29-32 and existing authentication/export/route contracts.
+**Audit mapping:** UX-10, UX-11; account recovery remains bounded by the actual backend capability.
+
+| Task | Required work | Acceptance |
+| --- | --- | --- |
+| `LC-S33-01` | Make operator navigation eligibility-aware without weakening authorization. | Ordinary players are not offered an operator dead end; approved operators retain access; backend/BFF 401/403 checks unchanged. |
+| `LC-S33-02` | Distinguish local logout cleanup from confirmed server sign-out and surface clipboard/export failure. | Failed responses never show success; actionable retry/recovery; cache/session privacy preserved. Password recovery never implies an email was sent when the service is absent. |
+| `LC-S33-03` | Unify Chains/Threads, Annals/Archive, active-route matching and appearance copy. | Deep links and labels agree; only the appropriate nested destination is active; settings describe the actual theme and controls. Preserve existing routes. |
+| `LC-S33-04` | Consolidate candidate evidence and check Microsoft skill discovery after refresh. | Record invoked versus manually applied skill honestly; before/after functional/visual/accessibility evidence retained; Figma, screen-reader and human checks are not silently marked passed. |
+
+**Exit:** Recoverable, consistent existing interface. No new dependencies or gameplay, no wholesale component replacement. Carry unverified checks and deferred player/staging gates into Sprint 28.
+
+**Status (2026-12-30):** Implemented and locally verified. No candidate freeze,
+deployment authorization or player/release acceptance is established.
+
+#### Implementation and local evidence
+
+- **`LC-S33-01`:** Desktop and mobile Operations navigation consumes authenticated
+  `/api/auth/operator-eligibility`, keyed by the current player, online-only and
+  private/no-store. The server verifies the player through the existing player
+  API, then checks server-only `OPERATIONS_PLAYER_IDS` and configured
+  `ADMIN_API_KEY`. Empty allowlists, unavailable/invalid reads, offline state and
+  session reset hide the entry. The player projection has no operator-role
+  field, so this explicit navigation allowlist avoids inventing a role from
+  founding progression. It is **not** an authorization grant: existing direct
+  Operations, BFF and backend admin guards are unchanged.
+- **`LC-S33-02`:** Settings checks sign-out HTTP success. Network/HTTP failure
+  purges local private cache/query data, stays on Settings, explicitly warns
+  that the server session may remain active and permits retry. The logout BFF
+  preserves retry cookies on backend revocation failure and clears cookies only
+  after success. Clipboard absence/rejection and download-start exceptions have
+  visible errors plus selectable recorded-text fallback; copy success is
+  announced only after `writeText` resolves. Download means a browser download
+  was started, not confirmed disk persistence. Password recovery still states
+  that no email was sent and returns to sign-in; no reset service was added.
+- **`LC-S33-03`:** Story Threads and Annals names agree across navigation and
+  screen headings without changing routes or URL state. Segment-aware matching
+  keeps unrelated prefixes inactive and selects Evolution without also selecting
+  Sect. Settings describes the actual light/dark header toggle and mobile More
+  menu. Sign-out and export controls reuse shared 44px button variants. The
+  header Momentum label no longer reduces text opacity.
+- **`LC-S33-04`:** The pre-review selected Chromium run passed **37 cases**, including
+  **15 Sprint 33 cases**, existing admin/BFF refresh and CSRF checks, navigation,
+  Sprint 29 contrast/reflow, Annals and sign-out cache-purge regressions.
+  `npm run typecheck` and `npm run build:validation` passed.
+  `.venv/bin/pytest tests/unit/api/test_admin_authorization_guards.py
+  tests/unit/api/test_admin_metrics_api.py -q` passed **11 cases**. No database
+  migration or destructive PostgreSQL test was required.
+- **Post-review findings:** Logout now returns an explicit partial-session error
+  whenever the refresh cookie is absent, whether or not an access cookie remains;
+  local cookies are cleared, but server revocation is not claimed. Operator eligibility retries through the
+  refresh-capable player BFF after an expired access token and only retries for
+  the same player. The focused post-review Chromium selector passed **21 cases**,
+  including all **17 Sprint 33 cases** and the existing BFF single-flight
+  refresh regression. Typecheck, validation build and the 11 backend admin
+  tests passed after these fixes.
+
+Final frontend command (from `frontend/`):
+
+```sh
+npm run typecheck
+PLAYWRIGHT_PORT=13000 npx playwright test tests/e2e/admin-authorization.spec.ts tests/e2e/routes.spec.ts --project=chromium --workers=1 --grep 'Sprint 33|admin operational dashboard'
+npm run build:validation
+.venv/bin/pytest tests/unit/api/test_admin_authorization_guards.py tests/unit/api/test_admin_metrics_api.py -q
+```
+
+Settings, Annals recovery and sparse Story Threads were captured at 390x844
+and 1440x900 in both themes. Automated axe
+WCAG 2 A/AA and 2.1 AA checks passed for those fixture states, with keyboard
+focus, operator/reset/error visibility and horizontal reflow checks. Current
+captures and the production-build runner output are retained in the task session's
+`files/sprint33-verification/`. Pre-edit screenshots were not captured; source
+findings and the initial failing contrast run are not a visual before/after
+comparison. Microsoft's installed `frontend-design-review` skill was
+**successfully invoked** in this session; the original audit's discovery failure
+remains historical evidence, not the current invocation result. Figma canvas,
+native screen reader, actual zoom/hardware, player comprehension and hosted
+acceptance remain unverified. Synthetic BFF fixtures and the local stub backend
+are not live-product proof; adjacent fixtures logged refused unmocked requests
+to `127.0.0.1:18000`.
+
+### Sprint 28: Final Candidate Acceptance and Closed-Alpha Readiness
+
+**Updated entry (2026-12-29):** Final acceptance executes after Sprints 29-33 as well as the existing implementation/UI scope. Historical `LC-S28-*` identifiers remain unchanged. Include the remediation report, measured contrast, truthful progression/state tests, mobile navigation, person/change feedback and failure recovery in the candidate evidence manifest.
 
 **Superseded interim PostgreSQL run (2026-12-09):** The initial dirty-worktree run passed the selected 17-test PostgreSQL/browser suite but did not prove that the exact matching legacy row survived migration. A first replay attempt correctly returned 409 because its sect UUID did not match the fixed hash; a later current-head replay used a replacement row and was not migration proof. These interim results motivated the corrected candidate-bound rerun documented in “Immutable Local Candidate And Remaining Owner Gates” above. Do not use this interim run as the legacy migration acceptance result. Both private clusters were test-owned, stopped, checked for closed ports, and removed; shared services were untouched.
 
-**Status (2026-12-09): Blocked pending owner decisions and real staging/player evidence.** The identified local candidate passes Sprint 18 technical checks, but its owner freeze/review, Product/Narrative vocabulary decision, authorized staging infrastructure, and qualifying player results are outstanding. These are missing evidence, not assumed rejections. Neither staging writes nor participant recruitment are authorized by this record.
+**Current status (2026-12-30): Local readiness preparation executed; final
+candidate acceptance remains blocked by incomplete implementation/UI scope
+and external authority.** Sprint 25 has a concrete design for approval, not an
+implemented or accepted result; no approved alpha exclusion exists. Historical
+candidate freezes/reviews do not cover the current worktree. Real staging and
+player studies remain deferred until all implementation sprints and the new UI
+are complete. Dispositioning unfinished work does not satisfy entry or authorize
+staging/player work. No current candidate freeze, hosted CI, staging, player,
+balance, or release acceptance is claimed. Public release remains held.
 
-**Goal:** Decide controlled closed-alpha readiness on one authorized immutable candidate. No new gameplay, progression, economy, AI authority, migration, or shared-world scope is planned. Carry the unresolved Sprint 13 operational and Sprint 14 player gates forward; do not treat them as complete.
+**Goal:** After Sprints 19-27 and 29-33 and the integrated UI are complete,
+validate one authorized candidate, including the growth/effect/history
+explanation and UI remediation. Carry Sprint 13 hosted proof and Sprint 14/
+player-feedback gates into this final phase. Unfinished work dispositioned as
+no-go does not meet entry. Operational results alone do not authorize release.
 
-**Entry gate:** Sprint 18's migration chain, PostgreSQL matrix, and real committed-response-loss proof pass on local candidate `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0`. A freeze/branch owner must still approve the candidate scope and required checks; staging access and any provisioning/deployment require explicit owner authority. Product/Narrative must record an approved, rejected, or deferred focus-vocabulary decision, and the participant protocol/sample-size conflicts must be resolved before recruitment. Until these decisions and evidence are recorded, Sprint 19 remains blocked from staging, recruitment, and release actions; local owner review may continue.
+**Entry gate:** All implementation sprints, including Sprint 25 character-status
+work and UI, must be complete before real staging or player studies begin.
+Deferral/exclusion does not satisfy this milestone; a scope change requires a
+new explicit owner decision. The Sprint 25 design is not such a decision.
+Sprint 18 historical local technical checks, independent review,
+technical-review freeze, and vocabulary decisions are recorded; they do not
+freeze the current candidate. After the milestone, confirm the authoritative
+staging subscription/region, approved resource/cost scope, deployment candidate,
+and rollback ownership before cloud writes. Staging technical/operational
+approval requires actual deployed evidence; public release remains held.
 
 | Task | Status | Required evidence or next action |
 | --- | --- | --- |
-| `LC-S19-00` Candidate and evidence manifest | Blocked | Review local candidate `60cd4987aafa7e80f3e9a8ab6852423050b3d9e0` and obtain scope/freeze approval. Its required Sprint 18 checks pass; confirm dependency/build identity and owners, and rerun gates after any source change. No push or release is authorized. |
-| `LC-S19-01` Staging preflight | Blocked | The read-only check found an empty `wuxia-staging-rg` in the current subscription. Obtain authoritative target and provisioning/deployment approval; once resources exist, verify actual revision, database/migration identity, configuration, scheduler mode, health, and rollback ownership. Do not expose secrets. |
-| `LC-S19-02` Flags-off compatibility rehearsal | Blocked | Only after deployment approval, verify deployed API/BFF/worker compatibility, ownership, replay, lifecycle, observability, and rollback against the candidate. Do not enable research focus. |
-| `LC-S19-03` Operational rehearsal and recovery | Blocked | On approved staging, record actual cohort identity, `created_count`, `existing_count`, `missing_players`, queue/outbox activity, Chronicle attempts, retry/dead-letter state, drain/recovery, revisions, and threshold results. Zero Chronicle attempts fails the activity gate; a report alone does not establish cohort identity or completed work. Preserve redacted report and samples. |
-| `LC-S19-04` Product and player validation | Blocked | After semantic and protocol approval, run the approved clean-account paired-flag walkthrough and participant study, including comprehension and eligible follow-up. Record approved thresholds, anonymized observations, deviations, and outcomes; synthetic accounts are not player evidence. |
-| `LC-S19-05` Final decisions | Blocked | Record separate candidate-bound Engineering, Operations, Product/Narrative, Player, and Deployment decisions with owners and evidence. A passing test report does not authorize rollout. |
+| `LC-S28-00` Candidate and evidence manifest | Local preparation recorded; final freeze blocked | Earlier reviewed candidate predates the outcome work. Freeze/review a new candidate and rerun engineering gates with accepted/deferred attribute scope, database, balance, and attribution evidence. No push/release authorization. |
+| `LC-S28-01` Staging preflight | Deferred by user | After implementation/UI completion, obtain target and provisioning/deployment approval. Prior inventory was empty. Verify actual revision, database/migration identity, configuration, scheduler, health, and rollback ownership; never expose secrets. |
+| `LC-S28-02` Compatibility rehearsal | Deferred by user | On approved staging verify deployed API/BFF/worker ownership, replay, lifecycle, observability, and rollback. Rehearse attribute-effect controls and legacy compatibility; no automatic feature/focus enablement. |
+| `LC-S28-03` Operational rehearsal and recovery | Deferred by user | Record cohort identity, `created_count`, `existing_count`, `missing_players`, outbox/activity, Chronicle attempts, retries/dead letters, drain/recovery, revisions, and thresholds. Zero Chronicle attempts fails the activity gate. Preserve redacted evidence; a report alone is not completed work. |
+| `LC-S28-04` Product and player validation | Deferred by user | Approve the protocol only after implementation/UI completion. Gather genuine evidence that players understand why an agent grew, what changed in gameplay, and how to trace its source, including next-day recall. Synthetic fixtures/cohorts do not count. |
+| `LC-S28-05` Final decisions | Deferred by user | Record separate candidate-bound Engineering/Operations/Deployment and Product/Narrative/Player/public-release decisions. Unresolved source/attribution, balance, privacy, database, or comprehension findings are explicit no-go/scoped deferrals, not silent promotion. |
 
-**Focus branch:** If vocabulary is approved and Sprint 18 technical acceptance is complete, rehearse compatible readers/workers with flags off, then enable the server gate and the frontend flag only under explicit validation/rollout approval. Rollback disables new server submissions first while compatible workers drain committed actions. If vocabulary is rejected or deferred, both focus flags remain off; validate the approved default experience without claiming focus acceptance. Story Issue paired-flag validation remains a separate approved walkthrough.
+#### Local readiness record and gated execution runbook (2026-12-30)
 
-**Local evidence organization (2026-12-03):** `git status --short` shows a dirty worktree with modified and untracked files; `git log -1` reports base commit `a7c10979d8d773b1a04b738f6606147952a2f853`, not an approved candidate. `.venv/bin/alembic heads` reports source head `2026_12_03_0054`; this is not a database revision or migration proof. The latest Sprint 18 local checks and skipped real-browser cases are recorded above. No staging, migration, database write, participant session, deployment, or flag change was performed for Sprint 19.
+This is preparation evidence, not an immutable candidate manifest. The inspected
+base is `60e2b5a14d7d98244d28851ee1b332607312e853` (`sprint 19`); the worktree
+contains modified and untracked implementation files. The base SHA does not
+identify those changes. Source Alembic head is `2026_12_29_0063`; no database
+revision or migration parity was measured during this preparation.
 
-**Exit:** Engineering, Operations, Product/Narrative, Player, and Deployment owners must independently review candidate-bound evidence and explicitly decide. A missing or skipped required gate, failed threshold, unmeasured activity, unresolved privacy/source issue, or ambiguous revision is no-go. Keep focus flags off without their separate technical and product approvals. Next: review/freeze the verified local candidate, obtain the vocabulary and study decisions with genuine participant evidence, and confirm authorized staging infrastructure before any provisioning or deployment. The completed private-database proof does not grant shared-target authority.
+| Check | Executed result | Limit |
+| --- | --- | --- |
+| `bash scripts/check_deploy_hardening.sh` | PASS | Static workflow contract only; no Azure connection or deployed proof. |
+| `.venv/bin/pytest tests/unit/api/test_agent_development_api.py tests/unit/api/test_admin_authorization_guards.py tests/unit/api/test_admin_metrics_api.py -q` | 66 passed | Focused development/admin behavior, not full candidate acceptance. |
+| `cd frontend && npm run typecheck && npm run build:validation` | PASS | Type contracts and local production build only; no hosted CI, staging, accessibility, or player proof. |
+| `.venv/bin/pytest tests/integration/test_survival_retreat_postgres.py::test_repeated_hazard_first_responder_success_only --collect-only -q` | 1 collected | The latest wrong-role rejection/absent-legacy-row SQL regression is unexecuted. |
+
+Execute the remaining gate in this order:
+
+1. **Close entry prerequisites:** complete Sprints 29-33 and remaining
+   implementation/UI work, including Sprint 25 after its design approval.
+   A design specification, exclusion or deferral does not pass entry; changing
+   the sequencing/scope requires a new explicit owner decision.
+   Record Product/Balance's decision on the physical
+   challenge attempt cost; preserve default-off flags pending separate rollout
+   approval. Obtain explicit disposable PostgreSQL target approval before
+   executing the pending regression and combined
+   physical/route/Perception/retreat selector at `0063`, followed by
+   `alembic check`. Collection does not close this gate.
+2. **Bind the candidate:** freeze an authorized revision only after final edits.
+   Record candidate SHA, scope/deferrals, exact verification commands/results,
+   database target identity/head, and reviewers. Include Sprints 29-33 functional,
+   visual, measured contrast, accessibility and failure-recovery evidence.
+   Rerun applicable engineering/build/browser and hosted CI gates for that
+   revision. Any subsequent code change invalidates the affected evidence.
+3. **Approve staging before access:** record subscription, region, resource
+   scope, cost owner/budget, provisioning/deployment authority and rollback owner.
+   Only then use `scripts/check_staging_rehearsal_access.sh` with explicit target
+   names and `AUTO_REGISTER_PROVIDERS=false` for non-registering preflight.
+   Do not inherit a script's default resource names as approved targets.
+4. **Rehearse the deployed candidate:** verify actual API/BFF/worker revisions,
+   database identity, configuration, scheduler ownership, health, legacy replay,
+   accepted-work drain and rollback. Keep feature/focus flags unchanged without
+   explicit rollout authority.
+5. **Measure operations:** after approved synthetic cohort bootstrap, retain
+   `created_count`, `existing_count`, `missing_players` and actual enqueue/work
+   evidence. Run `scripts/staging_alpha_rehearsal_report.sh` only against the
+   approved target with owner-agreed thresholds and metric date. Retain the
+   redacted report and raw samples, chronicle attempts, retry/dead-letter and
+   drain/recovery evidence. Zero chronicle attempts fails the activity gate;
+   default zero retention thresholds are not product acceptance.
+6. **Validate with real players:** after entry and protocol approval, assess who
+   improved, the qualifying event, actual bounded gameplay effect, source
+   tracing and next-day recall. Record genuine participant evidence and
+   owner-agreed success criteria; fixtures and synthetic cohorts do not qualify.
+7. **Decide separately:** Engineering, Operations/Deployment, Product/Narrative/
+   Player and public-release owners record candidate-bound decisions. Each
+   missing or failed gate is no-go or an explicit scoped deferral, not a pass.
+
+No staging access, provisioning, deployment, database writes, player sessions,
+feature enablement, commit or push occurred in this preparation. The existing
+`scripts/local_alpha_readiness_gate.sh` was not run: its broad backend and browser
+execution is not a substitute for approved database targets and candidate-bound
+verification.
+
+**Focus branch:** All three labels are user-approved and Sprint 18 technical verification is complete. Local compatibility checks may continue; rehearse compatible readers/workers with focus off on explicitly authorized staging only after all implementation sprints and the new UI are complete. Enabling either focus flag requires separate explicit validation/rollout approval. Rollback disables new submissions first while compatible workers drain committed actions. Player-facing paired-flag comprehension/feedback is deferred with the other studies.
+
+**Local evidence organization (2026-12-03):** `git status --short` shows a dirty worktree with modified and untracked files; `git log -1` reports base commit `a7c10979d8d773b1a04b738f6606147952a2f853`, not an approved candidate. `.venv/bin/alembic heads` reports source head `2026_12_03_0054`; this is not a database revision or migration proof. Sprint 18 local checks and skipped real-browser cases are recorded above. No staging, migration, database write, participant session, deployment, or flag change was performed for final acceptance.
+
+**Exit:** After all implementation/UI is complete, including Sprint 25, owners
+decide staging readiness from candidate-bound evidence.
+Missing infrastructure, failed thresholds, unmeasured work, unresolved
+privacy/source/attribution or balance, and ambiguous revisions are no-go.
+Product/Player and public-release acceptance remain required. Execute local
+verification first, then obtain staging/cost authority; private-database proof
+never grants shared-target authority.
 
 ## UI Workstream By Sprint
 
@@ -1008,6 +2362,21 @@ These are part of each owning sprint, not a separate visual redesign phase. `LC-
 | 16 | `LC-S16-UI` | Add a sourced Wisdom state to the existing dossier | Show `not_started` distinctly from zero, link only returned source event IDs, preserve offline/error states, and avoid progression or gameplay claims |
 | 17 | `LC-S17-UI` | Preserve a player-selected research focus through to the Wisdom source history | Show only the selected, canonically persisted focus; keep focus optional and presentation-only, with no change to the award rule |
 | 18 | `LC-S18-UI` | Validate existing Wisdom/focus surfaces with flags off/on; make no new player-facing addition | Separate mocked UI evidence from an isolated real browser/BFF/API/worker retry and source-proof; verify private/no-store, account-switch, offline, and responsive states. Keep both focus gates off until their prerequisites are recorded |
+| 19 | `LC-S19-UI` | Specify attribute labels, source links, status states, and mobile hierarchy before expanding the panel | Contract distinguishes numeric storage from labeled-bar presentation, unavailable from not-started, and supported labels from inferred identity |
+| 20 | `LC-S20-UI` | Verify existing Wisdom compatibility and Discovery contracts without new dossier bars | Attribution/balance review is not a UI-only correction; no unverified effects or private caching |
+| 21 | `LC-S21-UI` | Explain committed research output and Wisdom contribution in existing results | Pre-award capability, real output change, and permanent growth are distinct; focus/legacy behavior preserved |
+| 22 | `LC-S22-UI` | Expose eligible traversal and committed novelty/result feedback | Pending/blocked/completed, first/repeat traversal, participants, and actual effects are distinct |
+| 23 | `LC-S23-UI` | Explain confirmed detection and detector without leaking unknown facts | Only authorized detection facts appear; predictions are not committed outcomes |
+| 24 | `LC-S24-UI` | Present supported hazard response and actual mitigation/retreat | Responder, failure/success, and changed consequence explicit; no safety guarantee |
+| 25 | `LC-S25-UI` | Explain measured sustained route-work and its actual budget effect after implementation | Performer/work/outcome/source explicit; pending is not completion; omit Endurance until supported, never add an empty bar |
+| 26 | `LC-S26-UI` | Explain supported physical challenge, performer, and result | Training label/submission is not completion; omit Strength if deferred |
+| 27 | `LC-S27-UI` | Integrate accepted growth, history, and contextual capability into the dossier | Unsupported attributes omitted; accessible, private, honest mobile/desktop states |
+| 29 | `LC-S29-UI` | Repair measured theme/contrast and accessibility defects | AA contrast, essential 44px targets, headings/focus and reflow; retain existing tokens/components |
+| 30 | `LC-S30-UI` | Make progression, standing and lifecycle presentation truthful | Canonical milestone/standing inputs; no invented reputation, readiness or outcomes |
+| 31 | `LC-S31-UI` | Make mobile Decisions and secondary navigation discoverable | Clear labeled action entry; required choices, previews, retry state and source paths preserved |
+| 32 | `LC-S32-UI` | Surface people, supported growth and consequences concisely | Actual deed/change/source visible; absent/contested history remains explicit |
+| 33 | `LC-S33-UI` | Make account/export/operator boundaries recoverable and consistent | Honest success/failure, authorization intact, consistent route/theme language |
+| 28 | `LC-S28-UI` | Evaluate integrated UI on the final candidate after remediation | Candidate-bound evidence; actual later player/staging decisions separate from fixture checks |
 
 ## Shared Definition Of Done
 

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from fastapi import Response
 from httpx import ASGITransport, AsyncClient
 
 from wuxia.api import dependencies, public
@@ -74,6 +75,7 @@ class _PlayerQueryStub:
                     qi_lifetime_total=150.0,
                     momentum_current=40.0,
                     momentum_cap=100.0,
+                    founding_responses_completed=6,
                     evolution_identity_summary={
                         "dominant_masteries": ["scholar", "diplomacy"],
                         "composite_identity": "Imperial Advisors",
@@ -118,6 +120,7 @@ async def test_active_action_rejects_malformed_stored_uuid(field: str, value: ob
     with pytest.raises(ValueError):
         await public.list_active_sect_actions(
             sect_id=uuid.uuid4(),
+            response=Response(),
             repository=_Repository(),
             principal=SimpleNamespace(player_id=uuid.uuid4()),
             auth_service=_AuthServiceNoop(),
@@ -368,6 +371,8 @@ async def test_player_endpoint_exposes_sect_identity_summary() -> None:
             "composite identity forming" in body["sects"][0]["identity_trend"]["headline"].lower()
         )
         assert body["sects"][0]["identity_trend"]["source"] == "summary"
+        assert body["sects"][0]["founding_responses_completed"] == 6
+        assert body["sects"][0]["prestige"] is None
     finally:
         app.dependency_overrides.clear()
 

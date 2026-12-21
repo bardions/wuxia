@@ -28,6 +28,7 @@ from wuxia.core.exceptions import (
 from wuxia.domain.agents.memory_hooks import build_founding_response_memory_hooks
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.agents.research_focus import ResearchFocus, parse_research_focus
+from wuxia.domain.agents.research_timing import build_research_timing_effect
 from wuxia.domain.events.models import EventParticipantRole
 from wuxia.domain.momentum.models import (
     EXECUTABLE_MOMENTUM_ACTIONS,
@@ -245,8 +246,9 @@ class SectActionService:
             response_kind=response_kind,
         )
 
-        if idempotency_key and self._idempotency_repository is not None:
+        if self._idempotency_repository is not None:
             await self._idempotency_repository.lock_player_scope(player_id=player_id)
+        if idempotency_key and self._idempotency_repository is not None:
             existing = await self._idempotency_repository.get(
                 player_id=player_id,
                 idempotency_key=idempotency_key,
@@ -256,7 +258,9 @@ class SectActionService:
                     raise RequestIdempotencyConflictError(
                         "Idempotency key was reused with a different daily decision payload."
                     )
-                return dict(existing.response_payload)
+                response_payload = dict(existing.response_payload)
+                response_payload.setdefault("action_id", existing.id)
+                return response_payload
 
         if focus is not None and not settings.research_focus_enabled:
             raise DomainError("Research focus selection is not currently enabled.")
@@ -277,7 +281,9 @@ class SectActionService:
                     raise RequestIdempotencyConflictError(
                         "Idempotency key was reused with a different daily decision payload."
                     )
-                return dict(existing.response_payload)
+                response_payload = dict(existing.response_payload)
+                response_payload.setdefault("action_id", existing.id)
+                return response_payload
 
         target_agent = None
         if target_agent_id is not None:
@@ -289,6 +295,7 @@ class SectActionService:
             if target_agent is None:
                 raise DomainError("The selected person does not belong to this sect.")
         acting_agent = None
+        wisdom_snapshot = None
         if acting_agent_id is not None:
             if action_value != MomentumAction.RESEARCH.value:
                 raise DomainError("An acting agent can only be assigned to a research action.")
@@ -298,7 +305,7 @@ class SectActionService:
                 )
             if self._agent_repository is None:
                 raise DomainError("Assigned research actors are not configured.")
-            acting_agent = await self._agent_repository.get_in_sect(
+            acting_agent, wisdom_snapshot = await self._agent_repository.research_wisdom_snapshot(
                 agent_id=acting_agent_id,
                 sect_id=sect_id,
             )
@@ -331,11 +338,6 @@ class SectActionService:
                 f"momentum but {cost:.2f}% is required for {action}."
             )
 
-        sect_model = _sect_from_orm(sect)
-        sect_model.spend_momentum(cost)
-        _apply_sect_to_orm(sect_model, sect)
-        await self._sect_repository.flush()
-
         occurred_at_value = occurred_at or datetime.now(tz=UTC)
         timing_era, duration = self._timing_for_action(
             sect=sect,
@@ -343,7 +345,20 @@ class SectActionService:
             action=action_value,
             immediate=target_agent is not None,
         )
+        timing_effect = None
+        if action_value == MomentumAction.RESEARCH.value and target_agent is None:
+            timing_effect = build_research_timing_effect(
+                base_seconds=duration.days * 86400 + duration.seconds,
+                researcher_id=acting_agent.id if acting_agent is not None else None,
+                wisdom=wisdom_snapshot,
+                enabled=settings.wisdom_research_effect_enabled,
+            )
+            duration = timedelta(seconds=timing_effect.effective_duration_seconds)
         expected_return_at = occurred_at_value + duration
+        sect_model = _sect_from_orm(sect)
+        sect_model.spend_momentum(cost)
+        _apply_sect_to_orm(sect_model, sect)
+        await self._sect_repository.flush()
         status = "resolved" if target_agent is not None else "committed"
         resolution_event_id = None if status == "resolved" else uuid.uuid4()
         result: dict[str, object] = {
@@ -366,18 +381,15 @@ class SectActionService:
             "completed_at": occurred_at_value if status == "resolved" else None,
             "event_id": resolution_event_id,
         }
+        if timing_effect is not None:
+            result["research_timing_effect"] = timing_effect.model_dump(mode="json")
 
         if target_agent is not None and self._event_repository is not None:
             assert founding_simulation_date is not None
-            existing_events = await self._event_repository.list(
-                player_id=player_id, sect_id=sect_id, limit=50, offset=0
-            )
-            completed_founding_count = sum(
-                1
-                for e in existing_events
-                if isinstance(e.context, dict)
-                and e.context.get("system") == "founding_era"
-                and e.context.get("resolution_mode") == "immediate"
+            completed_founding_count = (
+                await self._event_repository.completed_founding_response_count(
+                    player_id=player_id, sect_id=sect_id
+                )
             )
             current_step = completed_founding_count + 1
 
@@ -1114,7 +1126,7 @@ class SectActionService:
 
         if idempotency_key and self._idempotency_repository is not None:
             response_payload = self._serialize_result(result)
-            await self._idempotency_repository.create(
+            action_record = await self._idempotency_repository.create(
                 player_id=player_id,
                 sect_id=sect_id,
                 idempotency_key=idempotency_key,
@@ -1126,6 +1138,8 @@ class SectActionService:
                 completed_at=occurred_at_value if status == "resolved" else None,
                 resolution_event_id=resolution_event_id,
             )
+            result["action_id"] = action_record.id
+            action_record.response_payload = self._serialize_result(result)
 
         return result
 

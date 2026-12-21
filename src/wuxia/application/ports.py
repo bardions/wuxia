@@ -23,6 +23,10 @@ class PlayerRepository(Protocol):
 
 
 class AgentRepository(Protocol):
+    async def research_wisdom_snapshot(
+        self, *, agent_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> tuple[AgentORM | None, int | None]: ...
+
     async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID) -> AgentORM | None: ...
     async def get_first_elder_in_sect(self, *, sect_id: uuid.UUID) -> AgentORM | None: ...
 
@@ -38,6 +42,10 @@ class AgentRepository(Protocol):
 
 class EventRepository(Protocol):
     async def founding_simulation_date(self, *, sect_id: uuid.UUID) -> date | None: ...
+
+    async def completed_founding_response_count(
+        self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> int: ...
 
     async def create_training_event(
         self,

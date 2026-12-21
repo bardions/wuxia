@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -22,7 +22,10 @@ from wuxia.core.exceptions import DomainError
 from wuxia.domain.events.models import EventType
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
-from wuxia.infrastructure.database.repositories import SQLAlchemyEventRepository
+from wuxia.infrastructure.database.repositories import (
+    SQLAlchemyEventRepository,
+    SQLAlchemyPlayerRepository,
+)
 
 POSTGRES_INTEGRATION_URL = os.getenv("POSTGRES_INTEGRATION_URL")
 
@@ -51,6 +54,99 @@ async def session_factory(monkeypatch):
         yield factory
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_player_founding_count_is_durable_owner_scoped_and_refreshed(session_factory) -> None:
+    players: list[tuple[uuid.UUID, uuid.UUID]] = []
+    async with AsyncClient(
+        transport=ASGITransport(app=main_module.app), base_url="http://test"
+    ) as client:
+        for username in ("durable-owner", "durable-other"):
+            registered = await client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"{username}@example.com",
+                    "username": username,
+                    "password": "TestPassword!123",
+                    "sect_name": username,
+                },
+            )
+            assert registered.status_code == 201, registered.text
+            player = (
+                await client.get(
+                    "/api/v1/player",
+                    headers={"Authorization": f"Bearer {registered.json()['access_token']}"},
+                )
+            ).json()
+            players.append((uuid.UUID(player["id"]), uuid.UUID(player["sects"][0]["id"])))
+
+    owner_id, owner_sect = players[0]
+    other_id, other_sect = players[1]
+    now = datetime.now(UTC)
+    old = now - timedelta(days=60)
+    async with session_factory() as session:
+        repository = SQLAlchemyPlayerRepository(session)
+        event_repository = SQLAlchemyEventRepository(session)
+        owner = await repository.get(player_id=owner_id, username=None)
+        assert owner is not None
+        assert owner.sects[0].founding_responses_completed == 0
+        assert await event_repository.completed_founding_response_count(
+            player_id=owner_id, sect_id=owner_sect
+        ) == 0
+        for sect_id, count in ((owner_sect, 6), (other_sect, 7)):
+            session.add_all(
+                EventORM(
+                    sect_id=sect_id,
+                    event_type=EventType.RITUAL,
+                    severity=0.2,
+                    context={"system": "founding_era", "resolution_mode": "immediate"},
+                    occurred_at=old,
+                )
+                for _ in range(count)
+            )
+        session.add_all(
+            EventORM(
+                sect_id=owner_sect,
+                event_type=EventType.RITUAL,
+                severity=0.2,
+                context={"system": "founding_era", "resolution_mode": "founding_scene"},
+                occurred_at=now,
+            )
+            for _ in range(51)
+        )
+        await session.flush()
+        refreshed = await repository.get(player_id=owner_id, username=None)
+        assert refreshed is owner
+        assert refreshed.sects[0].founding_responses_completed == 6
+        assert await event_repository.completed_founding_response_count(
+            player_id=owner_id, sect_id=owner_sect
+        ) == 6
+        assert await event_repository.completed_founding_response_count(
+            player_id=owner_id, sect_id=other_sect
+        ) == 0
+        other = await repository.get(player_id=other_id, username=None)
+        assert other is not None
+        assert other.sects[0].founding_responses_completed == 7
+        assert await event_repository.completed_founding_response_count(
+            player_id=other_id, sect_id=other_sect
+        ) == 7
+        session.add(
+            EventORM(
+                sect_id=owner_sect,
+                event_type=EventType.RITUAL,
+                severity=0.2,
+                context={"system": "founding_era", "resolution_mode": "immediate"},
+                occurred_at=old,
+            )
+        )
+        await session.flush()
+        refreshed = await repository.get(player_id=owner_id, username=None)
+        assert refreshed is not None
+        assert refreshed.sects[0].founding_responses_completed == 7
+        assert await event_repository.completed_founding_response_count(
+            player_id=owner_id, sect_id=owner_sect
+        ) == 7
 
 
 @pytest.mark.asyncio

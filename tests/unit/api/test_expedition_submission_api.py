@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -40,6 +42,7 @@ class _SubmissionStore:
         sect_id,
         site_id,
         leader_agent_id,
+        recovery_agent_id,
         member_agent_ids,
         strategy,
         idempotency_key,
@@ -53,6 +56,7 @@ class _SubmissionStore:
                 site_id=site_id,
                 sect_id=sect_id,
                 leader_agent_id=leader_agent_id,
+                recovery_agent_id=recovery_agent_id,
                 member_agent_ids=[str(value) for value in member_agent_ids],
                 strategy=strategy,
                 request_hash=request_hash,
@@ -118,8 +122,23 @@ async def test_submission_returns_pending_receipt_and_exact_replay(monkeypatch):
         assert first.json()["status"] == "submitted"
         assert first.json()["resolution_status"] == "pending"
         assert first.json()["member_agent_ids"] == [str(leader_id), str(member_id)]
+        assert first.json()["recovery_agent_id"] is None
         assert replay.json()["id"] == first.json()["id"]
         assert repo.calls == 2
+        expected_legacy_hash = hashlib.sha256(
+            json.dumps(
+                {
+                    "sect_id": str(sect),
+                    "site_id": str(site),
+                    "leader_agent_id": str(leader_id),
+                    "member_agent_ids": sorted((str(leader_id), str(member_id))),
+                    "strategy": "grouped",
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        assert repo.rows[(_player, "expedition-1")].request_hash == expected_legacy_hash
     finally:
         await client.aclose()
         app.dependency_overrides.clear()
@@ -155,6 +174,38 @@ async def test_reusing_key_for_changed_inputs_returns_conflict(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_selected_recovery_investigator_is_persisted_and_part_of_idempotency(monkeypatch):
+    leader_id, member_id = uuid.uuid4(), uuid.uuid4()
+    client, repo, _player, sect, site, _leader_unused, _member_unused = await _client(
+        monkeypatch, owned_ids=[leader_id, member_id]
+    )
+    path = f"/api/v1/sects/{sect}/historical-sites/{site}/expeditions"
+    try:
+        body = {
+            "leader_agent_id": str(leader_id),
+            "recovery_agent_id": str(member_id),
+            "member_agent_ids": [str(leader_id), str(member_id)],
+            "strategy": "grouped",
+        }
+        first = await client.post(path, json=body, headers={"Idempotency-Key": "investigator"})
+        replay = await client.post(path, json=body, headers={"Idempotency-Key": "investigator"})
+        assert first.status_code == 202
+        assert first.json()["recovery_agent_id"] == str(member_id)
+        assert replay.json()["id"] == first.json()["id"]
+        assert repo.rows[(_player, "investigator")].recovery_agent_id == member_id
+
+        changed = {**body, "recovery_agent_id": str(leader_id)}
+        conflict = await client.post(
+            path, json=changed, headers={"Idempotency-Key": "investigator"}
+        )
+        assert conflict.status_code == 409
+        assert repo.calls == 3
+    finally:
+        await client.aclose()
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
 async def test_foreign_or_invalid_roster_is_rejected_before_persistence(monkeypatch):
     leader_id, member_id = uuid.uuid4(), uuid.uuid4()
     client, repo, _player, sect, site, _leader_unused, _member_unused = await _client(
@@ -169,6 +220,20 @@ async def test_foreign_or_invalid_roster_is_rejected_before_persistence(monkeypa
         }
         response = await client.post(path, json=body, headers={"Idempotency-Key": "foreign-member"})
         assert response.status_code == 403
+        assert repo.calls == 0
+
+        unselected_investigator_body = {
+            "leader_agent_id": str(leader_id),
+            "recovery_agent_id": str(member_id),
+            "member_agent_ids": [str(leader_id)],
+            "strategy": "grouped",
+        }
+        unselected_investigator_response = await client.post(
+            path,
+            json=unselected_investigator_body,
+            headers={"Idempotency-Key": "outside-recovery-roster"},
+        )
+        assert unselected_investigator_response.status_code == 422
         assert repo.calls == 0
 
         duplicate_body = {

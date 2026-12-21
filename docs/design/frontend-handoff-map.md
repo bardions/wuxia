@@ -82,14 +82,22 @@ This implementation inventory is not a visual specification. The following table
 
 | Figma concept | Current implementation | Handoff notes |
 | --- | --- | --- |
-| App shell, mobile bottom navigation, desktop sidebar | [AppShell](../../frontend/components/layout/app-shell.tsx) | Navigation visibility follows sect milestones; retain safe-area spacing and guest/auth route behavior. |
+| App shell, mobile bottom navigation, desktop sidebar | [AppShell](../../frontend/components/layout/app-shell.tsx) | Returning mobile navigation prioritizes Today, Chronicle, Decisions and People; More discloses eligible secondary destinations and Settings. Founding Decisions follows explicit milestone eligibility. Operations visibility requires the authenticated, private/no-store server navigation allowlist; it never grants admin access. Use Story Threads and Annals labels and segment-aware active matching, with Evolution distinct from Sect. Retain safe-area spacing, keyboard disclosure recovery and guest/auth route behavior. |
 | Buttons, icon buttons, badges | [Button](../../frontend/components/ui/button.tsx), [IconButton](../../frontend/components/ui/icon-button.tsx), [Badge](../../frontend/components/ui/badge.tsx) | Reuse variants and accessible names; icon-only controls need labels/tooltips. |
 | Loading, error, stale, offline notices | [AsyncStateNotice](../../frontend/components/ui/async-state-notice.tsx) | Keep loading, failed read, cached/stale, offline, and successfully empty distinct. |
 | Story/status labels | [StoryStatus](../../frontend/components/chronicles/story-status.tsx) | Status is text plus semantic tone, not color alone. |
 | Today and founding recap | [TodayContainer](../../frontend/components/dashboard/today-container.tsx), [FoundingRecapPanel](../../frontend/components/dashboard/founding-recap-panel.tsx) | Today is server-fact presentation; the recap is a state within `/`, not a separate route. |
 | Chronicle narration and source-linked story | [InteractiveNarrative](../../frontend/components/chronicles/interactive-narrative.tsx), [StoryChain screens](../../frontend/components/story-chains/story-chain-screens.tsx) | Preserve canonical event/person links and persisted narration provenance. |
-| People and profile | [PersonCard](../../frontend/components/agents/person-card.tsx), [AgentProfileScreen](../../frontend/components/agents/agent-profile-screen.tsx) | Use recorded role, memories, and relationship facts only. |
+| People and profile | [PersonCard](../../frontend/components/agents/person-card.tsx), [AgentProfileScreen](../../frontend/components/agents/agent-profile-screen.tsx) | Lead with the latest returned participant-linked record (not lifetime history); preserve exact source IDs, role, sparse/error states and unsupported-field omission. Keep extra context and older chronology progressively disclosed, and summarize only owner-returned development values/deltas with their canonical sources. |
 | Decisions, sites, diplomacy, archive, notices | [Decisions](../../frontend/components/decisions/daily-decisions-screen.tsx), [Historical Sites](../../frontend/components/sites/historical-sites-screen.tsx), [Diplomacy](../../frontend/components/diplomacy/diplomacy-screen.tsx), [Archive](../../frontend/components/archive/archive-screen.tsx), [Notifications](../../frontend/components/notifications/notifications-screen.tsx) | Preserve each feature's pending/error/offline and server-authority contracts below. |
+
+Settings sign-out distinguishes private local cleanup from server-confirmed
+logout. Failed revocation preserves retry cookies and displays an explicit
+session-may-remain-active warning; no failure redirects as if sign-out succeeded.
+Annals clipboard/download-start failures expose selectable recorded text and
+retry, with copy success announced only after the clipboard write resolves.
+Keep appearance guidance tied to the actual header theme toggle. Password
+recovery remains unavailable; no email delivery is implied.
 
 ## Route and API Map
 

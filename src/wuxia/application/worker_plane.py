@@ -17,6 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wuxia.application.agent_development_service import record_assigned_research_wisdom
 from wuxia.application.archive_service import ArchiveService
 from wuxia.application.backend_services import _apply_sect_to_orm, _sect_from_orm
+from wuxia.application.exploration_route_traversal_service import (
+    resolve_due_route_traversals,
+)
 from wuxia.application.historical_site_projection import (
     process_pending_archive_fire_projections,
     process_pending_site_origin_projections,
@@ -187,8 +190,13 @@ class WorkerPlane:
         async def _process(session: AsyncSession) -> int:
             worker = DailySimulationWorker(session)
             completed = await worker.process_pending_chronicle_completions(limit=batch_limit)
+            traversals = await resolve_due_route_traversals(
+                session,
+                now=self._clock(),
+                limit=batch_limit,
+            )
             if not self._config.alpha_history_layer_enabled:
-                return completed
+                return completed + traversals
             projected = await process_pending_archive_fire_projections(
                 session,
                 limit=batch_limit,
@@ -201,7 +209,7 @@ class WorkerPlane:
                 worker_id=f"{self._config.worker_id}:site-origins",
                 lease_seconds=self._config.lease_seconds,
             )
-            return completed + projected + origin_sites
+            return completed + traversals + projected + origin_sites
 
         processed = await self._with_advisory_lock("worker:chronicle-completion", _process)
         return int(processed or 0)

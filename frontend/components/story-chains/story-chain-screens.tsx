@@ -59,7 +59,7 @@ export function StoryChainsIndexScreen() {
   }, [chronicles.data, events.data, relationships.data]);
 
   return (
-    <AppShell headerTitle="Story Threads" headerSubtitle="Causal Event Chains">
+    <AppShell headerTitle="Story Threads" headerSubtitle="Materialized event history">
       <Link
         href="/"
         className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -68,8 +68,8 @@ export function StoryChainsIndexScreen() {
       </Link>
 
       <header className="mb-8">
-        <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Unfinished Threads</p>
-        <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Story Chains</h1>
+        <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Recorded Threads</p>
+        <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Story Threads</h1>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
           Review recorded events, linked relationship changes, memories, and personal accounts. Future steps appear only after their events are recorded.
         </p>
@@ -182,7 +182,7 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
             No event record is available to this account.
           </p>
           <Link className="mt-4 inline-flex text-xs font-semibold text-[var(--jade)]" href="/story-chains">
-            Return to Story Chains
+            Return to Story Threads
           </Link>
         </div>
       </AppShell>
@@ -200,7 +200,7 @@ export function StoryChainDetailScreen({ eventId }: { eventId: string }) {
         href="/story-chains"
         className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       >
-        <ChevronLeft className="h-4 w-4" /> Back to Story Chains
+        <ChevronLeft className="h-4 w-4" /> Back to Story Threads
       </Link>
 
       <div className="max-w-3xl space-y-6">

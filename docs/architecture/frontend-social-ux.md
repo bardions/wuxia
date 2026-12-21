@@ -13,11 +13,11 @@ Both pages consume persisted relationship history, events, agents, and Chronicle
 
 Relationships supports filters for all, changing, Friend, Rival, Mentor, Disciple, Ally, and Enemy. Cards show both agents, relationship type, direction, score delta, story hook, date, and a source-event link.
 
-Gossip deterministically presents positive relationship changes as Admiration and negative changes as Tension. Each item is labeled `Developing` and `Recorded` because its source is relationship history. Suspicion, Rumors, and Faction conflicts remain explicit unavailable or empty states unless canonical source projections exist.
+The social-record view groups entries only by their source: recorded relationship changes or recorded event context. Relationship headlines may state the recorded direction and whether the score change was positive, negative, or unchanged. Do not infer Admiration, Tension, Suspicion, Rumors, or Faction conflicts from relationship type, score delta, event type, severity, or free-form context. Those interpretations remain unavailable unless canonical source projections exist.
 
 ## Prioritization
 
-The frontend preserves backend ordering and filters canonical records only. Future server projections may rank items by relationship delta, relationship-type transition, source event severity, unresolved status, participant count, and recency. The frontend must not decide whether a tension, suspicion, rumor, or faction conflict exists.
+The frontend preserves backend ordering and filters canonical records only. Future server projections may rank items by relationship delta, relationship-type transition, source event severity, unresolved status, participant count, and recency. The frontend must not decide whether a tension, suspicion, rumor, admiration, or faction conflict exists.
 
 ## Mobile behavior
 

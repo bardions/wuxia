@@ -42,6 +42,7 @@ This skill is for operational work on the Wuxia codebase.
 14. For synthetic throughput proof, call `POST /api/v1/admin/events/rehearsal/seed-sects` and report `created_count`, `existing_count`, and `missing_players` before enqueueing runs.
 15. For throughput proof claims, include explicit evidence that `chronicle_attempts > 0` for the metric date.
 16. When proof fails, classify the runtime signature first: enqueue overflow, duplicate outbox idempotency key, auth contract mismatch, or stale secret/runtime drift.
+17. Follow the latest execution decision in `docs/architecture/living-chronicle-next-evolution-sprint-plan.md`: player studies/feedback and real staging provisioning, deployment, hosted rehearsal, and deployed approval remain deferred until all implementation/UI are complete, including Sprint 25. Its sustained route-work design requires Product/Simulation acceptance and producer/consumer implementation; neither design review nor exclusion/deferral passes entry without a new explicit owner scope decision. Continue local verification, static deployment checks and runbook preparation. After the milestone, confirm subscription, resource scope, region, cost owner/budget and explicit provisioning/deployment authority before billable Azure writes. Operations approval remains separate from release.
 
 ## Safety rules
 - Keep AI in storytelling layers, not gameplay state transitions.
@@ -63,6 +64,73 @@ This skill is for operational work on the Wuxia codebase.
 - Advisory locks are for singleton loop guards only; row claims must use transactional leasing with `FOR UPDATE SKIP LOCKED`.
 
 ## Verification commands
+
+For Sprint 28, use the sprint plan's current local readiness record and gated
+execution runbook. Historical candidate freezes do not cover the current dirty
+worktree. Complete all implementation/UI, including Sprint 25, before staging
+or player studies. Its sustained route-work contract specifies measured performer
+checkpoints, a bounded pre-award work-budget consumer, daily qualification and
+atomic source/outbox/growth. Approve the contract before implementation;
+document review is not runtime or balance acceptance. A no-go, exclusion or
+disposition of unfinished work does not satisfy entry without a new explicit
+owner scope decision. All other acceptance gates remain unchanged. Retain
+unexecuted SQL checks and unknown database revisions explicitly. After
+target/owner authority, use explicit approved resource names and
+`AUTO_REGISTER_PROVIDERS=false` for non-registering staging preflight. Collection,
+typecheck, static workflow checks and synthetic cohorts are preparation evidence,
+not candidate, deployed, player or release acceptance.
+
+The current migration head is `2026_12_29_0063`; references to `0061` below
+describe historical Sprint 23 acceptance. Current route/detection migrated
+fixtures require `0063`, so upgrade to the current head before rerunning them.
+
+Sprint 26 uses default-off `PHYSICAL_CHALLENGES_ENABLED` and
+`NEXT_PUBLIC_PHYSICAL_CHALLENGES_ENABLED`. Migration `0063` adds paid physical
+challenge receipts and event-attributed Strength without changing legacy
+training, skill XP or Endurance. On a private disposable migrated target, run
+`tests/integration/test_physical_challenges_postgres.py` with the route/retreat
+compatibility selector. Ruleset v3 limits each challenge to one attempt per
+performer/canonical simulation date and blocks further attempts after a
+successful challenge or other same-date Strength award, without charge.
+Repeating a failed challenge that date is also blocked without charge; another
+distinct challenge can still be tried before success, with its normal Momentum
+cost. Exact idempotency retries replay their committed receipt. Verify
+cross-challenge/per-performer limits, next-date eligibility, immutable
+qualification/prior-source snapshots, cost/outcome/event/outbox/growth atomicity,
+rollback/retry, concurrent distinct-key writers, v1/v2 flag-off replay and
+migration parity. Foundation is an intentional bounded bootstrap. The 30% base
+price remains the existing `elite_training` action cost; do not treat local
+engineering verification as Product/Balance approval.
+Keep accepted receipt replay/history available after flag rollback. Hosted CI,
+product/balance, staging, player and release acceptance remain separate.
+
+Final Sprint24 local acceptance at `0062` passed **47 combined PostgreSQL cases**
+(**17 SafeRetreat + 30 legacy route/Perception**, 30 deselected), using
+`tests/integration/test_historical_sites_postgres.py` and
+`tests/integration/test_survival_retreat_postgres.py` with
+`-k 'authored_route or perception_detection or retreat' -q`. Frontend typecheck,
+CI YAML validation and CRLF-aware whole-worktree diff checks passed. The
+coordinator stopped the task-owned PostgreSQL instance after verification.
+These are local results and static CI configuration checks, not hosted CI or
+production acceptance. Both Survival flags remain default off; balance, staging,
+player and release gates remain open.
+
+- Sprint 24 SafeRetreat migrates through `2026_12_29_0062` with nullable
+  legacy-preserving snapshots, typed exposure/response/first-success ledgers
+  and ORM check parity. On an explicitly approved disposable PostgreSQL target,
+  run `.venv/bin/pytest tests/integration/test_survival_retreat_postgres.py -q`
+  after head/compatibility verification; the existing Route Detection PostgreSQL
+  Gate runs this suite. Never use table-rebuilding fixtures for acceptance.
+  Verify explicit command→normal API→worker→response, immutable thresholds,
+  cap/preparation provenance, failure pause, permanent withdrawal, atomic
+  event/outbox/growth rollback, concurrent receipts and legacy/flags-off drain.
+  Keep both Survival flags default off; accepted exposures resolve synchronously
+  even after flag rollback. No response worker or automatic hazard caller exists.
+  Local implementation does not pass balance/staging/player/release gates.
+- Sprint 21 Wisdom timing uses default-off `WISDOM_RESEARCH_EFFECT_ENABLED`. Disable it for new schedules on rollback; retain compatible completion workers for already committed timing audits. Never recompute their Wisdom or deadlines. Report persisted eligibility and actual completion lag separately; the configured 2-second poll is not a latency guarantee. Verify only on an isolated approved PostgreSQL target.
+- Sprint 22 route traversal uses default-off API `EXPLORATION_ROUTE_TRAVERSAL_ENABLED` and frontend `NEXT_PUBLIC_EXPLORATION_ROUTE_TRAVERSAL_ENABLED`. Rollback disables new route submissions first; preserve exact replay and keep compatible workers draining accepted traversal snapshots without recomputing deadlines. Verify migrations `2026_12_21_0057` and `2026_12_22_0058`; never treat browser-intercepted outcomes as worker proof.
+- Sprint 22/23 PostgreSQL reproduction runs in the isolated `Route Detection PostgreSQL Gate` CI service: migrate a fresh database to `0056`, run `.venv/bin/pytest tests/integration/test_historical_sites_postgres.py::test_sprint22_migration_preserves_populated_development -q` through `0058`, upgrade to head (`2026_12_29_0061`), then run `.venv/bin/pytest tests/integration/test_historical_sites_postgres.py -k 'authored_route or perception_detection' -q`. These tests cover source provenance, event/outbox atomicity, rollback/retry, concurrency, cap, accepted snapshots, competing detectors, constraints and schema parity; include explicit hazard producer/attempt cases in the acceptance matrix. Local destructive execution requires an explicitly approved disposable target with matching expected database/schema/URL values; never run legacy table-rebuilding fixtures against shared targets. A configured CI gate is not proof until green.
+- Sprint 23's API `PERCEPTION_DETECTION_ENABLED` and frontend `NEXT_PUBLIC_PERCEPTION_DETECTION_ENABLED` remain default-off. `SiteOriginEventProducer.record_source_outcome` explicitly accepts optional `perception_difficulty`; `record_site_hazard` appends `historical_site.hazard_recorded` and its outbox atomically for an existing same-sect site. Exact site/subject/region/owner/visibility and active `unstable_passage` facts are required; regional/world scope needs public exposure. Neither command has an automatic caller. New route/attempt APIs derive canonical difficulty and reject threshold overrides; missing/inactive/mismatched rules return `DETECTION_RULE_UNAVAILABLE`, while valid sources are reachable. Keep accepted snapshots draining and legacy markers content-free; no inferred hazard or Survival mitigation. Actual isolated PostgreSQL acceptance passed populated `0056` to `0058` (1 test), head `2026_12_29_0061` and 30 route/detection tests, including canonical hazard/API/worker, source/outbox rollback and replay, latest inactive rejection, accepted flag-off drain and schema parity. Product/balance/rollout gates remain open.
 - Story Issue validation requires API `STORY_ISSUES_ENABLED=true` and frontend build `NEXT_PUBLIC_STORY_ISSUES_ENABLED=true`; both default off. Section 10 of `docs/architecture/story-prioritization-implementation-plan.md` owns rollback, explicit outcome command, self-report telemetry semantics, and the accepted bounded daily-update-query exception.
 - Sprint 17 research-focus remains disabled until Product/Narrative approval: API `RESEARCH_FOCUS_ENABLED` and frontend build `NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED` both default off. If approved later, deploy compatible API/worker code before the frontend flag; rollback disables new submissions first and drains committed work with compatible workers. Preserve exact legacy no-focus request hashes and committed same-key replay.
 - Sprint 18 real response-loss proof: after the documented disposable-target approval and migrated-head checks, run `SPRINT18_REAL_BROWSER_TEST=1 .venv/bin/pytest tests/integration/test_auth_abuse_postgres.py::test_real_browser_committed_research_response_loss -q`. The harness owns its loopback API, temporary Next copy, test-control token, and Playwright processes; it uses destructive auth cleanup. Do not run its Playwright config against shared servers. Collection/typecheck are preparation, not a passing real-browser/database gate.

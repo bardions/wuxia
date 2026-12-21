@@ -28,6 +28,7 @@ class EventType(StrEnum):
     BREAKTHROUGH = "breakthrough"
     BETRAYAL = "betrayal"
     DISCOVERY = "discovery"
+    EXPLORATION = "exploration"
     SITE_CREATION = "site_creation"
     SITE_EVOLUTION = "site_evolution"
     RECORD_REVIEW_REQUESTED = "record_review_requested"
@@ -58,6 +59,7 @@ class EventParticipantRole(StrEnum):
     INITIATOR = "initiator"
     TARGET = "target"
     WITNESS = "witness"
+    TRAVERSER = "traverser"
 
 
 # ---------------------------------------------------------------------------

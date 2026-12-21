@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import type { MilestoneState } from "@/lib/early-game";
 import {
   BookOpen,
   ChevronDown,
@@ -20,12 +22,14 @@ interface NewPlayerGuideProps {
   sectName?: string;
   hasChronicle?: boolean;
   momentumPercent?: number;
+  milestoneState: MilestoneState;
 }
 
 export function NewPlayerGuide({
   sectName,
   hasChronicle = false,
   momentumPercent = 0,
+  milestoneState,
 }: NewPlayerGuideProps) {
   const [dismissed, setDismissed] = useState(false);
   const [activeStep, setActiveStep] = useState<number>(1);
@@ -60,7 +64,7 @@ export function NewPlayerGuide({
         </div>
         <button
           onClick={handleReopen}
-          className="inline-flex items-center gap-1 font-medium text-[var(--jade)] hover:underline"
+          className={buttonVariants({ intent: "ghost", size: "sm" })}
         >
           Open Keeper&apos;s Orientation <ChevronRight className="h-3 w-3" />
         </button>
@@ -91,12 +95,14 @@ export function NewPlayerGuide({
     },
     {
       num: 3,
-      title: "Respond and follow the consequence",
+      title: milestoneState.hasDecisionsUnlocked ? "Review a daily decision" : "Respond and follow the consequence",
       subtitle: "Your response is a server action",
-      desc: "Choose a response on Today. The record changes only after the server confirms it; scheduled sect actions show their expected return time separately.",
-      href: "/#today-response",
-      btnText: "Return to Today",
-      icon: Mountain,
+      desc: milestoneState.hasDecisionsUnlocked
+        ? "Open Decisions, review the server's costs and requirements, then confirm an action. A scheduled receipt is not a completed consequence."
+        : `Continue Founding Chapter ${milestoneState.foundingChapter} on Today. The record changes only after the server confirms your response.`,
+      href: milestoneState.hasDecisionsUnlocked ? "/decisions" : "/#today-response",
+      btnText: milestoneState.hasDecisionsUnlocked ? "Open Decisions" : "Return to Today",
+      icon: milestoneState.hasDecisionsUnlocked ? Swords : Mountain,
       tone: "cinnabar",
     },
   ];
@@ -110,7 +116,7 @@ export function NewPlayerGuide({
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(210,170,98,0.4)] bg-[rgba(210,170,98,0.1)] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-widest text-[var(--gold)]">
               <Sparkles className="h-3 w-3" /> Keeper&apos;s Orientation
             </span>
-              <span className="text-xs text-[var(--text-muted)]">First-session orientation</span>
+              <span className="text-xs text-[var(--text-muted)]">{milestoneState.isFoundingComplete ? "Returning keeper orientation" : `Founding Chapter ${milestoneState.foundingChapter}`}</span>
           </div>
           <h2 className="mt-2 font-serif text-2xl font-bold text-[var(--text-primary)]">
             Welcome to {sectName || "your Cultivation Sect"}
@@ -123,7 +129,7 @@ export function NewPlayerGuide({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setExpanded(!expanded)}
-            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
+            className={buttonVariants({ intent: "ghost", size: "icon" })}
             title={expanded ? "Collapse guide" : "Expand guide"}
             aria-label="Toggle guide view"
           >
@@ -131,7 +137,7 @@ export function NewPlayerGuide({
           </button>
           <button
             onClick={handleDismiss}
-            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--cinnabar)]"
+            className={buttonVariants({ intent: "ghost", size: "icon" })}
             title="Dismiss guide"
             aria-label="Dismiss guide"
           >
@@ -204,7 +210,7 @@ export function NewPlayerGuide({
                 </div>
                 <Link
                   href={current.href as never}
-                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-md bg-[var(--jade-deep)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-all hover:bg-[var(--jade)] active:scale-95"
+                  className={buttonVariants({ size: "sm" })}
                 >
                   <span>{current.btnText}</span>
                   <ChevronRight className="h-4 w-4" />

@@ -43,13 +43,13 @@ export function getArchiveEventMeaning(event: Event): string {
 export function getArchiveSeasonColor(season: string): string {
   switch (season) {
     case "spring":
-      return "text-[#76aa98] border-[#76aa98] bg-[rgba(118,170,152,0.1)]";
+      return "text-[var(--jade)] border-[var(--jade)] bg-[var(--surface-raised)]";
     case "summer":
-      return "text-[var(--cinnabar)] border-[var(--cinnabar)] bg-[rgba(194,59,34,0.1)]";
+      return "text-[var(--cinnabar)] border-[var(--cinnabar)] bg-[var(--surface-raised)]";
     case "autumn":
-      return "text-[var(--gold)] border-[var(--gold)] bg-[rgba(217,160,91,0.1)]";
+      return "text-[var(--gold)] border-[var(--gold)] bg-[var(--surface-raised)]";
     case "winter":
-      return "text-[#7097a8] border-[#7097a8] bg-[rgba(112,151,168,0.1)]";
+      return "text-[var(--text-secondary)] border-[var(--mist)] bg-[var(--surface-raised)]";
     default:
       return "text-[var(--text-muted)] border-[var(--border-subtle)] bg-[var(--surface-raised)]";
   }

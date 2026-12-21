@@ -18,11 +18,11 @@ import type { Agent, RelationshipHistoryEntry } from "@/lib/types";
 import { RelationshipReason } from "@/components/events/consequence-timeline";
 
 type SocialFilter = "all" | "changing" | "friend" | "rival" | "mentor" | "disciple" | "ally" | "enemy";
-type GossipFilter = "all" | "tension" | "admiration" | "suspicion" | "rumor" | "faction_conflict";
+type GossipFilter = "all" | "relationship_change" | "event_context";
 
 interface GroundedGossipItem {
   id: string;
-  category: "tension" | "admiration" | "suspicion" | "rumor" | "faction_conflict";
+  category: "relationship_change" | "event_context";
   headline: string;
   summary: string;
   sourceEventId?: string;
@@ -98,18 +98,18 @@ function useSocialData() {
 function RelationshipCard({ item, agents }: { item: RelationshipHistoryEntry; agents: Agent[] }) {
   const source = agents.find((agent) => agent.id === item.source_agent_id)?.name || "Unknown disciple";
   const target = agents.find((agent) => agent.id === item.target_agent_id)?.name || "Unknown disciple";
-  const improving = item.delta >= 0;
+  const direction = item.delta > 0 ? "strengthening" : item.delta < 0 ? "worsening" : "unchanged";
 
   return (
     <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--border-strong)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-serif text-lg font-semibold text-[var(--text-primary)]">
-          {source} <span className="text-[var(--text-muted)]">↔</span> {target}
+          {source} <span className="text-[var(--text-muted)]">toward</span> {target}
         </p>
         <time className="font-mono text-[11px] text-[var(--text-muted)]">{formatDate(item.occurred_at)}</time>
       </div>
       <p className="mt-1 text-xs text-[var(--jade)] font-medium">
-        {titleCase(relationshipLabel(item.new_type))} · {improving ? "strengthening" : "worsening"}
+        {titleCase(relationshipLabel(item.new_type))} · {direction}
       </p>
       <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">{item.story_hook}</p>
       <RelationshipReason change={item} />
@@ -198,15 +198,12 @@ export function RelationshipsPage() {
 }
 
 function GossipCard({ item }: { item: GroundedGossipItem }) {
-  const categoryStyles: Record<string, { label: string; text: string; bg: string; border: string }> = {
-    tension: { label: "Tension", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.1)]", border: "border-[rgba(194,59,34,0.3)]" },
-    admiration: { label: "Admiration", text: "text-[var(--jade)]", bg: "bg-[rgba(118,170,152,0.15)]", border: "border-[rgba(118,170,152,0.3)]" },
-    suspicion: { label: "Suspicion", text: "text-[var(--gold)]", bg: "bg-[rgba(217,160,91,0.15)]", border: "border-[rgba(217,160,91,0.3)]" },
-    rumor: { label: "Overheard Whispers", text: "text-[var(--mist)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" },
-    faction_conflict: { label: "Faction Friction", text: "text-[var(--cinnabar)]", bg: "bg-[rgba(194,59,34,0.15)]", border: "border-[rgba(194,59,34,0.4)]" },
+  const categoryStyles: Record<GroundedGossipItem["category"], { label: string; text: string; bg: string; border: string }> = {
+    relationship_change: { label: "Recorded relationship change", text: "text-[var(--jade)]", bg: "bg-[rgba(118,170,152,0.15)]", border: "border-[rgba(118,170,152,0.3)]" },
+    event_context: { label: "Recorded event context", text: "text-[var(--text-secondary)]", bg: "bg-[var(--surface-selected)]", border: "border-[var(--border-strong)]" },
   };
 
-  const style = categoryStyles[item.category] || categoryStyles.rumor;
+  const style = categoryStyles[item.category];
 
   return (
     <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--border-strong)] flex flex-col justify-between">
@@ -230,7 +227,7 @@ function GossipCard({ item }: { item: GroundedGossipItem }) {
 
         {item.agentsInvolved.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="text-[var(--text-muted)]">Concerning:</span>
+            <span className="text-[var(--text-muted)]">Involved:</span>
             {item.agentsInvolved.map((ag) => (
               <Link
                 key={ag.id}
@@ -253,7 +250,7 @@ function GossipCard({ item }: { item: GroundedGossipItem }) {
             href="/decisions"
             className="text-xs font-medium text-[var(--jade)] hover:underline"
           >
-            Act on Whisper →
+            Review Decisions →
           </Link>
           {item.sourceEventId ? (
             <Link
@@ -289,23 +286,14 @@ export function GossipPage() {
     relationships.forEach((rel) => {
       const src = agents.find((a) => a.id === rel.source_agent_id);
       const tgt = agents.find((a) => a.id === rel.target_agent_id);
-      const isPositive = rel.delta > 0;
-      const isRival = rel.new_type.toLowerCase().includes("rival") || rel.new_type.toLowerCase().includes("enemy");
-      const isMentor = rel.new_type.toLowerCase().includes("mentor") || rel.new_type.toLowerCase().includes("disciple");
 
-      let category: GroundedGossipItem["category"] = isPositive ? "admiration" : "tension";
-      if (isRival) category = "suspicion";
-      if (Math.abs(rel.delta) >= 20 && !isPositive) category = "faction_conflict";
-
-      const headline = isPositive
-        ? `${src?.name || "Cultivator"} and ${tgt?.name || "Cultivator"} drawn into shared accord`
-        : `${src?.name || "Cultivator"} and ${tgt?.name || "Cultivator"} hold unspoken discord`;
+      const headline = `${src?.name || "Cultivator"} toward ${tgt?.name || "Cultivator"}: ${rel.delta > 0 ? "positive" : rel.delta < 0 ? "negative" : "unchanged"} recorded relationship change`;
 
       list.push({
         id: `gossip-rel-${rel.id}`,
-        category,
+        category: "relationship_change",
         headline,
-        summary: rel.story_hook || "Words exchanged between them have shifted the atmosphere in the hall.",
+        summary: rel.story_hook || "No additional explanation is recorded for this relationship change.",
         sourceEventId: rel.relationship_event_id,
         sourceEventType: rel.interaction_kind,
         occurredAt: rel.occurred_at,
@@ -330,20 +318,7 @@ export function GossipPage() {
         return ag ? { id: ag.id, name: ag.name } : { id: p.agent_id, name: "Disciple" };
       });
 
-      let category: GroundedGossipItem["category"] = "rumor";
-      if (evt.event_type.includes("feud") || evt.event_type.includes("contest")) {
-        category = "faction_conflict";
-      } else if (evt.severity >= 0.7) {
-        category = "tension";
-      } else if (tension) {
-        category = "suspicion";
-      }
-
-      const headline = tension
-        ? `Tension rising following the ${titleCase(evt.event_type)}`
-        : nextQ
-        ? `Unsettled questions after the ${titleCase(evt.event_type)}`
-        : `Disciples speaking quietly of the ${titleCase(evt.event_type)}`;
+      const headline = `Recorded ${nextQ ? "question" : "context"} after ${titleCase(evt.event_type)}`;
 
       const summary = tension || nextQ || scene || "An event in the mountains has left disciples wondering what will follow.";
 
@@ -351,7 +326,7 @@ export function GossipPage() {
       if (!list.some((item) => item.sourceEventId === evt.id)) {
         list.push({
           id: `gossip-evt-${evt.id}`,
-          category,
+          category: "event_context",
           headline,
           summary,
           sourceEventId: evt.id,
@@ -376,7 +351,7 @@ export function GossipPage() {
   );
 
   return (
-    <AppShell headerTitle="Social & Gossip" headerSubtitle="The Listening Room">
+    <AppShell headerTitle="Social & Gossip" headerSubtitle="Recorded social history">
       <Link
         href="/"
         className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -389,22 +364,19 @@ export function GossipPage() {
           <MessageSquare className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">The listening room</p>
-          <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Gossip & Whispers</h1>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Recorded context</p>
+          <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Social Records</h1>
           <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-            Quiet social pressure and unresolved threads from canonical relationship events and witnessed scenes.
+            Review recorded relationship changes and event context. Groups follow the source record and do not imply factions, motives, or shared feelings.
           </p>
         </div>
       </div>
 
       <FilterBar
         values={[
-          { value: "all", label: "All Whispers" },
-          { value: "tension", label: "Tensions" },
-          { value: "admiration", label: "Admiration" },
-          { value: "suspicion", label: "Suspicion" },
-          { value: "rumor", label: "Overheard" },
-          { value: "faction_conflict", label: "Faction Conflicts" },
+          { value: "all", label: "All records" },
+          { value: "relationship_change", label: "Relationship changes" },
+          { value: "event_context", label: "Event context" },
         ]}
         selected={filter}
         onChange={setFilter}
@@ -419,8 +391,8 @@ export function GossipPage() {
       {!items.length && (
         <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
           <CircleHelp className="mx-auto h-6 w-6 text-[var(--gold)]" />
-          <p className="mt-3 font-serif text-lg font-semibold">No whispers surfaced</p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">The halls are quiet for now.</p>
+          <p className="mt-3 font-serif text-lg font-semibold">No records match this view</p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">There are no recorded relationship changes or event context in this grouping.</p>
         </div>
       )}
     </AppShell>

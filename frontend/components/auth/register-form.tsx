@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { FormEvent, useState } from "react";
 import { authErrorMessage } from "@/lib/auth/auth-errors";
 import { validateEmail, validatePassword, validateUsername } from "@/lib/auth/auth-schema";
@@ -80,6 +81,7 @@ export function RegisterForm() {
               autoComplete="nickname"
               className={fieldClass}
               aria-invalid={Boolean(errors.username)}
+              aria-describedby={errors.username ? "username-error" : undefined}
             />
             {errors.username && <FieldError id="username-error">{errors.username}</FieldError>}
           </label>
@@ -91,6 +93,7 @@ export function RegisterForm() {
               placeholder="e.g. Azure Cloud Mist Sect"
               className={fieldClass}
               aria-invalid={Boolean(errors.sect_name)}
+              aria-describedby={errors.sect_name ? "sect-name-error" : undefined}
             />
             {errors.sect_name && <FieldError id="sect-name-error">{errors.sect_name}</FieldError>}
           </label>
@@ -103,6 +106,7 @@ export function RegisterForm() {
               autoComplete="email"
               className={fieldClass}
               aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? "email-error" : undefined}
             />
             {errors.email && <FieldError id="email-error">{errors.email}</FieldError>}
           </label>
@@ -115,17 +119,19 @@ export function RegisterForm() {
               autoComplete="new-password"
               className={fieldClass}
               aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? "password-help password-error" : "password-help"}
             />
             {errors.password && <FieldError id="password-error">{errors.password}</FieldError>}
-            <span className="mt-1.5 block text-xs text-[var(--text-muted)]">At least 10 characters.</span>
+            <span id="password-help" className="mt-1.5 block text-xs text-[var(--text-muted)]">At least 10 characters.</span>
           </label>
 
-          <label className="mb-5 flex items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
+          <label className="mb-5 flex min-h-11 items-start gap-2 text-xs leading-5 text-[var(--text-secondary)]">
             <input
               name="terms"
               type="checkbox"
               className="mt-1 accent-[var(--jade)]"
               aria-invalid={Boolean(errors.terms)}
+              aria-describedby={errors.terms ? "terms-error" : undefined}
             />
             <span>I accept the terms of service.</span>
           </label>
@@ -142,7 +148,7 @@ export function RegisterForm() {
 
           <button
             disabled={pending}
-            className="h-11 w-full rounded bg-[var(--jade-deep)] text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--jade)] disabled:cursor-wait disabled:opacity-60"
+            className={buttonVariants({ className: "w-full" })}
           >
             {pending ? "Opening the gate..." : "Create account"}
           </button>

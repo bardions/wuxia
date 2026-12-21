@@ -61,7 +61,7 @@ export function getCoreNavigationItems(
 export function getRealmNavigationItems(): NavItemConfig[] {
   return [
     { href: "/diplomacy", label: "Diplomacy & Treaties", icon: Handshake },
-    { href: "/archive", label: "Realm Archive", icon: History },
+    { href: "/archive", label: "Annals", icon: History },
   ];
 }
 
@@ -70,16 +70,14 @@ export function getMobileNavigationItems(milestoneState: MilestoneState): NavIte
     return [
       { href: "/", label: "Today", icon: Home },
       { href: "/chronicles", label: "Chronicle", icon: BookOpen },
-      { href: "/sect", label: "Sect", icon: Mountain },
+      { href: "/decisions", label: "Decisions", icon: Swords, highlight: true },
       { href: "/agents", label: "People", icon: Users },
-      ...(historyLayerEnabled ? [{ href: "/historical-sites", label: "Sites", icon: Compass }] : []),
-      ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
     ];
   }
 
   return [
     { href: "/", label: "Today", icon: Home },
     { href: "/agents", label: "People", icon: Users },
-    ...(milestoneState.hasAnnalsUnlocked ? [{ href: "/archive", label: "Annals", icon: History }] : []),
+    ...(milestoneState.hasDecisionsUnlocked ? [{ href: "/decisions", label: "Decisions", icon: Swords, highlight: true }] : []),
   ];
 }

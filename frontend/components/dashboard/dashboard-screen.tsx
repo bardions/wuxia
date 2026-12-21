@@ -44,7 +44,7 @@ import {
   useStoryIssue,
 } from "@/lib/hooks";
 import type { Agent } from "@/lib/types";
-import { canReveal, getSectDay } from "@/lib/early-game";
+import { evaluateMilestones } from "@/lib/early-game";
 import { deriveKeyRole, getFoundingRecapViewModel, titleCase } from "@/components/dashboard/today-view-model";
 import { useOnlineStatus } from "@/lib/use-online-status";
 
@@ -53,14 +53,15 @@ const storyIssuesEnabled = process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED === "tru
 const formatDate = (value: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", options).format(new Date(value));
 
-function getReputationTier(prestige: number, tier: string): { title: string; subtitle: string; stars: number } {
-  if (prestige > 500 || tier === "immortal") {
+function getReputationTier(prestige?: number | null): { title: string; subtitle: string; stars: number } {
+  if (prestige == null) return { title: "Standing unavailable", subtitle: "No authoritative prestige value is recorded.", stars: 0 };
+  if (prestige > 500) {
     return { title: "Legendary Immortal Sanctuary", subtitle: "Derived from recorded prestige", stars: 5 };
   }
-  if (prestige > 250 || tier === "golden_core") {
+  if (prestige > 250) {
     return { title: "Renowned Regional Sect", subtitle: "Derived from recorded prestige", stars: 4 };
   }
-  if (prestige > 100 || tier === "foundation") {
+  if (prestige > 100) {
     return { title: "Established Provincial Power", subtitle: "Derived from recorded prestige", stars: 3 };
   }
   if (prestige > 30) {
@@ -79,20 +80,21 @@ export function DashboardScreen() {
   const relationships = useRelationshipHistory(sect?.id);
   const notifications = useNotifications();
   const notificationSummary = useNotificationSummary();
-  const sectDay = getSectDay(sect);
-  const evolution = useSectEvolution(canReveal(sectDay, 20) ? sect?.id : undefined);
+  const milestones = evaluateMilestones({ sect, events: events.data, relationships: relationships.data });
+  const evolution = useSectEvolution(milestones.isFoundingComplete ? sect?.id : undefined);
 
   const foundingRecap = getFoundingRecapViewModel({
     agents: agents.data || [],
     events: events.data || [],
     relationships: relationships.data || [],
   });
-  const { completedFoundingActions, latestCanonicalEvent } = foundingRecap;
+  const { latestCanonicalEvent } = foundingRecap;
+  const completedFoundingActions = milestones.completedFoundingCount;
   const storyIssue = useStoryIssue(
-    !storyIssuesEnabled || (sectDay < 20 && completedFoundingActions < 6) ? undefined : sect?.id,
+    !storyIssuesEnabled || !milestones.isFoundingComplete ? undefined : sect?.id,
   );
-  if (sectDay < 20 && completedFoundingActions < 6) {
-    return <TodayContainer sect={sect} agents={agents.data || []} chronicle={chronicles.data?.[0]} chronicleHasData={chronicles.data !== undefined} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError} onRetryChronicle={() => void chronicles.refetch()} />;
+  if (!milestones.isFoundingComplete) {
+    return <TodayContainer sect={sect} milestoneState={milestones} agents={agents.data || []} chronicle={chronicles.data?.[0]} chronicleHasData={chronicles.data !== undefined} events={events.data || []} arrivalLetterCompletedAt={player.data?.arrival_letter_completed_at} chronicleLoading={chronicles.isPending && !chronicles.data} chronicleError={chronicles.isError} onRetryChronicle={() => void chronicles.refetch()} />;
   }
   const chronicle = chronicles.data?.[0];
   const chronicleRecordedAt = chronicle?.generated_at || latestCanonicalEvent?.occurred_at;
@@ -101,8 +103,7 @@ export function DashboardScreen() {
     notificationSummary.data?.unread_count ??
     notifications.data?.filter((notification) => notification.unread).length ??
     0;
-  const rawPrestige = (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 45;
-  const reputation = getReputationTier(rawPrestige, sect?.tier || "mortal");
+  const reputation = getReputationTier(sect?.prestige);
   const momentumPercentage = sect && sect.momentum_cap > 0
     ? Math.round((sect.momentum_current / sect.momentum_cap) * 100)
     : 0;
@@ -116,12 +117,12 @@ export function DashboardScreen() {
 
   return (
     <AppShell headerTitle={sect?.name || "The Living Sect"} headerSubtitle="Morning Dispatch">
-      <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)} momentumPercent={momentumPercentage} />
+      <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)} momentumPercent={momentumPercentage} milestoneState={milestones} />
       <CultureVoiceNote sectId={sect?.id} />
       <PendingSectActions sectId={sect?.id} />
       {completedFoundingActions >= 6 && (
         <FoundingRecapPanel
-          recap={foundingRecap}
+          recap={{ ...foundingRecap, completedFoundingActions }}
           agentsLoading={agents.isPending}
           agentsError={agents.isError}
           agentsHasData={agents.data !== undefined}
@@ -163,10 +164,10 @@ export function DashboardScreen() {
       )}
 
       {/* 2. TOP HERO: THE MORNING CHRONICLE DISPATCH */}
-      <section className="mb-8 overflow-hidden border-y border-[var(--border-strong)] bg-[rgba(248,241,223,0.68)] px-5 py-7 sm:px-8 sm:py-10 shadow-sm">
+      <section data-testid="today-chronicle" className="mb-8 overflow-hidden border-y border-[var(--border-strong)] bg-[var(--surface)] px-5 py-7 sm:px-8 sm:py-10 shadow-sm">
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 border-b border-[var(--gold)] px-1 pb-1 text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-[var(--gold)]">
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>Today&apos;s Chronicle Record</span>
@@ -184,7 +185,7 @@ export function DashboardScreen() {
             <div className="flex items-center gap-2">
               <Link
                 href="/chronicles"
-                className="inline-flex min-h-10 items-center gap-1.5 border-b border-[var(--border-strong)] px-1 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--gold)] hover:text-[var(--gold)] transition-all"
+                className="inline-flex min-h-11 items-center gap-1.5 border-b border-[var(--border-strong)] px-1 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--gold)] hover:text-[var(--gold)] transition-all"
               >
                 <Scroll className="h-3.5 w-3.5" />
                 <span>Open Reading Room</span>

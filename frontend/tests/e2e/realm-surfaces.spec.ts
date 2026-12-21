@@ -36,6 +36,43 @@ async function seedSession(page: Page, context: BrowserContext) {
   });
 }
 
+for (const status of ["proposed", "active", "missing"]) {
+  test(`Sprint 30 treaty feedback uses recorded status (${status})`, async ({ page, context }) => {
+    await seedSession(page, context);
+    const attempts: { key: string | undefined; body: string | null }[] = [];
+    await page.route("**/api/backend/api/v1/diplomacy/treaties**", async (route) => {
+      if (route.request().method() === "POST") {
+        attempts.push({
+          key: route.request().headers()["idempotency-key"],
+          body: route.request().postData(),
+        });
+        await route.fulfill({ json: { id: "treaty-record", status: status === "missing" ? undefined : status, kind: "trade_agreement" } });
+      } else {
+        await route.fulfill({ json: [] });
+      }
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => { await route.fulfill({ json: [] }); });
+    await page.route("**/api/backend/api/v1/agents**", async (route) => { await route.fulfill({ json: [] }); });
+    await page.goto("/diplomacy");
+    await page.getByRole("button", { name: "Propose Diplomatic Treaty" }).click();
+    await page.getByRole("button", { name: "Seal & Dispatch Treaty" }).click();
+    if (status === "missing") {
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText("recorded treaty status is unavailable");
+      await page.getByRole("button", { name: "Seal & Dispatch Treaty" }).click();
+      await expect.poll(() => attempts.length).toBe(2);
+      expect(attempts[0].key).toBeTruthy();
+      expect(attempts[1]).toEqual(attempts[0]);
+      await expect(page.getByText(/proposal recorded|Treaty status:/)).toHaveCount(0);
+    } else if (status === "proposed") {
+      await expect(page.getByText(/proposal recorded.*not an enacted treaty/)).toBeVisible();
+    } else {
+      await expect(page.getByText(/Treaty status: active/)).toBeVisible();
+      await expect(page.getByText(/not an enacted treaty/)).toHaveCount(0);
+    }
+    await expect(page.getByText(/Successfully enacted/)).toHaveCount(0);
+  });
+}
+
 test("diplomacy and archive surfaces consume live BFF contracts", async ({ page, context }) => {
   await seedSession(page, context);
 
@@ -157,7 +194,7 @@ test("diplomacy and archive surfaces consume live BFF contracts", async ({ page,
   await expect(page.getByText("Azure Crane Pavilion")).toBeVisible();
 
   await page.goto("/archive");
-  await expect(page.getByRole("banner").getByText("Realm Archive")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Annals", { exact: true })).toBeVisible();
   await expect(page.getByText("Spring Circuit concluded")).toBeVisible();
   await page.getByRole("button", { name: /Public Sect Dossier/i }).click();
   await expect(page.getByText("Public Sect Dossier", { exact: true })).toBeVisible();

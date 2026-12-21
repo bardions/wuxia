@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import DateTime, Float, ForeignKey, String
 from sqlalchemy import Enum as PgEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from wuxia.domain.sect.models import SectSpecialization, SectSpecializationTier, SectTier
 from wuxia.infrastructure.database.base import Base
@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 class SectORM(Base):
     __tablename__ = "sects"
+
+    founding_responses_completed: Mapped[int | None] = query_expression()
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     player_id: Mapped[uuid.UUID] = mapped_column(

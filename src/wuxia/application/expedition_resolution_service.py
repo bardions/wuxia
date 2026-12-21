@@ -6,13 +6,15 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import String, cast, select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.application.agent_development_service import record_expedition_discovery_growth
 from wuxia.application.historical_site_service import HistoricalSiteService
 from wuxia.application.memory_service import MemoryMaterializationService
 from wuxia.application.relationship_service import RelationshipService
 from wuxia.application.story_issue_projection import StoryIssueProjectionService
+from wuxia.domain.agents.character_development import ATTRIBUTE_DISCOVERY
 from wuxia.domain.agents.memory_hooks import (
     MemoryCategory,
     MemoryHook,
@@ -50,6 +52,7 @@ from wuxia.domain.sites.source_predicates import (
     SiteDangerTier,
     SiteResolutionProfile,
 )
+from wuxia.infrastructure.database.orm.agent_development import AgentAttributeStateORM
 from wuxia.infrastructure.database.orm.agent_skill_mutations import AgentSkillMutationORM
 from wuxia.infrastructure.database.orm.agent_skills import AgentSkillORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
@@ -99,6 +102,10 @@ class ExpeditionResolutionService:
         statement = select(ExpeditionSubmissionORM).where(
             ExpeditionSubmissionORM.status == "submitted",
             ExpeditionSubmissionORM.resolution_status == "pending",
+            or_(
+                ExpeditionSubmissionORM.route_id.is_(None),
+                ExpeditionSubmissionORM.traversal_status == "completed",
+            ),
         )
         if sect_id is not None:
             statement = statement.where(ExpeditionSubmissionORM.sect_id == sect_id)
@@ -173,6 +180,7 @@ class ExpeditionResolutionService:
                 mastery=profile["mastery"],
                 mentorship=profile["mentorship"],
                 strategy=ExpeditionStrategy(submission.strategy),
+                recovery_agent_id=submission.recovery_agent_id,
             )
             await self._materialize(
                 submission,
@@ -246,6 +254,11 @@ class ExpeditionResolutionService:
             return ["invalid_persisted_roster"], None
         if len(set(member_ids)) != len(member_ids) or submission.leader_agent_id not in member_ids:
             return ["invalid_persisted_roster"], None
+        if (
+            submission.recovery_agent_id is not None
+            and submission.recovery_agent_id not in member_ids
+        ):
+            return ["recovery_agent_not_in_roster"], None
         rows = list(
             (
                 await self._session.scalars(
@@ -255,12 +268,22 @@ class ExpeditionResolutionService:
                         AgentORM.id.in_(member_ids),
                     )
                     .order_by(AgentORM.id)
+                    .with_for_update()
                 )
             ).all()
         )
         by_id = {row.id: row for row in rows}
         if set(by_id) != set(member_ids):
             return ["roster_membership_no_longer_valid"], None
+        discovery_states = (
+            await self._session.scalars(
+                select(AgentAttributeStateORM).where(
+                    AgentAttributeStateORM.agent_id.in_(member_ids),
+                    AgentAttributeStateORM.attribute_key == ATTRIBUTE_DISCOVERY,
+                )
+            )
+        ).all()
+        discovery_by_agent = {state.agent_id: state.current_value for state in discovery_states}
         sect = await self._session.get(SectORM, submission.sect_id)
         if sect is None:
             return ["sect_unavailable"], None
@@ -394,7 +417,12 @@ class ExpeditionResolutionService:
             sources.append({"source": "cultivation_stage", "value": row.cultivation_stage.value})
             roster.append(
                 CombatantProfile(
-                    row.id, row.name, row.cultivation_stage.value, power, tuple(sources)
+                    row.id,
+                    row.name,
+                    row.cultivation_stage.value,
+                    power,
+                    tuple(sources),
+                    discovery_by_agent.get(row.id, 0),
                 )
             )
 
@@ -466,6 +494,18 @@ class ExpeditionResolutionService:
             }
             for artifact in outcome.artifacts_acquired
         ]
+        investigation_outcome = resolution.recovery_investigation
+        recovery_investigation = (
+            {
+                "agent_id": str(investigation_outcome.agent_id),
+                "status": investigation_outcome.status,
+                "evidence_artifact_ids": [
+                    str(value) for value in investigation_outcome.evidence_artifact_ids
+                ],
+            }
+            if investigation_outcome is not None
+            else None
+        )
         power_sources = {
             str(member.agent_id): {
                 "cultivation_stage": member.cultivation_stage,
@@ -502,6 +542,12 @@ class ExpeditionResolutionService:
             "site_profile_schema_version": site.resolution_profile.get("schema_version"),
             "site_version_before": site.version,
             "leader_agent_id": str(resolution.leader_agent_id),
+            "recovery_agent_id": (
+                str(resolution.recovery_agent_id)
+                if resolution.recovery_agent_id is not None
+                else None
+            ),
+            "recovery_investigation": recovery_investigation,
             "roster_agent_ids": [str(member.agent_id) for member in resolution.roster],
             "strategy": outcome.strategy.value,
             "success": outcome.success,
@@ -534,6 +580,17 @@ class ExpeditionResolutionService:
                 "preparation_multiplier": 1.0
                 + min(0.30, max(0.0, profile["site"].investigation_progress / 100.0 * 0.30)),
                 "random_roll": 0.0,
+                "discovery_multiplier": outcome.discovery_multiplier,
+                "discovery_input": {
+                    "ruleset_version": outcome.discovery_ruleset_version,
+                    "recovery_agent_id": (
+                        str(resolution.recovery_agent_id)
+                        if resolution.recovery_agent_id is not None
+                        else None
+                    ),
+                    "recovery_investigation": recovery_investigation,
+                    "value": resolution.discovery_input_value,
+                },
             },
             "prestige_gain": outcome.prestige_gain,
             "affinity_gains": outcome.affinity_gains,
@@ -577,6 +634,19 @@ class ExpeditionResolutionService:
                 "sect_id": str(submission.sect_id),
                 "artifact_ids": [artifact["artifact_id"] for artifact in artifact_payloads],
                 "artifacts": artifact_payloads,
+                "outcome": "successful_artifact_recovery",
+                "recovery_contributor_agent_ids": [
+                    str(value) for value in resolution.recovery_contributor_agent_ids
+                ],
+                "recovery_agent_id": (
+                    str(resolution.recovery_agent_id)
+                    if resolution.recovery_agent_id is not None
+                    else None
+                ),
+                "recovery_investigation": recovery_investigation,
+                "discovery_input_value": resolution.discovery_input_value,
+                "discovery_ruleset_version": outcome.discovery_ruleset_version,
+                "power_sources": power_sources,
                 "visibility": "private",
             }
             world_events.append(
@@ -584,7 +654,7 @@ class ExpeditionResolutionService:
                     meta=EventMetadata(
                         event_id=resolution.discovery_event_id,
                         stream_id=submission.sect_id,
-                        actor_id=resolution.leader_agent_id,
+                        actor_id=resolution.recovery_agent_id or resolution.leader_agent_id,
                         sect_id=submission.sect_id,
                         occurred_at=occurred_at,
                         simulation_date=issue_date,
@@ -612,7 +682,8 @@ class ExpeditionResolutionService:
                         agent_id=member.agent_id,
                         role=(
                             EventParticipantRole.INITIATOR
-                            if member.agent_id == resolution.leader_agent_id
+                            if resolution.recovery_agent_id is not None
+                            and member.agent_id == resolution.recovery_agent_id
                             else EventParticipantRole.WITNESS
                         ),
                     )
@@ -713,6 +784,11 @@ class ExpeditionResolutionService:
             ]
         )
         await self._session.flush()
+        if resolution.discovery_event_id is not None and resolution.recovery_agent_id is not None:
+            await record_expedition_discovery_growth(
+                self._session,
+                resolution.discovery_event_id,
+            )
         await self._event_store.append_many_in_session(self._session, world_events)
         if outcome.success:
             await HistoricalSiteService(self._session).evolve(
@@ -731,10 +807,10 @@ class ExpeditionResolutionService:
                     agent_id=member.agent_id,
                     summary=(
                         f"Participated in the successful expedition to {profile['site'].name}; "
-                        f"measured power ratio {outcome.power_ratio:.4f}."
+                        f"measured power ratio {outcome.power_ratio:.6f}."
                         if outcome.success
                         else f"Retreated from the expedition to {profile['site'].name}; "
-                        f"measured power ratio {outcome.power_ratio:.4f}."
+                        f"measured power ratio {outcome.power_ratio:.6f}."
                     ),
                     source_event_id=resolution.resolution_event_id,
                     importance=0.75,

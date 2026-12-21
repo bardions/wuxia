@@ -28,7 +28,11 @@ class _Result:
 class _Session:
     def __init__(self, row: object) -> None:
         self.row = row
+        self.row.player_id = uuid.uuid4()
         self.added: list[object] = []
+
+    async def scalar(self, _query: object) -> object:
+        return SimpleNamespace(player_id=self.row.player_id)
 
     async def execute(self, _query: object) -> _Result:
         return _Result([self.row])
@@ -154,3 +158,55 @@ async def test_legacy_research_completion_without_actor_has_no_knowledge_tag() -
     (event,) = [item for item in session.added if isinstance(item, EventORM)]
     assert "evidence_types" not in event.context
     assert not any(isinstance(item, EventParticipantORM) for item in session.added)
+
+
+@pytest.mark.asyncio
+async def test_research_completion_copies_snapshot_without_rereading_wisdom(monkeypatch) -> None:
+    from datetime import timedelta
+
+    from wuxia.core.config import settings
+    from wuxia.domain.agents.research_timing import build_research_timing_effect
+
+    now = datetime(2026, 10, 12, tzinfo=UTC)
+    actor_id = uuid.uuid4()
+    audit = build_research_timing_effect(
+        base_seconds=14400, researcher_id=actor_id, wisdom=60, enabled=True
+    ).model_dump(mode="json")
+    row = SimpleNamespace(
+        status="committed",
+        expected_return_at=now,
+        response_payload={
+            "action": "research",
+            "acting_agent_id": str(actor_id),
+            "occurred_at": (now - timedelta(seconds=13968)).isoformat(),
+            "research_timing_effect": audit,
+        },
+        resolution_event_id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        completed_at=None,
+    )
+    session = _Session(row)
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", False)
+    await SQLAlchemySectActionIdempotencyRepository(session).complete_due(now=now, limit=1)
+    (event,) = [item for item in session.added if isinstance(item, EventORM)]
+    assert event.context["research_timing_effect"] == audit
+    assert event.occurred_at.replace(tzinfo=UTC) == row.expected_return_at
+    assert row.completed_at == now
+
+
+@pytest.mark.asyncio
+async def test_completion_rejects_corrupted_audit_before_creating_event() -> None:
+    row = SimpleNamespace(
+        status="committed",
+        expected_return_at=datetime(2026, 10, 12, tzinfo=UTC),
+        response_payload={"action": "research", "research_timing_effect": {}},
+        resolution_event_id=uuid.uuid4(),
+        sect_id=uuid.uuid4(),
+        completed_at=None,
+    )
+    session = _Session(row)
+    with pytest.raises(ValueError):
+        await SQLAlchemySectActionIdempotencyRepository(session).complete_due(
+            now=row.expected_return_at, limit=1
+        )
+    assert not session.added

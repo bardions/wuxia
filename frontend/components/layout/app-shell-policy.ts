@@ -84,5 +84,8 @@ export function isAppShellRouteActive(pathname: string, href: string): boolean {
   if (href === "/") {
     return pathname === "/";
   }
-  return pathname.startsWith(href);
+  if (href === "/sect" && (pathname === "/sect/evolution" || pathname.startsWith("/sect/evolution/"))) {
+    return false;
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

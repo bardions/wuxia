@@ -497,6 +497,356 @@ async def test_concurrent_refresh_consumes_token_once_and_revokes_family(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("completion_delay", [0, 2])
+@pytest.mark.parametrize(
+    ("wisdom", "enabled", "assigned", "base_seconds", "seconds"),
+    [
+        (0, True, True, 14400, 14400),
+        (60, True, True, 14400, 13968),
+        (100, True, True, 900, 855),
+        (100, True, True, 14400, 13680),
+        (100, True, True, 43200, 41040),
+        (60, False, True, 14400, 14400),
+        (None, True, True, 14400, 14400),
+        (None, True, False, 14400, 14400),
+    ],
+)
+async def test_research_timing_committed_api_replay_and_controlled_worker_deadline(
+    auth_client,
+    session_factory,
+    monkeypatch,
+    wisdom,
+    enabled,
+    assigned,
+    base_seconds,
+    seconds,
+    completion_delay,
+) -> None:
+    owner = await _register_user(
+        auth_client,
+        email="timing-owner@example.com",
+        username="timing_owner",
+        ip="198.51.100.61",
+    )
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    player = (await auth_client.get("/api/v1/player", headers=headers)).json()
+    sect_id = uuid.UUID(player["sects"][0]["id"])
+    submitted_at = datetime(2026, 12, 21, 12, 0, 0, 123456, tzinfo=UTC)
+    async with session_factory() as session:
+        sect = await session.get(SectORM, sect_id)
+        age_days = {900: 0, 14400: 8, 43200: 14}[base_seconds]
+        sect.created_at = submitted_at - timedelta(days=age_days)
+        actor_id = await session.scalar(
+            select(AgentORM.id).where(AgentORM.sect_id == sect_id).limit(1)
+        )
+        if wisdom is not None:
+            session.add(
+                AgentAttributeStateORM(
+                    agent_id=actor_id, attribute_key="wisdom", current_value=wisdom
+                )
+            )
+        await session.commit()
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", enabled)
+    headers["Idempotency-Key"] = f"timing-{uuid.uuid4()}"
+    request = {
+        "sect_id": str(sect_id),
+        "action": "research",
+        "occurred_at": submitted_at.isoformat(),
+    }
+    if assigned:
+        request["acting_agent_id"] = str(actor_id)
+    response = await auth_client.post("/api/v1/sect-actions", json=request, headers=headers)
+    assert response.status_code == 201, response.text
+    facts = response.json()
+    assert facts["action_id"]
+    audit = facts["research_timing_effect"]
+    assert audit["researcher_id"] == (str(actor_id) if assigned else None)
+    assert audit["base_duration_seconds"] == base_seconds
+    assert audit["effective_duration_seconds"] == seconds
+    assert audit["saved_duration_seconds"] == base_seconds - seconds
+    assert audit["wisdom_snapshot"] == wisdom
+    assert audit["wisdom_state"] == (
+        "unassigned" if not assigned else "missing" if wisdom is None else "recorded"
+    )
+    deadline = datetime.fromisoformat(facts["occurred_at"]) + timedelta(seconds=seconds)
+    assert datetime.fromisoformat(facts["expected_return_at"]) == deadline
+    assert response.headers["cache-control"] == "private, no-store"
+    active = await auth_client.get(
+        "/api/v1/sect-actions/active", params={"sect_id": str(sect_id)}, headers=headers
+    )
+    assert active.status_code == 200, active.text
+    assert active.json()[0]["research_timing_effect"] == audit
+    status_path = f"/api/v1/sect-actions/{facts['action_id']}"
+    pending_status = await auth_client.get(status_path, headers=headers)
+    assert pending_status.status_code == 200, pending_status.text
+    assert pending_status.json()["status"] == "committed"
+    assert pending_status.json()["research_timing_effect"] == audit
+    assert pending_status.headers["cache-control"] == "private, no-store"
+    foreign_owner = await _register_user(
+        auth_client,
+        email="timing-foreign@example.com",
+        username="timing_foreign",
+        ip="198.51.100.62",
+    )
+    foreign_status = await auth_client.get(
+        status_path, headers={"Authorization": f"Bearer {foreign_owner['access_token']}"}
+    )
+    assert foreign_status.status_code == 404
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", not enabled)
+    replay = await auth_client.post("/api/v1/sect-actions", json=request, headers=headers)
+    assert replay.status_code == 201
+    assert replay.json() == facts
+    clock = [deadline - timedelta(microseconds=1)]
+    plane = WorkerPlane(
+        session_factory,
+        WorkerPlaneConfig(worker_id=f"timing-{uuid.uuid4()}"),
+        clock=lambda: clock[0],
+    )
+    assert await plane.run_action_lifecycle_once(limit=1) == 0
+    # A different post-commit value must not alter eligibility or event timing facts.
+    if assigned and wisdom is not None:
+        async with session_factory() as session:
+            state = await session.get(AgentAttributeStateORM, (actor_id, "wisdom"))
+            state.current_value = 80
+            await session.commit()
+    clock[0] = deadline + timedelta(seconds=completion_delay)
+    assert await plane.run_action_lifecycle_once(limit=1) == 1
+    assert await plane.run_action_lifecycle_once(limit=1) == 0
+    async with session_factory() as session:
+        action = await session.scalar(
+            select(SectActionIdempotencyORM).where(
+                SectActionIdempotencyORM.idempotency_key == headers["Idempotency-Key"]
+            )
+        )
+        event = await session.get(EventORM, action.resolution_event_id)
+        assert event.context["research_timing_effect"] == audit
+        assert event.occurred_at.replace(tzinfo=UTC) == deadline
+        assert (action.completed_at - action.expected_return_at).total_seconds() == completion_delay
+        assert action.response_payload["status"] == "resolved"
+        worker_completed_at = action.completed_at
+        assert (await session.get(SectORM, sect_id)).momentum_current == facts["momentum_after"]
+    completed = await auth_client.post("/api/v1/sect-actions", json=request, headers=headers)
+    assert completed.json()["status"] == "resolved"
+    assert completed.json()["research_timing_effect"] == audit
+    assert completed.json()["event_id"] == facts["event_id"]
+    completed_status = await auth_client.get(status_path, headers=headers)
+    assert completed_status.status_code == 200, completed_status.text
+    assert completed_status.json()["status"] == "resolved"
+    assert datetime.fromisoformat(
+        completed_status.json()["completed_at"].replace("Z", "+00:00")
+    ) == worker_completed_at
+    assert completed_status.json()["event_id"] == facts["event_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("corruption", ["audit", "actor", "owner"])
+async def test_audited_research_completion_rejects_corruption_atomically(
+    auth_client, session_factory, monkeypatch, corruption
+) -> None:
+    owner = await _register_user(
+        auth_client,
+        email="timing-corrupt@example.com",
+        username="timing_corrupt",
+        ip="198.51.100.61",
+    )
+    headers = {
+        "Authorization": f"Bearer {owner['access_token']}",
+        "Idempotency-Key": f"timing-corrupt-{uuid.uuid4()}",
+    }
+    player = (await auth_client.get("/api/v1/player", headers=headers)).json()
+    sect_id = uuid.UUID(player["sects"][0]["id"])
+    async with session_factory() as session:
+        actor_id = await session.scalar(
+            select(AgentORM.id).where(AgentORM.sect_id == sect_id).limit(1)
+        )
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", True)
+    response = await auth_client.post(
+        "/api/v1/sect-actions",
+        headers=headers,
+        json={"sect_id": str(sect_id), "action": "research", "acting_agent_id": str(actor_id)},
+    )
+    assert response.status_code == 201, response.text
+    async with session_factory() as session:
+        action = await session.scalar(
+            select(SectActionIdempotencyORM).where(
+                SectActionIdempotencyORM.idempotency_key == headers["Idempotency-Key"]
+            )
+        )
+        payload = dict(action.response_payload)
+        if corruption == "audit":
+            payload["research_timing_effect"] = {
+                **payload["research_timing_effect"],
+                "effective_duration_seconds": 1,
+            }
+        elif corruption == "actor":
+            payload["acting_agent_id"] = str(uuid.uuid4())
+            payload["research_timing_effect"] = {
+                **payload["research_timing_effect"],
+                "researcher_id": payload["acting_agent_id"],
+            }
+        else:
+            other = await _register_user(
+                auth_client,
+                email="timing-foreign@example.com",
+                username="timing_foreign",
+                ip="198.51.100.62",
+            )
+            foreign = (
+                await auth_client.get(
+                    "/api/v1/player",
+                    headers={
+                        "Authorization": f"Bearer {other['access_token']}",
+                    },
+                )
+            ).json()
+            sect = await session.get(SectORM, sect_id)
+            sect.player_id = uuid.UUID(foreign["id"])
+        action.response_payload = payload
+        action_id, event_id, deadline = (
+            action.id,
+            action.resolution_event_id,
+            action.expected_return_at,
+        )
+        await session.commit()
+    plane = WorkerPlane(
+        session_factory,
+        WorkerPlaneConfig(worker_id=f"timing-corrupt-{uuid.uuid4()}"),
+        clock=lambda: deadline,
+    )
+    with pytest.raises(ValueError):
+        await plane.run_action_lifecycle_once(limit=1)
+    async with session_factory() as session:
+        action = await session.get(SectActionIdempotencyORM, action_id)
+        assert action.status == "committed" and action.completed_at is None
+        assert await session.get(EventORM, event_id) is None
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(AgentAttributeGrowthORM)
+                .where(AgentAttributeGrowthORM.source_action_id == action_id)
+            )
+            == 0
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("initial_wisdom", [None, 60])
+async def test_research_snapshot_serializes_concurrent_state_writer(
+    auth_client, session_factory, monkeypatch, initial_wisdom
+) -> None:
+    from wuxia.application.backend_services import SectActionService
+    from wuxia.infrastructure.database.repositories import (
+        SQLAlchemyAgentRepository,
+        SQLAlchemySectActionIdempotencyRepository,
+        SQLAlchemySectRepository,
+    )
+
+    owner = await _register_user(
+        auth_client,
+        email="timing-lock@example.com",
+        username="timing_lock",
+        ip="198.51.100.61",
+    )
+    player = (
+        await auth_client.get(
+            "/api/v1/player",
+            headers={
+                "Authorization": f"Bearer {owner['access_token']}",
+            },
+        )
+    ).json()
+    player_id, sect_id = uuid.UUID(player["id"]), uuid.UUID(player["sects"][0]["id"])
+    now = datetime.now(UTC)
+    async with session_factory() as session:
+        sect = await session.get(SectORM, sect_id)
+        sect.created_at = now - timedelta(days=8)
+        actor_id = await session.scalar(
+            select(AgentORM.id).where(AgentORM.sect_id == sect_id).limit(1)
+        )
+        if initial_wisdom is not None:
+            session.add(
+                AgentAttributeStateORM(
+                    agent_id=actor_id, attribute_key="wisdom", current_value=initial_wisdom
+                )
+            )
+        await session.commit()
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", True)
+    acquired, release, writer_started = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    original_snapshot = SQLAlchemyAgentRepository.research_wisdom_snapshot
+    writer_pid = []
+
+    async def held_snapshot(repository, **kwargs):
+        result = await original_snapshot(repository, **kwargs)
+        acquired.set()
+        await release.wait()
+        return result
+
+    monkeypatch.setattr(SQLAlchemyAgentRepository, "research_wisdom_snapshot", held_snapshot)
+
+    async def schedule():
+        async with session_factory() as session, session.begin():
+            return await SectActionService(
+                sect_repository=SQLAlchemySectRepository(session),
+                agent_repository=SQLAlchemyAgentRepository(session),
+                idempotency_repository=SQLAlchemySectActionIdempotencyRepository(session),
+            ).execute_action(
+                player_id=player_id,
+                sect_id=sect_id,
+                action="research",
+                acting_agent_id=actor_id,
+                idempotency_key=f"timing-lock-{uuid.uuid4()}",
+                occurred_at=now,
+            )
+
+    async def write_state():
+        await acquired.wait()
+        async with session_factory() as session, session.begin():
+            writer_pid.append(await session.scalar(text("SELECT pg_backend_pid()")))
+            writer_started.set()
+            await session.scalar(select(AgentORM).where(AgentORM.id == actor_id).with_for_update())
+            state = await session.scalar(
+                select(AgentAttributeStateORM)
+                .where(
+                    AgentAttributeStateORM.agent_id == actor_id,
+                    AgentAttributeStateORM.attribute_key == "wisdom",
+                )
+                .with_for_update()
+            )
+            if state is None:
+                session.add(AgentAttributeStateORM(
+                    agent_id=actor_id, attribute_key="wisdom", current_value=80
+                ))
+            else:
+                state.current_value = 80
+
+    schedule_task, writer_task = asyncio.create_task(schedule()), asyncio.create_task(write_state())
+    try:
+        await asyncio.wait_for(writer_started.wait(), timeout=10)
+        blocked = False
+        async with session_factory() as observer:
+            for _ in range(100):
+                blocked = bool(
+                    await observer.scalar(
+                        text("SELECT cardinality(pg_blocking_pids(:pid))"), {"pid": writer_pid[0]}
+                    )
+                )
+                if blocked:
+                    break
+                await asyncio.sleep(0.01)
+        assert blocked and not writer_task.done()
+    finally:
+        release.set()
+        result, _ = await asyncio.wait_for(asyncio.gather(schedule_task, writer_task), timeout=10)
+    assert result["research_timing_effect"]["wisdom_snapshot"] == initial_wisdom
+    assert result["research_timing_effect"]["effective_duration_seconds"] == (
+        13968 if initial_wisdom is not None else 14400
+    )
+    async with session_factory() as session:
+        state = await session.get(AgentAttributeStateORM, (actor_id, "wisdom"))
+        assert state.current_value == 80
+
+
+@pytest.mark.asyncio
 async def test_assigned_research_growth_is_transactional_replay_safe_and_owner_scoped(
     auth_client: AsyncClient,
     session_factory,
@@ -643,6 +993,10 @@ async def test_assigned_research_growth_is_transactional_replay_safe_and_owner_s
         assert resolution_event.context["research_focus"] == "archive_records"
         assert state is not None
         assert state.current_value == 5
+        assert (
+            resolution_event.context["research_timing_effect"]
+            == (submitted.json()["research_timing_effect"])
+        )
         assert len(growth_records) == 1
         assert growth_records[0].source_event_id == action.resolution_event_id
         assert growth_records[0].source_occurred_at == action.expected_return_at
@@ -670,6 +1024,8 @@ async def test_assigned_research_growth_is_transactional_replay_safe_and_owner_s
     completed_at = replay_payload.pop("completed_at")
     submitted_payload = submitted.json()
     assert submitted_payload.pop("completed_at") is None
+    assert replay_payload.pop("status") == "resolved"
+    assert submitted_payload.pop("status") == "committed"
     assert replay_payload == submitted_payload
     assert datetime.fromisoformat(completed_at) == action.completed_at
     refreshed_player = await auth_client.get(

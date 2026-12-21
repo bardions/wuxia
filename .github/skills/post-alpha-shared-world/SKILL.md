@@ -35,8 +35,19 @@ Use this skill when the task is to design, review, or sequence Wuxia's post-alph
 18. Expedition submissions now persist explicit leader/roster/strategy inputs for visible `ruin` sites with ownership validation and player-scoped idempotency. A `202` receipt is only `submitted/pending`; never describe it as started/resolved, call the ruin resolver, or apply rewards until canonical resolver inputs and materialization are implemented.
 19. An optional explicit site profile is now stored in `historical_sites.resolution_profile` (`2026_10_14_0034`); NULL legacy profiles stay unresolved. The API's `has_resolution_profile` is not full resolver readiness, and the archive-fire command has no caller that supplies profiles automatically. Agent resolver inputs and profile-authoring provenance remain blockers.
 20. Clean treaty expiry is materialized by `fulfill_due_treaties` as one deterministic `treaty_fulfilled` event/outbox row per signatory in the worker transaction. Profile counts may consume only these completion events; proposals and treaty status rows alone are not completed diplomacy evidence.
+21. Default-off route detection supports qualifying canonical origin clues and explicitly active `unstable_passage` hazards, not inferred hazards. `SiteOriginEventProducer.record_site_hazard` records `historical_site.hazard_recorded` plus outbox for an existing same-sect site with exact subject/site/region/owner/visibility and source-authored `perception_difficulty`; it has no automatic caller. Source-kind choice is not difficulty authority. Missing/inactive/mismatched sources fail closed; valid sources permit rostered attempts. Preserve accepted legacy snapshot replay and keep detection distinct from Survival mitigation. Follow the canonical historical-sites document; PostgreSQL/rollout acceptance remains separate.
 
 ## Guardrails
+
+Sprint 24's user-authorized local SafeRetreat contract extends the existing
+explicit hazard producer and route traversal owner; it does not add another
+hazard system or automatic caller. Independent optional retreat difficulty,
+immutable roster/Survival inputs and missing preparation0 provenance drive a
+single atomic explicit responder response. Successful retreat permanently
+withdraws the passage; failure leaves it unresolved. Only first-success
+responder/source growth qualifies. Flags stay default off and local verification
+does not approve balance/staging/player/release gates. Follow the canonical
+historical-sites contract and preserve Perception/legacy snapshot behavior.
 - No separate arcade PvP mode detached from sect simulation.
 - No culture-specific mechanics or balance rules.
 - No AI-generated gameplay state.

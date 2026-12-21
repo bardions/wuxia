@@ -5,6 +5,7 @@ import { formatSimulationDate } from "@/lib/event-chronology";
 import { getArchiveSeasonColor } from "@/components/archive/archive-view-model";
 import { ArchiveMilestoneTimeline } from "@/components/archive/archive-milestone-timeline";
 import type { Agent, Event, HistoricalEpochSummary, SeasonalRealmSnapshot } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function ArchiveChroniclesTab({
   events,
@@ -74,9 +75,9 @@ export function ArchiveChroniclesTab({
               <h2 className="font-serif text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-2xl">Annals of the Living Realm</h2>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">{epochSummary.epoch_narrative}</p>
               <div className="flex items-center gap-3 pt-2">
-                <button type="button" onClick={onCopyEpoch} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--gold)] bg-[rgba(217,160,91,0.1)] px-3 py-1.5 text-xs font-semibold text-[var(--gold)] transition-all hover:bg-[rgba(217,160,91,0.2)] active:scale-95">
+                <Button intent="secondary" size="sm" onClick={onCopyEpoch}>
                   {copiedEpoch ? <><Check className="h-3.5 w-3.5" /><span>Copied Annal!</span></> : <><Copy className="h-3.5 w-3.5" /><span>Export Epoch Annal</span></>}
-                </button>
+                </Button>
               </div>
             </div>
             <p className="max-w-xl border-l-2 border-[var(--gold)] pl-4 text-sm leading-6 text-[var(--text-secondary)]">
@@ -122,7 +123,7 @@ export function ArchiveChroniclesTab({
               }`}>
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-[var(--text-primary)]">Year {snapshot.year}</span>
-                  <span className={`rounded-full border px-2 py-0.5 text-[9px] font-mono font-bold uppercase ${getArchiveSeasonColor(snapshot.season)}`}>{snapshot.season}</span>
+                  <span data-testid="archive-season" className={`rounded-full border px-2 py-0.5 text-[9px] font-mono font-bold uppercase ${getArchiveSeasonColor(snapshot.season)}`}>{snapshot.season}</span>
                 </div>
                 <p className="mt-3 text-xs font-medium text-[var(--text-secondary)]">Remembered continuity</p>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--text-primary)]">{snapshot.sect_records[0]?.seasonal_legacy_summary || "A chapter of the realm remains to be written."}</p>
@@ -137,7 +138,7 @@ export function ArchiveChroniclesTab({
           <div className="flex flex-col gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase ${getArchiveSeasonColor(activeSnapshot.season)}`}>{activeSnapshot.season} Season</span>
+                <span data-testid="archive-season" className={`rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase ${getArchiveSeasonColor(activeSnapshot.season)}`}>{activeSnapshot.season} Season</span>
                 <span className="font-mono text-xs font-semibold text-[var(--text-muted)]">Year {activeSnapshot.year}</span>
               </div>
               <h3 className="mt-1 font-serif text-lg font-bold text-[var(--text-primary)] sm:text-xl">
@@ -145,12 +146,12 @@ export function ArchiveChroniclesTab({
               </h3>
             </div>
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => onCopySnapshot(activeSnapshot)} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] transition-all hover:border-[var(--jade)] hover:text-[var(--jade)] active:scale-95">
+              <Button intent="secondary" size="sm" onClick={() => onCopySnapshot(activeSnapshot)}>
                 {copiedSnapshot ? <><Check className="h-3.5 w-3.5 text-[var(--jade)]" /><span>Copied!</span></> : <><Share2 className="h-3.5 w-3.5 text-[var(--gold)]" /><span>Share Chronicle</span></>}
-              </button>
-              <button type="button" onClick={() => onDownloadSnapshot(activeSnapshot)} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--jade)] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#5f8f80] active:scale-95">
+              </Button>
+              <Button size="sm" onClick={() => onDownloadSnapshot(activeSnapshot)}>
                 <Download className="h-3.5 w-3.5" /><span>Download .txt</span>
-              </button>
+              </Button>
             </div>
           </div>
 

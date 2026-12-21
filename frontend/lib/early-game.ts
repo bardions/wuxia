@@ -3,8 +3,8 @@ import type { Event, RelationshipHistoryEntry, Sect } from "./types";
 export type RevealDay = 1 | 3 | 5 | 10 | 20;
 
 export function getSectDay(sect?: Sect): number {
-  const age = (sect as (Sect & { sect_age?: number; chronicle_day?: number }) | undefined)?.sect_age;
-  const chronicleDay = (sect as (Sect & { sect_age?: number; chronicle_day?: number }) | undefined)?.chronicle_day;
+  const age = sect?.sect_age;
+  const chronicleDay = sect?.chronicle_day;
   const day = age ?? chronicleDay;
   return typeof day === "number" && Number.isFinite(day) && day >= 1 ? Math.floor(day) : 1;
 }
@@ -47,7 +47,7 @@ export function evaluateMilestones({
   relationships?: RelationshipHistoryEntry[];
 }): MilestoneState {
   const sectDay = getSectDay(sect);
-  const completedFoundingCount = events.filter(
+  const completedFoundingCount = sect?.founding_responses_completed ?? events.filter(
     (event) => event.context?.system === "founding_era" && event.context?.resolution_mode === "immediate"
   ).length;
 
@@ -82,8 +82,7 @@ export function evaluateMilestones({
     ) ||
     sectDay >= 10;
 
-  const rawPrestige =
-    (sect as any)?.momentum_lifetime_total || (sect as any)?.prestige || 0;
+  const rawPrestige = sect?.prestige ?? 0;
   const hasRealmUnlocked =
     rawPrestige > 100 ||
     (sect?.tier && sect.tier !== "mortal") ||

@@ -1,6 +1,68 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator } from "@playwright/test";
+import {
+  ResearchTimingEffectSchema,
+  SectActionLifecycleSchema,
+  SectActionResultSchema,
+} from "../../lib/api-schemas";
+
+const researchTiming = {
+  ruleset_version: "wisdom_research_duration_v1",
+  effect_enabled: true,
+  effect_applied: true,
+  researcher_id: "11111111-1111-4111-8111-111111111111",
+  wisdom_snapshot: 60,
+  wisdom_state: "recorded",
+  base_duration_seconds: 14400,
+  effective_duration_seconds: 13968,
+  saved_duration_seconds: 432,
+  reduction_basis_points: 300,
+};
+
+test("research timing contract rejects inconsistent snapshots and benefits", () => {
+  expect(ResearchTimingEffectSchema.safeParse(researchTiming).success).toBe(true);
+  for (const change of [
+    { saved_duration_seconds: 433 },
+    { wisdom_snapshot: null },
+    { effect_enabled: false },
+    { effect_applied: false },
+    { researcher_id: null },
+    { wisdom_snapshot: true },
+    { unknown_field: 1 },
+  ]) {
+    expect(ResearchTimingEffectSchema.safeParse({ ...researchTiming, ...change }).success).toBe(false);
+  }
+  expect(ResearchTimingEffectSchema.safeParse({
+    ...researchTiming, effect_enabled: false, effect_applied: false,
+    effective_duration_seconds: 14400, saved_duration_seconds: 0, reduction_basis_points: 0,
+  }).success).toBe(true);
+  const result = {
+    sect_id: "sect-1", player_id: "player-1", action: "research",
+    acting_agent_id: researchTiming.researcher_id,
+    cost: 20, momentum_before: 80, momentum_after: 60, qi_current: 0, momentum_current: 60,
+    occurred_at: "2026-12-21T00:00:00Z", research_timing_effect: researchTiming,
+  };
+  expect(SectActionResultSchema.safeParse(result).success).toBe(true);
+  expect(SectActionResultSchema.safeParse({ ...result, action: "train_disciple" }).success).toBe(false);
+  expect(SectActionResultSchema.safeParse({ ...result, acting_agent_id: null }).success).toBe(false);
+  const lifecycle = {
+    id: "33333333-3333-4333-8333-333333333333",
+    sect_id: "sect-1",
+    action: "research",
+    status: "committed",
+    timing_era: "developing_sect",
+    submitted_at: "2026-09-07T00:00:00Z",
+    expected_return_at: "2026-09-07T03:52:48Z",
+    completed_at: null,
+    acting_agent_id: researchTiming.researcher_id,
+    research_timing_effect: researchTiming,
+  };
+  expect(SectActionLifecycleSchema.safeParse(lifecycle).success).toBe(true);
+  expect(SectActionLifecycleSchema.safeParse({ ...lifecycle, action: "training" }).success).toBe(false);
+  expect(SectActionLifecycleSchema.safeParse({ ...lifecycle, acting_agent_id: null }).success).toBe(false);
+  expect(SectActionLifecycleSchema.safeParse({ ...lifecycle, expected_return_at: "2026-09-07T04:00:00Z" }).success).toBe(false);
+});
 
 const localOrigins = [
   `http://localhost:${process.env.PLAYWRIGHT_PORT ?? "3000"}`,
@@ -63,12 +125,13 @@ test("keyboard focus remains visible on auth form fields", async ({ page }) => {
   expect(focusStyle?.outlineWidth).toBeGreaterThanOrEqual(2);
 });
 
-test("research actor selection survives retry and sends CSRF header", async ({
+for (const timingState of ["scheduled", "status-retry", "completed", "disabled", "missing", "legacy"] as const) {
+test(`research actor selection survives retry and sends CSRF header (${timingState})`, async ({
   page,
   context,
 }) => {
   const focusEnabled = process.env.NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED === "true";
-  if (focusEnabled) await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(timingState === "completed" ? { width: 1440, height: 900 } : { width: 390, height: 844 });
   await context.addCookies(
     localOrigins.flatMap((url) => [
       {
@@ -112,7 +175,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
       contentType: "application/json",
       body: JSON.stringify([
         {
-          id: "agent-researcher-1",
+          id: researchTiming.researcher_id,
           sect_id: "sect-1",
           name: "Elder Ren",
           cultivation_stage: "foundation",
@@ -200,6 +263,18 @@ test("research actor selection survives retry and sends CSRF header", async ({
   const actionBodies: Record<string, unknown>[] = [];
   let actionAttempts = 0;
   let committedSpendCount = 0;
+  let statusReads = 0;
+  const actionId = "33333333-3333-4333-8333-333333333333";
+  const eventId = "22222222-2222-4222-8222-222222222222";
+  const timingEffect = timingState === "legacy" ? undefined : timingState === "disabled" ? {
+    ...researchTiming, effect_enabled: false, effect_applied: false,
+    effective_duration_seconds: 14400, saved_duration_seconds: 0, reduction_basis_points: 0,
+  } : timingState === "missing" ? {
+    ...researchTiming, effect_applied: false, wisdom_snapshot: null, wisdom_state: "missing",
+    effective_duration_seconds: 14400, saved_duration_seconds: 0, reduction_basis_points: 0,
+  } : researchTiming;
+  const completedState = timingState === "completed" ||
+    (timingState === "scheduled" && statusReads >= 2);
 
   await page.route("**/api/backend/api/v1/sect-actions", async (route) => {
     const headers = route.request().headers();
@@ -222,10 +297,16 @@ test("research actor selection survives retry and sends CSRF header", async ({
       status: 201,
       contentType: "application/json",
       body: JSON.stringify({
+        action_id: actionId,
         sect_id: "sect-1",
         player_id: "player-1",
         action: "research",
-        acting_agent_id: "agent-researcher-1",
+        acting_agent_id: researchTiming.researcher_id,
+        status: timingState === "completed" ? "resolved" : "committed",
+        completed_at: timingState === "completed" ? "2026-09-07T03:52:50Z" : null,
+        event_id: timingState === "completed" ? eventId : null,
+        expected_return_at: "2026-09-07T03:52:48Z",
+        ...(timingEffect ? { research_timing_effect: timingEffect } : {}),
         cost: 20,
         momentum_before: 80,
         momentum_after: 60,
@@ -236,11 +317,43 @@ test("research actor selection survives retry and sends CSRF header", async ({
       }),
     });
   });
+  await page.route(`**/api/backend/api/v1/sect-actions/${actionId}`, async (route) => {
+    statusReads += 1;
+    if (timingState === "status-retry" && statusReads === 1) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "API_503" } }),
+      });
+      return;
+    }
+    const isCompleted = completedState ||
+      ((timingState === "scheduled" || timingState === "status-retry") && statusReads >= 2);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: actionId,
+        sect_id: "sect-1",
+        action: "research",
+        status: isCompleted ? "resolved" : "committed",
+        timing_era: "developing_sect",
+        submitted_at: "2026-09-07T00:00:00Z",
+        expected_return_at: timingEffect
+          ? new Date(Date.parse("2026-09-07T00:00:00Z") + timingEffect.effective_duration_seconds * 1000).toISOString()
+          : "2026-09-07T04:00:00Z",
+        completed_at: isCompleted ? "2026-09-07T03:52:50Z" : null,
+        acting_agent_id: researchTiming.researcher_id,
+        event_id: isCompleted ? eventId : null,
+        ...(timingEffect ? { research_timing_effect: timingEffect } : {}),
+      }),
+    });
+  });
 
   await page.goto("/decisions");
   await expect(page.getByRole("button", { name: "Support Archive Research" })).toBeVisible();
   await page.getByRole("button", { name: "Support Archive Research" }).click();
-  await page.getByLabel("Research led by").selectOption("agent-researcher-1");
+  await page.getByLabel("Research led by").selectOption(researchTiming.researcher_id);
   if (focusEnabled) {
     await page.getByLabel("Research focus (optional)").selectOption("archive_records");
   } else {
@@ -255,7 +368,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.reload();
-  await expect(page.getByLabel("Research led by")).toHaveValue("agent-researcher-1");
+  await expect(page.getByLabel("Research led by")).toHaveValue(researchTiming.researcher_id);
   if (focusEnabled) {
     await expect(page.getByLabel("Research focus (optional)")).toHaveValue("archive_records");
   } else {
@@ -267,10 +380,35 @@ test("research actor selection survives retry and sends CSRF header", async ({
   expect(actionAttempts).toBe(2);
   expect(committedSpendCount).toBe(1);
   expect(idempotencyKeys[0]).not.toEqual("");
-  expect(actionBodies[0].acting_agent_id).toEqual("agent-researcher-1");
+  if (timingState === "legacy") {
+    await expect(page.getByText("Base duration", { exact: true })).toHaveCount(0);
+  } else {
+    await expect(page.getByText(timingState === "completed" ? "Research completed" : "Research scheduled", { exact: true })).toBeVisible();
+    if (timingState === "disabled") {
+      await expect(page.getByText("Wisdom timing effect is disabled for this schedule.")).toBeVisible();
+      await expect(page.getByText("0s", { exact: true })).toBeVisible();
+    } else if (timingState === "missing") {
+      await expect(page.getByText("Not recorded", { exact: true })).toBeVisible();
+      await expect(page.getByText("0s", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText("7m 12s", { exact: true })).toBeVisible();
+      await expect(page.getByText("3h 52m 48s", { exact: true })).toBeVisible();
+    }
+  }
+  if (timingState === "completed") {
+    await expect(page.getByRole("link", { name: /View recorded consequence/ })).toHaveAttribute("href", new RegExp(eventId));
+  } else if (timingState === "scheduled" || timingState === "status-retry") {
+    await expect(page.getByText("Research scheduled", { exact: true })).toBeVisible();
+    await expect(page.getByText("Research completed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Research completed", { exact: true })).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByRole("link", { name: /View recorded consequence/ })).toHaveAttribute("href", new RegExp(eventId));
+  } else {
+    await expect(page.getByText("Research completed", { exact: true })).toHaveCount(0);
+  }
+  expect(actionBodies[0].acting_agent_id).toEqual(researchTiming.researcher_id);
   expect(csrfHeaders[0]).toEqual("csrf-test-token");
   expect(idempotencyKeys[1]).toEqual(idempotencyKeys[0]);
-  expect(actionBodies[1].acting_agent_id).toEqual("agent-researcher-1");
+  expect(actionBodies[1].acting_agent_id).toEqual(researchTiming.researcher_id);
   expect(csrfHeaders[1]).toEqual("csrf-test-token");
   if (focusEnabled) {
     expect(actionBodies[0].research_focus).toEqual("archive_records");
@@ -280,6 +418,7 @@ test("research actor selection survives retry and sends CSRF header", async ({
     expect(actionBodies[1]).not.toHaveProperty("research_focus");
   }
 });
+}
 
 test("logout mutation route rejects missing CSRF and accepts matching token", async ({
   page,

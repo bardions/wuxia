@@ -23,6 +23,7 @@ This is the canonical AI policy for the repository. Agents, skills, prompts, and
 - World-history reduction accepts only source-validated canonical event/entity links with explicit generation IDs. Future generation lineage is owner-supplied and recorded canonically; never infer generations from timestamps or prose. Legacy and impact projections provide cited options/vulnerabilities as context and never directly mutate gameplay state.
 - Persist a tagged event and its evidence projection atomically at the owning lifecycle boundary; evidence-only projection updates must not rerun mastery scoring, decay, or gameplay transitions.
 - Historical sites are created only by approved deterministic handlers of canonical world-history events. Expeditions consume existing sites and may not spawn them; discovery, evidence, contest, scar, and rediscovery projections must remain source-linked and replay-safe. See `docs/architecture/historical-sites-discoveries-and-expeditions.md` before changing these boundaries.
+- Default-off route Perception detection consumes only qualifying canonical origin clues or explicitly recorded active `unstable_passage` hazards. `SiteOriginEventProducer.record_site_hazard` appends structured `historical_site.hazard_recorded` state and outbox for an existing same-sect site; it has no automatic caller. Subject/site/region/sect/visibility and source-authored integer `perception_difficulty` must validate. Never infer hazards or difficulty from damage, danger tier, names, prose or AI; clients choose a source kind and rostered detector, not difficulty or outcomes. Detection does not imply Survival mitigation or recovery. Accepted legacy snapshots remain replayable and content-free where appropriate.
 - Historical sites may store an optional explicit `resolution_profile` (`2026_10_14_0034`); absent profiles remain unresolved. `has_resolution_profile` is not proof that canonical agent resolver inputs exist. Never infer missing danger, affinity, power, artifact, investigation, or agent combat facts from prose or submitted rosters.
 - The archive-fire producer `WorldHistoryService.record_archive_fire` emits linked `WorldDisasterOccurred` and `ArchiveDestroyed` events through the event store but is intentionally explicit and has no automatic caller. Its consumer runs in the normal outbox worker cycle and has PostgreSQL rollback/replay coverage. Do not claim disaster production is live unless a supported product operation explicitly invokes the command; other source families remain disabled.
 - Approved site-source families are sect collapse, civil war, world disaster, legendary character death, verified discovery, major political event, regional catastrophe, cultural migration, foreign arrival, and lost discovery. Each requires an exact structured predicate; generic event type alone is insufficient. Players select eligible expedition rosters and the server validates sect ownership. Use the predicate matrix in `docs/architecture/historical-sites-discoveries-and-expeditions.md`; keep a family disabled until producer facts and positive/near-miss/replay tests exist. Sect-origin site/evidence defaults private; public site existence requires explicit public source facts and does not expose private evidence.
@@ -30,6 +31,15 @@ This is the canonical AI policy for the repository. Agents, skills, prompts, and
 - PWA offline support is read-only: never queue expedition, site, evidence, or discovery mutations, and never service-worker-cache sect-private evidence. The current worker also caches user-scoped player/agent/relationship GETs in an origin-wide cache; do not add user-scoped site cache routes or claim account isolation until partitioning and logout/account-switch purge are implemented and tested.
 
 ## Runtime policy
+
+- Local SafeRetreat consumes only explicit canonical hazard `retreat_difficulty`
+  and immutable exposure roster/Survival inputs, with missing preparation fixed
+  at zero and provenance. Its synchronous response records success/failure,
+  permanent group withdrawal or unresolved pause, and first-success responder
+  growth atomically. Never infer hazards, responders, preparation or consequences
+  from prose. Both rollout flags default off; the user-authorized local contract
+  is not product balance, staging, player or release approval. See the
+  historical-sites architecture contract.
 
 - All provider calls stay in `src/wuxia/infrastructure/ai/storyteller.py`.
 - Assemble and rank facts deterministically before any call.

@@ -1,5 +1,89 @@
 # Historical Sites, Discoveries, and Expeditions
 
+## Sprint 24 local SafeRetreat contract (design before implementation)
+
+User-authorized local contract; product balance, staging, player and release gates
+remain unapproved. Both Survival flags default off. The existing explicit
+`record_site_hazard` command may supply an independent integer
+`retreat_difficulty` (0–100); absent difficulty preserves existing hazards.
+No automatic hazard producer, Luck, randomness, damage inference or prose facts.
+
+New route submissions snapshot enabled Survival and immutable roster capability
+inputs. The traversal owner pauses a known/detected structured active passage
+hazard before completion, familiarity or Exploration growth. Perception detection
+and its growth remain unchanged. One exposure is persisted per submission and
+canonical hazard source. Missing Survival is zero with explicit provenance;
+preparation is zero with `missing_producer` provenance, not client input.
+
+The owner selects a currently sect-owned member of the immutable exposure roster.
+SafeRetreat succeeds iff pre-award Survival + 0 − independent difficulty ≥ 0.
+Success withdraws the entire passage permanently; failure leaves it paused.
+Each exposure accepts one response, including failures: exact retries return the
+same receipt and conflicting choices return 409, even after flags are disabled.
+Only the actual successful responder earns +1, capped at 100, once per responder
+and canonical hazard source. Exposure, failure and other roster members earn none.
+
+Synchronous response resolution locks submission, exposure, then stable agent
+identity/state. Canonical response EventORM, WorldEvent/outbox, consequence,
+response receipt and growth share one transaction. Owner-scoped reads/mutations
+are online-only and uncached. Legacy accepted snapshots are not rewritten;
+withdrawn or awaiting-response passages cannot enter expedition resolution on
+any later worker cycle. Verification evidence is recorded separately from design.
+
+### Sprint 24 executed local verification (2026-12-29)
+
+- Final combined local PostgreSQL acceptance at head `2026_12_29_0062`:
+  **47 passed, 30 deselected** — **17 SafeRetreat + 30 legacy route/Perception**
+  cases. This supersedes the standalone slice result as combined acceptance
+  evidence; the owning coordinator executed it on the approved task-owned
+  database and subsequently stopped that PostgreSQL instance.
+- `alembic upgrade head` reached `2026_12_29_0062` on the explicitly approved
+  disposable PostgreSQL target. The final revision's upgrade was reapplied twice;
+  the migrated acceptance suite also proves idempotence, preserved accepted
+  snapshots and ORM constraint-name parity.
+- `.venv/bin/pytest tests/integration/test_survival_retreat_postgres.py -q`:
+  **17 passed**. These are real migrated database / ASGI API / controlled-clock
+  traversal-worker tests, including independent concurrent API connections,
+  rollback, explicit detector-versus-responder attribution, legacy drain,
+  missing preparation, threshold/cap and first-source success. They are not
+  socket response-loss, autonomous scheduler, load or deployed acceptance.
+- Focused domain/API/route/hazard/development regression tests: **71 passed**.
+  Ruff passed on the touched backend source and focused tests.
+- `npm run typecheck` and existing Playwright historical-sites/API-contract
+  suites: **11 passed**, with both route/detection flags and the Survival flag
+  explicitly enabled for browser validation. Playwright managed an isolated
+  port and released it afterward; intercepted browser responses are UI evidence,
+  not database-worker proof.
+
+These are local implementation and combined compatibility results only.
+Frontend typecheck, CI YAML validation and CRLF-aware whole-worktree diff checks
+also passed the coordinator's final verification. YAML validation is not hosted
+CI execution; product balance, staging, player and release gates remain open.
+
+Focused reproduction commands (database command requires the approved-target
+environment described by the migrated fixture):
+
+```sh
+.venv/bin/pytest tests/integration/test_survival_retreat_postgres.py -q
+.venv/bin/pytest tests/integration/test_historical_sites_postgres.py \
+  tests/integration/test_survival_retreat_postgres.py \
+  -k 'authored_route or perception_detection or retreat' -q
+.venv/bin/pytest tests/unit/domain/test_survival_retreat.py \
+  tests/unit/api/test_survival_retreat_api.py \
+  tests/unit/application/test_exploration_route_traversal_service.py \
+  tests/unit/application/test_site_hazard_producer.py \
+  tests/unit/api/test_agent_development_api.py \
+  tests/unit/api/test_sect_historical_sites_api.py -q
+cd frontend
+npm run typecheck
+CI=1 PLAYWRIGHT_PORT=33124 \
+  NEXT_PUBLIC_EXPLORATION_ROUTE_TRAVERSAL_ENABLED=true \
+  NEXT_PUBLIC_PERCEPTION_DETECTION_ENABLED=true \
+  NEXT_PUBLIC_SURVIVAL_RETREAT_ENABLED=true \
+  npx playwright test tests/e2e/historical-sites.spec.ts \
+    tests/e2e/api-contracts.spec.ts --workers=2 --reporter=line
+```
+
 **Status:** Architecture contract; site projection and deterministic expedition resolution are implemented in the current slice
 **Authority:** Deterministic backend and canonical event history  
 **Scope:** Historical sites, expedition evidence, contested/lost/rediscovered interpretations, and later shared-world consequences
@@ -9,6 +93,10 @@
 This document is the canonical system design for connecting world history to sites, expeditions, and discoveries. Not every source family or long-term interpretation feature is implemented. The current expedition slice adds a deterministic resolver worker for explicitly profiled sites, transactional canonical event/outbox and projection writes, relationship/memory materialization, artifact discovery events, and replay coverage. It does not infer missing source profiles or apply unmodeled health/prestige/affinity state.
 
 **Current implementation note (2026-11-10):** The archive-fire command is explicit and has no ordinary gameplay caller. It now requires a prior same-sect canonical discovery event whose initiating person and structured archive/record IDs match the loss; the lost record ID must appear in the loss profile. The outbox projection worker is implemented and gated by `alpha_history_layer_enabled`. Pending expeditions resolve inside the owning daily run with its explicit simulation date, before that run's Chronicle selection, when the same flag is enabled. A missing, undated, or future-dated site origin remains pending with an explicit blocker. Foreign-origin expeditions also remain pending until cross-sect profile disclosure is specified; public site visibility alone does not authorize disclosure of private evidence. The resolver records actual relationship effects from persisted `RelationshipService` events; artifact success alone does not open a Story Issue without a specific unresolved condition. Generic completed expedition actions never create or verify sites. Older readiness notes below are historical snapshots where they conflict with this status.
+
+**Sprint 22 route traversal note (2026-12-22):** Authored route traversal is implemented locally behind default-off `EXPLORATION_ROUTE_TRAVERSAL_ENABLED` and `NEXT_PUBLIC_EXPLORATION_ROUTE_TRAVERSAL_ENABLED` flags. A route can only be recorded for an existing visible, expedition-ready site with a persisted resolution profile; this does not create a site. Routes and per-agent familiarity are private to the owning sect. Submission snapshots the explicit roster, each member's pre-award Exploration and familiarity, the route version, and eligibility deadline. The worker commits traversal outcome, canonical event/outbox, familiarity, and any first-visit growth atomically. Only a successful first traversal earns at most +1 Exploration (cap 100); repeated familiarity does not. The bounded duration effect is up to 5%, with grouped eligibility determined by the slowest selected member. This is scheduled eligibility, not a wall-clock completion guarantee. Isolated PostgreSQL migration, worker-path, replay, concurrency, cap, and rollback acceptance passed 13 tests. Staging/player/balance/rollout/release gates remain open; the feature stays disabled by default.
+
+**Sprint 22 provenance follow-up (2026-12-22):** Regional/world visibility does not authorize route traversal from another sect's canonical source. Route listing, creation, and route-bearing submissions require the source event to belong to the requesting sect; otherwise they return `CROSS_SECT_ROUTE_PROVENANCE_UNSUPPORTED` until same-sect causal provenance or an explicit cross-sect policy exists. An already-persisted foreign-source submission that is still eligible for worker processing is terminally recorded as blocked with `site_source_cross_sect_provenance_unavailable`, without fabricating a simulation date or emitting a traversal event. Rows already in dead-letter state remain subject to explicit operational repair/replay; they are not automatically restarted. The PostgreSQL regression was added but was not run in the current environment because `POSTGRES_INTEGRATION_URL` is unset; the earlier 13-test result does not cover this follow-up.
 
 ## A. Executive Vision
 
@@ -307,6 +395,7 @@ The game is expected to evolve as an installable mobile PWA. Historical-site UX 
 - **Current cache caveat:** `frontend/public/sw.js` presently places some user-scoped responses (`/api/v1/player`, `/api/v1/agents`, and relationship history) in an origin-wide cache. Account partitioning and account-switch isolation are not yet proven; logout and session expiry now purge the data cache (`frontend/lib/purge-user-cache.ts`) but only the session-expiry, sign-out, and account-change (`wuxia_cache_owner` mismatch) paths have e2e coverage; entries are not keyed per account. Do not claim private offline isolation, and do not add further user-scoped site/evidence responses to that cache until the cache boundary is hardened and tested.
 - A future public-site-summary endpoint may be considered for offline reflection only if its payload is explicitly public, excludes owner/private evidence, memories, candidate support, and restricted artifact content, and has bounded version/expiry semantics.
 - Sect-private site records, evidence fragments, actor-linked provenance, expedition eligibility, and interpretation candidate details remain authenticated online reads, including `GET /api/v1/sects/{sect_id}/historical-sites`. Do not put these payloads in the shared service-worker cache.
+- Sprint 22 route, familiarity, and expedition-status reads are authenticated owner-scoped online data. API responses must use `Cache-Control: private, no-store`, browser requests must use `cache: "no-store"`, hide route and expedition details while offline, and never queue route creation, route selection, or traversal submissions.
 - Online expedition commands use the existing server-side idempotency contract. Offline UI may save a local draft or show cached public site summaries, but submission requires connectivity and fresh server validation of site state, eligibility, ownership, and replay key.
 - Mobile screens use touch targets of at least 44px, safe-area-aware navigation/sheets, readable event/provenance labels, and no requirement to inspect a wide graph or table. Source links must remain usable as navigable event/person pages.
 - PWA installation/offline tests must first verify cache version upgrades, logout/account-switch isolation for existing user-scoped caches, no private site/evidence response cached, stale public summary labeling, and that offline mutation attempts do not appear committed.
@@ -445,6 +534,30 @@ The resolver accepts only schema-version 1 site profiles. Combat power uses the 
 One transaction appends the stable UUID5 expedition event and (only on successful artifact recovery) a causally linked discovery event to `world_events` and the transactional outbox; writes corresponding `events` and participant projections; applies deterministic relationship interactions and their provenance-bearing relationship events; creates memories linked to their source event; and marks the submission resolved with its outcome and event IDs. Successful resolution of an existing declining/ruined site emits a separate site-evolution event to `recovered`; the expedition is never an origin. Replaying a resolved submission creates no additional effects. Failed attempts leave the site in its prior V1 state; blocked inputs remain pending and are retried fairly.
 
 Current limits: site profile authoring remains explicit and is not generated from prose; generic character attributes and a health/injury state model do not exist, so they are not fabricated. Artifact acquisitions are recorded in discovery payloads rather than a normalized inventory table. The worker records the existing deterministic evaluator's prestige/affinity values as outcome facts, but does not mutate a dedicated prestige or affinity balance because no such canonical resource projection is defined here. No random reward selection occurs.
+
+### Authored Route Traversal (Sprint 22)
+
+`GET /api/v1/sects/{sect_id}/historical-sites/{site_id}/routes` and its `POST` counterpart are gated by the two default-off route flags. Route creation is owner-authorized and limited to one stable route per eligible existing site. Expedition submission optionally carries a route ID; the existing player-selected leader and roster remain authoritative and the server snapshots every selected member's current Exploration state and route familiarity. Route duration is bounded to 900-43,200 seconds; the integer rule applies at most a 5% reduction from pre-award Exploration, and grouped eligibility uses the slowest selected member. These snapshots are immutable after acceptance.
+
+Route endpoints additionally require the site's canonical source event to belong to the requesting sect. A regional/world-visible foreign-origin site may remain visible in site listings, but its route listing, route creation, and route-bearing submissions are rejected with `CROSS_SECT_ROUTE_PROVENANCE_UNSUPPORTED`; visibility alone cannot satisfy the event store's same-sect causality boundary. The worker defensively terminal-blocks previously persisted foreign-source submissions without fabricating a simulation date or emitting a traversal event.
+
+The route worker leaves early submissions pending, then revalidates route/site readiness and roster ownership at the persisted deadline. A blocked traversal does not establish familiarity and does not resolve the ruin investigation. A successful traversal records actual traversers and a canonical source event; first familiarity is keyed by `(agent_id, route_id)`, independent of roster and route version. The first successful visit may add +1 Exploration, capped at 100; known routes can be traversed without novelty growth. The traversal event, outbox, familiarity, growth ledger, and receipt update share one transaction and stable replay identity. Disabling new route submissions must not disable exact committed retries or compatible workers draining already accepted snapshots.
+
+The owner-scoped development read exposes Exploration only from validated canonical traversal provenance. The UI distinguishes route-pending/blocked/completed from expedition resolution and presents the submitted eligibility snapshot separately from worker completion. It does not derive outcomes, growth, or schedule changes client-side. Private route/status payloads stay uncached and hidden offline. Local browser evidence does not substitute for database proof; the separate isolated PostgreSQL acceptance now covers the worker path, replay, concurrency, cap, and rollback. Neither establishes staging/load or player acceptance.
+
+### Perception Detection (Sprint 23, default-off clues and active hazards)
+
+Route creation optionally accepts only `detection_kind: clue|hazard`; additional fields, including `detection_threshold`, are rejected. A clue is a qualifying same-sect canonical `site_origin_facts` record whose exact subject, region, owner, visibility, kind and family predicates match the existing site. `SiteOriginEventProducer.record_source_outcome` may explicitly record integer `perception_difficulty` (0–100) in those source facts; there is no fallback difficulty or automatic caller. The server derives threshold and bounded content, never from prose or client-authored subjects. Missing/invalid difficulty returns `DETECTION_RULE_UNAVAILABLE`, not unconditional rejection of valid sources.
+
+The explicit internal `SiteOriginEventProducer.record_site_hazard` command records `SiteHazardRecordedEvent` (`historical_site.hazard_recorded`) through the existing event store/outbox in the caller-owned transaction. It does not create a site or run from route/expedition authoring. Its `site_hazard_facts` contains exact `site_id`, `subject_id`, `region_id`, `origin_sect_id`, `visibility_scope`, boolean `public_exposure`, `hazard_type: unstable_passage`, boolean `active`, and source-authored integer `perception_difficulty` (0–100). The site and canonical origin must already exist in the same sect, and the actor must own or belong to that sect. Regional/world scope requires explicit exposure. The owning deterministic system must decide the hazard before invoking this command; historical damage, danger tier, names, prose and AI never imply an active hazard. The command has no automatic gameplay caller.
+
+Hazard route authoring/new attempts validate the latest canonical hazard state for the exact site (occurrence time, then stream version); inactive, mismatched or missing facts fail closed. Only `active: true` yields an `active_site_hazard` detection fact. Stable command identity is `uuid5(NAMESPACE_URL, "wuxia:site-hazard-v1:{sect_id}:{idempotency_key}")`; same-key different payloads are rejected by the event store. No existing route fact can be replaced. Once accepted, the worker validates the cited immutable source rather than a later hazard-state event, preserving drain/replay semantics. This records detection only, with no Survival mitigation, injury, damage or safety guarantee.
+
+`PERCEPTION_DETECTION_ENABLED` and `NEXT_PUBLIC_PERCEPTION_DETECTION_ENABLED` default off. When enabled, the UI offers an optional clue/hazard choice without threshold inputs, and a rostered investigator only for a server-returned route with a fact. The server revalidates its current source before accepting an attempt, then snapshots pre-award Perception and the immutable fact/ruleset; blank selection skips detection. Unknown facts/content are never previewed.
+
+Detection uses the inclusive integer comparison (`pre-award Perception >= authored threshold`). The worker verifies the snapshotted fact against its canonical source without recalculating accepted Perception or deadlines. A miss reveals no fact identity, category, subject or content. The first serialized confirmed detection records the actual detector and fact ID; only it may grant +1 Perception, capped at 100. Later competing detectors report known and receive no growth; there is no random/highest-stat selection. Confirmed/known results include structured content and canonical source links, not inferred narrative. Detection does not imply recovery, Discovery, mitigation, or expedition completion. Event/outbox, receipt, growth, familiarity, and result share one transaction. Private reads remain `Cache-Control: private, no-store`, `cache: "no-store"`, online-only, and outside the service-worker allowlist.
+
+Migration `2026_12_22_0059` adds Perception checks, metadata, snapshots, and one-per-route receipts; `0060` adds structured clue facts; corrective `2026_12_29_0061` extends the check to explicit active hazards without rewriting accepted rows. Optional JSONB columns bind Python None as SQL NULL. New attempts require valid canonical source difficulty; legacy accepted snapshots still drain and marker-only results remain content-free. This is local default-off implementation, not approved balance or rollout. PostgreSQL hazard/API/migration acceptance is pending the independently run database gate; mocked browsers/unit tests are not database proof.
 
 ## U.3 Historical Sites V1 Event Flow
 

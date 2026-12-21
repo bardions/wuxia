@@ -119,7 +119,7 @@ export function DiplomacyScreen() {
 
     setProposalError(null);
     try {
-      await proposeMutation.mutateAsync({
+      const recorded = await proposeMutation.mutateAsync({
         initiatorSectId: sect.id,
         targetSectId,
         kind: treatyKind,
@@ -127,8 +127,11 @@ export function DiplomacyScreen() {
         sharedMastery: sharedMasteryValue,
         idempotencyKey: proposalAttempt.current.idempotencyKey,
       });
+      if (!recorded.status) throw new Error("The recorded treaty status is unavailable. Retry to confirm the same proposal.");
       proposalAttempt.current = null;
-      setProposalSuccess(`Successfully enacted ${treatyKindLabel(treatyKind)} with ${targetSectName}!`);
+      setProposalSuccess(recorded.status === "proposed"
+        ? `${treatyKindLabel(treatyKind)} proposal recorded for ${targetSectName}. It is not an enacted treaty.`
+        : `${treatyKindLabel(treatyKind)} recorded for ${targetSectName}. Treaty status: ${recorded.status}.`);
       setTimeout(() => {
         setProposalSuccess(null);
         setIsProposeOpen(false);

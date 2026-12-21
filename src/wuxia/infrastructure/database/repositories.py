@@ -2,17 +2,20 @@
 
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from wuxia.core.exceptions import DomainError
 from wuxia.domain.activity.models import ActivityType
 from wuxia.domain.agents.research_focus import parse_research_focus
+from wuxia.domain.agents.research_timing import ResearchTimingEffect
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.activities import ActivityORM
+from wuxia.infrastructure.database.orm.agent_development import AgentAttributeStateORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.players import PlayerORM
@@ -23,12 +26,36 @@ from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRun
 from wuxia.infrastructure.database.orm.stories import StoryORM
 
 
+def _founding_response_predicates() -> tuple[ColumnElement[bool], ...]:
+    return (
+        EventORM.context["system"].as_string() == "founding_era",
+        EventORM.context["resolution_mode"].as_string() == "immediate",
+    )
+
+
 class SQLAlchemyPlayerRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
     async def get(self, *, player_id: uuid.UUID | None, username: str | None) -> PlayerORM | None:
-        stmt: Select[tuple[PlayerORM]] = select(PlayerORM).options(selectinload(PlayerORM.sects))
+        founding_count = (
+            select(func.count(EventORM.id))
+            .where(
+                EventORM.sect_id == SectORM.id,
+                *_founding_response_predicates(),
+            )
+            .correlate(SectORM)
+            .scalar_subquery()
+        )
+        stmt: Select[tuple[PlayerORM]] = (
+            select(PlayerORM)
+            .options(
+                selectinload(PlayerORM.sects).with_expression(
+                    SectORM.founding_responses_completed, founding_count
+                )
+            )
+            .execution_options(populate_existing=True)
+        )
         if player_id is not None:
             stmt = stmt.where(PlayerORM.id == player_id)
         if username is not None:
@@ -39,6 +66,27 @@ class SQLAlchemyPlayerRepository:
 class SQLAlchemyAgentRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def research_wisdom_snapshot(
+        self, *, agent_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> tuple[AgentORM | None, int | None]:
+        actor = await self._session.scalar(
+            select(AgentORM)
+            .where(AgentORM.id == agent_id, AgentORM.sect_id == sect_id)
+            .with_for_update()
+        )
+        if actor is None:
+            return None, None
+        # The actor lock serializes creation of an absent state with the growth writer.
+        state = await self._session.scalar(
+            select(AgentAttributeStateORM)
+            .where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == "wisdom",
+            )
+            .with_for_update()
+        )
+        return actor, state.current_value if state is not None else None
 
     async def get_in_sect(self, *, agent_id: uuid.UUID, sect_id: uuid.UUID) -> AgentORM | None:
         stmt = select(AgentORM).where(AgentORM.id == agent_id, AgentORM.sect_id == sect_id)
@@ -179,6 +227,20 @@ class SQLAlchemyEventRepository:
             self._session.add(EventParticipantORM(event_id=event.id, agent_id=agent_id, role=role))
         await self._session.flush()
         return event
+
+    async def completed_founding_response_count(
+        self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+    ) -> int:
+        count = await self._session.scalar(
+            select(func.count(EventORM.id))
+            .join(SectORM, SectORM.id == EventORM.sect_id)
+            .where(
+                SectORM.player_id == player_id,
+                EventORM.sect_id == sect_id,
+                *_founding_response_predicates(),
+            )
+        )
+        return int(count or 0)
 
     async def list(
         self,
@@ -349,6 +411,13 @@ class SQLAlchemySectActionIdempotencyRepository:
         )
         if not due_rows:
             return 0
+        for player_id in sorted({row.player_id for row in due_rows}, key=str):
+            await self.lock_player_scope(player_id=player_id)
+        owned_sects = {}
+        for sect_id in sorted({row.sect_id for row in due_rows}, key=str):
+            owned_sects[sect_id] = await self._session.scalar(
+                select(SectORM).where(SectORM.id == sect_id).with_for_update()
+            )
         event_type_by_action = {
             "train_disciple": EventType.TRAINING,
             "expedition": EventType.DISCOVERY,
@@ -359,6 +428,9 @@ class SQLAlchemySectActionIdempotencyRepository:
         }
         for row in due_rows:
             payload = dict(row.response_payload or {})
+            sect = owned_sects[row.sect_id]
+            if sect is None or sect.player_id != row.player_id:
+                raise ValueError("Scheduled action no longer belongs to its player.")
             event_id = row.resolution_event_id or payload.get("event_id")
             if not event_id:
                 event_id = uuid.uuid4()
@@ -378,6 +450,30 @@ class SQLAlchemySectActionIdempotencyRepository:
                 or "The sect's work has reached its next turning point.",
             }
             acting_agent_id = payload.get("acting_agent_id")
+            audit = None
+            if "research_timing_effect" in payload:
+                audit = ResearchTimingEffect.model_validate(payload["research_timing_effect"])
+                if action != "research" or audit.researcher_id != (
+                    uuid.UUID(str(acting_agent_id)) if acting_agent_id else None
+                ):
+                    raise ValueError("Scheduled research timing and actor do not match.")
+                submitted_at = datetime.fromisoformat(str(payload["occurred_at"]))
+                if row.expected_return_at - submitted_at != timedelta(
+                    seconds=audit.effective_duration_seconds
+                ):
+                    raise ValueError("Scheduled research timing does not match its deadline.")
+                context["research_timing_effect"] = audit.model_dump(mode="json")
+            if action == "research" and acting_agent_id:
+                actor = await self._session.scalar(
+                    select(AgentORM)
+                    .where(
+                        AgentORM.id == uuid.UUID(str(acting_agent_id)),
+                        AgentORM.sect_id == row.sect_id,
+                    )
+                    .with_for_update()
+                )
+                if actor is None:
+                    raise ValueError("Scheduled research actor no longer belongs to its sect.")
             if action == "research" and acting_agent_id:
                 context["evidence_types"] = ["knowledge"]
                 context["evidence_qualifier"] = "research"
@@ -412,6 +508,7 @@ class SQLAlchemySectActionIdempotencyRepository:
                 )
             payload["event_id"] = str(event_uuid)
             payload["completed_at"] = now.isoformat()
+            payload["status"] = "resolved"
             row.response_payload = payload
             row.status = "resolved"
             row.completed_at = now

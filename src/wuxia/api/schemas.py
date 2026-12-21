@@ -2,15 +2,17 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Literal
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from wuxia.application.founding_situation_contract import FoundingSituationResponse
+from wuxia.domain.agents.character_development import MAX_ATTRIBUTE_VALUE
 from wuxia.domain.agents.models import CultivationStage, MemoryType, RelationshipType
 from wuxia.domain.agents.relationship_interactions import RelationshipInteractionKind
 from wuxia.domain.agents.research_focus import ResearchFocus
+from wuxia.domain.agents.research_timing import ResearchTimingEffect
 from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.domain.sect.evidence import (
     ConfirmedMentorship,
@@ -169,6 +171,9 @@ class SectSummary(BaseModel):
     id: uuid.UUID
     name: str
     tier: SectTier
+    sect_age: int | None = Field(default=None, ge=1)
+    founding_responses_completed: int | None = Field(default=None, ge=0)
+    prestige: float | None = None
     qi_current: float = Field(
         ...,
         description="Legacy compatibility value; Momentum is the primary sect budget.",
@@ -269,25 +274,80 @@ class AgentRead(BaseModel):
 
 
 class AgentAttributeGrowthRead(BaseModel):
-    previous_value: int
-    gained_value: int
-    new_value: int
+    model_config = ConfigDict(extra="forbid")
+
+    previous_value: int = Field(strict=True, ge=0, lt=MAX_ATTRIBUTE_VALUE)
+    gained_value: int = Field(strict=True, gt=0, le=MAX_ATTRIBUTE_VALUE)
+    new_value: int = Field(strict=True, ge=1, le=MAX_ATTRIBUTE_VALUE)
     source_event_id: uuid.UUID
     source_occurred_at: datetime
-    ruleset_version: str
+    ruleset_version: str = Field(min_length=1)
     research_focus: ResearchFocus | None = None
 
+    @model_validator(mode="after")
+    def validate_value_transition(self) -> Self:
+        if self.new_value != self.previous_value + self.gained_value:
+            raise ValueError("Growth new_value must equal previous_value plus gained_value.")
+        return self
 
-class AgentWisdomRead(BaseModel):
+
+class AgentAttributeStatusRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: Literal["not_started", "available"]
-    value: int | None
-    max_value: int = 100
+    value: int | None = Field(strict=True, ge=0, le=MAX_ATTRIBUTE_VALUE)
+    max_value: Literal[100] = 100
     recent_changes: list[AgentAttributeGrowthRead] = Field(default_factory=list)
     history_truncated: bool = False
 
+    @model_validator(mode="after")
+    def validate_status_value(self) -> Self:
+        if (self.status == "not_started") != (self.value is None):
+            raise ValueError("Attribute value must be null exactly when status is not_started.")
+        return self
+
+
+class AgentWisdomRead(AgentAttributeStatusRead):
+    pass
+
+
+class AgentDiscoveryRead(AgentAttributeStatusRead):
+    pass
+
+
+class AgentExplorationRead(AgentAttributeStatusRead):
+    pass
+
+
+class AgentSurvivalRead(AgentAttributeStatusRead):
+    pass
+
+
+class AgentPerceptionRead(AgentAttributeStatusRead):
+    pass
+
+
+class AgentStrengthRead(AgentAttributeStatusRead):
+    pass
+
 
 class AgentDevelopmentRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     wisdom: AgentWisdomRead
+    discovery: AgentDiscoveryRead
+    exploration: AgentExplorationRead = Field(
+        default_factory=lambda: AgentExplorationRead(status="not_started", value=None)
+    )
+    survival: AgentSurvivalRead = Field(
+        default_factory=lambda: AgentSurvivalRead(status="not_started", value=None)
+    )
+    perception: AgentPerceptionRead = Field(
+        default_factory=lambda: AgentPerceptionRead(status="not_started", value=None)
+    )
+    strength: AgentStrengthRead = Field(
+        default_factory=lambda: AgentStrengthRead(status="not_started", value=None)
+    )
 
 
 class EventParticipantRead(BaseModel):
@@ -532,10 +592,12 @@ class SectActionRead(BaseModel):
     qi_current: float
     momentum_current: float
     occurred_at: datetime
+    action_id: uuid.UUID | None = None
     event_id: uuid.UUID | None = None
     target_agent_id: uuid.UUID | None = None
     acting_agent_id: uuid.UUID | None = None
     research_focus: ResearchFocus | None = None
+    research_timing_effect: ResearchTimingEffect | None = None
     consequence: str | None = None
     what_changed: str | None = None
     who_changed: str | None = None
@@ -553,6 +615,18 @@ class SectActionRead(BaseModel):
     relationship_event_id: uuid.UUID | None = None
     relationship_consequence: str | None = None
 
+    @model_validator(mode="after")
+    def valid_research_timing(self) -> "SectActionRead":
+        audit = self.research_timing_effect
+        if audit is not None:
+            if self.action != "research" or audit.researcher_id != self.acting_agent_id:
+                raise ValueError("Research timing does not match the action assignment.")
+            if self.expected_return_at is None or self.expected_return_at - self.occurred_at != (
+                timedelta(seconds=audit.effective_duration_seconds)
+            ):
+                raise ValueError("Research timing does not match the eligibility timestamp.")
+        return self
+
 
 class SectActionLifecycleRead(BaseModel):
     id: uuid.UUID
@@ -564,8 +638,24 @@ class SectActionLifecycleRead(BaseModel):
     expected_return_at: datetime
     completed_at: datetime | None = None
     target_agent_id: uuid.UUID | None = None
+    acting_agent_id: uuid.UUID | None = None
+    research_focus: ResearchFocus | None = None
+    research_timing_effect: ResearchTimingEffect | None = None
     event_id: uuid.UUID | None = None
     consequence: str | None = None
+
+    @model_validator(mode="after")
+    def valid_research_timing(self) -> "SectActionLifecycleRead":
+        audit = self.research_timing_effect
+        if audit is not None and (
+            self.action != "research" or audit.researcher_id != self.acting_agent_id
+        ):
+            raise ValueError("Research timing does not match the action assignment.")
+        if audit is not None and self.expected_return_at - self.submitted_at != timedelta(
+            seconds=audit.effective_duration_seconds
+        ):
+            raise ValueError("Research timing does not match the eligibility timestamp.")
+        return self
 
 
 class QiAllocationRead(BaseModel):
@@ -920,6 +1010,12 @@ def build_sect_summary(sect: "SectORM") -> SectSummary:
         id=sect.id,
         name=sect.name,
         tier=sect.tier,
+        sect_age=(
+            max(1, (datetime.now(UTC).date() - sect.created_at.date()).days + 1)
+            if isinstance(getattr(sect, "created_at", None), datetime)
+            else None
+        ),
+        founding_responses_completed=getattr(sect, "founding_responses_completed", None),
         qi_current=float(getattr(sect, "qi_current", 0.0)),
         qi_lifetime_total=float(getattr(sect, "qi_lifetime_total", 0.0)),
         momentum_current=float(getattr(sect, "momentum_current", 0.0)),

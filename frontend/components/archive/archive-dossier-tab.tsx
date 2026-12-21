@@ -48,7 +48,7 @@ export function ArchiveDossierTab({
           </div>
           <div className="min-w-[200px] rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-5 text-center">
             <span className="block text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">Accumulated Prestige</span>
-            <p className="mt-1 font-mono text-3xl font-bold text-[var(--gold)]">{unavailable ? "—" : Math.round(dossier?.accumulated_prestige || 0)}</p>
+            <p className="mt-1 font-mono text-3xl font-bold text-[var(--gold)]">{unavailable || dossier?.accumulated_prestige == null ? "—" : Math.round(dossier.accumulated_prestige)}</p>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {unavailable && isError ? "Dossier unavailable" : unavailable && isPending ? "Loading dossier…" : `${titleCase(dossier?.tier || sectTier || "Mortal")} Tier Footprint`}
             </p>

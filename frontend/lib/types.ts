@@ -2,7 +2,9 @@ export type Sect = {
   id: string;
   name: string;
   tier: string;
-  sect_age?: number;
+  sect_age?: number | null;
+  founding_responses_completed?: number | null;
+  prestige?: number | null;
   chronicle_day?: number;
   momentum_current: number;
   momentum_cap: number;
@@ -204,15 +206,21 @@ export const RESEARCH_FOCUS_OPTIONS = [
 export type ResearchFocus = (typeof RESEARCH_FOCUS_OPTIONS)[number]["value"];
 
 export type AgentWisdom = {
-  status: "not_started" | "available";
-  value: number | null;
   max_value: number;
   recent_changes: AgentAttributeGrowth[];
   history_truncated: boolean;
-};
+} & (
+  | { status: "not_started"; value: null }
+  | { status: "available"; value: number }
+);
 
 export type AgentDevelopment = {
   wisdom: AgentWisdom;
+  discovery?: AgentWisdom;
+  exploration?: AgentWisdom;
+  survival?: AgentWisdom;
+  perception?: AgentWisdom;
+  strength?: AgentWisdom;
 };
 
 export type RelationshipHistoryEntry = {
@@ -299,7 +307,22 @@ export type OperationalDashboard = {
   alerts: OperationalAlert[];
 };
 
+export type ResearchTimingEffect = {
+  ruleset_version: "wisdom_research_duration_v1";
+  effect_enabled: boolean;
+  effect_applied: boolean;
+  researcher_id: string | null;
+  wisdom_snapshot: number | null;
+  wisdom_state: "recorded" | "missing" | "unassigned";
+  base_duration_seconds: number;
+  effective_duration_seconds: number;
+  saved_duration_seconds: number;
+  reduction_basis_points: number;
+};
+
 export type SectActionResult = {
+  action_id?: string | null;
+  research_timing_effect?: ResearchTimingEffect | null;
   sect_id: string;
   player_id: string;
   action: string;
@@ -332,6 +355,7 @@ export type SectActionResult = {
 };
 
 export type SectActionLifecycle = {
+  research_timing_effect?: ResearchTimingEffect | null;
   id: string;
   sect_id: string;
   action: string;
@@ -361,12 +385,150 @@ export type HistoricalSite = {
   created_at: string;
 };
 
+export type HistoricalRoute = {
+  id: string;
+  site_id: string;
+  route_version: number;
+  base_duration_seconds: number;
+  traversable: boolean;
+  has_detection_fact?: boolean;
+  created_at: string;
+};
+
+export type HistoricalRouteParticipantSnapshot = {
+  agent_id: string;
+  exploration_state: "missing" | "recorded";
+  exploration_snapshot: number | null;
+  effective_duration_seconds: number;
+  familiar_before: boolean;
+};
+
+export type HistoricalRouteSnapshot = {
+  ruleset_version: string;
+  route_id: string;
+  route_version: number;
+  base_duration_seconds: number;
+  group_policy: "slowest_traverser";
+  scheduled_duration_seconds: number;
+  saved_duration_seconds: number;
+  scheduled_at: string;
+  participants: HistoricalRouteParticipantSnapshot[];
+};
+
+export type HistoricalRouteExplorationGrowth = {
+  agent_id: string;
+  previous_value: number;
+  gained_value: number;
+  new_value: number;
+};
+
+export type HistoricalRoutePerceptionGrowth = {
+  agent_id: string;
+  previous_value: number;
+  gained_value: number;
+  new_value: number;
+};
+
+export type HistoricalRouteDetectionFact = {
+  schema_version: 1;
+  fact_type: "site_origin_record";
+  source_event_id: string;
+  subject_id: string;
+  origin_family: "disaster" | "discovery" | "collapse" | "war" | "migration";
+  source_facts: Record<string, string | boolean>;
+} | {
+  schema_version: 1;
+  fact_type: "active_site_hazard";
+  source_event_id: string;
+  subject_id: string;
+  site_id: string;
+  source_facts: {
+    hazard_type: "unstable_passage";
+    active: true;
+    perception_difficulty: number;
+  };
+};
+
+type HistoricalRouteDetectionAttempt = {
+  detector_agent_id: string;
+  perception_state: "missing" | "recorded";
+  perception_snapshot: number;
+};
+
+export type HistoricalRouteDetectionResult =
+  | (HistoricalRouteDetectionAttempt & {
+      status: "detected";
+      detection_fact_id: string;
+      detection_kind: "clue" | "hazard";
+      detection_threshold: number;
+      detection_fact?: HistoricalRouteDetectionFact;
+      perception_growth?: HistoricalRoutePerceptionGrowth | null;
+    })
+  | (HistoricalRouteDetectionAttempt & {
+      status: "missed";
+    })
+  | (HistoricalRouteDetectionAttempt & {
+      status: "known";
+      detection_fact_id: string;
+      detection_kind: "clue" | "hazard";
+      detection_fact?: HistoricalRouteDetectionFact;
+    });
+
+export type HistoricalRouteTraversalResult = {
+  status: "completed" | "blocked" | "awaiting_response" | "withdrawn";
+  route_id: string;
+  route_version: number;
+  site_id: string;
+  site_source_event_id: string;
+  actual_traverser_ids: string[];
+  novel_traverser_ids: string[];
+  known_traverser_ids: string[];
+  exploration_growth: HistoricalRouteExplorationGrowth[];
+  scheduled_duration_seconds: number;
+  saved_duration_seconds: number;
+  blockers: string[];
+  detection?: HistoricalRouteDetectionResult | null;
+  survival_exposure?: SurvivalExposure | null;
+};
+
+export type SafeRetreatResult = {
+  exposure_id: string;
+  submission_id: string;
+  response: "safe_retreat";
+  outcome: "success" | "failure";
+  exposure_state: "active" | "withdrawn";
+  passage_status: "awaiting_response" | "withdrawn";
+  responder_agent_id: string;
+  survival_snapshot: number;
+  survival_state: "missing" | "recorded";
+  preparation: 0;
+  preparation_provenance: "missing_producer";
+  retreat_difficulty: number;
+  hazard_source_event_id: string;
+  event_id: string;
+  survival_growth: HistoricalRouteExplorationGrowth | null;
+  ruleset_version: string;
+  responded_at: string;
+};
+
+export type SurvivalExposure = {
+  id: string;
+  state: "active" | "withdrawn";
+  hazard_source_event_id: string;
+  retreat_difficulty: number;
+  roster: string[];
+  preparation: 0;
+  preparation_provenance: "missing_producer";
+  response: SafeRetreatResult | null;
+};
+
 export type HistoricalExpedition = {
   id: string;
   site_id: string;
   sect_id: string;
   leader_agent_id: string;
   member_agent_ids: string[];
+  recovery_agent_id?: string | null;
   strategy: "split" | "grouped";
   status: string;
   resolution_status: string;
@@ -376,6 +538,17 @@ export type HistoricalExpedition = {
   discovery_event_ids: string[];
   resolution_blockers: string[];
   resolved_at: string | null;
+  route_id?: string | null;
+  route_version?: number | null;
+  detector_agent_id?: string | null;
+  route_snapshot?: HistoricalRouteSnapshot | null;
+  traversal_status?: "pending" | "completed" | "failed" | "blocked" | "awaiting_response" | "withdrawn" | null;
+  traversal_expected_return_at?: string | null;
+  traversal_resolved_at?: string | null;
+  traversal_result?: HistoricalRouteTraversalResult | null;
+  traversal_blockers?: string[];
+  traversal_event_id?: string | null;
+  traversal_completed_at?: string | null;
 };
 
 export type SectActionPreview = {
@@ -518,7 +691,7 @@ export type PublicSectDossier = {
   historical_title: string | null;
   identity_name: string | null;
   tradition_stage: string | null;
-  accumulated_prestige: number;
+  accumulated_prestige: number | null;
   dominant_masteries: string[];
   active_traditions: string[];
   active_treaties_count: number;

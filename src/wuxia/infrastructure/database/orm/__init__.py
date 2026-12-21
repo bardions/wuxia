@@ -34,6 +34,11 @@ from wuxia.infrastructure.database.orm.discovery_contests import (
 )
 from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
 from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
+from wuxia.infrastructure.database.orm.exploration_routes import (
+    AgentRouteFamiliarityORM,
+    ExplorationRouteORM,
+    RouteDetectionRecordORM,
+)
 from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
 from wuxia.infrastructure.database.orm.legendary_discoveries import (
     LegendaryDiscoveryORM,
@@ -47,6 +52,7 @@ from wuxia.infrastructure.database.orm.lost_discoveries import (
     RecoveryEvidenceORM,
 )
 from wuxia.infrastructure.database.orm.memories import MemoryORM
+from wuxia.infrastructure.database.orm.physical_challenges import PhysicalChallengeRunORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
     PlayerMutationIdempotencyORM,
@@ -87,6 +93,11 @@ from wuxia.infrastructure.database.orm.story_issues import (
     StoryIssueThreadEventORM,
     StoryIssueThreadORM,
 )
+from wuxia.infrastructure.database.orm.survival_retreat import (
+    SurvivalExposureORM,
+    SurvivalResponseORM,
+    SurvivalSuccessORM,
+)
 from wuxia.infrastructure.database.orm.worker_metrics import WorkerFailureTickORM
 from wuxia.infrastructure.database.orm.world_events import EventOutboxORM, WorldEventORM
 from wuxia.infrastructure.database.orm.world_history import (
@@ -96,7 +107,14 @@ from wuxia.infrastructure.database.orm.world_history import (
 )
 
 __all__ = [
+    "PhysicalChallengeRunORM",
+    "SurvivalExposureORM",
+    "SurvivalResponseORM",
+    "SurvivalSuccessORM",
+    "RouteDetectionRecordORM",
     "HistoricalSiteORM",
+    "ExplorationRouteORM",
+    "AgentRouteFamiliarityORM",
     "DiscoveryContestORM",
     "DiscoveryContestResolutionORM",
     "InterpretationCandidateORM",

@@ -34,6 +34,7 @@
   --motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
   --focus-ring-width: 2px;
   --focus-ring-offset: 3px;
+  --text-on-accent: #ffffff;
 }
 
 :root,
@@ -97,6 +98,12 @@
 
 * { box-sizing: border-box; }
 html { background: var(--background); }
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
 body {
   margin: 0;
   background-color: var(--background);

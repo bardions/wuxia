@@ -38,6 +38,7 @@ from wuxia.domain.event_sourcing.events import (
     LostDiscoveryTransitionEvent,
     MigrationSettledEvent,
     MigrationSiteOriginEvent,
+    PhysicalChallengeResolvedEvent,
     PromotionEvent,
     RecordReviewAbandonedEvent,
     RecordReviewBlockedEvent,
@@ -47,8 +48,10 @@ from wuxia.domain.event_sourcing.events import (
     SectCollapseSiteOriginEvent,
     SiteCreatedEvent,
     SiteEvolutionEvent,
+    SiteHazardRecordedEvent,
     StoryThreadResolvedEvent,
     StoryThreadSupersededEvent,
+    SurvivalRetreatResolvedEvent,
     TrainingEvent,
     TreatyFulfilledEvent,
     VerifiedDiscoveryEvent,
@@ -73,6 +76,9 @@ from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
 
 _EVENT_CLASS = {
+    EventKind.SITE_HAZARD_RECORDED: SiteHazardRecordedEvent,
+    EventKind.SURVIVAL_RETREAT_RESOLVED: SurvivalRetreatResolvedEvent,
+    EventKind.PHYSICAL_CHALLENGE_RESOLVED: PhysicalChallengeResolvedEvent,
     EventKind.STORY_THREAD_RESOLVED: StoryThreadResolvedEvent,
     EventKind.STORY_THREAD_SUPERSEDED: StoryThreadSupersededEvent,
     EventKind.TREATY_FULFILLED: TreatyFulfilledEvent,

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import {
   BookOpen,
   Check,
@@ -194,7 +195,7 @@ export function SectOverviewScreen() {
           <div className="flex flex-wrap gap-2 sm:flex-col sm:items-end">
             <Link
               href={"/sect/evolution" as never}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[var(--jade-deep)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--jade)] active:scale-95"
+              className={buttonVariants({ size: "sm" })}
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Mastery Ladder</span>
@@ -339,7 +340,7 @@ export function SectOverviewScreen() {
             <div className="mt-4 flex flex-wrap gap-2">
               <Link
                 href={"/sect/evolution" as never}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-[var(--jade-deep)] px-4 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)]"
+                className={buttonVariants({ size: "sm" })}
               >
                 Mastery Ladder
               </Link>

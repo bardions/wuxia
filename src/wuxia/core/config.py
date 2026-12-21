@@ -36,8 +36,13 @@ class Settings(BaseSettings):
     worker_shadow_mode: bool = False
     archive_snapshot_interval_days: int = 90
     alpha_history_layer_enabled: bool = True
+    exploration_route_traversal_enabled: bool = False
+    perception_detection_enabled: bool = False
+    survival_retreat_enabled: bool = False
+    physical_challenges_enabled: bool = False
     story_issues_enabled: bool = False
     research_focus_enabled: bool = False
+    wisdom_research_effect_enabled: bool = False
     readiness_outbox_pending_backlog_age_seconds: int = 180
     readiness_outbox_lag_seconds: int = 120
     readiness_outbox_failed_messages: int = 10

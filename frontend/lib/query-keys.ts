@@ -1,4 +1,5 @@
 export const queryKeys = {
+  physicalChallenges: (playerId: string, sectId: string) => ["physical-challenges", playerId, sectId] as const,
   player: ["player"] as const,
   chronicles: (sectId?: string) => ["chronicles", sectId] as const,
   events: (sectId?: string) => ["events", sectId] as const,
@@ -9,10 +10,13 @@ export const queryKeys = {
   allAgentDevelopment: ["agent-development"] as const,
   dailyChronicles: (sectId?: string) => ["daily-chronicles", sectId] as const,
   agentMemories: (agentId?: string, limit = 50, offset = 0) => ["agent-memories", agentId, limit, offset] as const,
-  agentDevelopment: (agentId?: string) => ["agent-development", agentId] as const,
+  agentDevelopment: (agentId?: string, playerId?: string) => ["agent-development", agentId, playerId] as const,
   actionLifecycle: (sectId?: string) => ["action-lifecycle", sectId] as const,
+  sectActionStatus: (actionId?: string) => ["sect-action-status", actionId] as const,
   sectActionPreview: (sectId?: string, action?: string) => ["sect-action-preview", sectId, action] as const,
   historicalSites: (sectId?: string) => ["historical-sites", sectId] as const,
+  explorationRoutes: (playerId?: string, sectId?: string, siteId?: string) =>
+    ["exploration-routes", playerId, sectId, siteId] as const,
   historicalExpeditions: (sectId?: string) => ["historical-expeditions", sectId] as const,
   agents: (sectId?: string) => ["agents", sectId] as const,
   notifications: ["notifications"] as const,

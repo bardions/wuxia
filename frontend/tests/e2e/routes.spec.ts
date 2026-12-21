@@ -2,6 +2,61 @@ import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 import { guestAccessibleRouteMatrix, routeGuardMatrix } from "../../lib/route-access";
 import { getSafeReturnPath } from "../../lib/auth/return-path";
+import { AgentDevelopmentSchema } from "../../lib/api-schemas";
+import AxeBuilder from "@axe-core/playwright";
+
+test("development contract rejects unsupported attributes and inconsistent growth", () => {
+  const growth = {
+    previous_value: 0,
+    gained_value: 5,
+    new_value: 5,
+    source_event_id: "event-wisdom",
+    source_occurred_at: "2026-12-03T12:00:00Z",
+    ruleset_version: "wisdom_assigned_research_v1",
+  };
+  const wisdom = {
+    status: "available",
+    value: 5,
+    max_value: 100,
+    recent_changes: [growth],
+    history_truncated: false,
+  };
+  expect(AgentDevelopmentSchema.safeParse({ wisdom }).success).toBe(true);
+  const discovery = {
+    ...wisdom,
+    status: "available",
+    value: 1,
+    recent_changes: [{
+      ...growth,
+      gained_value: 1,
+      new_value: 1,
+      ruleset_version: "discovery_artifact_recovery_v1",
+    }],
+  };
+  expect(AgentDevelopmentSchema.safeParse({ wisdom, discovery }).success).toBe(true);
+  const exploration = {
+    ...wisdom,
+    recent_changes: [{
+      ...growth,
+      gained_value: 5,
+      new_value: 5,
+      ruleset_version: "exploration_route_traversal_v1",
+    }],
+  };
+  expect(AgentDevelopmentSchema.safeParse({ wisdom, discovery, exploration }).success).toBe(true);
+
+  expect(AgentDevelopmentSchema.safeParse({ wisdom, perception: wisdom, strength: wisdom }).success).toBe(true);
+  for (const payload of [
+    { wisdom, endurance: wisdom },
+    { wisdom, strength: { status: "available", value: 5 } },
+    { wisdom: { ...wisdom, strength: 5 } },
+    { wisdom: { ...wisdom, recent_changes: [{ ...growth, attribute_key: "strength" }] } },
+    { wisdom: { ...wisdom, recent_changes: [{ ...growth, new_value: 6 }] } },
+    { wisdom: { ...wisdom, recent_changes: [{ ...growth, previous_value: 100 }] } },
+  ]) {
+    expect(AgentDevelopmentSchema.safeParse(payload).success, JSON.stringify(payload)).toBe(false);
+  }
+});
 
 const localOrigins = [
   "http://127.0.0.1:3000",
@@ -11,6 +66,7 @@ const localOrigins = [
 ];
 
 async function seedSession(page: Page, context: BrowserContext, sectAge = 1) {
+  await page.route("**/api/auth/operator-eligibility", (route) => route.fulfill({ json: { eligible: false } }));
   await context.addCookies(
     localOrigins.flatMap((url) => [
       { name: "wuxia_access_token", value: "access-token", url },
@@ -47,6 +103,243 @@ async function seedSession(page: Page, context: BrowserContext, sectAge = 1) {
 }
 
 test.describe("Alpha route smoke", () => {
+  test("Sprint 33 Story Threads and Annals keep route names consistent and recovery honest", async ({ page, context }) => {
+    await page.route("**/api/backend/**", (route) => route.fulfill({ json: [] }));
+    await seedSession(page, context, 20);
+    await page.goto("/story-chains");
+    await expect(page.getByRole("heading", { level: 1, name: "Story Threads", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Story Threads", exact: true }).filter({ visible: true }))
+      .toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "Annals", exact: true }).filter({ visible: true }))
+      .toHaveAttribute("href", "/archive");
+    await expect(page.getByText(/Future steps appear only after their events are recorded/)).toBeVisible();
+    await page.goto("/forgot-password");
+    await expect(page.getByRole("heading", { name: "Password recovery unavailable" })).toBeVisible();
+    await expect(page.getByText(/No recovery email has been sent/)).toBeVisible();
+    await page.getByRole("link", { name: "Return to sign in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  for (const theme of ["light", "dark"]) {
+    for (const width of [390, 1440]) {
+      test(`Sprint 33 Settings and operator navigation at ${width}px in ${theme}`, async ({ page, context }, testInfo) => {
+        await page.route("**/api/backend/**", (route) => route.fulfill({ json: [] }));
+        await seedSession(page, context, 20);
+        await page.addInitScript((value) => localStorage.setItem("wuxia_theme", value), theme);
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await page.goto("/settings");
+        await expect(page.getByRole("heading", { name: "Keeper's Settings" })).toBeVisible();
+        await expect(page.getByText(/Parchment light and ink dark themes/)).toBeVisible();
+        await expect(page.getByText(/Dark mode first/)).toHaveCount(0);
+        await expect(page.getByRole("link", { name: "Operations Gate" })).toHaveCount(0);
+        await page.route("**/api/auth/operator-eligibility", (route) => route.fulfill({ json: { eligible: true } }));
+        await page.reload();
+        if (width === 390) {
+          await page.getByRole("navigation", { name: "Mobile Navigation" }).locator("summary").click();
+        }
+        await expect(page.getByRole("link", { name: "Operations Gate" }).filter({ visible: true })).toBeVisible();
+        const signOut = page.getByRole("button", { name: "Sign out", exact: true });
+        await signOut.focus();
+        await expect(signOut).toBeFocused();
+        expect((await signOut.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+        expect(accessibility.violations).toEqual([]);
+        if (width === 390) {
+          await page.getByRole("navigation", { name: "Mobile Navigation" }).locator("summary").click();
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: testInfo.outputPath(`sprint33-settings-${width}-${theme}.png`), fullPage: true });
+        await page.evaluate(() => window.dispatchEvent(new Event("wuxia:session-data-reset")));
+        await expect(page.getByRole("link", { name: "Operations Gate" })).toHaveCount(0);
+        await page.route("**/api/auth/operator-eligibility", (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
+        await page.reload();
+        await expect(page.getByRole("link", { name: "Operations Gate" })).toHaveCount(0);
+      });
+    }
+  }
+
+  for (const failure of ["network", "403", "503"]) {
+    test(`Sprint 33 logout ${failure} clears private local data without claiming sign-out and retries`, async ({ page, context }) => {
+      await page.route("**/api/backend/**", (route) => route.fulfill({ json: [] }));
+      await seedSession(page, context, 20);
+      let attempts = 0;
+      await page.route("**/api/auth/logout", (route) => {
+        attempts += 1;
+        if (attempts > 1) return route.fulfill({ status: 204 });
+        return failure === "network" ? route.abort("failed") : route.fulfill({ status: Number(failure) });
+      });
+      await page.goto("/settings");
+      await page.evaluate(async () => {
+        const cache = await caches.open("wuxia-data-cache-v2");
+        await cache.put("/private-sprint33", new Response("private"));
+      });
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "server sign-out was not confirmed" })).toBeVisible();
+      await expect(page).toHaveURL(/\/settings$/);
+      expect(await page.evaluate(() => caches.has("wuxia-data-cache-v2"))).toBe(false);
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await expect(page).toHaveURL(/\/login$/);
+      expect(attempts).toBe(2);
+    });
+  }
+
+  test("Sprint 33 missing-refresh logout explains local-only sign-out and directs to login", async ({ page, context }) => {
+    await page.route("**/api/backend/**", (route) => route.fulfill({ json: [] }));
+    await seedSession(page, context, 20);
+    await page.route("**/api/auth/logout", (route) => route.fulfill({
+      status: 409,
+      json: { error: { code: "AUTH_REFRESH_TOKEN_MISSING", message: "Could not revoke server session." } },
+    }));
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "server session revocation could not be confirmed" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "server session may remain active" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to sign in" })).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("button", { name: "Signed out on this device" })).toBeDisabled();
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+
+  for (const [theme, width] of [["light", 390], ["light", 1440], ["dark", 390], ["dark", 1440]] as const) {
+    const clipboard = theme === "light" ? "missing" : "rejected";
+    test(`Sprint 33 Annals ${clipboard} clipboard and Threads at ${width}px in ${theme}`, async ({ page, context }, testInfo) => {
+      await page.route("**/api/backend/**", (route) => route.fulfill({ json: [] }));
+      await seedSession(page, context, 20);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.addInitScript((value) => localStorage.setItem("wuxia_theme", value), theme);
+      await page.route("**/api/backend/api/v1/archive/epoch-summary", (route) => route.fulfill({ json: {
+        start_year: 1, end_year: 1, total_snapshots: 1, dominant_realm_sects: ["Cloud Peak Sect"],
+        total_tournaments_held: 0, total_ruins_conquered: 0, epoch_narrative: "A recorded spring.",
+      } }));
+      await page.route("**/api/backend/api/v1/archive/snapshots", (route) => route.fulfill({ json: [{
+        id: "snapshot-s33", year: 1, season: "spring", sect_records: [], landmark_influence_maps: [],
+        major_milestone_headlines: ["Recorded turning point"], realm_chronicle: "A recorded spring.",
+        created_at: "2026-09-01T00:00:00Z",
+      }] }));
+      await page.addInitScript((mode) => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: mode === "missing" ? undefined : {
+          writeText: async () => { throw new DOMException("Permission denied", "NotAllowedError"); },
+        } });
+      }, clipboard);
+      await page.goto("/archive");
+      await expect(page.getByRole("heading", { level: 1, name: "Annals", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Export Epoch Annal" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Text could not be copied" })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Recorded export text" })).toHaveValue(/A recorded spring/);
+      await expect(page.getByRole("button", { name: "Copied Annal!" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Share Chronicle" }).click();
+      await expect(page.getByRole("textbox", { name: "Recorded export text" })).toHaveValue(/Recorded turning point/);
+      await expect(page.getByRole("button", { name: "Copied!", exact: true })).toHaveCount(0);
+      await page.getByRole("textbox", { name: "Recorded export text" }).focus();
+      await expect(page.getByRole("textbox", { name: "Recorded export text" })).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`sprint33-annals-${width}-${theme}.png`), fullPage: true });
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+          writeText: async (text: string) => localStorage.setItem("sprint33-copied-text", text),
+        } });
+      });
+      await page.getByRole("button", { name: "Export Epoch Annal" }).click();
+      await expect(page.getByRole("button", { name: "Copied Annal!" })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("sprint33-copied-text"))).toContain("A recorded spring");
+      await expect(page.getByRole("textbox", { name: "Recorded export text" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Share Chronicle" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Chronicle text copied." })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("sprint33-copied-text"))).toContain("Recorded turning point");
+      for (const name of ["Copied!", "Download .txt"]) {
+        expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      const downloadPromise = page.waitForEvent("download");
+      await page.getByRole("button", { name: /Download/i }).click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBe("realm-chronicle-year-1-spring.txt");
+      await page.evaluate(() => {
+        Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => { throw new Error("Download unavailable"); } });
+      });
+      await page.getByRole("button", { name: /Download/i }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Download could not be started" })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Recorded export text" })).toHaveValue(/Recorded turning point/);
+      await page.goto("/story-chains");
+      await expect(page.getByRole("heading", { level: 1, name: "Story Threads", exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`sprint33-threads-${width}-${theme}.png`), fullPage: true });
+    });
+  }
+
+  test("Sprint 31 mobile Decisions is primary, compact and More is keyboard recoverable", async ({ page, context }, testInfo) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({ json: {
+        id: "player-1", username: "keeper", email: "keeper@example.com",
+        sects: [{ id: "sect-1", name: "Cloud Peak Fellowship of the Long Mountain Gate and the Northern River",
+          tier: "mortal", sect_age: 3, founding_responses_completed: 6, momentum_current: 72, momentum_cap: 100 }],
+      } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/decisions");
+    const navigation = page.getByRole("navigation", { name: "Mobile Navigation" });
+    const decisionsLink = navigation.getByRole("link", { name: "Decisions", exact: true });
+    await expect(decisionsLink).toHaveAttribute("aria-current", "page");
+    const firstAction = page.getByRole("button", { name: /Train a Disciple/ });
+    await expect(firstAction).toBeVisible();
+    const actionBox = await firstAction.boundingBox();
+    expect(actionBox!.y).toBeLessThanOrEqual(440);
+    expect(actionBox!.y + actionBox!.height).toBeLessThan((await navigation.boundingBox())!.y);
+    for (const control of await navigation.locator("a:visible, summary:visible").all()) {
+      const box = await control.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+    }
+    await page.screenshot({ path: testInfo.outputPath("sprint31-decisions-mobile.png"), fullPage: true });
+    await page.getByRole("region", { name: "Available decisions" }).getByRole("button").last().focus();
+    await expect.poll(async () => {
+      const focused = await page.locator(":focus").boundingBox();
+      return focused!.y + focused!.height;
+    }).toBeLessThanOrEqual((await navigation.boundingBox())!.y);
+    const more = navigation.locator("summary").filter({ hasText: "More" });
+    await expect(navigation.getByRole("link", { name: "Settings", exact: true })).not.toBeVisible();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await expect(navigation.getByRole("link", { name: "Settings", exact: true })).not.toBeVisible();
+    await more.click();
+    await navigation.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("navigation", { name: "Mobile Navigation" }).locator("summary")).toHaveAttribute("aria-current", "page");
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.setViewportSize({ width: 768, height: 900 });
+    expect(await page.getByRole("main").evaluate((main) =>
+      Number.parseFloat(getComputedStyle(main).paddingBottom))).toBeGreaterThanOrEqual(112);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/decisions");
+    await expect(page.getByRole("navigation", { name: "Mobile Navigation" })).not.toBeVisible();
+    await expect(page.locator("aside").getByRole("link", { name: "Decisions", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.screenshot({ path: testInfo.outputPath("sprint31-decisions-desktop.png"), fullPage: true });
+  });
+
+  for (const age of [1, 20]) {
+    test(`Sprint 31 orientation follows founding eligibility (day ${age})`, async ({ page, context }) => {
+      await seedSession(page, context, age);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/");
+      const navigation = page.getByRole("navigation", { name: "Mobile Navigation" });
+      if (age === 1) {
+        await expect(navigation.getByRole("link", { name: "Decisions", exact: true })).toHaveCount(0);
+        await page.getByRole("button", { name: /Respond and follow the consequence/ }).click();
+        await expect(page.getByRole("heading", { name: /Step 3: Respond/ })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Return to Today", exact: true }).first()).toHaveAttribute("href", "/#today-response");
+      } else {
+        await page.getByRole("button", { name: /Review a daily decision/ }).click();
+        await expect(page.getByRole("link", { name: "Open Decisions", exact: true })).toHaveAttribute("href", "/decisions");
+        await expect(page.getByRole("link", { name: "Return to Today", exact: true })).toHaveCount(0);
+      }
+    });
+  }
+
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/backend/api/v1/sects/culture**", async (route) => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
@@ -97,6 +390,133 @@ test.describe("Alpha route smoke", () => {
     });
   });
 
+  for (const theme of ["light", "dark"]) {
+    for (const width of [390, 1440]) {
+      test(`Sprint 29 reading contrast and reflow (${theme}, ${width})`, async ({ page, context }, testInfo) => {
+        await page.setViewportSize({ width, height: 844 });
+        await page.addInitScript((value) => localStorage.setItem("wuxia_theme", value), theme);
+        await seedSession(page, context, 20);
+        await page.route("**/api/backend/api/v1/chronicle**", async (route) => {
+          await route.fulfill({ json: [{
+            id: "chronicle-s29", event_id: "event-s29", sect_id: "sect-1",
+            narrative: "The record keeps a quiet account of the day's practice.",
+            generation_mode: "deterministic_low_value", used_fallback: true,
+            generated_at: "2026-09-01T08:00:00Z",
+          }] });
+        });
+        await page.goto("/");
+        await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
+        const hero = page.getByTestId("today-chronicle");
+        await expect(hero).toBeVisible();
+        await expect(hero.getByText("The record keeps a quiet account of the day's practice.")).toBeVisible();
+        await expect(hero.getByRole("heading", { level: 1 })).toHaveCount(1);
+        const measure = async () => hero.evaluate((element) => {
+          const rgb = (value: string) => value.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+          const luminance = (value: number[]) => value.map((channel) => {
+            const c = channel / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+          const background = luminance(rgb(getComputedStyle(element).backgroundColor));
+          return ["--text-primary", "--text-secondary", "--text-muted", "--gold"].map((token) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(${token})`;
+            element.append(probe);
+            const foreground = luminance(rgb(getComputedStyle(probe).color));
+            probe.remove();
+            return { token, ratio: (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05) };
+          });
+        });
+        const contrast = await measure();
+        for (const result of contrast) expect(result.ratio, result.token).toBeGreaterThanOrEqual(4.5);
+        console.log(`Sprint 29 ${theme} ${width} contrast: ${JSON.stringify(contrast)}`);
+        await testInfo.attach("measured-contrast", { body: JSON.stringify(contrast), contentType: "application/json" });
+        await page.screenshot({ path: testInfo.outputPath("theme-after.png"), fullPage: true });
+        await hero.evaluate((element) => { element.style.backgroundColor = "rgba(248,241,223,0.68)"; });
+        await page.screenshot({ path: testInfo.outputPath("original-hero-surface-reconstruction.png"), fullPage: true });
+        await hero.evaluate((element) => { element.style.removeProperty("background-color"); });
+        const readingRoom = hero.getByRole("link", { name: "Open Reading Room" });
+        await readingRoom.focus();
+        await expect(readingRoom).toBeFocused();
+        expect(await readingRoom.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
+        const scan = await new AxeBuilder({ page }).include('[data-testid="today-chronicle"]').include('nav').withRules(["color-contrast"]).analyze();
+        expect(scan.violations, JSON.stringify(scan.violations)).toEqual([]);
+        if (width === 390) {
+          for (const link of await page.getByRole("navigation", { name: "Mobile Navigation" }).getByRole("link").all()) {
+            const box = await link.boundingBox();
+            expect(box?.height).toBeGreaterThanOrEqual(44);
+            expect(box?.width).toBeGreaterThanOrEqual(44);
+          }
+        }
+        for (const name of ["Toggle guide view", "Dismiss guide"]) {
+          const box = await page.getByRole("button", { name }).boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+        await page.setViewportSize({ width: 320, height: 844 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      });
+    }
+  }
+
+  for (const theme of ["light", "dark"]) {
+    test(`Sprint 29 Sect link and Archive seasons (${theme})`, async ({ page, context }) => {
+      await page.addInitScript((value) => localStorage.setItem("wuxia_theme", value), theme);
+      await seedSession(page, context, 20);
+      await page.goto("/sect");
+      const mastery = page.getByRole("link", { name: "Mastery Ladder" }).first();
+      await expect(mastery).toBeVisible();
+      const box = await mastery.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      await mastery.hover();
+      await mastery.focus();
+      const linkScan = await new AxeBuilder({ page }).include('a[href="/sect/evolution"]').withRules(["color-contrast"]).analyze();
+      expect(linkScan.violations, JSON.stringify(linkScan.violations)).toEqual([]);
+      await page.route("**/api/backend/api/v1/archive/snapshots", async (route) => {
+        await route.fulfill({ json: ["spring", "summer", "autumn", "winter"].map((season, index) => ({
+          id: `snapshot-${index}`, year: 1, season, sect_records: [], landmark_influence_maps: [],
+          major_milestone_headlines: [], realm_chronicle: "A recorded season.", created_at: "2026-09-01T00:00:00Z",
+        })) });
+      });
+      await page.goto("/archive");
+      await expect(page.getByRole("heading", { level: 1, name: "Annals" })).toBeVisible();
+      await expect(page.getByTestId("archive-season")).toHaveCount(5);
+      const scan = await new AxeBuilder({ page }).include('[data-testid="archive-season"]').withRules(["color-contrast"]).analyze();
+      expect(scan.violations, JSON.stringify(scan.violations)).toEqual([]);
+    });
+  }
+
+  test("Sprint 29 registration errors identify their fields", async ({ page }) => {
+    await page.goto("/register");
+    await page.getByRole("button", { name: "Create account" }).click();
+    for (const name of ["username", "email", "password", "terms"]) {
+      const field = page.locator(`[name="${name}"]`);
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      const description = await field.getAttribute("aria-describedby");
+      expect(description?.split(" ")).toContain(`${name}-error`);
+      await expect(page.locator(`#${name}-error`)).toBeVisible();
+    }
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.filter((item) => item.impact === "critical" || item.impact === "serious"), JSON.stringify(scan.violations)).toEqual([]);
+  });
+
+  test("Sprint 29 decision dialog contains focus and restores it on Escape", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
+    await page.goto("/decisions");
+    const trigger = page.getByRole("button", { name: /Support Archive Research/ });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    for (let index = 0; index < 12; index++) {
+      await page.keyboard.press(index % 2 ? "Shift+Tab" : "Tab");
+      expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+
   test("guest route-guard matrix redirects all authenticated route examples", async ({ page }) => {
     test.setTimeout(90_000);
     for (const group of routeGuardMatrix) {
@@ -107,6 +527,77 @@ test.describe("Alpha route smoke", () => {
         expect(redirectedUrl.searchParams.get("next"), routePath).toBe(routePath);
       }
     }
+  });
+
+  for (const prestige of [undefined, 0, 120]) {
+    test(`Sprint 30 standing uses only recorded prestige (${prestige ?? "missing"})`, async ({ page, context }) => {
+      await seedSession(page, context, 20);
+      await page.route("**/api/backend/api/v1/player", async (route) => {
+        await route.fulfill({ json: {
+          id: "player-1", username: "keeper", email: "keeper@example.com",
+          arrival_letter_completed_at: "2026-09-01T00:00:00Z",
+          sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "immortal", sect_age: 20,
+            momentum_current: 72, momentum_cap: 100, momentum_lifetime_total: 1000, prestige }],
+        } });
+      });
+      await page.goto("/");
+      const label = prestige == null ? "Standing unavailable" : prestige === 0 ? "Unknown Grotto" : "Established Provincial Power";
+      await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("Legendary Immortal Sanctuary", { exact: true })).toHaveCount(0);
+    });
+  }
+
+  test("Sprint 30 durable completed founding survives failed recent reads and enables evolution early", async ({ page, context }) => {
+    await seedSession(page, context, 3);
+    await page.route("**/api/backend/api/v1/player", async (route) => {
+      await route.fulfill({ json: {
+        id: "player-1", username: "keeper", email: "keeper@example.com",
+        arrival_letter_completed_at: "2026-09-01T00:00:00Z",
+        sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "mortal", sect_age: 3,
+          founding_responses_completed: 6, momentum_current: 72, momentum_cap: 100 }],
+      } });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => { await route.fulfill({ status: 503, json: { message: "Unavailable" } }); });
+    let evolutionCalls = 0;
+    await page.route("**/api/backend/api/v1/sects/sect-1/evolution", async (route) => {
+      evolutionCalls++;
+      await route.fulfill({ json: {} });
+    });
+    await page.goto("/");
+    await expect(page.getByTestId("today-chronicle")).toBeVisible();
+    await expect.poll(() => evolutionCalls).toBeGreaterThan(0);
+    await expect(page.getByRole("link", { name: "Decisions", exact: true })).toBeVisible();
+    await page.goto("/sect/evolution");
+    await expect(page.getByRole("heading", { name: "That chapter has not arrived." })).toHaveCount(0);
+  });
+
+  test("Sprint 30 directional unchanged relationships and negative deltas do not invent factions", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route("**/api/backend/api/v1/agents**", async (route) => {
+      await route.fulfill({ json: ["Ren", "Mei"].map((name, index) => ({
+        id: `agent-${index}`, sect_id: "sect-1", name, cultivation_stage: "foundation", loyalty: 0.8, qi_affinity: 0.5,
+      })) });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ json: [0, -30].map((delta, index) => ({
+        id: `rel-${index}`, source_agent_id: "agent-0", target_agent_id: "agent-1",
+        relationship_event_id: `event-${index}`, delta,         old_type: "friend", new_type: index === 1 ? "enemy" : "friend",
+        old_strength: 50, new_strength: 50 + delta, interaction_kind: "teaching",
+        occurred_at: "2026-09-01T00:00:00Z", story_hook: "A recorded exchange.",
+      })) });
+    });
+    await page.goto("/relationships");
+    await expect(page.getByText("Ren toward Mei", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Friend · unchanged", { exact: true })).toBeVisible();
+    await page.goto("/gossip");
+    await expect(page.getByRole("heading", { name: "Ren toward Mei: negative recorded relationship change" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ren toward Mei: unchanged recorded relationship change" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Suspicion" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Admiration" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Tensions" })).toHaveCount(0);
+    await expect(page.getByText("Recorded relationship change", { exact: true })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /Faction/ })).toHaveCount(0);
+    await expect(page.getByText("Faction Friction", { exact: true })).toHaveCount(0);
   });
 
   test("post-founding Today shows the sourced ongoing situation without replacing unknown people", async ({ page, context }) => {
@@ -783,7 +1274,7 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/decisions");
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await expect(page.getByText("27.5%", { exact: true })).toBeVisible();
     await expect(page.getByText("10% Momentum", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Estimated Return if committed", { exact: true })).toBeVisible();
@@ -803,7 +1294,7 @@ test.describe("Alpha route smoke", () => {
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
     canExecute = false;
-    await page.getByRole("button", { name: /Fund Beast Pavilion/ }).click();
+    await page.getByRole("button", { name: /Send an Expedition/ }).click();
     await expect(page.getByText("Blocked by server policy.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Not available yet" })).toBeDisabled();
     expect(previewBodies.at(-1)).toEqual({ action: "expedition" });
@@ -846,7 +1337,7 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/decisions");
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Decision preview could not be loaded." })).toBeVisible();
     await expect(page.getByRole("button", { name: "Preview unavailable" })).toBeDisabled();
     await page.getByRole("button", { name: "Retry preview" }).click();
@@ -883,7 +1374,7 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/decisions");
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await expect(page.getByText("Preview estimate expired; refresh before committing.")).toBeVisible();
     await expect(page.getByText("Expected return time has passed; the outcome is still pending.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Estimate expired" })).toBeDisabled();
@@ -940,7 +1431,7 @@ test.describe("Alpha route smoke", () => {
     });
 
     await page.goto("/decisions");
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     const closeDecisionReview = page.getByRole("button", { name: "Close decision review" });
     const closeDecisionBox = await closeDecisionReview.boundingBox();
@@ -957,14 +1448,14 @@ test.describe("Alpha route smoke", () => {
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
     expectedReturnAt = "2099-06-16T12:30:00Z";
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await expect(page.getByText("Expected Return", { exact: true })).toBeVisible();
     await expect(page.locator('time[datetime="2099-06-16T12:30:00Z"]')).toBeVisible();
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
     expectedReturnAt = "2020-01-01T12:00:00Z";
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await expect(page.getByText("Expected return time has passed; the outcome is still pending.")).toBeVisible();
     await expect(page.getByText(/\b(?:\d+h\s+)?\d+m remaining\b/)).toHaveCount(0);
@@ -973,7 +1464,7 @@ test.describe("Alpha route smoke", () => {
     expectedReturnAt = "2099-06-16T12:30:00Z";
     actionStatus = "resolved";
     completedAt = "2099-06-16T12:00:00Z";
-    await page.getByRole("button", { name: /Fund Sword Hall/ }).click();
+    await page.getByRole("button", { name: /Train a Disciple/ }).click();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await expect(page.getByText("Decision resolved.")).toBeVisible();
     await expect(page.getByText("Expected Return", { exact: true })).toHaveCount(0);
@@ -1093,6 +1584,25 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("heading", { name: "Founding Cast & Recorded Mentor Bonds" })).toBeVisible();
     await expect(page.getByText("No explicit mentor bond is recorded yet.")).toBeVisible();
     await expect(page.getByText(/No mentor is assigned in the record for: Mei of the Reed Hall\./)).toBeVisible();
+  });
+
+  test("Sprint 32 People card keeps an absent participant event explicit", async ({ page, context }) => {
+    await seedSession(page, context, 3);
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
+      await route.fulfill({ json: [
+        { id: "agent-sparse-card", sect_id: "sect-1", name: "Han", cultivation_stage: "Breath Gathering", traits: [], goals: [] },
+      ] });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ json: [] });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
+    await page.goto("/agents");
+    const person = page.getByRole("link", { name: /Han Realm: Breath Gathering/ });
+    await expect(person.getByText("No participant-linked event is available in this record.")).toBeVisible();
   });
 
   test("People roster distinguishes failed agent read from an empty roster", async ({ page, context }) => {
@@ -1245,7 +1755,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("No snapshots for selected filter.")).toBeVisible();
   });
 
-  test("agent profile shows its recent sourced moment and notifications fan-out", async ({ page, context }) => {
+  test("Sprint 32 dossier leads with one sourced moment and progressively discloses older history", async ({ page, context }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await context.addCookies(
       localOrigins.flatMap((url) => [
@@ -1301,10 +1811,21 @@ test.describe("Alpha route smoke", () => {
         contentType: "application/json",
         body: JSON.stringify([
           {
+            id: "event-earlier",
+            sect_id: "sect-1",
+            event_type: "training",
+            severity: 0.2,
+            simulation_date: "2026-09-05",
+            occurred_at: "2026-09-05T08:00:00Z",
+            context: { consequence: "An earlier recorded practice remains available." },
+            participants: [{ agent_id: "agent-1", role: "mentor" }, { agent_id: "agent-2", role: "student" }],
+          },
+          {
             id: "event-1",
             sect_id: "sect-1",
             event_type: "teaching_exchange",
             severity: 0.4,
+            simulation_date: "2026-09-06",
             occurred_at: "2026-09-06T08:00:00Z",
             context: {
               scene: "Elder Ren stayed after the lesson and offered a personal promise.",
@@ -1334,23 +1855,65 @@ test.describe("Alpha route smoke", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
     await page.goto("/agents/agent-1");
-    await expect(page.getByText("Not yet recorded")).toBeVisible();
-    await expect(page.getByText(/No starting score is assumed/)).toBeVisible();
-    await expect(page.getByText("Recent Recorded Moment")).toBeVisible();
+    await expect(page.getByText("Not yet recorded").first()).toBeVisible();
+    await expect(page.getByText("Latest returned participant record")).toBeVisible();
     await expect(page.getByText("A promise between disciples changed the tone of the hall.")).toBeVisible();
     await expect(page.getByText(/Mentor/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Open source event" })).toHaveAttribute("href", "/story-chains/event-1");
-    await expect(page.getByText("This is the recent sect event feed available here, not a complete lifetime history.")).toBeVisible();
+    await expect(page.getByText("This view uses the recent sect event feed and may not include a person's full history.")).toBeVisible();
+    await expect(page.getByText("The vow became a private promise with visible social consequences for the sect.")).not.toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("sprint32-dossier-mobile.png") });
+    const moreFromRecord = page.getByText("More from this record", { exact: true });
+    await moreFromRecord.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("The vow became a private promise with visible social consequences for the sect.")).toBeVisible();
+    await expect(page.getByText("Earlier participant history (1)")).toBeVisible();
+    await expect(page.getByText("An earlier recorded practice remains available.")).not.toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.getByText("View recorded development details", { exact: true }).click();
+    await expect(page.getByText(/No starting score is assumed/)).toBeVisible();
+    await page.getByText("Earlier participant history (1)", { exact: true }).click();
+    await expect(page.getByText("An earlier recorded practice remains available.")).toBeVisible();
     await expect(page.getByText("Milestone Summary")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByText("View recorded development details", { exact: true }).click();
+    await page.getByText("Earlier participant history (1)", { exact: true }).click();
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.getByText("Recent Recorded Moment")).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    await expect(page.getByText("Latest returned participant record")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+    await page.screenshot({ path: testInfo.outputPath("sprint32-dossier-desktop.png") });
 
     await page.goto("/notifications");
     await expect(page.getByText("Consequence loop")).toBeVisible();
     await expect(page.getByRole("heading", { name: "A promise between disciples begins to alter the sect." }).first()).toBeVisible();
+  });
+
+  test("Sprint 32 sparse dossier states that no participant event is available", async ({ page, context }) => {
+    await seedSession(page, context, 20);
+    await page.route((url) => url.pathname === "/api/backend/api/v1/agents", async (route) => {
+      await route.fulfill({ json: [
+        { id: "agent-sparse", sect_id: "sect-1", name: "Mei", cultivation_stage: "Breath Gathering", traits: [], goals: [] },
+      ] });
+    });
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ json: [] });
+    });
+    await page.route("**/api/backend/api/v1/relationships/history**", async (route) => {
+      await route.fulfill({ json: [] });
+    });
+    await page.route("**/api/backend/api/v1/agents/agent-sparse/memories**", async (route) => {
+      await route.fulfill({ json: [] });
+    });
+
+    await page.goto("/agents/agent-sparse");
+    await expect(page.getByRole("heading", { name: "No participant-linked event appears in the available record" })).toBeVisible();
+    await expect(page.getByText("Earlier participant history", { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open source event" })).toHaveCount(0);
   });
 
   test("agent profile reports roster failure instead of claiming the person is missing", async ({ page, context }) => {
@@ -1368,6 +1931,7 @@ test.describe("Alpha route smoke", () => {
   });
 
   test("agent dossier shows Wisdom growth with its committed source event", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await seedSession(page, context);
     await page.route("**/api/backend/api/v1/agents?*", async (route) => {
       await route.fulfill({
@@ -1420,15 +1984,161 @@ test.describe("Alpha route smoke", () => {
 
     await page.goto("/agents/agent-wisdom");
 
+    await page.getByText("View recorded development details", { exact: true }).click();
     await expect(page.getByRole("heading", { name: "Wisdom" })).toBeVisible();
-    await expect(page.getByText("5 / 100")).toBeVisible();
-    await expect(page.getByText("0 to 5 (+5)")).toBeVisible();
+    await expect(page.getByText("Recorded development", { exact: true })).toBeVisible();
+    await expect(page.getByText("Permanent recorded value: 5 / 100", { exact: true })).toBeVisible();
+    await expect(page.getByText("0 to 5 (+5)", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open source event" })).toHaveAttribute(
       "href",
       "/story-chains/event-research-1",
     );
-    await expect(page.getByText(/Only completed assigned research contributes/)).toBeVisible();
+    await expect(
+      page.getByText(/repeating eligible research may still contribute/i),
+    ).toBeVisible();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole("region", { name: "Wisdom", exact: true })).toBeVisible();
+
+    await page.route(
+      "**/api/backend/api/v1/agents/agent-wisdom/development",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            wisdom: {
+              status: "available",
+              value: 100,
+              max_value: 100,
+              recent_changes: [
+                {
+                  previous_value: 95,
+                  gained_value: 5,
+                  new_value: 100,
+                  source_event_id: "event-research-cap",
+                  source_occurred_at: "2026-09-09T02:00:00Z",
+                  ruleset_version: "wisdom_assigned_research_v1",
+                },
+              ],
+              history_truncated: false,
+            },
+          }),
+        });
+      },
+    );
+    await page.reload();
+    await page.getByText("View recorded development details", { exact: true }).click();
+    await expect(page.getByText("At cap", { exact: true })).toBeVisible();
+    await expect(page.getByText("Permanent recorded value: 100 / 100", { exact: true })).toBeVisible();
   });
+
+  test("agent dossier distinguishes not-started Wisdom from a read failure", async ({
+    page,
+    context,
+  }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/agents?*", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "agent-wisdom-not-started",
+            sect_id: "sect-1",
+            name: "Mei",
+            cultivation_stage: "Breath Gathering",
+            loyalty: 0.8,
+            qi_affinity: 0.7,
+            traits: [],
+            goals: [],
+          },
+        ]),
+      });
+    });
+    await page.route(
+      "**/api/backend/api/v1/agents/agent-wisdom-not-started/development",
+      async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            wisdom: {
+              status: "not_started",
+              value: null,
+              max_value: 100,
+              recent_changes: [],
+              history_truncated: false,
+            },
+          }),
+        });
+      },
+    );
+    await page.route("**/api/backend/api/v1/events**", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
+
+    await page.goto("/agents/agent-wisdom-not-started");
+    await page.getByText("View recorded development details", { exact: true }).click();
+
+    const developmentPanel = page.getByRole("region", { name: "Wisdom", exact: true });
+    await expect(developmentPanel.getByText("Not yet recorded")).toBeVisible();
+    await expect(developmentPanel.getByText(/No starting score is assumed/)).toBeVisible();
+    await expect(developmentPanel.getByRole("progressbar")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Endurance", exact: true })).toHaveCount(0);
+  });
+
+  for (const [name, status, value, extra] of [
+    ["available value", "available", null, {}],
+    ["not_started value", "not_started", 5, {}],
+    ["unsupported attribute", "available", 5, { strength: { status: "available", value: 5 } }],
+  ] as const) {
+    test(`agent dossier rejects inconsistent Wisdom ${name}`, async ({ page, context }) => {
+      await seedSession(page, context);
+      await page.route("**/api/backend/api/v1/agents?*", async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([{
+            id: "agent-wisdom-invalid",
+            sect_id: "sect-1",
+            name: "Mei",
+            cultivation_stage: "Breath Gathering",
+            loyalty: 0.8,
+            qi_affinity: 0.7,
+            traits: [],
+            goals: [],
+          }]),
+        });
+      });
+      await page.route(
+        "**/api/backend/api/v1/agents/agent-wisdom-invalid/development",
+        async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ...extra,
+              wisdom: {
+                status,
+                value,
+                max_value: 100,
+                recent_changes: [],
+                history_truncated: false,
+              },
+            }),
+          });
+        },
+      );
+
+      await page.goto("/agents/agent-wisdom-invalid");
+
+      const panel = page.getByRole("region", { name: "Attribute Development", exact: true });
+      await expect(panel.getByText("Character development could not be loaded.")).toBeVisible();
+      await expect(panel.getByText("Not yet recorded")).toHaveCount(0);
+      await expect(panel.getByRole("progressbar")).toHaveCount(0);
+    });
+  }
 
   test("agent dossier keeps development read failures distinct from no history", async ({
     page,
@@ -1477,6 +2187,117 @@ test.describe("Alpha route smoke", () => {
     ).toBeVisible();
     await expect(developmentPanel.getByText("Not yet recorded")).toHaveCount(0);
     await expect(developmentPanel.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
+  for (const width of [390, 1440]) {
+    test(`Sprint 27 dossier explains all supported development at ${width}px without offline evidence`, async ({ page, context }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await seedSession(page, context);
+      await page.route("**/api/backend/api/v1/agents?*", (route) => route.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify([{ id: "agent-development", sect_id: "sect-1", name: "Mei",
+          cultivation_stage: "mortal", loyalty: 0.8, qi_affinity: 0.5, traits: [], goals: [] }]),
+      }));
+      const record = (key: string, value: number) => ({
+        status: "available", value, max_value: 100, history_truncated: key === "strength",
+        recent_changes: [{
+          previous_value: value - 1, gained_value: 1, new_value: value,
+          source_event_id: `source-${key}`, source_occurred_at: "2026-12-29T12:00:00Z",
+          ruleset_version: key === "strength" ? "physical_weighted_form_v2" : `${key}_v1`,
+        }],
+      });
+      let failRead = false;
+      let accessLost = false;
+      await page.route("**/api/backend/api/v1/agents/agent-development/development", (route) => route.fulfill({
+        status: accessLost ? 403 : failRead ? 503 : 200, contentType: "application/json",
+        body: accessLost || failRead ? '{"detail":"Unavailable"}' : JSON.stringify({
+          wisdom: { status: "not_started", value: null, max_value: 100, history_truncated: false, recent_changes: [] },
+          discovery: record("discovery", 1), exploration: record("exploration", 2),
+          perception: record("perception", 3), survival: record("survival", 4), strength: record("strength", 100),
+        }),
+      }));
+      await page.goto("/agents/agent-development");
+      const panel = page.getByRole("region", { name: "Attribute Development", exact: true });
+      await expect(panel.getByRole("heading", { name: "Supported development at a glance" })).toBeVisible();
+      await expect(panel.getByRole("heading", { name: "Strength", exact: true })).toBeVisible();
+      await expect(panel.getByText("99 to 100 (+1)", { exact: true }).first()).toBeVisible();
+      await panel.getByText("View recorded development details", { exact: true }).focus();
+      await page.keyboard.press("Enter");
+      for (const key of ["wisdom", "discovery", "exploration", "perception", "survival", "strength"]) {
+        const name = key[0].toUpperCase() + key.slice(1);
+        const section = panel.getByRole("region", { name, exact: true });
+        await expect(section.getByRole("heading", { name, exact: true })).toBeVisible();
+        if (key === "wisdom") {
+          await expect(section.getByText("Not yet recorded")).toBeVisible();
+          await expect(section.getByText(/Permanent recorded value/)).toHaveCount(0);
+        } else {
+          await expect(section.getByRole("link", { name: "Open source event" }))
+            .toHaveAttribute("href", `/story-chains/source-${key}`);
+        }
+        await section.getByText(`What ${name} can change`, { exact: true }).click();
+        await expect(section.getByText(/Historical growth does not prove the rule is enabled now/)).toBeVisible();
+      }
+      await expect(panel.getByText("At cap", { exact: true })).toBeVisible();
+      await expect(panel.getByText(/Showing the 10 most recent changes/)).toBeVisible();
+      await expect(panel.getByRole("heading", { name: /Endurance|Luck|Resources/ })).toHaveCount(0);
+      for (const control of await panel.locator("summary, button, a").all()) {
+        const bounds = await control.boundingBox();
+        expect(bounds?.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      failRead = true;
+      await panel.getByRole("button", { name: "Refresh development", exact: true }).click();
+      await expect(panel.getByText(/Development could not be refreshed/)).toBeVisible();
+      await expect(panel.getByText("Permanent recorded value: 100 / 100")).toBeVisible();
+      failRead = false;
+      await panel.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(panel.getByText(/Development could not be refreshed/)).toHaveCount(0);
+      accessLost = true;
+      await panel.getByRole("button", { name: "Refresh development", exact: true }).click();
+      await expect(panel.getByText(/no longer available to this account/)).toBeVisible();
+      await expect(panel.getByRole("link", { name: "Open source event" })).toHaveCount(0);
+      accessLost = false;
+      await panel.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(panel.getByText(/no longer available to this account/)).toHaveCount(0);
+      await context.setOffline(true);
+      await expect(panel.getByText(/Character development is private and not available offline/)).toBeVisible();
+      await expect(panel.getByRole("link", { name: "Open source event" })).toHaveCount(0);
+      await expect(panel.getByText(/Permanent recorded value/)).toHaveCount(0);
+    });
+  }
+
+  test("Sprint 27 development drops a previous account's record during session reset", async ({ page, context }) => {
+    await seedSession(page, context);
+    await page.route("**/api/backend/api/v1/agents?*", (route) => route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify([{ id: "agent-session", sect_id: "sect-1", name: "Mei",
+        cultivation_stage: "mortal", loyalty: 0.8, qi_affinity: 0.5, traits: [], goals: [] }]),
+    }));
+    let owner = "player-1";
+    await page.route("**/api/backend/api/v1/player", (route) => route.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({
+        id: owner, username: "keeper", email: "keeper@example.test",
+        arrival_letter_completed_at: "2026-09-01T00:00:00Z",
+        sects: [{ id: "sect-1", name: "Cloud Peak Sect", tier: "mortal", momentum_current: 72, momentum_cap: 100 }],
+      }),
+    }));
+    await page.route("**/api/backend/api/v1/agents/agent-session/development", (route) => route.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({
+        wisdom: { status: "available", value: owner === "player-1" ? 5 : 9, max_value: 100,
+          history_truncated: false, recent_changes: [] },
+      }),
+    }));
+    await page.goto("/agents/agent-session");
+    await page.getByText("View recorded development details", { exact: true }).click();
+    await expect(page.getByText("Permanent recorded value: 5 / 100")).toBeVisible();
+    owner = "player-2";
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("wuxia:session-data-reset")));
+    await expect(page.getByText("Permanent recorded value: 5 / 100")).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to Lineage Roster" }).click();
+    await page.goto("/agents/agent-session");
+    await page.getByText("View recorded development details", { exact: true }).click();
+    await expect(page.getByText("Permanent recorded value: 9 / 100")).toBeVisible();
+    await expect(page.getByText("Permanent recorded value: 5 / 100")).toHaveCount(0);
   });
 
   test("agent profile keeps a page heading when the player read fails", async ({ page, context }) => {
@@ -3446,12 +4267,13 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByRole("link", { name: /Mei Realm: Breath Gathering/ }).getByText("Mei began the movement without prompting.")).toBeVisible();
     await expect(page.getByText("Relationship changed").first()).toBeVisible();
     await expect(page.getByText("Elder Ren: Distant to Respectful")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Read the source thread" }).first()).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Open recent event" }).first()).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",
     );
 
     await page.goto("/agents/agent-2");
+    await page.getByText("More from this record", { exact: true }).click();
     await expect(page.getByText("Elder Ren agreed to teach Mei the next form.").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Social Bonds" })).toBeVisible();
     await expect(page.getByText("Relationship changed").first()).toBeVisible();
@@ -3460,7 +4282,7 @@ test.describe("Alpha route smoke", () => {
       "href",
       "/story-chains/event-parity-42",
     );
-    await expect(page.getByRole("link", { name: /Open linked story record/i })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Open source event" }).first()).toHaveAttribute(
       "href",
       "/story-chains/event-parity-42",
     );
@@ -3523,7 +4345,7 @@ test.describe("Alpha route smoke", () => {
     await expect(page.getByText("The founding spring began under the solitary blade")).toBeVisible();
   });
 
-  test("Gossip & Whispers page renders grounded rumors linked to real relationship discord and events", async ({ page, context }) => {
+  test("Social records use neutral source groups and retain canonical event links", async ({ page, context }) => {
     await seedSession(page, context, 20);
 
     await page.route("**/api/backend/api/v1/agents**", async (route) => {
@@ -3546,7 +4368,7 @@ test.describe("Alpha route smoke", () => {
             sect_id: "sect-1",
             source_agent_id: "agent-1",
             target_agent_id: "agent-2",
-            relationship_event_id: "event-discord-1",
+            relationship_event_id: "relationship-record-1",
             interaction_kind: "feud_sparring",
             score_before: 50,
             score_after: 25,
@@ -3554,7 +4376,7 @@ test.describe("Alpha route smoke", () => {
             old_type: "friendly",
             new_type: "rival",
             story_hook: "A disagreement over the inner scripture forms left a cold silence between them.",
-            occurred_at: "2026-09-09T00:00:00Z",
+            occurred_at: "2026-09-10T00:00:00Z",
           },
         ]),
       });
@@ -3591,11 +4413,15 @@ test.describe("Alpha route smoke", () => {
       }) });
     });
     await page.goto("/gossip");
-    await expect(page.getByRole("heading", { name: "Gossip & Whispers" })).toBeVisible();
-    await expect(page.getByText("Elder Ren and Mei of the Reed Hall hold unspoken discord")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Social Records" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Elder Ren toward Mei of the Reed Hall: negative recorded relationship change" })).toBeVisible();
     await expect(page.getByText("A disagreement over the inner scripture forms")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Story chain/i }).first()).toBeVisible();
-    await page.getByRole("link", { name: /Story chain/i }).first().click();
+    await expect(page.getByText("Recorded relationship change", { exact: true })).toBeVisible();
+    await expect(page.getByText("Recorded event context", { exact: true })).toBeVisible();
+    await expect(page.getByText("Suspicion", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Tension", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Story chain/i }).last()).toBeVisible();
+    await page.getByRole("link", { name: /Story chain/i }).last().click();
     await expect(page.getByRole("heading", { name: "Feud Sparring", exact: true })).toBeVisible();
     await expect(page.getByText("The practice swords clashed with unnecessary force.")).toBeVisible();
     await expect(page.getByRole("region", { name: "Cause and Effect Timeline" }).getByText("No persisted memory is linked to these source events yet.")).toBeVisible();

@@ -30,7 +30,7 @@ import {
 } from "@/lib/hooks";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import type { Agent, Chronicle, SectActionResult } from "@/lib/types";
-import { canReveal, getSectDay } from "@/lib/early-game";
+import { canReveal, getSectDay, type MilestoneState } from "@/lib/early-game";
 import { dedupeRelationshipHistory, deriveAgentVignette, deriveRelationshipMeaning } from "@/lib/agent-identity";
 import {
   deriveKeyRole,
@@ -545,6 +545,7 @@ export function Consequence({
 
 export function TodayContainer({
   sect,
+  milestoneState,
   agents,
   chronicle,
   chronicleHasData,
@@ -555,6 +556,7 @@ export function TodayContainer({
   onRetryChronicle,
 }: {
   sect: NonNullable<ReturnType<typeof usePlayer>["data"]>["sects"][number] | undefined;
+  milestoneState: MilestoneState;
   agents: Agent[];
   chronicle?: Chronicle;
   chronicleHasData: boolean;
@@ -580,8 +582,13 @@ export function TodayContainer({
   const relationshipHistory = useRelationshipHistory(sect?.id);
   const foundingSituationsEnabled = process.env.NEXT_PUBLIC_STORY_ISSUES_ENABLED === "true";
   const viewModel = React.useMemo(
-    () => getTodayViewModel({ agents, events, foundingSituationsEnabled }),
-    [agents, events, foundingSituationsEnabled],
+    () => {
+      const model = getTodayViewModel({ agents, events, foundingSituationsEnabled });
+      if (sect?.founding_responses_completed == null) return model;
+      const completed = sect.founding_responses_completed;
+      return { ...model, completedFoundingActions: completed, foundingChapter: Math.min(6, completed + 1) };
+    },
+    [agents, events, foundingSituationsEnabled, sect?.founding_responses_completed],
   );
 
   const responseOptions = viewModel.responseOptions;
@@ -657,7 +664,8 @@ export function TodayContainer({
           </p>
         </header>
 
-        <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)} />
+        <NewPlayerGuide sectName={sect?.name} hasChronicle={Boolean(chronicle)}
+          milestoneState={milestoneState} />
         <CultureVoiceNote sectId={sect?.id} />
         <PendingSectActions sectId={sect?.id} />
 

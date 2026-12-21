@@ -164,7 +164,12 @@ def test_blank_summaries_and_a_missing_or_identical_elder_are_skipped() -> None:
 # --- the choice itself: event linking and memory writes ---------------------------------------
 
 
-def _service(*, with_memory: bool = True, elder_is_target: bool = False):
+def _service(
+    *,
+    with_memory: bool = True,
+    elder_is_target: bool = False,
+    founding_responses_completed: int = 0,
+):
     sect_id, player_id = uuid.uuid4(), uuid.uuid4()
     target_id, elder_id = uuid.uuid4(), uuid.uuid4()
     sect_row = SimpleNamespace(
@@ -194,6 +199,9 @@ def _service(*, with_memory: bool = True, elder_is_target: bool = False):
             return None
 
     class _Agents:
+        async def research_wisdom_snapshot(self, *, agent_id, sect_id):
+            return target if agent_id == target_id else None, None
+
         async def get_in_sect(self, *, agent_id, sect_id):
             return target if agent_id == target_id else None
 
@@ -203,6 +211,9 @@ def _service(*, with_memory: bool = True, elder_is_target: bool = False):
     class _Events:
         async def founding_simulation_date(self, *, sect_id):
             return date(2026, 1, 1)
+
+        async def completed_founding_response_count(self, *, player_id, sect_id):
+            return founding_responses_completed
 
         async def list(self, **_):
             return []
@@ -262,6 +273,15 @@ def test_the_founding_event_links_to_its_relationship_event() -> None:
     assert "Mei" in context["relationship_consequence"]
 
 
+def test_founding_action_uses_durable_count_when_recent_page_omits_old_responses() -> None:
+    service, ctx = _service(founding_responses_completed=5)
+
+    _choose(service, ctx)
+
+    assert ctx.founding.context["chapter"] == 6
+    assert "six founding responses" in ctx.founding.context["why_it_matters"]
+
+
 def test_founding_response_requires_canonical_date_before_spending(monkeypatch) -> None:
     service, ctx = _service()
 
@@ -301,6 +321,7 @@ def test_the_choice_still_works_without_a_memory_service() -> None:
 
 def test_research_actor_is_validated_and_returned_for_scheduled_action() -> None:
     service, ctx = _service()
+    ctx.sect_row.created_at = NOW
     result = asyncio.run(
         service.execute_action(
             player_id=ctx.player_id,
@@ -314,6 +335,63 @@ def test_research_actor_is_validated_and_returned_for_scheduled_action() -> None
     assert result["status"] == "committed"
     assert result["acting_agent_id"] == ctx.target_id
     assert result["target_agent_id"] is None
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("wisdom", [None, 0, 60, 100])
+def test_research_scheduling_snapshots_preaward_wisdom_and_precision(monkeypatch, enabled, wisdom):
+    from datetime import timedelta
+
+    from wuxia.core.config import settings
+
+    service, ctx = _service()
+    ctx.sect_row.created_at = NOW - timedelta(days=8)
+    submitted_at = NOW.replace(microsecond=123456)
+
+    async def snapshot(**_):
+        return SimpleNamespace(id=ctx.target_id), wisdom
+
+    service._agent_repository.research_wisdom_snapshot = snapshot
+    monkeypatch.setattr(settings, "wisdom_research_effect_enabled", enabled)
+    result = asyncio.run(
+        service.execute_action(
+            player_id=ctx.player_id,
+            sect_id=ctx.sect_id,
+            action="research",
+            acting_agent_id=ctx.target_id,
+            occurred_at=submitted_at,
+        )
+    )
+    audit = result["research_timing_effect"]
+    assert audit["wisdom_snapshot"] == wisdom
+    assert audit["wisdom_state"] == ("missing" if wisdom is None else "recorded")
+    expected = (14400 * (2000 - (wisdom or 0)) + 1999) // 2000 if enabled else 14400
+    assert result["expected_return_at"] == submitted_at + timedelta(seconds=expected)
+    assert result["expected_return_at"].microsecond == 123456
+    assert ctx.sect_row.momentum_current == result["momentum_before"] - result["cost"]
+
+
+@pytest.mark.parametrize("wisdom", [True, -1, 101, 1.5])
+def test_invalid_stored_research_wisdom_rejected_before_spend(monkeypatch, wisdom):
+    service, ctx = _service()
+    ctx.sect_row.created_at = NOW
+
+    async def snapshot(**_):
+        return SimpleNamespace(id=ctx.target_id), wisdom
+
+    service._agent_repository.research_wisdom_snapshot = snapshot
+    before = ctx.sect_row.momentum_current
+    with pytest.raises(ValueError):
+        asyncio.run(
+            service.execute_action(
+                player_id=ctx.player_id,
+                sect_id=ctx.sect_id,
+                action="research",
+                acting_agent_id=ctx.target_id,
+                occurred_at=NOW,
+            )
+        )
+    assert ctx.sect_row.momentum_current == before
 
 
 def test_research_actor_cannot_be_assigned_to_an_unrelated_action() -> None:

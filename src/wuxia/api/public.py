@@ -30,9 +30,14 @@ from wuxia.api.dependencies import (
 from wuxia.api.schemas import (
     AgentAttributeGrowthRead,
     AgentDevelopmentRead,
+    AgentDiscoveryRead,
+    AgentExplorationRead,
     AgentJournalRead,
     AgentMemoryRead,
+    AgentPerceptionRead,
     AgentRead,
+    AgentStrengthRead,
+    AgentSurvivalRead,
     AgentWisdomRead,
     ArrivalLetterCompletionRead,
     ChronicleRead,
@@ -64,22 +69,37 @@ from wuxia.api.schemas import (
     build_player_notification,
     build_sect_summary,
 )
+from wuxia.application.attribute_development_projection import attribute_development_projection
 from wuxia.application.engagement_telemetry import (
     record_engagement_event as _record_engagement_event,
 )
 from wuxia.application.founding_situation_contract import FoundingSituationResponse
 from wuxia.application.founding_situation_service import FoundingSituationService
+from wuxia.application.survival_retreat_service import survival_development_projection
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
+from wuxia.domain.agents.character_development import (
+    ATTRIBUTE_DISCOVERY,
+    ATTRIBUTE_EXPLORATION,
+    DISCOVERY_EXPEDITION_RULESET_VERSION,
+    DISCOVERY_RULESET_VERSION,
+    EXPLORATION_ROUTE_RULESET_VERSION,
+    LEGACY_DISCOVERY_RULESET_VERSION,
+)
 from wuxia.domain.agents.research_focus import ResearchFocus, parse_research_focus
-from wuxia.domain.events.models import EventType
+from wuxia.domain.events.models import EventParticipantRole, EventType
 from wuxia.infrastructure.database.orm.agent_development import (
     AgentAttributeGrowthORM,
     AgentAttributeStateORM,
 )
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.chronicles import AgentJournalORM, DailyChronicleORM
-from wuxia.infrastructure.database.orm.events import EventORM
+from wuxia.infrastructure.database.orm.events import EventORM, EventParticipantORM
+from wuxia.infrastructure.database.orm.exploration_routes import (
+    AgentRouteFamiliarityORM,
+    ExplorationRouteORM,
+)
+from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
 from wuxia.infrastructure.database.orm.memories import MemoryORM
 from wuxia.infrastructure.database.orm.player_engagement_events import PlayerEngagementEventORM
 from wuxia.infrastructure.database.orm.player_mutation_idempotency import (
@@ -95,6 +115,7 @@ from wuxia.infrastructure.database.orm.sect_action_idempotency import SectAction
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.simulation_runs import DailySimulationRunORM
 from wuxia.infrastructure.database.orm.stories import StoryORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 router = APIRouter()
 
@@ -741,9 +762,7 @@ async def get_agent_development(
                 status=500,
             )
         action_payload = (
-            action_row.response_payload
-            if isinstance(action_row.response_payload, dict)
-            else {}
+            action_row.response_payload if isinstance(action_row.response_payload, dict) else {}
         )
         event_context = event_row.context if isinstance(event_row.context, dict) else {}
         try:
@@ -770,9 +789,386 @@ async def get_agent_development(
             )
         recent_rows.append((growth_row, action_focus))
     if (state is None) != (not recent_rows) or (
-        state is not None
-        and recent_rows
-        and state.current_value != recent_rows[0][0].new_value
+        state is not None and recent_rows and state.current_value != recent_rows[0][0].new_value
+    ):
+        raise ApiError(
+            code="AGENT_DEVELOPMENT_PROJECTION_INCONSISTENT",
+            message="Character development records could not be reconciled.",
+            status=500,
+        )
+
+    wisdom_read = AgentWisdomRead(
+        status="available" if state is not None else "not_started",
+        value=state.current_value if state is not None else None,
+        recent_changes=[
+            AgentAttributeGrowthRead(
+                previous_value=row.previous_value,
+                gained_value=row.gained_value,
+                new_value=row.new_value,
+                source_event_id=row.source_event_id,
+                source_occurred_at=row.source_occurred_at,
+                ruleset_version=row.ruleset_version,
+                research_focus=research_focus,
+            )
+            for row, research_focus in recent_rows[:10]
+        ],
+        history_truncated=len(recent_rows) > 10,
+    )
+
+    recent_discovery_subquery = (
+        select(AgentAttributeGrowthORM)
+        .where(
+            AgentAttributeGrowthORM.agent_id == agent_id,
+            AgentAttributeGrowthORM.attribute_key == ATTRIBUTE_DISCOVERY,
+        )
+        .order_by(
+            AgentAttributeGrowthORM.created_at.desc(),
+            AgentAttributeGrowthORM.id.desc(),
+        )
+        .limit(11)
+        .subquery()
+    )
+    discovery_growth = aliased(AgentAttributeGrowthORM, recent_discovery_subquery)
+    discovery_event = aliased(EventORM)
+    discovery_participant = aliased(EventParticipantORM)
+    discovery_rows = (
+        await session.execute(
+            select(
+                AgentORM.sect_id,
+                AgentAttributeStateORM,
+                discovery_growth,
+                discovery_event,
+                discovery_participant,
+            )
+            .select_from(AgentORM)
+            .outerjoin(
+                AgentAttributeStateORM,
+                and_(
+                    AgentAttributeStateORM.agent_id == AgentORM.id,
+                    AgentAttributeStateORM.attribute_key == ATTRIBUTE_DISCOVERY,
+                ),
+            )
+            .outerjoin(discovery_growth, discovery_growth.agent_id == AgentORM.id)
+            .outerjoin(
+                discovery_event,
+                discovery_event.id == discovery_growth.source_event_id,
+            )
+            .outerjoin(
+                discovery_participant,
+                and_(
+                    discovery_participant.event_id == discovery_event.id,
+                    discovery_participant.agent_id == AgentORM.id,
+                    discovery_participant.role.in_(
+                        (EventParticipantRole.INITIATOR, EventParticipantRole.WITNESS)
+                    ),
+                ),
+            )
+            .where(AgentORM.id == agent_id)
+            .order_by(discovery_growth.created_at.desc(), discovery_growth.id.desc())
+        )
+    ).all()
+    if not discovery_rows:
+        raise ApiError(
+            code="AUTH_OWNERSHIP_VIOLATION",
+            message="You do not own this agent.",
+            status=403,
+        )
+    discovery_state = discovery_rows[0][1]
+    discovery_changes: list[AgentAttributeGrowthRead] = []
+    for sect_id, _, growth_row, event_row, participant_row in discovery_rows:
+        if growth_row is None:
+            continue
+        context = (
+            event_row.context
+            if event_row is not None and isinstance(event_row.context, dict)
+            else {}
+        )
+        contributor_ids = context.get("recovery_contributor_agent_ids")
+        power_sources = context.get("power_sources")
+        artifacts = context.get("artifact_ids")
+        if (
+            event_row is None
+            or participant_row is None
+            or event_row.event_type is not EventType.DISCOVERY
+            or event_row.sect_id != sect_id
+            or growth_row.source_action_id is not None
+            or growth_row.gained_value != 1
+            or context.get("source") != "expedition_artifact_recovery"
+            or context.get("outcome") != "successful_artifact_recovery"
+            or not isinstance(artifacts, list)
+            or not artifacts
+            or not isinstance(contributor_ids, list)
+        ):
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            )
+        if growth_row.ruleset_version == LEGACY_DISCOVERY_RULESET_VERSION:
+            contributor_power = (
+                power_sources.get(str(agent_id)) if isinstance(power_sources, dict) else None
+            )
+            combat_power = (
+                contributor_power.get("combat_power")
+                if isinstance(contributor_power, dict)
+                else None
+            )
+            attribution_valid = (
+                str(agent_id) in contributor_ids
+                and not isinstance(combat_power, bool)
+                and isinstance(combat_power, (int, float))
+                and combat_power > 0
+            )
+        elif growth_row.ruleset_version == DISCOVERY_RULESET_VERSION:
+            recovery_agent = context.get("recovery_agent_id")
+            recovery_investigation = context.get("recovery_investigation")
+            discovery_input_value = context.get("discovery_input_value")
+            attribution_valid = (
+                recovery_agent == str(agent_id)
+                and contributor_ids == [str(agent_id)]
+                and participant_row.role is EventParticipantRole.INITIATOR
+                and isinstance(recovery_investigation, dict)
+                and recovery_investigation.get("agent_id") == str(agent_id)
+                and recovery_investigation.get("status") == "completed"
+                and recovery_investigation.get("evidence_artifact_ids") == artifacts
+                and context.get("discovery_ruleset_version") == DISCOVERY_EXPEDITION_RULESET_VERSION
+                and isinstance(discovery_input_value, int)
+                and not isinstance(discovery_input_value, bool)
+                and 0 <= discovery_input_value <= 100
+                and growth_row.previous_value == discovery_input_value
+            )
+        else:
+            attribution_valid = False
+        if not attribution_valid:
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            )
+        discovery_changes.append(
+            AgentAttributeGrowthRead(
+                previous_value=growth_row.previous_value,
+                gained_value=growth_row.gained_value,
+                new_value=growth_row.new_value,
+                source_event_id=growth_row.source_event_id,
+                source_occurred_at=growth_row.source_occurred_at,
+                ruleset_version=growth_row.ruleset_version,
+            )
+        )
+    if (discovery_state is None) != (not discovery_changes) or (
+        discovery_state is not None
+        and discovery_changes
+        and discovery_state.current_value != discovery_changes[0].new_value
+    ):
+        raise ApiError(
+            code="AGENT_DEVELOPMENT_PROJECTION_INCONSISTENT",
+            message="Character development records could not be reconciled.",
+            status=500,
+        )
+
+    recent_exploration_subquery = (
+        select(AgentAttributeGrowthORM)
+        .where(
+            AgentAttributeGrowthORM.agent_id == agent_id,
+            AgentAttributeGrowthORM.attribute_key == ATTRIBUTE_EXPLORATION,
+        )
+        .order_by(AgentAttributeGrowthORM.created_at.desc(), AgentAttributeGrowthORM.id.desc())
+        .limit(11)
+        .subquery()
+    )
+    exploration_growth = aliased(AgentAttributeGrowthORM, recent_exploration_subquery)
+    exploration_event = aliased(EventORM)
+    exploration_participant = aliased(EventParticipantORM)
+    exploration_familiarity = aliased(AgentRouteFamiliarityORM)
+    exploration_route = aliased(ExplorationRouteORM)
+    exploration_site = aliased(HistoricalSiteORM)
+    exploration_site_source_event = aliased(WorldEventORM)
+    exploration_rows = (
+        await session.execute(
+            select(
+                AgentORM.sect_id,
+                AgentAttributeStateORM,
+                exploration_growth,
+                exploration_event,
+                exploration_participant,
+                exploration_familiarity,
+                exploration_route,
+                exploration_site,
+                exploration_site_source_event,
+            )
+            .select_from(AgentORM)
+            .outerjoin(
+                AgentAttributeStateORM,
+                and_(
+                    AgentAttributeStateORM.agent_id == AgentORM.id,
+                    AgentAttributeStateORM.attribute_key == ATTRIBUTE_EXPLORATION,
+                ),
+            )
+            .outerjoin(exploration_growth, exploration_growth.agent_id == AgentORM.id)
+            .outerjoin(
+                exploration_event,
+                exploration_event.id == exploration_growth.source_event_id,
+            )
+            .outerjoin(
+                exploration_participant,
+                and_(
+                    exploration_participant.event_id == exploration_event.id,
+                    exploration_participant.agent_id == AgentORM.id,
+                    exploration_participant.role == EventParticipantRole.TRAVERSER,
+                ),
+            )
+            .outerjoin(
+                exploration_familiarity,
+                and_(
+                    exploration_familiarity.agent_id == AgentORM.id,
+                    exploration_familiarity.first_traversal_event_id
+                    == exploration_growth.source_event_id,
+                ),
+            )
+            .outerjoin(
+                exploration_route,
+                exploration_route.id == exploration_familiarity.route_id,
+            )
+            .outerjoin(exploration_site, exploration_site.id == exploration_route.site_id)
+            .outerjoin(
+                exploration_site_source_event,
+                exploration_site_source_event.event_id == exploration_site.source_event_id,
+            )
+            .where(AgentORM.id == agent_id)
+            .order_by(exploration_growth.created_at.desc(), exploration_growth.id.desc())
+        )
+    ).all()
+    if not exploration_rows:
+        raise ApiError(
+            code="AUTH_OWNERSHIP_VIOLATION",
+            message="You do not own this agent.",
+            status=403,
+        )
+    exploration_state = exploration_rows[0][1]
+    exploration_changes: list[AgentAttributeGrowthRead] = []
+    for (
+        sect_id,
+        _,
+        growth_row,
+        event_row,
+        participant_row,
+        familiarity_row,
+        route_row,
+        site_row,
+        site_source_event_row,
+    ) in exploration_rows:
+        if growth_row is None:
+            continue
+        context = (
+            event_row.context
+            if event_row is not None and isinstance(event_row.context, dict)
+            else {}
+        )
+        actual_ids = context.get("actual_traverser_ids")
+        novel_ids = context.get("novel_traverser_ids")
+        growth_facts = context.get("exploration_growth")
+        matching_growth = (
+            next(
+                (
+                    item
+                    for item in growth_facts
+                    if isinstance(item, dict) and item.get("agent_id") == str(agent_id)
+                ),
+                None,
+            )
+            if isinstance(growth_facts, list)
+            else None
+        )
+        route_id_raw = context.get("route_id")
+        site_id_raw = context.get("site_id")
+        site_source_event_id_raw = context.get("site_source_event_id")
+        try:
+            route_id = UUID(route_id_raw) if isinstance(route_id_raw, str) else None
+            site_id = UUID(site_id_raw) if isinstance(site_id_raw, str) else None
+            site_source_event_id = (
+                UUID(site_source_event_id_raw)
+                if isinstance(site_source_event_id_raw, str)
+                else None
+            )
+        except ValueError:
+            route_id = site_id = site_source_event_id = None
+        actual_ids_valid = isinstance(actual_ids, list) and all(
+            isinstance(value, str) for value in actual_ids
+        )
+        novel_ids_valid = isinstance(novel_ids, list) and all(
+            isinstance(value, str) for value in novel_ids
+        )
+        growth_values_valid = matching_growth is not None and all(
+            type(matching_growth.get(field)) is int
+            for field in ("previous_value", "gained_value", "new_value")
+        )
+        if (
+            event_row is None
+            or participant_row is None
+            or familiarity_row is None
+            or route_row is None
+            or site_row is None
+            or site_source_event_row is None
+            or event_row.event_type is not EventType.EXPLORATION
+            or event_row.sect_id != sect_id
+            or growth_row.source_action_id is not None
+            or growth_row.gained_value != 1
+            or growth_row.ruleset_version != EXPLORATION_ROUTE_RULESET_VERSION
+            or context.get("system") != "exploration_route_traversal"
+            or context.get("source") != "authored_route_traversal"
+            or context.get("outcome") != "completed"
+            or participant_row.role is not EventParticipantRole.TRAVERSER
+            or not actual_ids_valid
+            or str(agent_id) not in actual_ids
+            or len(actual_ids) != len(set(actual_ids))
+            or not novel_ids_valid
+            or str(agent_id) not in novel_ids
+            or len(novel_ids) != len(set(novel_ids))
+            or matching_growth is None
+            or not growth_values_valid
+            or matching_growth.get("previous_value") != growth_row.previous_value
+            or matching_growth.get("gained_value") != growth_row.gained_value
+            or matching_growth.get("new_value") != growth_row.new_value
+            or route_id is None
+            or site_id is None
+            or site_source_event_id is None
+            or type(context.get("route_version")) is not int
+            or context.get("route_version") != familiarity_row.route_version
+            or familiarity_row.first_traversal_event_id != growth_row.source_event_id
+            or route_row.id != route_id
+            or route_row.sect_id != sect_id
+            or route_row.site_id != site_id
+            or site_row.id != site_id
+            or site_row.source_event_id != site_source_event_id
+            or site_source_event_row.event_id != site_source_event_id
+            or (
+                site_row.origin_sect_id is not None
+                and site_source_event_row.sect_id != site_row.origin_sect_id
+            )
+            or (
+                site_row.visibility_scope == "private"
+                and site_row.origin_sect_id != sect_id
+            )
+        ):
+            raise ApiError(
+                code="AGENT_DEVELOPMENT_SOURCE_INCONSISTENT",
+                message="Character development sources could not be reconciled.",
+                status=500,
+            )
+        exploration_changes.append(
+            AgentAttributeGrowthRead(
+                previous_value=growth_row.previous_value,
+                gained_value=growth_row.gained_value,
+                new_value=growth_row.new_value,
+                source_event_id=growth_row.source_event_id,
+                source_occurred_at=growth_row.source_occurred_at,
+                ruleset_version=growth_row.ruleset_version,
+            )
+        )
+    if (exploration_state is None) != (not exploration_changes) or (
+        exploration_state is not None
+        and exploration_changes
+        and exploration_state.current_value != exploration_changes[0].new_value
     ):
         raise ApiError(
             code="AGENT_DEVELOPMENT_PROJECTION_INCONSISTENT",
@@ -781,23 +1177,32 @@ async def get_agent_development(
         )
 
     return AgentDevelopmentRead(
-        wisdom=AgentWisdomRead(
-            status="available" if state is not None else "not_started",
-            value=state.current_value if state is not None else None,
-            recent_changes=[
-                AgentAttributeGrowthRead(
-                    previous_value=row.previous_value,
-                    gained_value=row.gained_value,
-                    new_value=row.new_value,
-                    source_event_id=row.source_event_id,
-                    source_occurred_at=row.source_occurred_at,
-                    ruleset_version=row.ruleset_version,
-                    research_focus=research_focus,
-                )
-                for row, research_focus in recent_rows[:10]
-            ],
-            history_truncated=len(recent_rows) > 10,
-        )
+        wisdom=wisdom_read,
+        perception=AgentPerceptionRead.model_validate(
+            await attribute_development_projection(
+                session, agent_id=agent_id, sect_id=sect_id, attribute="perception"
+            )
+        ),
+        strength=AgentStrengthRead.model_validate(
+            await attribute_development_projection(
+                session, agent_id=agent_id, sect_id=sect_id, attribute="strength"
+            )
+        ),
+        survival=AgentSurvivalRead.model_validate(
+            await survival_development_projection(session, agent_id=agent_id, sect_id=sect_id)
+        ),
+        discovery=AgentDiscoveryRead(
+            status="available" if discovery_state is not None else "not_started",
+            value=discovery_state.current_value if discovery_state is not None else None,
+            recent_changes=discovery_changes[:10],
+            history_truncated=len(discovery_changes) > 10,
+        ),
+        exploration=AgentExplorationRead(
+            status="available" if exploration_state is not None else "not_started",
+            value=exploration_state.current_value if exploration_state is not None else None,
+            recent_changes=exploration_changes[:10],
+            history_truncated=len(exploration_changes) > 10,
+        ),
     )
 
 
@@ -1253,6 +1658,7 @@ async def allocate_qi(
 )
 async def execute_sect_action(
     payload: SectActionRequest,
+    response: Response,
     session: DB,
     service: SectActionSvc,
     principal: CurrentPrincipal,
@@ -1260,6 +1666,7 @@ async def execute_sect_action(
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
 ) -> SectActionRead:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=payload.sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
     result = await service.execute_action(
         player_id=principal.player_id,
         sect_id=payload.sect_id,
@@ -1331,11 +1738,13 @@ async def record_founding_situation_response(
 @router.get("/sect-actions/active", response_model=list[SectActionLifecycleRead])
 async def list_active_sect_actions(
     sect_id: UUID,
+    response: Response,
     repository: SectActionLifecycleRepo,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
 ) -> list[SectActionLifecycleRead]:
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
     rows = await repository.list_active(player_id=principal.player_id, sect_id=sect_id)
     result: list[SectActionLifecycleRead] = []
     for row in rows:
@@ -1353,15 +1762,80 @@ async def list_active_sect_actions(
                 action=str(payload.get("action", "unknown")),
                 status=row.status,
                 timing_era=row.timing_era,
-                submitted_at=row.created_at,
+                submitted_at=(
+                    datetime.fromisoformat(str(payload["occurred_at"]))
+                    if "research_timing_effect" in payload
+                    else row.created_at
+                ),
                 expected_return_at=row.expected_return_at,
                 completed_at=row.completed_at,
                 target_agent_id=UUID(target_agent_id) if target_agent_id is not None else None,
+                acting_agent_id=payload.get("acting_agent_id"),
+                research_focus=payload.get("research_focus"),
+                research_timing_effect=payload.get("research_timing_effect"),
                 event_id=UUID(event_id) if event_id is not None else None,
                 consequence=payload.get("consequence"),
             )
         )
     return result
+
+
+@router.get("/sect-actions/{action_id}", response_model=SectActionLifecycleRead)
+async def get_sect_action_status(
+    action_id: UUID,
+    response: Response,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> SectActionLifecycleRead:
+    response.headers["Cache-Control"] = "private, no-store"
+    action = await session.get(SectActionIdempotencyORM, action_id)
+    if (
+        action is None
+        or action.player_id != principal.player_id
+    ):
+        raise ApiError(
+            code="ACTION_NOT_FOUND",
+            message="Scheduled action was not found.",
+            status=404,
+        )
+    await enforce_sect_ownership(
+        service=auth_service,
+        principal=principal,
+        sect_id=action.sect_id,
+    )
+    payload = action.response_payload if isinstance(action.response_payload, dict) else {}
+    target_agent_id = payload.get("target_agent_id")
+    actor_id = payload.get("acting_agent_id")
+    event_id = payload.get("event_id")
+    for field_name, value in (
+        ("target_agent_id", target_agent_id),
+        ("acting_agent_id", actor_id),
+        ("event_id", event_id),
+    ):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"Stored action {field_name} must be a UUID string.")
+    submitted_at = (
+        datetime.fromisoformat(str(payload["occurred_at"]))
+        if "research_timing_effect" in payload
+        else action.created_at
+    )
+    return SectActionLifecycleRead(
+        id=action.id,
+        sect_id=action.sect_id,
+        action=str(payload.get("action", "unknown")),
+        status=action.status,
+        timing_era=action.timing_era,
+        submitted_at=submitted_at,
+        expected_return_at=action.expected_return_at,
+        completed_at=action.completed_at,
+        target_agent_id=UUID(target_agent_id) if target_agent_id is not None else None,
+        acting_agent_id=UUID(actor_id) if actor_id is not None else None,
+        research_focus=payload.get("research_focus"),
+        research_timing_effect=payload.get("research_timing_effect"),
+        event_id=UUID(event_id) if event_id is not None else None,
+        consequence=payload.get("consequence"),
+    )
 
 
 @router.post("/sects/{sect_id}/actions/preview", response_model=SectActionPreviewRead)

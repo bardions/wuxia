@@ -349,6 +349,15 @@ def test_sect_action_service_replays_same_idempotency_key_without_double_spend()
         async def founding_simulation_date(self, *, sect_id: uuid.UUID):
             return date(2026, 1, 1)
 
+        async def completed_founding_response_count(
+            self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+        ) -> int:
+            return sum(
+                event.context.get("system") == "founding_era"
+                and event.context.get("resolution_mode") == "immediate"
+                for event in existing_events
+            )
+
         async def list(
             self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int
         ):
@@ -691,6 +700,15 @@ def test_sect_action_service_writes_deterministic_reaction_fields(
     class _EventRepo:
         async def founding_simulation_date(self, *, sect_id: uuid.UUID):
             return date(2026, 1, 1)
+
+        async def completed_founding_response_count(
+            self, *, player_id: uuid.UUID, sect_id: uuid.UUID
+        ) -> int:
+            return sum(
+                event.context.get("system") == "founding_era"
+                and event.context.get("resolution_mode") == "immediate"
+                for event in existing_events
+            )
 
         async def list(
             self, *, player_id: uuid.UUID, sect_id: uuid.UUID | None, limit: int, offset: int

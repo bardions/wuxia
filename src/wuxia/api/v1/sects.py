@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Header, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
+from starlette.responses import Response
 
 from wuxia.api.dependencies import DB, AuthSvc, CurrentPrincipal, enforce_sect_ownership
 from wuxia.api.schemas import (
@@ -27,13 +28,31 @@ from wuxia.api.schemas import (
 from wuxia.application.engagement_telemetry import (
     record_engagement_event as _record_engagement_event,
 )
+from wuxia.application.physical_challenge_service import complete_physical_challenge
+from wuxia.application.site_detection_source import canonical_site_detection
 from wuxia.application.story_issue_service import get_story_issue_snapshot
+from wuxia.application.survival_retreat_service import respond_safe_retreat
 from wuxia.application.term_service import resolve_sect_terms
 from wuxia.core.api_errors import ApiError
 from wuxia.core.config import settings
+from wuxia.domain.agents.character_development import (
+    ATTRIBUTE_EXPLORATION,
+    ATTRIBUTE_PERCEPTION,
+    EXPLORATION_ROUTE_RULESET_VERSION,
+    PERCEPTION_ROUTE_DETECTION_RULESET_VERSION,
+)
 from wuxia.domain.agents.models import RelationshipType
+from wuxia.domain.agents.physical_challenge import PHYSICAL_CHALLENGE_RULESET, PHYSICAL_CHALLENGES
+from wuxia.domain.agents.route_traversal import (
+    effective_route_duration,
+)
+from wuxia.domain.agents.survival_retreat import (
+    ATTRIBUTE_SURVIVAL,
+    retreat_input_snapshot,
+)
 from wuxia.domain.culture.seed_data import CULTURE_PACKS
 from wuxia.domain.events.models import EventType
+from wuxia.domain.momentum.models import MomentumAction, calculate_momentum_cost
 from wuxia.domain.sect.evidence import (
     ConfirmedMentorship,
     ConfirmedSectDiscovery,
@@ -42,25 +61,109 @@ from wuxia.domain.sect.evidence import (
 from wuxia.domain.sect.models import MasteryEvolutionTier, SectEvolutionStage
 from wuxia.domain.story_prioritization import StoryIssueCandidate
 from wuxia.infrastructure.database.expedition_submissions_repository import (
+    get_expedition_submission_by_key,
     list_expedition_submissions,
     record_expedition_submission,
+)
+from wuxia.infrastructure.database.exploration_routes_repository import (
+    list_routes_for_sect_site,
+    record_exploration_route,
 )
 from wuxia.infrastructure.database.historical_sites_repository import (
     get_visible_site_for_sect,
     list_sites_for_sect,
 )
+from wuxia.infrastructure.database.orm.agent_development import AgentAttributeStateORM
 from wuxia.infrastructure.database.orm.agents import AgentORM
 from wuxia.infrastructure.database.orm.culture_packs import CulturePackORM, SectCultureORM
 from wuxia.infrastructure.database.orm.events import EventORM
 from wuxia.infrastructure.database.orm.expedition_submissions import ExpeditionSubmissionORM
+from wuxia.infrastructure.database.orm.exploration_routes import (
+    AgentRouteFamiliarityORM,
+    ExplorationRouteORM,
+)
+from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
+from wuxia.infrastructure.database.orm.physical_challenges import PhysicalChallengeRunORM
 from wuxia.infrastructure.database.orm.realm_history import (
     RegionalLandmarkInfluenceORM,
     TreatyORM,
 )
 from wuxia.infrastructure.database.orm.relationships import RelationshipORM
 from wuxia.infrastructure.database.orm.sects import SectORM
+from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 
 router = APIRouter()
+
+
+class PhysicalChallengeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    performer_agent_id: uuid.UUID
+    challenge_id: str = Field(min_length=1, max_length=80)
+
+
+@router.get("/{sect_id}/physical-challenges")
+async def physical_challenges(
+    sect_id: uuid.UUID,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    response: Response,
+) -> dict[str, object]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    rows = (
+        await session.scalars(
+            select(PhysicalChallengeRunORM)
+            .where(
+                PhysicalChallengeRunORM.sect_id == sect_id,
+                PhysicalChallengeRunORM.player_id == principal.player_id,
+            )
+            .order_by(
+                PhysicalChallengeRunORM.completed_at.desc(), PhysicalChallengeRunORM.id.desc()
+            )
+            .limit(11)
+        )
+    ).all()
+    return {
+        "enabled": settings.physical_challenges_enabled,
+        "challenges": [
+            {
+                "id": item.id,
+                "name": item.name,
+                "base_force": item.base_force,
+                "required_force": item.required_force,
+                "ruleset_version": PHYSICAL_CHALLENGE_RULESET,
+                "momentum_cost": calculate_momentum_cost(MomentumAction.ELITE_TRAINING),
+            }
+            for item in PHYSICAL_CHALLENGES
+        ]
+        if settings.physical_challenges_enabled
+        else [],
+        "recent_results": [row.result for row in rows[:10]],
+        "history_truncated": len(rows) > 10,
+    }
+
+
+@router.post("/{sect_id}/physical-challenges")
+async def physical_challenge_response(
+    sect_id: uuid.UUID,
+    payload: PhysicalChallengeRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    response: Response,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160),
+) -> dict[str, object]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return await complete_physical_challenge(
+        session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        performer_agent_id=payload.performer_agent_id,
+        challenge_id=payload.challenge_id,
+        idempotency_key=idempotency_key,
+    )
 
 
 def _story_issue_thread_read(
@@ -92,6 +195,83 @@ def _require_history_layer_enabled() -> None:
         )
 
 
+def _require_exploration_routes_enabled() -> None:
+    _require_history_layer_enabled()
+    if not settings.exploration_route_traversal_enabled:
+        raise ApiError(
+            code="FEATURE_NOT_FOUND",
+            message="Exploration route traversal is not available.",
+            status=404,
+        )
+
+
+def _require_perception_detection_enabled() -> None:
+    _require_exploration_routes_enabled()
+    if not settings.perception_detection_enabled:
+        raise ApiError(
+            code="FEATURE_NOT_FOUND",
+            message="Perception detection is not available.",
+            status=404,
+        )
+
+
+async def _require_same_sect_route_source(
+    session: DB,
+    *,
+    sect_id: uuid.UUID,
+    site: HistoricalSiteORM,
+) -> None:
+    if site.origin_sect_id is not None and site.origin_sect_id != sect_id:
+        raise ApiError(
+            code="CROSS_SECT_ROUTE_PROVENANCE_UNSUPPORTED",
+            message="Routes are unavailable for sites originating in another sect.",
+            status=409,
+        )
+    source_event_id = await session.scalar(
+        select(WorldEventORM.event_id).where(
+            WorldEventORM.event_id == site.source_event_id,
+            WorldEventORM.sect_id == sect_id,
+        )
+    )
+    if source_event_id is None:
+        raise ApiError(
+            code="CROSS_SECT_ROUTE_PROVENANCE_UNSUPPORTED",
+            message="Routes require a canonical site source in this sect.",
+            status=409,
+        )
+
+
+def _expedition_submission_read(submission: ExpeditionSubmissionORM) -> ExpeditionSubmissionRead:
+    return ExpeditionSubmissionRead(
+        id=submission.id,
+        site_id=submission.site_id,
+        sect_id=submission.sect_id,
+        leader_agent_id=submission.leader_agent_id,
+        member_agent_ids=[uuid.UUID(agent_id) for agent_id in submission.member_agent_ids],
+        recovery_agent_id=submission.recovery_agent_id,
+        strategy=submission.strategy,
+        status=submission.status,
+        resolution_status=submission.resolution_status,
+        submitted_at=submission.submitted_at,
+        outcome=submission.outcome,
+        resolution_event_id=submission.resolution_event_id,
+        discovery_event_ids=[uuid.UUID(value) for value in submission.discovery_event_ids],
+        resolution_blockers=submission.resolution_blockers,
+        resolved_at=submission.resolved_at,
+        route_id=getattr(submission, "route_id", None),
+        route_version=getattr(submission, "route_version", None),
+        detector_agent_id=getattr(submission, "detector_agent_id", None),
+        route_snapshot=getattr(submission, "route_snapshot", None),
+        traversal_status=getattr(submission, "traversal_status", None),
+        traversal_expected_return_at=getattr(submission, "traversal_expected_return_at", None),
+        traversal_completed_at=getattr(submission, "traversal_completed_at", None),
+        traversal_resolved_at=getattr(submission, "traversal_resolved_at", None),
+        traversal_event_id=getattr(submission, "traversal_event_id", None),
+        traversal_result=getattr(submission, "traversal_result", None),
+        traversal_blockers=getattr(submission, "traversal_blockers", []),
+    )
+
+
 class RecallReferenceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -112,7 +292,7 @@ class PublicSectDossierRead(BaseModel):
     historical_title: str | None
     identity_name: str | None
     tradition_stage: str | None
-    accumulated_prestige: float
+    accumulated_prestige: float | None
     dominant_masteries: list[str] = Field(default_factory=list)
     active_traditions: list[str] = Field(default_factory=list)
     active_treaties_count: int = 0
@@ -176,9 +356,30 @@ class HistoricalSiteRead(BaseModel):
     created_at: datetime
 
 
+class ExplorationRouteRead(BaseModel):
+    id: uuid.UUID
+    site_id: uuid.UUID
+    route_version: int
+    base_duration_seconds: int
+    traversable: bool
+    has_detection_fact: bool = False
+    created_at: datetime
+
+
+class ExplorationRouteAuthoringRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    detection_kind: Literal["clue", "hazard"] | None = None
+
+
 class ExpeditionSubmissionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     leader_agent_id: uuid.UUID
     member_agent_ids: list[uuid.UUID] = Field(min_length=1)
+    recovery_agent_id: uuid.UUID | None = None
+    route_id: uuid.UUID | None = None
+    detector_agent_id: uuid.UUID | None = None
     strategy: str = Field(pattern="^(split|grouped)$")
 
 
@@ -188,6 +389,7 @@ class ExpeditionSubmissionRead(BaseModel):
     sect_id: uuid.UUID
     leader_agent_id: uuid.UUID
     member_agent_ids: list[uuid.UUID]
+    recovery_agent_id: uuid.UUID | None = None
     strategy: str
     status: str
     resolution_status: str
@@ -197,6 +399,51 @@ class ExpeditionSubmissionRead(BaseModel):
     discovery_event_ids: list[uuid.UUID] = Field(default_factory=list)
     resolution_blockers: list[str] = Field(default_factory=list)
     resolved_at: datetime | None = None
+    route_id: uuid.UUID | None = None
+    route_version: int | None = None
+    detector_agent_id: uuid.UUID | None = None
+    route_snapshot: dict[str, object] | None = None
+    traversal_status: str | None = None
+    traversal_expected_return_at: datetime | None = None
+    traversal_completed_at: datetime | None = None
+    traversal_resolved_at: datetime | None = None
+    traversal_event_id: uuid.UUID | None = None
+    traversal_result: dict[str, object] | None = None
+    traversal_blockers: list[str] = Field(default_factory=list)
+
+
+class SafeRetreatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    responder_agent_id: uuid.UUID
+
+
+@router.post(
+    "/{sect_id}/expedition-submissions/{submission_id}/exposures/{exposure_id}/safe-retreat"
+)
+async def safe_retreat_response(
+    sect_id: uuid.UUID,
+    submission_id: uuid.UUID,
+    exposure_id: uuid.UUID,
+    payload: SafeRetreatRequest,
+    session: DB,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    response: Response,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=160),
+) -> dict[str, object]:
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    # Accepted exposures drain and exact retries replay even when rollout gates are off.
+    return await respond_safe_retreat(
+        session,
+        player_id=principal.player_id,
+        sect_id=sect_id,
+        submission_id=submission_id,
+        exposure_id=exposure_id,
+        responder_agent_id=payload.responder_agent_id,
+        idempotency_key=idempotency_key,
+    )
 
 
 @router.get("/{sect_id}/historical-sites", response_model=list[HistoricalSiteRead])
@@ -237,41 +484,125 @@ async def get_historical_sites(
     ]
 
 
+@router.get(
+    "/{sect_id}/historical-sites/{site_id}/routes",
+    response_model=list[ExplorationRouteRead],
+)
+async def get_exploration_routes(
+    sect_id: uuid.UUID,
+    site_id: uuid.UUID,
+    session: DB,
+    response: Response,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+) -> list[ExplorationRouteRead]:
+    _require_exploration_routes_enabled()
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    site = await get_visible_site_for_sect(session, sect_id=sect_id, site_id=site_id)
+    if site is None:
+        raise ApiError(code="SITE_NOT_FOUND", message="Historical site was not found.", status=404)
+    await _require_same_sect_route_source(session, sect_id=sect_id, site=site)
+    response.headers["Cache-Control"] = "private, no-store"
+    routes = await list_routes_for_sect_site(session, sect_id=sect_id, site_id=site_id)
+    return [
+        ExplorationRouteRead(
+            id=route.id,
+            site_id=route.site_id,
+            route_version=route.route_version,
+            base_duration_seconds=route.base_duration_seconds,
+            traversable=route.traversable,
+            has_detection_fact=getattr(route, "detection_fact", None) is not None,
+            created_at=route.created_at,
+        )
+        for route in routes
+    ]
+
+
+@router.post(
+    "/{sect_id}/historical-sites/{site_id}/routes",
+    response_model=ExplorationRouteRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_exploration_route(
+    sect_id: uuid.UUID,
+    site_id: uuid.UUID,
+    session: DB,
+    response: Response,
+    principal: CurrentPrincipal,
+    auth_service: AuthSvc,
+    payload: ExplorationRouteAuthoringRequest | None = None,
+) -> ExplorationRouteRead:
+    """Record one owner-authored known approach to an existing eligible site."""
+    _require_exploration_routes_enabled()
+    payload = payload or ExplorationRouteAuthoringRequest()
+    if payload.detection_kind is not None:
+        _require_perception_detection_enabled()
+    await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    site = await get_visible_site_for_sect(session, sect_id=sect_id, site_id=site_id)
+    if site is None:
+        raise ApiError(code="SITE_NOT_FOUND", message="Historical site was not found.", status=404)
+    await _require_same_sect_route_source(session, sect_id=sect_id, site=site)
+    if site.lifecycle_state not in {"declining", "ruined"} or not isinstance(
+        site.resolution_profile, dict
+    ):
+        raise ApiError(
+            code="SITE_NOT_EXPEDITION_READY",
+            message="A route can only be recorded for an expedition-ready site with a profile.",
+            status=409,
+        )
+    detection_fact = None
+    detection_threshold = None
+    if payload.detection_kind is not None:
+        try:
+            detection_fact, detection_threshold = await canonical_site_detection(
+                session, site=site, sect_id=sect_id, kind=payload.detection_kind
+            )
+        except ValueError as exc:
+            raise ApiError(
+                code="DETECTION_RULE_UNAVAILABLE",
+                message="The canonical source has no valid active detection rule.",
+                status=409,
+            ) from exc
+    route = await record_exploration_route(
+        session,
+        sect_id=sect_id,
+        site_id=site_id,
+        author_player_id=principal.player_id,
+        detection_kind=payload.detection_kind,
+        detection_threshold=detection_threshold,
+        detection_fact=detection_fact,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return ExplorationRouteRead(
+        id=route.id,
+        site_id=route.site_id,
+        route_version=route.route_version,
+        base_duration_seconds=route.base_duration_seconds,
+        traversable=route.traversable,
+        has_detection_fact=getattr(route, "detection_fact", None) is not None,
+        created_at=route.created_at,
+    )
+
+
 @router.get("/{sect_id}/expeditions", response_model=list[ExpeditionSubmissionRead])
 async def get_expedition_submissions(
     sect_id: uuid.UUID,
     session: DB,
+    response: Response,
     principal: CurrentPrincipal,
     auth_service: AuthSvc,
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[ExpeditionSubmissionRead]:
     _require_history_layer_enabled()
     await enforce_sect_ownership(service=auth_service, principal=principal, sect_id=sect_id)
+    response.headers["Cache-Control"] = "private, no-store"
     submissions = await list_expedition_submissions(
         session,
         player_id=principal.player_id,
         sect_id=sect_id,
         limit=limit,
     )
-    return [
-        ExpeditionSubmissionRead(
-            id=submission.id,
-            site_id=submission.site_id,
-            sect_id=submission.sect_id,
-            leader_agent_id=submission.leader_agent_id,
-            member_agent_ids=[uuid.UUID(agent_id) for agent_id in submission.member_agent_ids],
-            strategy=submission.strategy,
-            status=submission.status,
-            resolution_status=submission.resolution_status,
-            submitted_at=submission.submitted_at,
-            outcome=submission.outcome,
-            resolution_event_id=submission.resolution_event_id,
-            discovery_event_ids=[uuid.UUID(value) for value in submission.discovery_event_ids],
-            resolution_blockers=submission.resolution_blockers,
-            resolved_at=submission.resolved_at,
-        )
-        for submission in submissions
-    ]
+    return [_expedition_submission_read(submission) for submission in submissions]
 
 
 @router.post(
@@ -335,6 +666,54 @@ async def submit_expedition(
             code="IDEMPOTENCY_KEY_REQUIRED", message="Idempotency-Key cannot be blank.", status=422
         )
 
+    member_ids = payload.member_agent_ids
+    canonical_request = {
+        "sect_id": str(sect_id),
+        "site_id": str(site_id),
+        "leader_agent_id": str(payload.leader_agent_id),
+        "member_agent_ids": sorted(str(agent_id) for agent_id in member_ids),
+        "strategy": payload.strategy,
+    }
+    if payload.recovery_agent_id is not None:
+        canonical_request["recovery_agent_id"] = str(payload.recovery_agent_id)
+    if payload.route_id is not None:
+        canonical_request["route_id"] = str(payload.route_id)
+    if payload.detector_agent_id is not None:
+        canonical_request["detector_agent_id"] = str(payload.detector_agent_id)
+    request_hash = hashlib.sha256(
+        json.dumps(canonical_request, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    existing = await get_expedition_submission_by_key(
+        session, player_id=principal.player_id, idempotency_key=key
+    )
+    if existing is not None:
+        if existing.request_hash != request_hash:
+            raise ApiError(
+                code="IDEMPOTENCY_KEY_REUSED",
+                message="Idempotency-Key was already used for different expedition inputs.",
+                status=409,
+            )
+        _record_engagement_event(
+            session=session,
+            player_id=principal.player_id,
+            sect_id=sect_id,
+            event_type="historical_expedition_submitted",
+            metadata={"submission_id": str(existing.id), "site_id": str(site_id)},
+        )
+        return _expedition_submission_read(existing)
+
+    if payload.route_id is not None:
+        _require_exploration_routes_enabled()
+    if payload.detector_agent_id is not None:
+        _require_perception_detection_enabled()
+        if payload.route_id is None:
+            raise ApiError(
+                code="DETECTOR_REQUIRES_ROUTE",
+                message="A detection actor can only be selected for a route traversal.",
+                status=422,
+            )
+
     site = await get_visible_site_for_sect(session, sect_id=sect_id, site_id=site_id)
     if site is None:
         raise ApiError(code="SITE_NOT_FOUND", message="Historical site was not found.", status=404)
@@ -344,8 +723,9 @@ async def submit_expedition(
             message="This site is not currently expedition-ready.",
             status=409,
         )
+    if payload.route_id is not None:
+        await _require_same_sect_route_source(session, sect_id=sect_id, site=site)
 
-    member_ids = payload.member_agent_ids
     if len(set(member_ids)) != len(member_ids):
         raise ApiError(
             code="DUPLICATE_EXPEDITION_MEMBER",
@@ -356,6 +736,12 @@ async def submit_expedition(
         raise ApiError(
             code="EXPEDITION_LEADER_NOT_IN_ROSTER",
             message="The selected leader must be included in the roster.",
+            status=422,
+        )
+    if payload.recovery_agent_id is not None and payload.recovery_agent_id not in member_ids:
+        raise ApiError(
+            code="EXPEDITION_RECOVERY_AGENT_NOT_IN_ROSTER",
+            message="The selected evidence investigator must be included in the roster.",
             status=422,
         )
     owned_ids = set(
@@ -377,16 +763,148 @@ async def submit_expedition(
             status=403,
         )
 
-    canonical_request = {
-        "sect_id": str(sect_id),
-        "site_id": str(site_id),
-        "leader_agent_id": str(payload.leader_agent_id),
-        "member_agent_ids": sorted(str(agent_id) for agent_id in member_ids),
-        "strategy": payload.strategy,
-    }
-    request_hash = hashlib.sha256(
-        json.dumps(canonical_request, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    route: ExplorationRouteORM | None = None
+    route_snapshot: dict[str, object] | None = None
+    detection_snapshot: dict[str, object] | None = None
+    survival_snapshot: dict[str, object] | None = None
+    traversal_expected_return_at: datetime | None = None
+    if payload.route_id is not None:
+        route = await session.scalar(
+            select(ExplorationRouteORM).where(
+                ExplorationRouteORM.id == payload.route_id,
+                ExplorationRouteORM.sect_id == sect_id,
+                ExplorationRouteORM.site_id == site_id,
+            )
+        )
+        if route is None:
+            raise ApiError(
+                code="EXPLORATION_ROUTE_NOT_FOUND",
+                message="The selected route was not found for this site and sect.",
+                status=404,
+            )
+        if not route.traversable:
+            raise ApiError(
+                code="EXPLORATION_ROUTE_BLOCKED",
+                message="The selected route is not currently traversable.",
+                status=409,
+            )
+        if (
+            route.detection_fact is not None
+            and settings.perception_detection_enabled
+            and payload.detector_agent_id is not None
+        ):
+            _require_perception_detection_enabled()
+            if payload.detector_agent_id not in member_ids:
+                raise ApiError(
+                    code="DETECTOR_NOT_IN_ROSTER",
+                    message="The selected detector must be an expedition member.",
+                    status=422,
+                )
+            try:
+                fact, threshold = await canonical_site_detection(
+                    session, site=site, sect_id=sect_id, kind=route.detection_kind
+                )
+                if (
+                    fact != route.detection_fact
+                    or threshold != route.detection_threshold
+                    or route.detection_fact_id is None
+                ):
+                    raise ValueError("Route rule no longer matches its canonical source.")
+            except ValueError as exc:
+                raise ApiError(
+                    code="DETECTION_RULE_UNAVAILABLE",
+                    message="The route has no current valid canonical detection rule.",
+                    status=409,
+                ) from exc
+            perception_state = await session.scalar(
+                select(AgentAttributeStateORM).where(
+                    AgentAttributeStateORM.agent_id == payload.detector_agent_id,
+                    AgentAttributeStateORM.attribute_key == ATTRIBUTE_PERCEPTION,
+                )
+            )
+            detection_snapshot = {
+                "ruleset_version": PERCEPTION_ROUTE_DETECTION_RULESET_VERSION,
+                "detection_fact_id": str(route.detection_fact_id),
+                "detection_kind": route.detection_kind,
+                "detection_threshold": route.detection_threshold,
+                "perception_state": "recorded" if perception_state is not None else "missing",
+                "perception_value": perception_state.current_value if perception_state else 0,
+                "detection_fact": route.detection_fact,
+            }
+        elif payload.detector_agent_id is not None:
+            raise ApiError(
+                code="ROUTE_DETECTION_FACT_UNAVAILABLE",
+                message="The selected route has no Perception detection fact.",
+                status=409,
+            )
+
+        attribute_rows = (
+            await session.execute(
+                select(AgentAttributeStateORM.agent_id, AgentAttributeStateORM.current_value).where(
+                    AgentAttributeStateORM.agent_id.in_(member_ids),
+                    AgentAttributeStateORM.attribute_key == ATTRIBUTE_EXPLORATION,
+                )
+            )
+        ).all()
+        exploration_values = {agent_id: value for agent_id, value in attribute_rows}
+        familiar_agent_ids = set(
+            (
+                await session.scalars(
+                    select(AgentRouteFamiliarityORM.agent_id).where(
+                        AgentRouteFamiliarityORM.route_id == route.id,
+                        AgentRouteFamiliarityORM.agent_id.in_(member_ids),
+                    )
+                )
+            ).all()
+        )
+        participant_inputs: list[dict[str, object]] = []
+        individual_durations: list[int] = []
+        for agent_id in sorted(member_ids, key=str):
+            exploration_value = exploration_values.get(agent_id)
+            effective_seconds = effective_route_duration(
+                route.base_duration_seconds,
+                exploration_value if exploration_value is not None else 0,
+            )
+            individual_durations.append(effective_seconds)
+            participant_inputs.append(
+                {
+                    "agent_id": str(agent_id),
+                    "exploration_state": "recorded" if exploration_value is not None else "missing",
+                    "exploration_snapshot": exploration_value,
+                    "effective_duration_seconds": effective_seconds,
+                    "familiar_before": agent_id in familiar_agent_ids,
+                }
+            )
+        group_duration = max(individual_durations)
+        scheduled_at = datetime.now(tz=UTC)
+        traversal_expected_return_at = scheduled_at + timedelta(seconds=group_duration)
+        route_snapshot = {
+            "ruleset_version": EXPLORATION_ROUTE_RULESET_VERSION,
+            "route_id": str(route.id),
+            "route_version": route.route_version,
+            "base_duration_seconds": route.base_duration_seconds,
+            "group_policy": "slowest_traverser",
+            "scheduled_duration_seconds": group_duration,
+            "saved_duration_seconds": route.base_duration_seconds - group_duration,
+            "scheduled_at": scheduled_at.isoformat(),
+            "participants": participant_inputs,
+        }
+        if settings.survival_retreat_enabled:
+            survival_rows = (
+                await session.execute(
+                    select(
+                        AgentAttributeStateORM.agent_id, AgentAttributeStateORM.current_value
+                    ).where(
+                        AgentAttributeStateORM.agent_id.in_(member_ids),
+                        AgentAttributeStateORM.attribute_key == ATTRIBUTE_SURVIVAL,
+                    )
+                )
+            ).all()
+            survival_snapshot = retreat_input_snapshot(
+                [str(value) for value in member_ids],
+                {str(agent_id): value for agent_id, value in survival_rows},
+            )
+
     submission = await record_expedition_submission(
         session,
         player_id=principal.player_id,
@@ -394,9 +912,17 @@ async def submit_expedition(
         site_id=site_id,
         leader_agent_id=payload.leader_agent_id,
         member_agent_ids=member_ids,
+        recovery_agent_id=payload.recovery_agent_id,
         strategy=payload.strategy,
         idempotency_key=key,
         request_hash=request_hash,
+        route_id=route.id if route is not None else None,
+        route_version=route.route_version if route is not None else None,
+        route_snapshot=route_snapshot,
+        detector_agent_id=payload.detector_agent_id if detection_snapshot is not None else None,
+        detection_snapshot=detection_snapshot,
+        survival_snapshot=survival_snapshot,
+        traversal_expected_return_at=traversal_expected_return_at,
     )
     if submission.request_hash != request_hash:
         raise ApiError(
@@ -411,24 +937,7 @@ async def submit_expedition(
         event_type="historical_expedition_submitted",
         metadata={"submission_id": str(submission.id), "site_id": str(site_id)},
     )
-    return ExpeditionSubmissionRead(
-        id=submission.id,
-        site_id=submission.site_id,
-        sect_id=submission.sect_id,
-        leader_agent_id=submission.leader_agent_id,
-        member_agent_ids=[uuid.UUID(agent_id) for agent_id in submission.member_agent_ids],
-        strategy=submission.strategy,
-        status=submission.status,
-        resolution_status=submission.resolution_status,
-        submitted_at=submission.submitted_at,
-        outcome=getattr(submission, "outcome", None),
-        resolution_event_id=getattr(submission, "resolution_event_id", None),
-        discovery_event_ids=[
-            uuid.UUID(value) for value in getattr(submission, "discovery_event_ids", [])
-        ],
-        resolution_blockers=getattr(submission, "resolution_blockers", []),
-        resolved_at=getattr(submission, "resolved_at", None),
-    )
+    return _expedition_submission_read(submission)
 
 
 @router.get("/{sect_id}/terms", response_model=SectTermsRead)
@@ -955,9 +1464,7 @@ async def get_public_sect_dossier(
 
     stage_value = identity_summary.get("stage")
     stage = str(stage_value) if isinstance(stage_value, str) and stage_value else None
-    prestige = float(
-        getattr(sect, "momentum_lifetime_total", 0.0) or getattr(sect, "prestige", 45.0) or 45.0
-    )
+    prestige = None
 
     active_treaties_count = len(
         (

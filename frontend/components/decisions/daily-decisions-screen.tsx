@@ -18,10 +18,12 @@ import {
   Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { buttonVariants } from "@/components/ui/button";
+import { PhysicalChallengePanel } from "@/components/decisions/physical-challenge-panel";
 import { AsyncStateNotice } from "@/components/ui/async-state-notice";
 import { ApiClientError } from "@/lib/api-client";
-import { mutationMessage, useAgents, useExecuteSectAction, usePlayer, useSectActionPreview } from "@/lib/hooks";
-import { RESEARCH_FOCUS_OPTIONS, type ResearchFocus, type SectActionPreview, type SectActionResult } from "@/lib/types";
+import { mutationMessage, useAgents, useExecuteSectAction, usePlayer, useSectActionPreview, useSectActionStatus } from "@/lib/hooks";
+import { RESEARCH_FOCUS_OPTIONS, type ResearchFocus, type ResearchTimingEffect, type SectActionPreview, type SectActionResult } from "@/lib/types";
 import { EventSourceLink } from "@/components/events/consequence-timeline";
 import { useOnlineStatus } from "@/lib/use-online-status";
 import {
@@ -36,31 +38,31 @@ const researchFocusEnabled = process.env.NEXT_PUBLIC_RESEARCH_FOCUS_ENABLED === 
 const decisions = [
   {
     id: "sword-hall",
-    title: "Fund Sword Hall",
+    title: "Train a Disciple",
     family: "train_disciple",
     icon: Swords,
-    summary: "Strengthens martial training and sword-focused forms.",
+    summary: "Submit a disciple-training action and review its server-recorded result.",
   },
   {
     id: "beast-pavilion",
-    title: "Fund Beast Pavilion",
+    title: "Send an Expedition",
     family: "expedition",
     icon: Compass,
-    summary: "Sends the sect's attention toward wild expeditions and beast taming.",
+    summary: "Submit an expedition action; its outcome is recorded separately.",
   },
   {
     id: "split-expedition",
     title: "Split Expedition Teams",
     family: "split_expedition",
     icon: Search,
-    summary: "Break the sect into small scouting pairs to widen map coverage and uncover multiple opportunities at once.",
+    summary: "Submit the split-expedition action and follow its recorded outcome.",
   },
   {
     id: "grouped-expedition",
     title: "Grouped Cohort",
     family: "grouped_expedition",
     icon: Users,
-    summary: "Keep the sect together for a focused assault, better survival, and stronger kinship under pressure.",
+    summary: "Submit the grouped-expedition action and follow its recorded outcome.",
   },
   {
     id: "prestige-contest",
@@ -82,23 +84,23 @@ type Decision = (typeof decisions)[number];
 
 function MomentumHeader({ current }: { current: number }) {
   return (
-    <section className="rounded-xl border border-[rgba(118,170,152,0.3)] bg-[var(--surface)] p-5 sm:p-6 shadow-sm">
-      <div className="flex items-end justify-between gap-4">
+    <section aria-label="Momentum budget" className="rounded-xl border border-[rgba(118,170,152,0.3)] bg-[var(--surface)] p-3 sm:p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
             Momentum Available
           </p>
-          <p className="mt-1 font-mono text-3xl font-bold text-[var(--text-primary)]">
+          <p className="font-mono text-xl font-bold text-[var(--text-primary)]">
             {Math.round(current)}
             <span className="text-sm font-normal text-[var(--text-muted)]">%</span>
           </p>
         </div>
         <span className="rounded-full border border-[rgba(118,170,152,0.4)] bg-[rgba(118,170,152,0.1)] px-3 py-1 text-xs font-semibold text-[var(--jade)]">
-          Daily Energy Budget
+          Sect budget
         </span>
       </div>
       <div
-        className="mt-4 meter-track h-2"
+        className="mt-2 meter-track h-1.5"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
@@ -110,9 +112,6 @@ function MomentumHeader({ current }: { current: number }) {
           style={{ width: `${Math.max(0, Math.min(100, current))}%` }}
         />
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-        Choose which traditions and endeavors receive the sect&apos;s attention today.
-      </p>
     </section>
   );
 }
@@ -152,6 +151,39 @@ function DecisionCard({
         </div>
       </div>
     </button>
+  );
+}
+
+function formatResearchDuration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remaining = seconds % 60;
+  return [
+    hours ? `${hours}h` : "",
+    minutes ? `${minutes}m` : "",
+    remaining || seconds === 0 ? `${remaining}s` : "",
+  ].filter(Boolean).join(" ");
+}
+
+function ResearchTimingFeedback({ effect, completed }: { effect: ResearchTimingEffect; completed: boolean }) {
+  return (
+    <div className="space-y-1 text-xs text-[var(--text-secondary)]">
+      <p className="font-semibold">{completed ? "Research completed" : "Research scheduled"}</p>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+        <dt>Base duration</dt><dd>{formatResearchDuration(effect.base_duration_seconds)}</dd>
+        <dt>Researcher Wisdom</dt><dd>{effect.wisdom_snapshot ?? (effect.wisdom_state === "missing" ? "Not recorded" : "Unassigned")}</dd>
+        <dt>Wisdom benefit</dt><dd>{effect.reduction_basis_points / 100}% nominal</dd>
+        <dt>Time saved</dt><dd>{formatResearchDuration(effect.saved_duration_seconds)}</dd>
+        <dt>Effective duration</dt><dd>{formatResearchDuration(effect.effective_duration_seconds)}</dd>
+      </dl>
+      {!effect.effect_enabled && <p>Wisdom timing effect is disabled for this schedule.</p>}
+      {!completed && <p>The persisted return time is completion eligibility. The worker must still commit the outcome.</p>}
+      {completed && !effect.effect_enabled && <p>The Wisdom timing effect was disabled when this schedule was committed; baseline duration was used.</p>}
+      {completed && effect.effect_enabled && effect.wisdom_state === "recorded" && effect.effect_applied && <p>This duration used the recorded pre-award Wisdom snapshot.</p>}
+      {completed && effect.effect_enabled && effect.wisdom_state === "recorded" && !effect.effect_applied && <p>Wisdom was recorded, but whole-second rounding did not shorten this schedule.</p>}
+      {completed && effect.effect_enabled && effect.wisdom_state === "missing" && <p>No Wisdom value was recorded when scheduled; baseline duration was used.</p>}
+      {completed && effect.effect_enabled && effect.wisdom_state === "unassigned" && <p>No researcher was assigned; baseline duration was used.</p>}
+    </div>
   );
 }
 
@@ -231,9 +263,31 @@ function DecisionSheet({
   onRetry: () => void;
   onPreviewRetry: () => void;
 }) {
-  const isCompleted = result?.status === "resolved" || Boolean(result?.completed_at);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, []);
+  const actionStatus = useSectActionStatus(result?.action_id ?? undefined);
+  const latestStatus = actionStatus.data;
+  const currentResult = result && latestStatus
+    ? {
+        ...result,
+        status: latestStatus.status,
+        completed_at: latestStatus.completed_at,
+        event_id: latestStatus.event_id ?? result.event_id,
+        expected_return_at: latestStatus.expected_return_at,
+        research_timing_effect: latestStatus.research_timing_effect ?? result.research_timing_effect,
+      }
+    : result;
+  const currentlyCompleted = currentResult?.status === "resolved" || Boolean(currentResult?.completed_at);
   const returnInfo = result
-    ? isCompleted ? null : formatReturnTiming(result.expected_return_at ?? undefined)
+    ? currentlyCompleted ? null : formatReturnTiming(currentResult?.expected_return_at ?? result.expected_return_at ?? undefined)
     : formatReturnTiming(preview?.estimated_return_at || undefined);
   const previewExpired = !result && returnInfo?.overdue === true;
   const displayedCost = result?.cost ?? preview?.cost;
@@ -241,11 +295,14 @@ function DecisionSheet({
   const displayedMomentumAfter = result?.momentum_after ?? preview?.momentum_after;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-5 backdrop-blur-sm">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="decision-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 text-[var(--text-primary)] backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+    >
+    <div className="flex h-full items-end justify-center sm:items-center sm:p-5">
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="decision-title"
         className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-[var(--border-subtle)] bg-[var(--surface)] p-6 sm:rounded-2xl sm:p-7 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
@@ -301,7 +358,7 @@ function DecisionSheet({
           {returnInfo && (
             <div className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3.5">
               <p className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                {result ? "Expected Return" : "Estimated Return if committed"}
+                {currentResult ? currentResult.research_timing_effect ? "Completion eligible at" : "Expected Return" : "Estimated Return if committed"}
               </p>
               <time
                 dateTime={returnInfo.timestamp}
@@ -310,7 +367,7 @@ function DecisionSheet({
                 {returnInfo.label}
               </time>
               {returnInfo.overdue ? (
-                result ? (
+                currentResult ? (
                   <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
                     Expected return time has passed; the outcome is still pending.
                   </p>
@@ -463,7 +520,7 @@ function DecisionSheet({
           >
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
-                {result.status === "resolved" ? "Decision resolved." : "Decision recorded."}
+                {currentResult?.status === "resolved" ? "Decision resolved." : "Decision recorded."}
               </p>
               {returnInfo?.countdown && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-2.5 py-0.5 font-mono text-[10px] text-[var(--gold)]">
@@ -473,15 +530,17 @@ function DecisionSheet({
               )}
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-              {result.what_changed || result.consequence || (result.status === "resolved" ? "The recorded outcome is available." : "Work is pending. No completed outcome is recorded yet.")}
+              {currentResult?.what_changed || currentResult?.consequence || (currentlyCompleted ? "The recorded outcome is available." : "Work is pending. No completed outcome is recorded yet.")}
             </p>
             <p className="text-[11px] text-[var(--text-muted)] font-mono">
               Attention {Math.round(result.momentum_before)}% → {Math.round(result.momentum_after)}%.{" "}
-              {isCompleted ? "The recorded outcome is available." : "Return to see what changed."}
+              {currentlyCompleted ? "The recorded outcome is available." : "Return to see what changed."}
             </p>
-            {result.relationship_consequence && <p className="text-xs text-[var(--text-secondary)]">{result.relationship_consequence}</p>}
-            {result.status === "resolved" || result.completed_at ? <EventSourceLink eventId={result.event_id}>View recorded consequence</EventSourceLink> : <p className="text-xs text-[var(--text-muted)]">Outcome event pending.</p>}
-            {result.relationship_event_id && <div><EventSourceLink eventId={result.relationship_event_id}>Why the relationship changed</EventSourceLink></div>}
+            {currentResult?.relationship_consequence && <p className="text-xs text-[var(--text-secondary)]">{currentResult.relationship_consequence}</p>}
+            {currentResult?.research_timing_effect && <ResearchTimingFeedback effect={currentResult.research_timing_effect} completed={currentlyCompleted} />}
+            {currentResult?.completed_at && <p className="text-xs text-[var(--text-muted)]">Worker completed at <time dateTime={currentResult.completed_at}>{new Date(currentResult.completed_at).toLocaleString()}</time>.</p>}
+            {currentlyCompleted ? <EventSourceLink eventId={currentResult?.event_id}>View recorded consequence</EventSourceLink> : <p className="text-xs text-[var(--text-muted)]">Outcome event pending.</p>}
+            {currentResult?.relationship_event_id && <div><EventSourceLink eventId={currentResult.relationship_event_id}>Why the relationship changed</EventSourceLink></div>}
           </div>
         )}
 
@@ -503,7 +562,7 @@ function DecisionSheet({
                 (!researchAttemptUncertain &&
                   (!previewReady || previewExpired || !preview?.can_execute))
               }
-              className="h-11 flex-1 rounded-md bg-[var(--jade-deep)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--jade)] active:scale-95 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+              className={buttonVariants({ size: "sm", className: "flex-1" })}
             >
               {pending
                 ? "Recording..."
@@ -525,6 +584,7 @@ function DecisionSheet({
         </div>
       </section>
     </div>
+    </dialog>
   );
 }
 
@@ -700,57 +760,40 @@ export function DailyDecisionsScreen() {
     <AppShell headerTitle="Daily Decisions" headerSubtitle="Direct the Sect's Attention">
       <Link
         href={"/" as never}
-        className="mb-6 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        className="mb-3 inline-flex min-h-11 items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       >
         <ChevronLeft className="h-4 w-4" /> Back to Today
       </Link>
       {process.env.NEXT_PUBLIC_ALPHA_HISTORY_LAYER_ENABLED === "true" && (
         <Link
           href={"/historical-sites" as never}
-          className="mb-6 ml-5 inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          className="mb-3 ml-5 inline-flex min-h-11 items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <ArrowRight className="h-4 w-4" /> Historical Sites
         </Link>
       )}
 
-      <header className="mb-8">
+      <header className="mb-4">
         <p className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">Sect Attention</p>
         <h1 className="mt-1 font-serif text-2xl font-bold sm:text-3xl">Daily Decisions</h1>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm">
-          Every decision gives one part of the sect more attention. Review the tradeoffs and spend your Momentum thoughtfully.
+          Choose an action, review its server preview, then confirm.
         </p>
       </header>
 
       <MomentumHeader current={currentMomentum} />
-
-      <section className="ink-surface mt-6 rounded-xl border border-[rgba(217,160,91,0.3)] bg-[linear-gradient(135deg,rgba(28,24,18,0.95),rgba(20,24,26,0.95))] p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[rgba(217,160,91,0.15)] text-[var(--gold)]">
-            <Compass className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="font-serif text-sm font-bold text-[var(--text-primary)]">
-              Provincial Pressures &amp; Realm Discovery
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Dispatches from rival sects, ancient discoveries, and landmark contests are unfolding across the realm.
-            </p>
-          </div>
-        </div>
-        <Link
-          href={"/diplomacy" as never}
-          className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] px-3 py-1.5 text-xs font-semibold text-[var(--gold)] hover:bg-[rgba(217,160,91,0.25)] transition-all shrink-0"
-        >
-          <span>View Realm Feed</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
-      </section>
-
-      <section className="mt-6 grid gap-4 md:grid-cols-2">
+      <section aria-label="Available decisions" className="mt-4 grid gap-4 md:grid-cols-2">
         {decisions.map((decision) => (
           <DecisionCard decision={decision} onSelect={openDecision} key={decision.id} />
         ))}
       </section>
+      {player.data && sect && (
+        <PhysicalChallengePanel key={`${player.data.id}:${sect.id}`} playerId={player.data.id}
+          sectId={sect.id} agents={agentsQuery.data ?? []} />
+      )}
+      <Link href={"/diplomacy" as never} className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm text-[var(--jade)] hover:underline">
+        <Compass className="h-4 w-4" aria-hidden="true" /> View Realm Feed
+      </Link>
 
       {selected && (
         <DecisionSheet

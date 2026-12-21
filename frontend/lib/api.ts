@@ -24,7 +24,11 @@ import {
   AgentDevelopmentSchema,
   EventSchema,
   HistoricalExpeditionSchema,
+  HistoricalRouteSchema,
   HistoricalSiteSchema,
+  SafeRetreatResultSchema,
+  PhysicalChallengesSchema,
+  PhysicalChallengeResultSchema,
   PlayerSchema,
   SectActionLifecycleSchema,
   SectActionPreviewSchema,
@@ -42,7 +46,9 @@ import type {
   EventConsequences,
   HistoricalEpochSummary,
   HistoricalExpedition,
+  HistoricalRoute,
   HistoricalSite,
+  SafeRetreatResult,
   OperationalDashboard,
   Notification,
   NotificationSummary,
@@ -65,6 +71,26 @@ import type {
 } from "./types";
 
 const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
+export async function getPhysicalChallenges(sectId: string) {
+  if (demoMode || !navigator.onLine) throw new Error("Physical challenges are online-only.");
+  const response = await fetch(`/api/backend/api/v1/sects/${encodeURIComponent(sectId)}/physical-challenges`, {
+    credentials: "include", cache: "no-store",
+  });
+  if (!response.ok) throw await toApiClientError(response);
+  return parseApiPayload(PhysicalChallengesSchema, await response.json(), "Physical challenges");
+}
+
+export async function completePhysicalChallenge(input: {
+  sectId: string; performerAgentId: string; challengeId: string; idempotencyKey: string;
+}) {
+  if (demoMode || !navigator.onLine) throw new Error("Physical challenges are online-only.");
+  return requestMutationValidated({
+    path: `/api/v1/sects/${encodeURIComponent(input.sectId)}/physical-challenges`,
+    body: { performer_agent_id: input.performerAgentId, challenge_id: input.challengeId },
+    idempotencyKey: input.idempotencyKey,
+  }, PhysicalChallengeResultSchema, "Physical challenge result");
+}
 
 async function request<T>(path: string): Promise<T> {
   if (demoMode) throw new Error("API_NOT_CONFIGURED");
@@ -175,7 +201,7 @@ export async function getAgentMemories(
   const offset = query.offset ?? 0;
   return request<AgentMemory[]>(`/api/v1/agents/${agentId}/memories?limit=${limit}&offset=${offset}`);
 }
-export async function getAgentDevelopment(agentId: string): Promise<AgentDevelopment> {
+export async function getAgentDevelopment(agentId: string, signal?: AbortSignal): Promise<AgentDevelopment> {
   if (demoMode) {
     return {
       wisdom: {
@@ -187,11 +213,13 @@ export async function getAgentDevelopment(agentId: string): Promise<AgentDevelop
       },
     };
   }
-  return requestValidated(
-    `/api/v1/agents/${encodeURIComponent(agentId)}/development`,
-    AgentDevelopmentSchema,
-    "Character development",
-  );
+  const response = await fetch(`/api/backend/api/v1/agents/${encodeURIComponent(agentId)}/development`, {
+    credentials: "include",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) throw await toApiClientError(response);
+  return parseApiPayload(AgentDevelopmentSchema, await response.json(), "Character development");
 }
 export async function getEvents(sectId?: string): Promise<Event[]> {
   const schema = z.array(EventSchema);
@@ -389,6 +417,18 @@ export async function getActiveSectActions(sectId?: string): Promise<SectActionL
   return requestValidated(`/api/v1/sect-actions/active?sect_id=${sectId}`, schema, "Active sect actions");
 }
 
+export async function getSectActionStatus(actionId: string): Promise<SectActionLifecycle> {
+  const schema = SectActionLifecycleSchema;
+  if (demoMode) {
+    return parseDemo({
+      id: actionId, sect_id: "demo-sect", action: "research", status: "committed",
+      timing_era: "early_sect", submitted_at: new Date().toISOString(),
+      expected_return_at: new Date().toISOString(), completed_at: null,
+    }, schema, "Sect action status");
+  }
+  return requestValidated(`/api/v1/sect-actions/${encodeURIComponent(actionId)}`, schema, "Sect action status");
+}
+
 export async function getHistoricalSites(sectId: string): Promise<HistoricalSite[]> {
   const schema = z.array(HistoricalSiteSchema);
   if (demoMode) return parseDemo([], schema, "Historical sites");
@@ -398,7 +438,39 @@ export async function getHistoricalSites(sectId: string): Promise<HistoricalSite
 export async function getHistoricalExpeditions(sectId: string): Promise<HistoricalExpedition[]> {
   const schema = z.array(HistoricalExpeditionSchema);
   if (demoMode) return parseDemo([], schema, "Historical expeditions");
-  return requestValidated(`/api/v1/sects/${sectId}/expeditions`, schema, "Historical expeditions");
+  const cacheOwner = getCacheOwner();
+  const response = await fetch(`/api/backend/api/v1/sects/${sectId}/expeditions`, {
+    credentials: "include",
+    cache: "no-store",
+    headers: cacheOwner ? { "x-wuxia-cache-owner": cacheOwner } : undefined,
+  });
+  if (!response.ok) throw await toApiClientError(response);
+  return parseApiPayload(schema, await response.json(), "Historical expeditions");
+}
+
+export async function getExplorationRoutes(sectId: string, siteId: string): Promise<HistoricalRoute[]> {
+  if (demoMode) throw new Error("Exploration routes are unavailable in demo mode.");
+  const cacheOwner = getCacheOwner();
+  const response = await fetch(`/api/backend/api/v1/sects/${sectId}/historical-sites/${siteId}/routes`, {
+    credentials: "include",
+    cache: "no-store",
+    headers: cacheOwner ? { "x-wuxia-cache-owner": cacheOwner } : undefined,
+  });
+  if (!response.ok) throw await toApiClientError(response);
+  return parseApiPayload(z.array(HistoricalRouteSchema), await response.json(), "Exploration routes");
+}
+
+export async function recordExplorationRoute(
+  sectId: string,
+  siteId: string,
+  detectionKind?: "clue" | "hazard",
+): Promise<HistoricalRoute> {
+  if (demoMode) throw new Error("Exploration routes are unavailable in demo mode.");
+  return requestMutationValidated({
+    path: `/api/v1/sects/${sectId}/historical-sites/${siteId}/routes`,
+    body: detectionKind ? { detection_kind: detectionKind } : {},
+    idempotencyKey: crypto.randomUUID(),
+  }, HistoricalRouteSchema, "Exploration route");
 }
 
 export async function submitHistoricalExpedition({
@@ -406,20 +478,33 @@ export async function submitHistoricalExpedition({
   siteId,
   leaderAgentId,
   memberAgentIds,
+  recoveryAgentId,
+  detectorAgentId,
   strategy,
+  routeId,
   idempotencyKey,
 }: {
   sectId: string;
   siteId: string;
   leaderAgentId: string;
   memberAgentIds: string[];
+  recoveryAgentId?: string;
+  detectorAgentId?: string;
   strategy: "split" | "grouped";
+  routeId?: string;
   idempotencyKey: string;
 }): Promise<HistoricalExpedition> {
   if (demoMode) throw new Error("Historical expeditions are unavailable in demo mode.");
   return requestMutationValidated({
     path: `/api/v1/sects/${sectId}/historical-sites/${siteId}/expeditions`,
-    body: { leader_agent_id: leaderAgentId, member_agent_ids: memberAgentIds, strategy },
+    body: {
+      leader_agent_id: leaderAgentId,
+      member_agent_ids: memberAgentIds,
+      ...(recoveryAgentId ? { recovery_agent_id: recoveryAgentId } : {}),
+      ...(detectorAgentId ? { detector_agent_id: detectorAgentId } : {}),
+      ...(routeId ? { route_id: routeId } : {}),
+      strategy,
+    },
     idempotencyKey,
   }, HistoricalExpeditionSchema, "Historical expedition");
 }
@@ -428,6 +513,18 @@ export async function recordHistoricalExpeditionResultViewed(sectId: string, sub
   await requestMutation<void>({
     path: `/api/v1/sects/${sectId}/expeditions/${submissionId}/viewed`,
   });
+}
+
+export async function submitSafeRetreat(input: {
+  sectId: string; submissionId: string; exposureId: string;
+  responderAgentId: string; idempotencyKey: string;
+}): Promise<SafeRetreatResult> {
+  if (demoMode || !navigator.onLine) throw new Error("Safe retreat is online-only.");
+  return requestMutationValidated({
+    path: `/api/v1/sects/${input.sectId}/expedition-submissions/${input.submissionId}/exposures/${input.exposureId}/safe-retreat`,
+    body: { responder_agent_id: input.responderAgentId },
+    idempotencyKey: input.idempotencyKey,
+  }, SafeRetreatResultSchema, "Safe retreat");
 }
 
 export async function previewSectAction({ sectId, action }: { sectId: string; action: string }): Promise<SectActionPreview> {

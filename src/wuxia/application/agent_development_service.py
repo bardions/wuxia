@@ -8,8 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wuxia.domain.agents.character_development import (
+    ATTRIBUTE_DISCOVERY,
     ATTRIBUTE_WISDOM,
+    DISCOVERY_EXPEDITION_RULESET_VERSION,
+    DISCOVERY_RULESET_VERSION,
     WISDOM_RULESET_VERSION,
+    discovery_gain_for,
     wisdom_gain_for,
 )
 from wuxia.domain.agents.research_focus import parse_research_focus
@@ -67,8 +71,7 @@ async def record_assigned_research_wisdom(
     if (
         event.sect_id != action.sect_id
         or event.event_type is not EventType.DISCOVERY
-        or _as_utc_instant(event.occurred_at)
-        != _as_utc_instant(action.expected_return_at)
+        or _as_utc_instant(event.occurred_at) != _as_utc_instant(action.expected_return_at)
         or context.get("system") != "sect_action_lifecycle"
         or context.get("action") != "research"
         or context.get("resolution_mode") != "scheduled"
@@ -157,3 +160,127 @@ async def record_assigned_research_wisdom(
     )
     await session.flush()
     return True
+
+
+async def record_expedition_discovery_growth(
+    session: AsyncSession,
+    source_event_id: uuid.UUID,
+) -> int:
+    event = await session.get(EventORM, source_event_id)
+    if event is None:
+        raise ValueError("Artifact recovery event is missing.")
+    context = event.context if isinstance(event.context, dict) else {}
+    artifacts = context.get("artifact_ids")
+    raw_contributors = context.get("recovery_contributor_agent_ids")
+    recovery_agent = context.get("recovery_agent_id")
+    recovery_investigation = context.get("recovery_investigation")
+    discovery_input_value = context.get("discovery_input_value")
+    if (
+        event.event_type is not EventType.DISCOVERY
+        or context.get("source") != "expedition_artifact_recovery"
+        or context.get("outcome") != "successful_artifact_recovery"
+        or not isinstance(artifacts, list)
+        or not artifacts
+        or not isinstance(raw_contributors, list)
+        or len(raw_contributors) != 1
+        or not isinstance(recovery_agent, str)
+        or not isinstance(recovery_investigation, dict)
+        or recovery_investigation.get("agent_id") != recovery_agent
+        or recovery_investigation.get("status") != "completed"
+        or recovery_investigation.get("evidence_artifact_ids") != artifacts
+        or context.get("discovery_ruleset_version") != DISCOVERY_EXPEDITION_RULESET_VERSION
+        or isinstance(discovery_input_value, bool)
+        or not isinstance(discovery_input_value, int)
+        or not 0 <= discovery_input_value <= 100
+    ):
+        raise ValueError("Artifact recovery event lacks qualifying Discovery evidence.")
+
+    try:
+        artifact_ids = [uuid.UUID(str(value)) for value in artifacts]
+        contributor_ids = [uuid.UUID(str(value)) for value in raw_contributors]
+        recovery_agent_id = uuid.UUID(recovery_agent)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Artifact recovery event contains invalid source identities.") from exc
+    if len(set(artifact_ids)) != len(artifact_ids) or len(set(contributor_ids)) != len(
+        contributor_ids
+    ):
+        raise ValueError("Artifact recovery event contains duplicate source identities.")
+    if contributor_ids != [recovery_agent_id]:
+        raise ValueError(
+            "Artifact recovery contributor does not match the designated investigator."
+        )
+
+    recorded = 0
+    for agent_id in contributor_ids:
+        actor = await session.scalar(
+            select(AgentORM)
+            .where(AgentORM.id == agent_id, AgentORM.sect_id == event.sect_id)
+            .with_for_update()
+        )
+        if actor is None:
+            raise ValueError("Artifact recovery contributor is not in the source event's sect.")
+        participant = await session.scalar(
+            select(EventParticipantORM).where(
+                EventParticipantORM.event_id == source_event_id,
+                EventParticipantORM.agent_id == agent_id,
+                EventParticipantORM.role == EventParticipantRole.INITIATOR,
+            )
+        )
+        if participant is None:
+            raise ValueError("Artifact recovery contributor is absent from the source event.")
+
+        existing = await session.scalar(
+            select(AgentAttributeGrowthORM).where(
+                AgentAttributeGrowthORM.agent_id == agent_id,
+                AgentAttributeGrowthORM.attribute_key == ATTRIBUTE_DISCOVERY,
+                AgentAttributeGrowthORM.source_event_id == source_event_id,
+            )
+        )
+        if existing is not None:
+            if existing.source_action_id is not None:
+                raise ValueError("Discovery event already has conflicting growth provenance.")
+            continue
+
+        state = await session.scalar(
+            select(AgentAttributeStateORM)
+            .where(
+                AgentAttributeStateORM.agent_id == agent_id,
+                AgentAttributeStateORM.attribute_key == ATTRIBUTE_DISCOVERY,
+            )
+            .with_for_update()
+        )
+        previous_value = state.current_value if state is not None else 0
+        gained_value = discovery_gain_for(previous_value)
+        if gained_value == 0:
+            continue
+        if previous_value != discovery_input_value:
+            raise ValueError("Discovery input changed before the recovery award was recorded.")
+
+        new_value = previous_value + gained_value
+        if state is None:
+            session.add(
+                AgentAttributeStateORM(
+                    agent_id=agent_id,
+                    attribute_key=ATTRIBUTE_DISCOVERY,
+                    current_value=new_value,
+                )
+            )
+        else:
+            state.current_value = new_value
+        session.add(
+            AgentAttributeGrowthORM(
+                agent_id=agent_id,
+                attribute_key=ATTRIBUTE_DISCOVERY,
+                source_event_id=source_event_id,
+                source_action_id=None,
+                previous_value=previous_value,
+                gained_value=gained_value,
+                new_value=new_value,
+                ruleset_version=DISCOVERY_RULESET_VERSION,
+                source_occurred_at=_as_utc_instant(event.occurred_at),
+            )
+        )
+        recorded += 1
+
+    await session.flush()
+    return recorded

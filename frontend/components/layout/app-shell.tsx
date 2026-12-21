@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   EyeOff,
   Lock,
   Mountain,
+  Menu,
   ScrollText,
   Settings,
   ShieldAlert,
@@ -42,7 +43,7 @@ export function AppShell({
   action,
 }: AppShellProps) {
   const pathname = usePathname();
-  const { sect, events, relationships, unreadCount } = useAppShellData();
+  const { sect, events, relationships, unreadCount, operatorEligible } = useAppShellData();
   const {
     milestoneState,
     momentumPercentage,
@@ -60,6 +61,17 @@ export function AppShell({
   const coreNavItems = getCoreNavigationItems(milestoneState, unreadCount);
   const realmNavItems = getRealmNavigationItems();
   const mobileBottomNavItems = getMobileNavigationItems(milestoneState);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  const mobileSecondaryItems = [
+    ...coreNavItems,
+    ...(milestoneState.hasAnnalsUnlocked ? realmNavItems.filter((item) => item.href === "/archive") : []),
+    ...(showRealmSection && isRealmUnlocked ? realmNavItems.filter((item) => item.href === "/diplomacy") : []),
+    { href: "/settings", label: "Settings", icon: Settings },
+    ...(operatorEligible ? [{ href: "/operations", label: "Operations Gate", icon: ShieldAlert }] : []),
+  ].filter((item, index, items) =>
+    !mobileBottomNavItems.some((primary) => primary.href === item.href) &&
+    items.findIndex((candidate) => candidate.href === item.href) === index);
+  const moreActive = mobileSecondaryItems.some((item) => isAppShellRouteActive(pathname, item.href));
 
   const visibleContent = currentLockedRule ? (
     <section className="mx-auto max-w-xl border-l-2 border-[var(--border-subtle)] py-8 pl-5 sm:pl-7 space-y-5">
@@ -301,10 +313,10 @@ export function AppShell({
             <Settings className="h-4 w-4" />
             <span>Settings</span>
           </Link>
-          {milestoneState.isFoundingComplete && (
+          {operatorEligible && (
             <Link
               href={"/operations" as never}
-              className={`flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
+              className={`flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors ${
                 pathname === "/operations"
                   ? "bg-[rgba(118,170,152,0.15)] text-[var(--jade)]"
                   : "text-[var(--text-muted)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]"
@@ -346,11 +358,11 @@ export function AppShell({
             {milestoneState.isFoundingComplete ? (
               <Link
                 href={"/decisions" as never}
-                className="flex items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)]"
+                className="hidden min-h-11 items-center gap-2 rounded-full border border-[rgba(118,170,152,0.3)] bg-[rgba(118,170,152,0.08)] px-3 py-1.5 text-xs text-[var(--jade)] transition-colors hover:border-[var(--jade)] hover:bg-[rgba(118,170,152,0.15)] sm:flex"
                 title="Daily Sect Momentum"
               >
                 <span className="font-mono font-medium">{momentumPercentage}%</span>
-                <span className="hidden sm:inline text-[10px] uppercase tracking-wider opacity-80">
+                <span className="hidden sm:inline text-[10px] uppercase tracking-wider">
                   Momentum
                 </span>
               </Link>
@@ -384,7 +396,7 @@ export function AppShell({
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 px-4 py-6 pb-28 sm:px-6 sm:py-8 lg:px-8 lg:pb-12">
+        <main className="flex-1 px-4 py-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-8 sm:pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:px-8 lg:pb-12">
           <div className="mx-auto max-w-5xl">{visibleContent}</div>
         </main>
       </div>
@@ -392,7 +404,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation Bar (below lg) */}
       <nav
         aria-label="Mobile Navigation"
-        className="fixed inset-x-0 bottom-0 z-40 flex h-16 items-center justify-around border-t border-[var(--border-subtle)] bg-[rgba(20,26,28,0.96)] px-2 backdrop-blur-lg lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom,0px))] items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--surface)] px-2 lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         {mobileBottomNavItems.map((item) => {
@@ -403,7 +415,7 @@ export function AppShell({
               key={item.href}
               href={item.href as never}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 px-1.5 py-1 text-[10px] font-medium transition-colors active:scale-95 ${
+              className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-1 px-1.5 py-1 text-[10px] font-medium transition-colors active:scale-95 ${
                 active
                   ? "text-[var(--jade)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -419,6 +431,40 @@ export function AppShell({
             </Link>
           );
         })}
+        <details
+          ref={moreRef}
+          className="group min-w-11 flex-1"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && moreRef.current?.open) {
+              event.preventDefault();
+              moreRef.current.open = false;
+              moreRef.current.querySelector<HTMLElement>("summary")?.focus();
+            }
+          }}
+        >
+          <summary
+            aria-current={moreActive ? "page" : undefined}
+            className={`flex min-h-11 cursor-pointer list-none flex-col items-center justify-center gap-1 text-[10px] font-medium [&::-webkit-details-marker]:hidden ${moreActive ? "text-[var(--jade)]" : "text-[var(--text-muted)]"}`}
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+            <span>More</span>
+          </summary>
+          <div className="absolute inset-x-2 bottom-full mb-2 max-h-[60dvh] overflow-y-auto rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] p-2 shadow-lg">
+            <p className="px-3 py-2 text-xs font-semibold text-[var(--text-secondary)]">More destinations</p>
+            {mobileSecondaryItems.map((item) => {
+              const Icon = item.icon;
+              const active = isAppShellRouteActive(pathname, item.href);
+              return (
+                <Link key={item.href} href={item.href as never} aria-current={active ? "page" : undefined}
+                  onClick={() => { if (moreRef.current) moreRef.current.open = false; }}
+                  className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm ${active ? "bg-[var(--surface-selected)] text-[var(--jade)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-selected)]"}`}>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </details>
       </nav>
     </div>
   );

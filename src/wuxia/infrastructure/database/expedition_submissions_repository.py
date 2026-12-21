@@ -34,6 +34,17 @@ async def list_expedition_submissions(
     )
 
 
+async def get_expedition_submission_by_key(
+    session: AsyncSession, *, player_id: uuid.UUID, idempotency_key: str
+) -> ExpeditionSubmissionORM | None:
+    return await session.scalar(
+        select(ExpeditionSubmissionORM).where(
+            ExpeditionSubmissionORM.player_id == player_id,
+            ExpeditionSubmissionORM.idempotency_key == idempotency_key,
+        )
+    )
+
+
 async def record_expedition_submission(
     session: AsyncSession,
     *,
@@ -45,6 +56,14 @@ async def record_expedition_submission(
     strategy: str,
     idempotency_key: str,
     request_hash: str,
+    recovery_agent_id: uuid.UUID | None = None,
+    route_id: uuid.UUID | None = None,
+    route_version: int | None = None,
+    route_snapshot: dict[str, object] | None = None,
+    detector_agent_id: uuid.UUID | None = None,
+    detection_snapshot: dict[str, object] | None = None,
+    survival_snapshot: dict[str, object] | None = None,
+    traversal_expected_return_at: datetime | None = None,
 ) -> ExpeditionSubmissionORM:
     await session.execute(
         insert(ExpeditionSubmissionORM)
@@ -54,6 +73,15 @@ async def record_expedition_submission(
             sect_id=sect_id,
             site_id=site_id,
             leader_agent_id=leader_agent_id,
+            recovery_agent_id=recovery_agent_id,
+            route_id=route_id,
+            route_version=route_version,
+            route_snapshot=route_snapshot,
+            detector_agent_id=detector_agent_id,
+            detection_snapshot=detection_snapshot,
+            survival_snapshot=survival_snapshot,
+            traversal_status="pending" if route_id is not None else None,
+            traversal_expected_return_at=traversal_expected_return_at,
             member_agent_ids=[str(agent_id) for agent_id in member_agent_ids],
             strategy=strategy,
             idempotency_key=idempotency_key,

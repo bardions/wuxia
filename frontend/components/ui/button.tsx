@@ -8,7 +8,7 @@ export const buttonVariants = cva(
   {
     variants: {
       intent: {
-        primary: "border border-transparent bg-[var(--jade-deep)] text-[var(--text-primary)] hover:bg-[var(--jade)]",
+        primary: "border border-transparent bg-[var(--jade-deep)] text-[var(--text-on-accent)] hover:border-[var(--jade)]",
         secondary: "border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]",
         outline: "border border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] hover:border-[var(--jade)] hover:text-[var(--text-primary)]",
         ghost: "border border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--surface-selected)] hover:text-[var(--text-primary)]",

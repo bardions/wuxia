@@ -18,22 +18,40 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { getCsrfToken } from "@/lib/csrf";
 import { purgeUserDataCache } from "@/lib/purge-user-cache";
+import { Button } from "@/components/ui/button";
 
 export default function SettingsPage() {
   const [pending, setPending] = useState(false);
   const [guideResetMsg, setGuideResetMsg] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+  const [logoutNeedsLogin, setLogoutNeedsLogin] = useState(false);
 
   async function logout() {
     setPending(true);
+    setLogoutError("");
     const csrfToken = getCsrfToken();
     try {
-      await fetch("/api/auth/logout", {
+      const response = await fetch("/api/auth/logout", {
         method: "POST",
         headers: csrfToken ? { "x-csrf-token": csrfToken } : undefined,
       });
-    } finally {
+      if (response.status === 409) {
+        await purgeUserDataCache();
+        setLogoutNeedsLogin(true);
+        setLogoutError("Local sign-out completed, but server session revocation could not be confirmed because the refresh token was unavailable. The server session may remain active.");
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(`Server sign-out failed (${response.status}).`);
+      }
       await purgeUserDataCache();
       window.location.href = "/login";
+    } catch (error) {
+      console.error("Server sign-out could not be confirmed.", error);
+      await purgeUserDataCache();
+      setLogoutError("Private local data was cleared, but server sign-out was not confirmed. Retry sign-out; your session may still be active.");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -115,14 +133,14 @@ export default function SettingsPage() {
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
               <span className="font-medium text-[var(--text-primary)]">Palette</span>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                Dark mode first. Deep ink background (#0d1113), jade (#76aa98), and gold (#d2aa62).
+                Parchment light and ink dark themes are available. Use the theme button in the header to switch; your choice is saved on this device.
               </p>
             </div>
 
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-raised)] p-4">
               <span className="font-medium text-[var(--text-primary)]">Mobile Layout</span>
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                Touch-first 44px tap targets, bottom navigation tabs, and safe-area padding enabled.
+                Primary destinations are in the bottom navigation on mobile. Open More for Settings and other available destinations.
               </p>
             </div>
           </div>
@@ -149,15 +167,18 @@ export default function SettingsPage() {
                 Clear session tokens from this device. Your sect remains safely stored.
               </p>
             </div>
-            <button
+            <Button
+              intent="danger"
+              size="sm"
               onClick={logout}
-              disabled={pending}
-              className="inline-flex min-h-10 items-center gap-2 rounded-md border border-[var(--cinnabar)] bg-[rgba(145,69,63,0.12)] px-4 py-2 text-xs font-medium text-[var(--cinnabar)] hover:bg-[rgba(145,69,63,0.22)] active:scale-95 transition-all disabled:opacity-50"
+              disabled={pending || logoutNeedsLogin}
             >
               <LogOut className="h-4 w-4" />
-              <span>{pending ? "Signing out..." : "Sign out"}</span>
-            </button>
+              <span>{pending ? "Signing out..." : logoutNeedsLogin ? "Signed out on this device" : "Sign out"}</span>
+            </Button>
           </div>
+          {logoutError && <p role="alert" className="mt-4 text-sm leading-6 text-[var(--cinnabar)]">{logoutError}</p>}
+          {logoutNeedsLogin && <Link href="/login" className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--jade)] underline">Return to sign in</Link>}
         </section>
       </div>
     </AppShell>

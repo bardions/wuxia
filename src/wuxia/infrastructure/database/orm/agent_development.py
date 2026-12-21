@@ -13,12 +13,20 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.schema import conv
 
-from wuxia.domain.agents.character_development import ATTRIBUTE_WISDOM
+from wuxia.domain.agents.character_development import (
+    ATTRIBUTE_DISCOVERY,
+    ATTRIBUTE_EXPLORATION,
+    ATTRIBUTE_PERCEPTION,
+    ATTRIBUTE_WISDOM,
+)
+from wuxia.domain.agents.physical_challenge import ATTRIBUTE_STRENGTH
+from wuxia.domain.agents.survival_retreat import ATTRIBUTE_SURVIVAL
 from wuxia.infrastructure.database.base import Base
 
 
@@ -27,7 +35,9 @@ class AgentAttributeStateORM(Base):
     __table_args__ = (
         PrimaryKeyConstraint("agent_id", "attribute_key", name="pk_agent_attribute_states"),
         CheckConstraint(
-            f"attribute_key = '{ATTRIBUTE_WISDOM}'",
+            "attribute_key IN "
+            f"('{ATTRIBUTE_WISDOM}', '{ATTRIBUTE_DISCOVERY}', '{ATTRIBUTE_EXPLORATION}', "
+            f"'{ATTRIBUTE_PERCEPTION}', '{ATTRIBUTE_SURVIVAL}', '{ATTRIBUTE_STRENGTH}')",
             name=conv("ck_agent_attribute_states_supported_key"),
         ),
         CheckConstraint(
@@ -60,7 +70,9 @@ class AgentAttributeGrowthORM(Base):
     __tablename__ = "agent_attribute_growth_records"
     __table_args__ = (
         CheckConstraint(
-            f"attribute_key = '{ATTRIBUTE_WISDOM}'",
+            "attribute_key IN "
+            f"('{ATTRIBUTE_WISDOM}', '{ATTRIBUTE_DISCOVERY}', '{ATTRIBUTE_EXPLORATION}', "
+            f"'{ATTRIBUTE_PERCEPTION}', '{ATTRIBUTE_SURVIVAL}', '{ATTRIBUTE_STRENGTH}')",
             name=conv("ck_agent_attribute_growth_records_supported_key"),
         ),
         CheckConstraint(
@@ -71,10 +83,25 @@ class AgentAttributeGrowthORM(Base):
             "gained_value > 0 AND new_value <= 100 AND new_value = previous_value + gained_value",
             name=conv("ck_agent_attribute_growth_records_value_transition"),
         ),
+        CheckConstraint(
+            "(attribute_key = 'wisdom' AND source_action_id IS NOT NULL) "
+            "OR (attribute_key IN "
+            "('discovery', 'exploration', 'perception', 'survival', 'strength') "
+            "AND source_action_id IS NULL)",
+            name=conv("ck_agent_attribute_growth_source_identity"),
+        ),
         UniqueConstraint(
             "source_action_id",
             "attribute_key",
             name="uq_agent_attribute_growth_source",
+        ),
+        Index(
+            "uq_agent_attribute_growth_agent_attribute_event",
+            "agent_id",
+            "attribute_key",
+            "source_event_id",
+            unique=True,
+            postgresql_where=text("source_action_id IS NULL"),
         ),
         PrimaryKeyConstraint(name="pk_agent_attribute_growth_records"),
         Index(
@@ -102,7 +129,7 @@ class AgentAttributeGrowthORM(Base):
             name="fk_agent_attribute_growth_action",
             ondelete="RESTRICT",
         ),
-        nullable=False,
+        nullable=True,
     )
     source_event_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

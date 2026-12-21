@@ -36,6 +36,8 @@ export function ArchiveScreen() {
   const selectedSnapshotId = searchParams.get("snapshot");
   const [copiedEpoch, setCopiedEpoch] = useState(false);
   const [copiedSnapshot, setCopiedSnapshot] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [manualExport, setManualExport] = useState("");
   const { activeSnapshot, filteredSnapshots } = getArchiveViewModel({ snapshots, selectedSnapshotId, seasonFilter });
 
   const updateSearchState = (updates: Record<string, string | null>, navigation: "push" | "replace" = "replace") => {
@@ -80,28 +82,59 @@ export function ArchiveScreen() {
     `Exported on ${new Date().toISOString()}`,
   ].join("\n");
 
-  const handleCopyEpoch = async () => {
-    const text = exportEpochText();
-    if (!text || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(text);
+  const copyText = async (text: string, onCopied: () => void) => {
+    setExportError("");
+    setManualExport("");
+    setCopiedEpoch(false);
+    setCopiedSnapshot(false);
+    if (!text) {
+      setExportError("No recorded text is available to copy. Retry loading the record.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard is unavailable.");
+      await navigator.clipboard.writeText(text);
+      onCopied();
+    } catch (error) {
+      console.error("Annals clipboard export failed.", error);
+      setExportError("Text could not be copied. Retry the copy button or select and copy the text below.");
+      setManualExport(text);
+    }
+  };
+
+  const handleCopyEpoch = () => copyText(exportEpochText(), () => {
     setCopiedEpoch(true);
     setTimeout(() => setCopiedEpoch(false), 2000);
-  };
+  });
 
-  const handleDownloadSnapshot = (snapshot: SeasonalRealmSnapshot) => {
-    const url = URL.createObjectURL(new Blob([exportSnapshotText(snapshot)], { type: "text/plain;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `realm-chronicle-year-${snapshot.year}-${snapshot.season}.txt`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleCopySnapshot = async (snapshot: SeasonalRealmSnapshot) => {
-    if (!navigator.clipboard) return;
-    await navigator.clipboard.writeText(exportSnapshotText(snapshot));
+  const handleCopySnapshot = (snapshot: SeasonalRealmSnapshot) => copyText(exportSnapshotText(snapshot), () => {
     setCopiedSnapshot(true);
     setTimeout(() => setCopiedSnapshot(false), 2000);
+  });
+
+  const handleDownloadSnapshot = (snapshot: SeasonalRealmSnapshot) => {
+    const text = exportSnapshotText(snapshot);
+    setExportError("");
+    setManualExport("");
+    setCopiedEpoch(false);
+    setCopiedSnapshot(false);
+    let url: string | undefined;
+    try {
+      url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `realm-chronicle-year-${snapshot.year}-${snapshot.season}.txt`;
+      anchor.click();
+    } catch (error) {
+      console.error("Annals download could not be started.", error);
+      setExportError("Download could not be started. Retry Download or select and copy the text below.");
+      setManualExport(text);
+    } finally {
+      if (url) {
+        const downloadUrl = url;
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      }
+    }
   };
 
   const handleSelectAncestorEra = (year: number, season?: string) => {
@@ -115,8 +148,24 @@ export function ArchiveScreen() {
   };
 
   return (
-    <AppShell headerTitle="Realm Archive" headerSubtitle="Multi-year seasonal chronicles and historical epoch annals">
+    <AppShell headerTitle="Annals" headerSubtitle="Multi-year seasonal chronicles and historical epoch annals">
       <div className="mx-auto max-w-6xl space-y-8">
+        <h1 className="font-serif text-3xl font-bold text-[var(--text-primary)]">Annals</h1>
+        {(copiedEpoch || copiedSnapshot) && <p role="status" className="text-sm text-[var(--jade)]">
+          {copiedEpoch ? "Epoch text copied." : "Chronicle text copied."}
+        </p>}
+        {exportError && (
+          <div className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-4">
+            <p role="alert" className="text-sm text-[var(--cinnabar)]">{exportError}</p>
+            {manualExport && (
+              <label className="block text-sm text-[var(--text-primary)]">
+                Recorded export text
+                <textarea readOnly value={manualExport} rows={8}
+                  className="mt-2 w-full rounded border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 text-sm" />
+              </label>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] pb-4">
           <button type="button" onClick={() => updateSearchState({ tab: "chronicles" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "chronicles" ? "border border-[var(--jade)] bg-[rgba(118,170,152,0.15)] text-[var(--jade)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <History className="h-4 w-4" /><span>Seasonal Chronicles &amp; Epochs</span>
@@ -124,7 +173,7 @@ export function ArchiveScreen() {
           <button type="button" onClick={() => updateSearchState({ tab: "dossier" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "dossier" ? "border border-[var(--gold)] bg-[rgba(217,160,91,0.15)] text-[var(--gold)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <Crown className="h-4 w-4" /><span>Public Sect Dossier &amp; Legacy</span>
           </button>
-          <button type="button" onClick={() => updateSearchState({ tab: "ancestors" }, "push")} className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "ancestors" ? "border border-[var(--mist)] bg-[var(--surface-selected)] text-[var(--mist)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
+          <button type="button" onClick={() => updateSearchState({ tab: "ancestors" }, "push")} className={`flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold uppercase tracking-wider transition-all ${activeTab === "ancestors" ? "border border-[var(--jade)] bg-[var(--surface-selected)] text-[var(--jade)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"}`}>
             <Mountain className="h-4 w-4" /><span>Memorial Hall of Ancestors</span>
           </button>
         </div>

@@ -336,6 +336,8 @@ az extension add --name containerapp --upgrade
 
 ## Provision Staging
 
+Real staging provisioning, deployment, and hosted rehearsal are deferred until all implementation sprints and the new UI are complete, alongside player-feedback studies. Until then, use only local verification, static deployment checks, and runbook preparation; do not request staging authorization. After that milestone, run this only after the owner confirms the subscription, region, resource names, budget/cost ownership, and provisioning/deployment scope. Read-only preflight and a request to fix readiness do not authorize billable resources or changes to shared services. Deferral is not staging acceptance, and staging technical/operational approval does not authorize public release.
+
 ```bash
 export LOCATION=eastus
 export RG=wuxia-staging-rg
@@ -353,27 +355,11 @@ export AOAI_DEPLOYMENT="gpt-storyteller"
 
 az group create --name "$RG" --location "$LOCATION"
 
-az monitor log-analytics workspace create \
-  --resource-group "$RG" \
-  --workspace-name "$ACA_ENV-law" \
-  --location "$LOCATION"
-
-LAW_ID=$(az monitor log-analytics workspace show \
-  --resource-group "$RG" \
-  --workspace-name "$ACA_ENV-law" \
-  --query customerId -o tsv)
-
-LAW_KEY=$(az monitor log-analytics workspace get-shared-keys \
-  --resource-group "$RG" \
-  --workspace-name "$ACA_ENV-law" \
-  --query primarySharedKey -o tsv)
-
 az containerapp env create \
   --name "$ACA_ENV" \
   --resource-group "$RG" \
   --location "$LOCATION" \
-  --logs-workspace-id "$LAW_ID" \
-  --logs-workspace-key "$LAW_KEY"
+  --logs-destination none
 
 az acr create \
   --name "$ACR_NAME" \

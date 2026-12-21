@@ -232,6 +232,10 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         observed["chronicle_limit"] = limit
         return 2
 
+    async def fake_traversals(db_session, *, now, limit):
+        observed.update(traversal_session=db_session, traversal_now=now, traversal_limit=limit)
+        return 2
+
     async def fake_projection(db_session, *, limit, worker_id, lease_seconds):
         observed.update(
             session=db_session,
@@ -249,6 +253,7 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         "wuxia.application.simulation_service.DailySimulationWorker.process_pending_chronicle_completions",
         fake_chronicle,
     )
+    monkeypatch.setattr(worker_plane_module, "resolve_due_route_traversals", fake_traversals)
     monkeypatch.setattr(
         worker_plane_module, "process_pending_archive_fire_projections", fake_projection
     )
@@ -256,9 +261,12 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
         worker_plane_module, "process_pending_site_origin_projections", fake_origin_projection
     )
 
-    assert await plane.run_outbox_once(limit=7) == 3
+    assert await plane.run_outbox_once(limit=7) == 5
+    assert observed.pop("traversal_now").tzinfo == UTC
     assert observed == {
         "chronicle_limit": 7,
+        "traversal_session": session,
+        "traversal_limit": 7,
         "session": session,
         "limit": 7,
         "worker_id": "worker-sites:historical-sites",
@@ -269,7 +277,7 @@ async def test_outbox_cycle_runs_historical_site_projection_in_same_session(monk
 
 
 @pytest.mark.asyncio
-async def test_history_worker_loops_are_dormant_when_disabled(monkeypatch):
+async def test_history_projection_loops_are_dormant_but_routes_drain_when_disabled(monkeypatch):
     session = _SessionStub(acquired=True)
     plane = WorkerPlane(
         session_factory=lambda: session,  # type: ignore[arg-type]
@@ -284,6 +292,14 @@ async def test_history_worker_loops_are_dormant_when_disabled(monkeypatch):
         observed["chronicles"] += 1
         return 2
 
+    async def fake_traversals(db_session, *, now, limit):
+        observed.update(
+            route_session=db_session,
+            route_now=now,
+            route_limit=limit,
+        )
+        return 1
+
     async def unexpected_projection(*_args, **_kwargs):
         raise AssertionError("historical projections must stay off by default")
 
@@ -291,6 +307,7 @@ async def test_history_worker_loops_are_dormant_when_disabled(monkeypatch):
         "wuxia.application.simulation_service.DailySimulationWorker.process_pending_chronicle_completions",
         fake_chronicle,
     )
+    monkeypatch.setattr(worker_plane_module, "resolve_due_route_traversals", fake_traversals)
     monkeypatch.setattr(
         worker_plane_module, "process_pending_archive_fire_projections", unexpected_projection
     )
@@ -298,8 +315,10 @@ async def test_history_worker_loops_are_dormant_when_disabled(monkeypatch):
         worker_plane_module, "process_pending_site_origin_projections", unexpected_projection
     )
 
-    assert await plane.run_outbox_once(limit=7) == 2
+    assert await plane.run_outbox_once(limit=7) == 3
     assert observed["chronicles"] == 1
+    assert observed["route_session"] is session
+    assert observed["route_limit"] == 7
     assert session.commit_calls == 1
 
 

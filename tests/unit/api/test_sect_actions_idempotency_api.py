@@ -13,6 +13,55 @@ from wuxia.domain.agents.research_focus import ResearchFocus
 from wuxia.main import app
 
 
+def test_research_action_and_lifecycle_reject_inconsistent_audits() -> None:
+    from datetime import timedelta
+
+    from wuxia.api.schemas import SectActionLifecycleRead, SectActionRead
+    from wuxia.domain.agents.research_timing import build_research_timing_effect
+
+    actor_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    audit = build_research_timing_effect(
+        base_seconds=14400, researcher_id=actor_id, wisdom=60, enabled=True
+    ).model_dump(mode="json")
+    payload = dict(
+        sect_id=uuid.uuid4(),
+        player_id=uuid.uuid4(),
+        action="research",
+        cost=20,
+        momentum_before=80,
+        momentum_after=60,
+        qi_current=0,
+        momentum_current=60,
+        occurred_at=now,
+        expected_return_at=now + timedelta(seconds=13968),
+        acting_agent_id=actor_id,
+        research_timing_effect=audit,
+    )
+    assert SectActionRead(**payload).research_timing_effect.wisdom_snapshot == 60
+    for bad in (
+        {**payload, "acting_agent_id": uuid.uuid4()},
+        {**payload, "action": "train_disciple"},
+        {**payload, "expected_return_at": now + timedelta(seconds=14400)},
+        {**payload, "research_timing_effect": {**audit, "effect_enabled": 1}},
+        {**payload, "research_timing_effect": {**audit, "wisdom_snapshot": True}},
+    ):
+        with pytest.raises(ValueError):
+            SectActionRead(**bad)
+    with pytest.raises(ValueError):
+        SectActionLifecycleRead(
+            id=uuid.uuid4(),
+            sect_id=payload["sect_id"],
+            action="research",
+            status="committed",
+            timing_era="developing_sect",
+            submitted_at=now,
+            expected_return_at=payload["expected_return_at"],
+            acting_agent_id=uuid.uuid4(),
+            research_timing_effect=audit,
+        )
+
+
 class _AuthServiceNoop:
     async def ensure_sect_owner(self, *, player_id: uuid.UUID, sect_id: uuid.UUID) -> None:
         return

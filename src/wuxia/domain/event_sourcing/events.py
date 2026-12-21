@@ -31,6 +31,9 @@ class EventKind(StrEnum):
     DISCOVERY = "discovery"
     SITE_CREATED = "historical_site.created"
     SITE_EVOLVED = "historical_site.evolved"
+    SITE_HAZARD_RECORDED = "historical_site.hazard_recorded"
+    SURVIVAL_RETREAT_RESOLVED = "survival.safe_retreat.resolved"
+    PHYSICAL_CHALLENGE_RESOLVED = "training.physical_challenge.resolved"
     SITE_ORIGIN_DISCOVERY = "historical_site.origin.discovery"
     SITE_ORIGIN_COLLAPSE = "historical_site.origin.collapse"
     SITE_ORIGIN_WAR = "historical_site.origin.war"
@@ -100,6 +103,21 @@ class WorldEvent:
 @dataclass(frozen=True, kw_only=True)
 class TrainingEvent(WorldEvent):
     kind: EventKind = EventKind.TRAINING
+
+
+@dataclass(frozen=True, kw_only=True)
+class SiteHazardRecordedEvent(WorldEvent):
+    kind: EventKind = EventKind.SITE_HAZARD_RECORDED
+
+
+@dataclass(frozen=True, kw_only=True)
+class SurvivalRetreatResolvedEvent(WorldEvent):
+    kind: EventKind = EventKind.SURVIVAL_RETREAT_RESOLVED
+
+
+@dataclass(frozen=True, kw_only=True)
+class PhysicalChallengeResolvedEvent(WorldEvent):
+    kind: EventKind = EventKind.PHYSICAL_CHALLENGE_RESOLVED
 
 
 @dataclass(frozen=True, kw_only=True)

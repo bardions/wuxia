@@ -8,6 +8,8 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from wuxia.domain.agents.route_detection import active_site_hazard_fact, source_detection_threshold
+from wuxia.domain.agents.survival_retreat import bounded_value
 from wuxia.domain.event_sourcing.events import (
     EventKind,
     EventMetadata,
@@ -15,12 +17,14 @@ from wuxia.domain.event_sourcing.events import (
     MigrationSiteOriginEvent,
     SectCollapseEvent,
     SectCollapseSiteOriginEvent,
+    SiteHazardRecordedEvent,
     VerifiedDiscoveryEvent,
     VerifiedDiscoverySiteOriginEvent,
     WarResolvedEvent,
     WarSiteOriginEvent,
     WorldEvent,
 )
+from wuxia.domain.event_sourcing.store import IdempotencyConflictError
 from wuxia.domain.sites.lifecycle import (
     SiteLifecycle,
     SiteOriginFacts,
@@ -28,6 +32,7 @@ from wuxia.domain.sites.lifecycle import (
 )
 from wuxia.domain.sites.source_predicates import VisibilityScope
 from wuxia.infrastructure.database.orm.agents import AgentORM
+from wuxia.infrastructure.database.orm.historical_sites import HistoricalSiteORM
 from wuxia.infrastructure.database.orm.sects import SectORM
 from wuxia.infrastructure.database.orm.world_events import WorldEventORM
 from wuxia.infrastructure.event_sourcing.outbox import EventOutbox
@@ -69,6 +74,87 @@ class SiteOriginEventProducer:
             outbox=EventOutbox(lambda: session),
         )
 
+    async def record_site_hazard(
+        self,
+        *,
+        actor_id: uuid.UUID,
+        sect_id: uuid.UUID,
+        site_id: uuid.UUID,
+        idempotency_key: str,
+        active: bool,
+        perception_difficulty: int,
+        occurred_at: datetime,
+        public_exposure: bool = False,
+        retreat_difficulty: int | None = None,
+    ) -> uuid.UUID:
+        """Internal explicit command after the owning system commits a passage hazard."""
+        from wuxia.core.config import settings
+
+        if not settings.perception_detection_enabled:
+            raise ValueError("Perception detection is disabled.")
+        key = idempotency_key.strip()
+        if not key or len(key) > 160 or occurred_at.tzinfo is None:
+            raise ValueError("A bounded idempotency key and aware occurrence time are required.")
+        if type(active) is not bool or type(public_exposure) is not bool:
+            raise ValueError("Hazard state and public exposure must be explicit booleans.")
+        source_detection_threshold({"perception_difficulty": perception_difficulty})
+        if retreat_difficulty is not None:
+            bounded_value(retreat_difficulty)
+        site = await self._session.get(HistoricalSiteORM, site_id)
+        sect = await self._session.get(SectORM, sect_id)
+        if site is None or sect is None or site.origin_sect_id != sect_id:
+            raise ValueError("Hazard requires an existing same-sect site.")
+        source = await self._session.scalar(
+            select(WorldEventORM).where(WorldEventORM.event_id == site.source_event_id)
+        )
+        if source is None or source.sect_id != sect_id:
+            raise ValueError("Hazard requires a same-sect canonical site origin.")
+        if actor_id != sect.player_id:
+            member = await self._session.scalar(
+                select(AgentORM.id).where(AgentORM.id == actor_id, AgentORM.sect_id == sect_id)
+            )
+            if member is None:
+                raise PermissionError("Hazard source actor must belong to the sect.")
+        raw = {
+            "site_id": str(site.id),
+            "subject_id": str(site.source_subject_id),
+            "region_id": str(site.region_id),
+            "origin_sect_id": str(sect_id),
+            "visibility_scope": site.visibility_scope,
+            "public_exposure": public_exposure,
+            "hazard_type": "unstable_passage",
+            "active": active,
+            "perception_difficulty": perception_difficulty,
+        }
+        if retreat_difficulty is not None:
+            raw["retreat_difficulty"] = retreat_difficulty
+        event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"wuxia:site-hazard-v1:{sect_id}:{key}")
+        active_site_hazard_fact(
+            source_event_id=event_id,
+            source_event_kind=EventKind.SITE_HAZARD_RECORDED.value,
+            source_sect_id=sect_id,
+            source_payload={"site_hazard_facts": {**raw, "active": True}},
+            sect_id=sect_id,
+            site_id=site.id,
+            subject_id=site.source_subject_id,
+            region_id=site.region_id,
+            visibility_scope=site.visibility_scope,
+        )
+        event = SiteHazardRecordedEvent(
+            meta=EventMetadata(
+                event_id=event_id, stream_id=sect_id, actor_id=actor_id, sect_id=sect_id,
+                occurred_at=occurred_at, causation_id=site.source_event_id,
+            ),
+            payload={"site_hazard_facts": raw},
+        )
+        try:
+            await self._event_store.append_many_in_session(self._session, [event])
+        except IdempotencyConflictError as exc:
+            raise ValueError(
+                "Hazard idempotency key was reused with different source facts."
+            ) from exc
+        return event_id
+
     async def record_source_outcome(
         self,
         *,
@@ -91,6 +177,8 @@ class SiteOriginEventProducer:
             raise ValueError("occurred_at must be timezone-aware")
         if not isinstance(source_facts, dict):
             raise ValueError("source_facts must be a structured object")
+        if "perception_difficulty" in source_facts:
+            source_detection_threshold(source_facts)
         sect = await self._session.get(SectORM, sect_id)
         if sect is None:
             raise ValueError("source outcome requires an existing sect")
